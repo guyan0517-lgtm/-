@@ -612,24 +612,40 @@ code, pre {
   }
 
   function getSessionScore(sess) {
-    if (!sess || !Array.isArray(sess.messages)) return { count: 0, lastLen: 0, totalLen: 0 };
+    if (!sess || !Array.isArray(sess.messages)) return { updatedAt: 0, count: 0, summaryScore: 0, lastLen: 0, totalLen: 0 };
+    const updatedAt = Number(sess.updatedAt || 0);
     const count = sess.messages.length;
     let totalLen = 0;
+    let summaryScore = 0;
+    if (sess.metadata && sess.metadata.baibai_book) {
+      try {
+        summaryScore += JSON.stringify(sess.metadata.baibai_book).length;
+      } catch (_) {}
+    }
     sess.messages.forEach(m => {
       if (!m) return;
       const sIdx = Array.isArray(m.swipes) ? Math.min(m.swipes.length - 1, Math.max(0, Number(m.swipe_id || 0))) : 0;
       const txt = (m.mes && String(m.mes).trim()) ? String(m.mes) : ((Array.isArray(m.swipes) && m.swipes[sIdx]) ? String(m.swipes[sIdx]) : '');
       totalLen += txt.length;
+      if (m.extra && m.extra.bbs_leaf) {
+        try {
+          summaryScore += JSON.stringify(m.extra.bbs_leaf).length;
+        } catch (_) {}
+      }
     });
     const lastM = count > 0 ? sess.messages[count - 1] : null;
     const lastLen = lastM ? String(lastM.mes || (Array.isArray(lastM.swipes) ? lastM.swipes[lastM.swipe_id || 0] : '') || '').length : 0;
-    return { count, lastLen, totalLen };
+    return { updatedAt, count, summaryScore, lastLen, totalLen };
   }
 
   function isSessionRicher(candidateSess, baselineSess) {
     const a = getSessionScore(candidateSess);
     const b = getSessionScore(baselineSess);
+    if (a.updatedAt > 0 || b.updatedAt > 0) {
+      if (a.updatedAt !== b.updatedAt) return a.updatedAt > b.updatedAt;
+    }
     if (a.count !== b.count) return a.count > b.count;
+    if (a.summaryScore !== b.summaryScore) return a.summaryScore > b.summaryScore;
     if (a.lastLen !== b.lastLen) return a.lastLen > b.lastLen;
     return a.totalLen > b.totalLen;
   }
@@ -656,10 +672,10 @@ code, pre {
       if (activeSess && Array.isArray(archives) && archives.length > 0) {
         const targetChatId = activeSess.chatId || activeSess.id;
         let matchIdx = targetChatId ? archives.findIndex(a => a && (a.chatId === targetChatId || a.id === targetChatId)) : -1;
-        if (matchIdx === -1 && archives.length === 1) matchIdx = 0;
+        if (matchIdx === -1 && !targetChatId && archives.length === 1) matchIdx = 0;
         if (matchIdx !== -1) {
           const arcSess = archives[matchIdx];
-          if (isSessionRicher(arcSess, activeSess)) {
+          if (arcSess !== activeSess && isSessionRicher(arcSess, activeSess)) {
             tavernState.chatsByCardId[cid] = arcSess;
           } else {
             archives[matchIdx] = activeSess;
@@ -700,6 +716,12 @@ code, pre {
       if (inflightTavernLoadPromise) {
         await inflightTavernLoadPromise;
       }
+      const activeSessNow = tavernState.activeCardId && tavernState.chatsByCardId ? tavernState.chatsByCardId[tavernState.activeCardId] : null;
+      const nowStamp = Date.now();
+      if (activeSessNow && typeof activeSessNow === 'object') {
+        activeSessNow.updatedAt = nowStamp;
+      }
+      tavernState.updatedAt = nowStamp;
       syncAllCardSessionsAndArchives();
       const baseUrl = getTermuxBaseUrl();
       // Guard against overwriting an existing Termux tavern_store.json with a blank starter state or before initial load
@@ -725,7 +747,6 @@ code, pre {
       const copy = Object.assign({}, tavernState);
       delete copy.activeDrawerId;
       const serialized = JSON.stringify(copy);
-      let savedToTermux = false;
       try {
         const res = await fetch(baseUrl + '/tavern_store.json', {
           method: 'PUT',
@@ -733,19 +754,19 @@ code, pre {
           body: serialized
         });
         if (res && res.ok) {
-          savedToTermux = true;
           hasLoadedFromExternalOrIdb = true;
         }
       } catch (_) {}
 
-      if (savedToTermux) {
-        // When Termux local storage is active, release browser IndexedDB copies (both v2 and legacy v1) so stale v1 data never resurrects
-        await idbSet(TAVERN_STORE_KEY, '');
-        await idbSet('tavern_state_v1', '');
-      } else {
-        await idbSet(TAVERN_STORE_KEY, serialized);
-        await idbSet('tavern_state_v1', '');
+      if (typeof window.__ephoneAppLocalWriteText === 'function') {
+        try {
+          await window.__ephoneAppLocalWriteText('tavern_store.json', serialized);
+          hasLoadedFromExternalOrIdb = true;
+        } catch (_) {}
       }
+
+      await idbSet(TAVERN_STORE_KEY, serialized);
+      hasLoadedFromExternalOrIdb = true;
     } catch (err) {
       console.error('保存酒馆状态失败:', err);
     }
@@ -753,6 +774,12 @@ code, pre {
 
   let savePendingImmediateTimer = null;
   async function saveTavernStore(immediate = false) {
+    const activeSessNow = tavernState.activeCardId && tavernState.chatsByCardId ? tavernState.chatsByCardId[tavernState.activeCardId] : null;
+    const nowStamp = Date.now();
+    if (activeSessNow && typeof activeSessNow === 'object') {
+      activeSessNow.updatedAt = nowStamp;
+    }
+    tavernState.updatedAt = nowStamp;
     if (saveTimer) {
       clearTimeout(saveTimer);
       saveTimer = null;
@@ -762,11 +789,7 @@ code, pre {
       savePendingImmediateTimer = null;
     }
     if (immediate) {
-      savePendingImmediateTimer = setTimeout(() => {
-        savePendingImmediateTimer = null;
-        performTavernStoreSaveNow();
-      }, 25);
-      return;
+      return await performTavernStoreSaveNow();
     }
     saveTimer = setTimeout(() => {
       saveTimer = null;
@@ -777,7 +800,7 @@ code, pre {
       } else {
         performTavernStoreSaveNow();
       }
-    }, 2800);
+    }, 1200);
   }
   const saveTavernState = saveTavernStore;
 
@@ -800,6 +823,20 @@ code, pre {
     );
   }
 
+  function scoreWholeTavernState(st) {
+    if (!st || typeof st !== 'object') return { updatedAt: 0, cardCount: 0, msgScore: 0 };
+    const updatedAt = Number(st.updatedAt || 0);
+    const cardCount = Array.isArray(st.cards) ? st.cards.length : 0;
+    let msgScore = 0;
+    if (st.chatsByCardId && typeof st.chatsByCardId === 'object') {
+      Object.values(st.chatsByCardId).forEach(s => {
+        const sc = getSessionScore(s);
+        msgScore += sc.count * 1000 + sc.summaryScore + sc.totalLen;
+      });
+    }
+    return { updatedAt, cardCount, msgScore };
+  }
+
   async function loadTavernStore() {
     if (inflightTavernLoadPromise) {
       return inflightTavernLoadPromise;
@@ -815,7 +852,7 @@ code, pre {
           });
         }
 
-        let loaded = null;
+        const loadedCandidates = [];
         const baseUrl = getTermuxBaseUrl();
         const candidateUrls = Array.from(new Set([
           baseUrl + '/tavern_store.json',
@@ -841,7 +878,7 @@ code, pre {
               if (text && text.trim().startsWith('{')) {
                 const parsed = JSON.parse(text);
                 if (parsed && typeof parsed === 'object') {
-                  loaded = parsed;
+                  loadedCandidates.push(parsed);
                   hasLoadedFromExternalOrIdb = true;
                   break;
                 }
@@ -855,19 +892,55 @@ code, pre {
           }
         }
 
-        if (!loaded) {
+        if (typeof window.__ephoneAppLocalReadText === 'function') {
+          try {
+            const appLocalTxt = await window.__ephoneAppLocalReadText('tavern_store.json');
+            if (appLocalTxt && String(appLocalTxt).trim().startsWith('{')) {
+              const parsedApp = JSON.parse(appLocalTxt);
+              if (parsedApp && typeof parsedApp === 'object') {
+                loadedCandidates.push(parsedApp);
+                hasLoadedFromExternalOrIdb = true;
+              }
+            }
+          } catch (_) {}
+        }
+
+        try {
           let rawIdb = await idbGet(TAVERN_STORE_KEY);
-          if (rawIdb === null || rawIdb === undefined) {
+          if (!rawIdb) {
             rawIdb = await idbGet('tavern_state_v1');
           }
-          if (rawIdb && typeof rawIdb === 'string') {
-            try {
-              loaded = JSON.parse(rawIdb);
-              if (loaded && typeof loaded === 'object') hasLoadedFromExternalOrIdb = true;
-            } catch (_) {}
+          if (rawIdb && typeof rawIdb === 'string' && rawIdb.trim().startsWith('{')) {
+            const parsedIdb = JSON.parse(rawIdb);
+            if (parsedIdb && typeof parsedIdb === 'object') {
+              loadedCandidates.push(parsedIdb);
+              hasLoadedFromExternalOrIdb = true;
+            }
           } else if (rawIdb && typeof rawIdb === 'object') {
-            loaded = rawIdb;
+            loadedCandidates.push(rawIdb);
             hasLoadedFromExternalOrIdb = true;
+          }
+        } catch (_) {}
+
+        let loaded = null;
+        for (const cand of loadedCandidates) {
+          if (!cand || typeof cand !== 'object') continue;
+          if (!loaded) {
+            loaded = cand;
+            continue;
+          }
+          const curScore = scoreWholeTavernState(loaded);
+          const candScore = scoreWholeTavernState(cand);
+          if (candScore.updatedAt > 0 || curScore.updatedAt > 0) {
+            if (candScore.updatedAt > curScore.updatedAt) {
+              loaded = cand;
+              continue;
+            } else if (candScore.updatedAt < curScore.updatedAt) {
+              continue;
+            }
+          }
+          if (candScore.msgScore > curScore.msgScore || (candScore.msgScore === curScore.msgScore && candScore.cardCount > curScore.cardCount)) {
+            loaded = cand;
           }
         }
 
@@ -4284,9 +4357,14 @@ code, pre {
             if (opts.prompt !== undefined) promptArr.push({ role: 'user', content: String(opts.prompt || '') });
           }
         }
-        const reqMax = (opts && typeof opts === 'object') ? Number(opts.responseLength || opts.max_tokens || 8192) : 8192;
+        const rawReqMax = (opts && typeof opts === 'object') ? Number(opts.responseLength || opts.max_tokens || 8192) : 8192;
+        const reqMax = (rawReqMax > 0 && rawReqMax <= 8192) ? rawReqMax : 8192;
         const res = await callTavernAiCompletion(promptArr, null, { isBackground: true, maxTokens: reqMax });
-        return res.content || res.rawContent || '';
+        let outText = res.content || '';
+        if ((!outText || !outText.includes('{')) && res.rawContent && res.rawContent.includes('{') && res.rawContent.includes('}')) {
+          outText = res.rawContent;
+        }
+        return outText || res.rawContent || '';
       },
       getTokenCount: (text) => estimateTokens(String(text || '')),
       getTokenCountAsync: async (text) => estimateTokens(String(text || '')),
@@ -4297,9 +4375,9 @@ code, pre {
       POPUP_TYPE: { TEXT: 1, CONFIRM: 2, INPUT: 3, DISPLAY: 4 },
       POPUP_RESULT: { AFFIRMATIVE: 1, NEGATIVE: 0, CANCELLED: null },
       saveChat: async () => {
-        return await saveTavernStore();
+        return await saveTavernStore(true);
       },
-      saveMetadata: async () => saveTavernStore(),
+      saveMetadata: async () => saveTavernStore(true),
       saveMetadataDebounced: () => saveTavernStore(),
       saveSettingsDebounced: () => saveTavernStore(),
       getRequestHeaders: (opts) => (opts && opts.omitContentType ? {} : { 'Content-Type': 'application/json' }),
@@ -4309,7 +4387,9 @@ code, pre {
         }
       },
       reloadCurrentChat: async () => {
-        renderTavernChatFloors();
+        renderTavernChatFloors(false, { scrollToBottom: true });
+        const curS = getActiveChatSession();
+        await tavernEventSource.emit(TAVERN_EVENT_TYPES.CHAT_CHANGED, (curS && curS.chatId) ? curS.chatId : 'chat_default');
       }
     };
   }
@@ -5204,12 +5284,18 @@ code, pre {
                   : { cleanReply: aggContent, reasoning: '' };
                 const combinedReasoning = [aggReasoning, stripped.reasoning].filter(Boolean).join('\n\n');
                 let cleanContent = stripped.cleanReply || '';
+                if ((!cleanContent || !cleanContent.includes('{')) && aggContent && aggContent.includes('{') && aggContent.includes('}')) {
+                  const firstBrace = aggContent.indexOf('{');
+                  const lastBrace = aggContent.lastIndexOf('}');
+                  if (firstBrace !== -1 && lastBrace > firstBrace) {
+                    cleanContent = aggContent.slice(firstBrace, lastBrace + 1);
+                  }
+                }
                 if (!cleanContent && combinedReasoning) {
-                  const strippedFromReasoning = typeof extractReasoningAndCleanReply === 'function'
-                    ? extractReasoningAndCleanReply(combinedReasoning, { hasPrefill: false, isLiveStream: false }).cleanReply
-                    : combinedReasoning;
-                  if (strippedFromReasoning && strippedFromReasoning.includes('{') && strippedFromReasoning.includes('}')) {
-                    cleanContent = strippedFromReasoning;
+                  const firstBrace = combinedReasoning.indexOf('{');
+                  const lastBrace = combinedReasoning.lastIndexOf('}');
+                  if (firstBrace !== -1 && lastBrace > firstBrace) {
+                    cleanContent = combinedReasoning.slice(firstBrace, lastBrace + 1);
                   }
                 }
                 return { cleanContent, reasoning: combinedReasoning };
@@ -7670,25 +7756,32 @@ code, pre {
         } else if (data.type === 'TAVERN_IFRAME_SWIPE') {
           const sess = getActiveChatSession();
           const msgs = sess && Array.isArray(sess.messages) ? sess.messages : [];
-          const mIdx = data.mesid !== undefined ? Number(data.mesid) : Math.max(0, msgs.length - 1);
+          const mIdx = (data.mesid !== undefined && Number(data.mesid) > 0) ? Number(data.mesid) : Math.max(0, msgs.length - 1);
           const msg = msgs[mIdx];
-          if (msg && Array.isArray(msg.swipes) && msg.swipes.length > 1) {
-            const cur = Number(msg.swipe_id || 0);
-            recordMessageToSwipeInfo(msg, cur);
-            if (data.dir === 'left') {
-              msg.swipe_id = cur > 0 ? cur - 1 : msg.swipes.length - 1;
-            } else if (data.dir === 'right') {
-              msg.swipe_id = cur < msg.swipes.length - 1 ? cur + 1 : 0;
-            } else if (typeof data.swipeId === 'number') {
-              msg.swipe_id = Math.min(msg.swipes.length - 1, Math.max(0, data.swipeId));
+          if (msg) {
+            if (!Array.isArray(msg.swipes) || msg.swipes.length === 0) {
+              msg.swipes = [msg.mes || ''];
             }
-            msg.mes = msg.swipes[msg.swipe_id];
-            syncSwipeInfoToMessage(msg, msg.swipe_id);
-            msg.token_count = estimateTokens(msg.mes);
-            await saveTavernStore();
-            appendOrUpdateSingleFloorDom(mIdx);
-            await tavernEventSource.emit(TAVERN_EVENT_TYPES.MESSAGE_SWIPED, mIdx);
-            await tavernEventSource.emit(TAVERN_EVENT_TYPES.CHARACTER_MESSAGE_RENDERED, mIdx);
+            const cur = Number(msg.swipe_id || 0);
+            if (data.dir === 'right' && cur >= msg.swipes.length - 1 && !msg.is_user && mIdx > 0) {
+              await triggerCharacterReplyGeneration({ isSwipeRegen: true, targetMesIndex: mIdx });
+            } else if (msg.swipes.length > 1) {
+              recordMessageToSwipeInfo(msg, cur);
+              if (data.dir === 'left') {
+                msg.swipe_id = cur > 0 ? cur - 1 : msg.swipes.length - 1;
+              } else if (data.dir === 'right') {
+                msg.swipe_id = cur < msg.swipes.length - 1 ? cur + 1 : 0;
+              } else if (typeof data.swipeId === 'number') {
+                msg.swipe_id = Math.min(msg.swipes.length - 1, Math.max(0, data.swipeId));
+              }
+              msg.mes = msg.swipes[msg.swipe_id];
+              syncSwipeInfoToMessage(msg, msg.swipe_id);
+              msg.token_count = estimateTokens(msg.mes);
+              await saveTavernStore();
+              appendOrUpdateSingleFloorDom(mIdx);
+              await tavernEventSource.emit(TAVERN_EVENT_TYPES.MESSAGE_SWIPED, mIdx);
+              await tavernEventSource.emit(TAVERN_EVENT_TYPES.CHARACTER_MESSAGE_RENDERED, mIdx);
+            }
           }
         } else if (data.type === 'TAVERN_IFRAME_TOUCH_GESTURE') {
           if (typeof window.pushMobileBackGuard === 'function') {
@@ -12077,7 +12170,11 @@ function buildFallbackCodeFromItem(drinkObj) {
         cleanedForDisplay = afterChecklist;
       }
     }
-    cleanedForDisplay = cleanedForDisplay.trim();
+    cleanedForDisplay = cleanedForDisplay
+      .replace(/<bbs_items\b[^>]*>[\s\S]*?<\/bbs_items>/gi, '')
+      .replace(/<bbs_vars\b[^>]*>[\s\S]*?<\/bbs_vars>/gi, '')
+      .replace(/<\/?bbs_(?:start|end)\b[^>]*>/gi, '')
+      .trim();
     if (!cleanedForDisplay) return '';
     cleanedForDisplay = applyStptRenderWorldbookEntries(cleanedForDisplay, options);
     const afterRegex = applyTavernRegexPipeline(cleanedForDisplay, { ...options, isPrompt: false });
@@ -12844,6 +12941,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       #tavern-stage-root details.mes_reasoning_details {
         z-index: 25 !important;
         display: block !important;
+        font-size: 14px !important;
       }
       #tavern-stage-root details.mes_reasoning_details:not([open]) {
         background: transparent !important;
@@ -12865,6 +12963,27 @@ function buildFallbackCodeFromItem(drinkObj) {
       }
       #tavern-stage-root details.mes_reasoning_details > summary.mes_reasoning_summary::-webkit-details-marker {
         display: none !important;
+      }
+      #tavern-stage-root details.mes_reasoning_details .mes_reasoning_header {
+        min-height: 30px !important;
+        padding: 4px 14px !important;
+        font-size: 13.5px !important;
+        line-height: 1.4 !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+      }
+      #tavern-stage-root details.mes_reasoning_details .mes_reasoning_header_title::before {
+        font-size: 13.5px !important;
+      }
+      #tavern-stage-root details.mes_reasoning_details[open] > .mes_reasoning,
+      #tavern-stage-root details.mes_reasoning_details[open] > .mes_reasoning_content {
+        display: block !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+        font-size: 13.5px !important;
+        line-height: 1.6 !important;
+        padding: 10px 14px !important;
       }
       #tavern-stage-root .extraMesButtons.tavern-extra-hidden {
         display: none !important;
@@ -13136,8 +13255,12 @@ function buildFallbackCodeFromItem(drinkObj) {
     if (!rawCss) return '';
     const bgMatch = rawCss.match(/(?:#bg1|#bg_custom|#tavern-bg-layer|body)\s*\{[^}]*background(?:-image)?\s*:[^;]*url\(\s*['"]?([^'")\s]+)['"]?\s*\)/i);
     if (bgMatch && bgMatch[1]) return bgMatch[1].trim();
-    const varMatch = rawCss.match(/--(?:bg|background|theme-bg|wallpaper)[a-zA-Z0-9_-]*\s*:\s*url\(\s*['"]?([^'")\s]+)['"]?\s*\)/i);
-    if (varMatch && varMatch[1]) return varMatch[1].trim();
+    const bgVarRef = rawCss.match(/(?:#bg1|#bg_custom|#tavern-bg-layer|body)\s*\{[^}]*background(?:-image)?\s*:[^;]*var\(\s*(--[a-zA-Z0-9_-]+)\s*\)/i);
+    if (bgVarRef && bgVarRef[1]) {
+      const escapedVar = bgVarRef[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const varDefMatch = rawCss.match(new RegExp(escapedVar + '\\s*:\\s*url\\(\\s*[\'"]?([^\'")\\s]+)[\'"]?\\s*\\)', 'i'));
+      if (varDefMatch && varDefMatch[1]) return varDefMatch[1].trim();
+    }
     return '';
   }
 
@@ -15143,7 +15266,27 @@ function buildFallbackCodeFromItem(drinkObj) {
     return String(str || '').trim();
   }
 
+  function sanitizeTavernToastText(rawMsg) {
+    let s = String(rawMsg || '');
+    s = s
+      .replace(/<button\b[^>]*>[\s\S]*?<\/button>/gi, '')
+      .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, '')
+      .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/[()（）【】\[\]]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return stripUiEmojis(s);
+  }
+
   function showTavernToast(msg) {
+    const rawStr = String(msg || '');
+    if (rawStr.includes('上次没进新分支') || rawStr.includes('kimi-reroll-btn')) {
+      return;
+    }
+    const cleanText = sanitizeTavernToastText(rawStr);
+    if (!cleanText) return;
     let el = document.getElementById('tavern-toast-banner');
     if (!el) {
       el = document.createElement('div');
@@ -15152,7 +15295,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     } else if (el.parentElement !== document.body) {
       document.body.appendChild(el);
     }
-    el.textContent = stripUiEmojis(String(msg || '').replace(/[()（）]/g, ' '));
+    el.textContent = cleanText;
     el.classList.add('visible');
     if (uiRuntime.toastTimer) clearTimeout(uiRuntime.toastTimer);
     uiRuntime.toastTimer = setTimeout(() => {
@@ -15161,6 +15304,10 @@ function buildFallbackCodeFromItem(drinkObj) {
   }
 
   function showTavernErrorBanner(msg) {
+    const rawStr = String(msg || '调用失败');
+    if (rawStr.includes('上次没进新分支') || rawStr.includes('kimi-reroll-btn')) {
+      return;
+    }
     let el = document.getElementById('tavern-error-banner');
     if (!el) {
       el = document.createElement('div');
@@ -15169,7 +15316,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     } else if (el.parentElement !== document.body) {
       document.body.appendChild(el);
     }
-    const cleanMsg = stripUiEmojis(String(msg || '调用失败').replace(/[()（）]/g, ' '));
+    const cleanMsg = sanitizeTavernToastText(rawStr) || '调用失败';
     el.innerHTML = `
       <div class="tavern-error-banner-body">
         <div class="tavern-error-banner-title">酒馆提示与报错</div>
@@ -15796,7 +15943,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         padding: 0;
         background: transparent;
         border: none;
-        font-size: 12px;
+        font-size: 14px;
         color: #666;
         pointer-events: auto !important;
       }
@@ -15805,7 +15952,9 @@ function buildFallbackCodeFromItem(drinkObj) {
         border-radius: 12px;
         background: rgba(242, 240, 245, 0.92);
         border: 1px dashed rgba(160, 155, 170, 0.55);
-        padding: 6px 10px;
+        padding: 8px 12px;
+        width: 100%;
+        box-sizing: border-box;
       }
       details.mes_reasoning_details > summary.mes_reasoning_summary {
         display: flex !important;
@@ -15813,6 +15962,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         justify-content: space-between !important;
         cursor: pointer !important;
         font-weight: 600;
+        font-size: 13.5px;
         user-select: none;
         outline: none;
         list-style: none;
@@ -15826,13 +15976,16 @@ function buildFallbackCodeFromItem(drinkObj) {
       }
       details.mes_reasoning_details[open] > .mes_reasoning_content {
         display: block !important;
+        width: 100%;
+        box-sizing: border-box;
         margin-top: 6px;
-        padding-top: 6px;
+        padding-top: 8px;
         border-top: 1px dashed rgba(160, 155, 170, 0.35);
         white-space: pre-wrap;
-        line-height: 1.55;
+        font-size: 13.5px;
+        line-height: 1.6;
         color: #555;
-        max-height: 280px;
+        max-height: 300px;
         overflow-y: auto;
       }
 
@@ -16403,7 +16556,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         background: rgba(44, 44, 46, 0.94);
         color: #ffffff;
         padding: 8px 18px;
-        border-radius: 999px;
+        border-radius: 14px;
         font-size: 12.5px;
         font-weight: 600;
         pointer-events: none;
@@ -17616,7 +17769,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     })();
 
     return `
-      <div class="mes ${isLast ? 'last_mes' : ''}" mesid="${idx}" is_user="${isUser ? 'true' : 'false'}" is_system="${(m.is_system && !(m.extra && m.extra.bbs_hidden)) ? 'true' : 'false'}">
+      <div class="mes ${isLast ? 'last_mes' : ''} ${hasReasoning ? 'reasoning' : ''}" mesid="${idx}" is_user="${isUser ? 'true' : 'false'}" is_system="${(m.is_system && !(m.extra && m.extra.bbs_hidden)) ? 'true' : 'false'}">
         <div class="mesAvatarWrapper">
           <div class="avatar">
             <img src="${avatarSrc}" ${String(isUser ? userRawAvatar : (card ? card.avatar : '')).startsWith('vault://') ? `data-vault-ref="${escapeHtmlSimple(isUser ? userRawAvatar : card.avatar)}"` : ''} alt="avatar" onerror="this.onerror=null;this.src='${fallbackSrc}';" />
@@ -17686,7 +17839,7 @@ function buildFallbackCodeFromItem(drinkObj) {
           </div>
 
           ${hasReasoning ? `
-            <details class="mes_reasoning_details" ${openReasoningAttr}>
+            <details class="mes_reasoning_details" data-state="${isLiveReasoningOnly ? 'thinking' : 'done'}" data-has-content="true" ${openReasoningAttr}>
               <summary class="mes_reasoning_summary flex-container">
                 <div class="mes_reasoning_header flex-container">
                   <span class="mes_reasoning_header_title">${reasoningTitleText}</span>
@@ -19942,8 +20095,17 @@ function buildFallbackCodeFromItem(drinkObj) {
       updateCut(lastDoctype);
     }
 
-    // 2. Check unclosed card status/interactive blocks or style/script blocks
-    const blockTags = ['style', 'script', 'gourmet_journal', 'chef_newspaper', 'magical_menu', 'Achievement', 'status_block', 'status_bar', 'rpg_status', 'bbs_start', 'bbs_end', 'bbs_items', 'bbs_vars', 'bbi_image'];
+    // 2. Check unclosed fenced html blocks (```html without closing ```)
+    const lastHtmlFence = text.lastIndexOf('```html');
+    if (lastHtmlFence !== -1) {
+      const afterFence = text.slice(lastHtmlFence + 7);
+      if (!afterFence.includes('```')) {
+        updateCut(lastHtmlFence);
+      }
+    }
+
+    // 3. Check unclosed style/script or hidden metadata blocks at the tail of the stream
+    const blockTags = ['style', 'script', 'bbs_items', 'bbs_vars', 'bbi_image'];
     for (const tag of blockTags) {
       const openRx = new RegExp('<' + tag + '\\b[^>]*>', 'gi');
       let match;
@@ -19957,11 +20119,6 @@ function buildFallbackCodeFromItem(drinkObj) {
           updateCut(lastOpenIdx);
         }
       }
-    }
-
-    // 3. Check unclosed first-line [STATUS] before its first newline arrives
-    if (/^\s*\[STATUS\][^\r\n]*$/i.test(text)) {
-      updateCut(0);
     }
 
     // 4. Check trailing incomplete '<tag...' at stream tail
@@ -20138,8 +20295,9 @@ function buildFallbackCodeFromItem(drinkObj) {
         patchStreamingMesTextDom(textEl, `<div class="tavern-typing-indicator" title="AI正在思考生成中"><span></span><span></span><span></span></div>`);
       } else if (uiRuntime.isGenerating) {
         const splitRes = splitUnclosedStreamBlocks(rawStreamText);
-        const narrativeHtml = splitRes.completedText.trim()
-          ? renderTavernMessageHtml(splitRes.completedText, {
+        const visibleStreamPart = splitRes.completedText.trim() ? splitRes.completedText : '';
+        const narrativeHtml = visibleStreamPart
+          ? renderTavernMessageHtml(visibleStreamPart, {
               isUser: Boolean(msg.is_user),
               isPrompt: false,
               isLastFloor,
@@ -20147,11 +20305,8 @@ function buildFallbackCodeFromItem(drinkObj) {
               depth: sess.messages.length - 1 - mesIndex,
               card
             })
-          : '';
-        const tailNotice = splitRes.hasPendingTail
-          ? `<div class="tavern-stream-building-bar" style="padding:10px 14px;margin-top:8px;border-radius:10px;background:rgba(240,236,228,0.85);color:#666;font-size:12.5px;">正在实时接收状态栏面板数据... 已接收 ${rawStreamText.length} 字符</div>`
-          : '';
-        patchStreamingMesTextDom(textEl, narrativeHtml + tailNotice);
+          : `<div class="tavern-typing-indicator" title="AI正在思考生成中"><span></span><span></span><span></span></div>`;
+        patchStreamingMesTextDom(textEl, narrativeHtml);
       } else {
         const finalHtml = renderTavernMessageHtml(fullStreamText, {
           isUser: Boolean(msg.is_user),
@@ -20170,9 +20325,11 @@ function buildFallbackCodeFromItem(drinkObj) {
     }
     const tokenEl = floorEl.querySelector('.tokenCounterDisplay');
     if (tokenEl && tavernState.uiSettings?.showTokenCount !== false) {
-      tokenEl.textContent = estimateTokens(msg.mes || '') + 't';
+      const liveTextForTokens = (msg.mes && String(msg.mes).trim()) ? String(msg.mes) : String(msg.reasoning || '');
+      tokenEl.textContent = estimateTokens(liveTextForTokens) + 't';
     }
     if (msg.reasoning && String(msg.reasoning).trim()) {
+      floorEl.classList.add('reasoning');
       let detailsEl = floorEl.querySelector('.mes_reasoning_details');
       const isStillThinkingOnly = uiRuntime.isGenerating && !String(msg.mes || '').trim();
       if (!detailsEl && textEl) {
@@ -20186,6 +20343,10 @@ function buildFallbackCodeFromItem(drinkObj) {
       } else if (detailsEl) {
         const titleSpan = detailsEl.querySelector('.mes_reasoning_header_title');
         if (titleSpan) titleSpan.textContent = isStillThinkingOnly ? '思考过程中...' : '思考过程';
+      }
+      if (detailsEl) {
+        detailsEl.setAttribute('data-state', isStillThinkingOnly ? 'thinking' : 'done');
+        detailsEl.setAttribute('data-has-content', 'true');
       }
       const rContent = detailsEl && detailsEl.querySelector('.mes_reasoning_content');
       if (rContent) {
@@ -20423,6 +20584,23 @@ function buildFallbackCodeFromItem(drinkObj) {
         renderTavernChatFloors(false, { scrollToBottom: true });
         return;
       }
+      let preAllocatedSwipeIdx = -1;
+      if (isSwipeRegen && targetMesIndex !== null && sess && sess.messages[targetMesIndex]) {
+        const targetMsgPre = sess.messages[targetMesIndex];
+        if (!Array.isArray(targetMsgPre.swipes)) targetMsgPre.swipes = [targetMsgPre.mes || ''];
+        const prevSwipeIdx = Math.max(0, Number(targetMsgPre.swipe_id || 0));
+        recordMessageToSwipeInfo(targetMsgPre, prevSwipeIdx);
+        targetMsgPre.swipes.push('');
+        preAllocatedSwipeIdx = targetMsgPre.swipes.length - 1;
+        targetMsgPre.swipe_id = preAllocatedSwipeIdx;
+        targetMsgPre.mes = '';
+        targetMsgPre.reasoning = '';
+        targetMsgPre.gen_time = '';
+        targetMsgPre.token_count = 1;
+        targetMsgPre.translation = '';
+        recordMessageToSwipeInfo(targetMsgPre, preAllocatedSwipeIdx);
+        appendOrUpdateSingleFloorDom(targetMesIndex, { scrollToBottom: !uiRuntime.userScrolledUpDuringStream, skipMessageUpdatedEvent: true });
+      }
       await tavernEventSource.emit(TAVERN_EVENT_TYPES.GENERATION_STARTED, genType, {}, false);
       const apiMessages = buildTavernApiMessages({ isImpersonate, isContinue, isSwipeRegen, targetMesIndex });
       const activeCredsForHook = resolveTavernApiCredentials();
@@ -20540,19 +20718,21 @@ function buildFallbackCodeFromItem(drinkObj) {
       } else if (isSwipeRegen && targetMesIndex !== null && sess.messages[targetMesIndex]) {
         const targetMsg = sess.messages[targetMesIndex];
         if (!Array.isArray(targetMsg.swipes)) targetMsg.swipes = [targetMsg.mes || ''];
-        const prevSwipeIdx = Math.max(0, Number(targetMsg.swipe_id || 0));
-        recordMessageToSwipeInfo(targetMsg, prevSwipeIdx);
-
-        targetMsg.swipes.push('');
-        const newSwipeIdx = targetMsg.swipes.length - 1;
-        targetMsg.swipe_id = newSwipeIdx;
-        targetMsg.mes = '';
-        targetMsg.reasoning = '';
-        targetMsg.gen_time = '';
-        targetMsg.token_count = 1;
-        targetMsg.translation = '';
-        recordMessageToSwipeInfo(targetMsg, newSwipeIdx);
-        appendOrUpdateSingleFloorDom(targetMesIndex, { scrollToBottom: !uiRuntime.userScrolledUpDuringStream });
+        let newSwipeIdx = preAllocatedSwipeIdx;
+        if (newSwipeIdx < 0 || newSwipeIdx >= targetMsg.swipes.length) {
+          const prevSwipeIdx = Math.max(0, Number(targetMsg.swipe_id || 0));
+          recordMessageToSwipeInfo(targetMsg, prevSwipeIdx);
+          targetMsg.swipes.push('');
+          newSwipeIdx = targetMsg.swipes.length - 1;
+          targetMsg.swipe_id = newSwipeIdx;
+          targetMsg.mes = '';
+          targetMsg.reasoning = '';
+          targetMsg.gen_time = '';
+          targetMsg.token_count = 1;
+          targetMsg.translation = '';
+          recordMessageToSwipeInfo(targetMsg, newSwipeIdx);
+          appendOrUpdateSingleFloorDom(targetMesIndex, { scrollToBottom: !uiRuntime.userScrolledUpDuringStream });
+        }
         startNonStreamFloorTimer(targetMesIndex);
 
         let result;
@@ -20715,7 +20895,8 @@ function buildFallbackCodeFromItem(drinkObj) {
       updateCharacterSpriteLayerOnly();
       const lastFloorBeforeEndEvt = sess && sess.messages.length > 0 ? sess.messages[sess.messages.length - 1] : null;
       const mesBeforeEndEvt = lastFloorBeforeEndEvt ? lastFloorBeforeEndEvt.mes : '';
-      await tavernEventSource.emit(TAVERN_EVENT_TYPES.GENERATION_ENDED, genType);
+      const lastFloorIdxForEndEvt = sess && Array.isArray(sess.messages) ? Math.max(0, sess.messages.length - 1) : 0;
+      await tavernEventSource.emit(TAVERN_EVENT_TYPES.GENERATION_ENDED, lastFloorIdxForEndEvt);
       if (lastFloorBeforeEndEvt && lastFloorBeforeEndEvt.mes !== mesBeforeEndEvt) {
         const curSw = Number(lastFloorBeforeEndEvt.swipe_id || 0);
         if (Array.isArray(lastFloorBeforeEndEvt.swipes)) {

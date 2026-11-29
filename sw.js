@@ -1,5 +1,5 @@
-// Service Worker v32.2 - Push Notifications & Version-Safe Hot Update Cache
-const CACHE_NAME = "ephone-tuk-cache-v32.2";
+// Service Worker v32.3 - Push Notifications & Version-Safe Hot Update Cache
+const CACHE_NAME = "ephone-tuk-cache-v32.3";
 const HOT_UPDATE_CACHE = "ephone-hot-update-bundle-v1";
 
 function extractHtmlVersion(htmlText) {

@@ -2561,7 +2561,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v32.2</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v32.3</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -112953,7 +112953,7 @@ ${specificRules}`;
           }
           if ("serviceWorker" in navigator) {
             navigator.serviceWorker
-              .register("sw.js?v=32.2", { updateViaCache: "none" })
+              .register("sw.js?v=32.3", { updateViaCache: "none" })
               .then((registration) => {
                 registration.update().catch(() => {});
                 console.log(
@@ -113859,46 +113859,113 @@ ${specificRules}`;
                 return out;
               };
 
+              const appFallbackIdbSet = (k, v) => new Promise((resolve) => {
+                try {
+                  const req = indexedDB.open("EPhoneAppVaultFallbackDB", 1);
+                  req.onupgradeneeded = () => {
+                    const db = req.result;
+                    if (!db.objectStoreNames.contains("files")) db.createObjectStore("files");
+                  };
+                  req.onsuccess = () => {
+                    try {
+                      const tx = req.result.transaction("files", "readwrite");
+                      tx.objectStore("files").put(v, k);
+                      tx.oncomplete = () => resolve(true);
+                      tx.onerror = () => resolve(false);
+                    } catch (_) { resolve(false); }
+                  };
+                  req.onerror = () => resolve(false);
+                } catch (_) { resolve(false); }
+              });
+
+              const appFallbackIdbGet = (k) => new Promise((resolve) => {
+                try {
+                  const req = indexedDB.open("EPhoneAppVaultFallbackDB", 1);
+                  req.onupgradeneeded = () => {
+                    const db = req.result;
+                    if (!db.objectStoreNames.contains("files")) db.createObjectStore("files");
+                  };
+                  req.onsuccess = () => {
+                    try {
+                      const tx = req.result.transaction("files", "readonly");
+                      const g = tx.objectStore("files").get(k);
+                      g.onsuccess = () => resolve(typeof g.result === "string" ? g.result : null);
+                      g.onerror = () => resolve(null);
+                    } catch (_) { resolve(null); }
+                  };
+                  req.onerror = () => resolve(null);
+                } catch (_) { resolve(null); }
+              });
+
               const appLocalWriteText = async (relPath, textContent) => {
                 const str = typeof textContent === "string" ? textContent : JSON.stringify(textContent);
+                let wrotePrimary = false;
                 if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.vaultWriteText === "function") {
                   try {
-                    if (window.EPhoneNativeBridge.vaultWriteText(relPath, str)) return true;
+                    if (window.EPhoneNativeBridge.vaultWriteText(relPath, str)) wrotePrimary = true;
                   } catch (_) {}
                 }
-                const { dir, name } = splitRelPath(relPath);
-                if (!name) return false;
-                const dHandle = await getOpfsSubDirHandle(dir, true);
-                if (!dHandle) return false;
-                const fHandle = await dHandle.getFileHandle(name, { create: true });
-                if (typeof fHandle.createWritable === "function") {
-                  const w = await fHandle.createWritable();
-                  await w.write(str);
-                  await w.close();
-                  return true;
+                if (!wrotePrimary) {
+                  try {
+                    const { dir, name } = splitRelPath(relPath);
+                    if (name) {
+                      const dHandle = await getOpfsSubDirHandle(dir, true);
+                      if (dHandle) {
+                        const fHandle = await dHandle.getFileHandle(name, { create: true });
+                        if (typeof fHandle.createWritable === "function") {
+                          const w = await fHandle.createWritable();
+                          await w.write(str);
+                          await w.close();
+                          wrotePrimary = true;
+                        }
+                      }
+                    }
+                  } catch (_) {}
                 }
-                return false;
+                const wroteIdb = await appFallbackIdbSet(String(relPath || "").replace(/^\/+/, ""), str);
+                return wrotePrimary || wroteIdb;
               };
 
               const appLocalReadText = async (relPath) => {
+                const candidates = [];
                 if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.vaultReadText === "function") {
                   try {
                     const txt = window.EPhoneNativeBridge.vaultReadText(relPath);
-                    if (typeof txt === "string" && txt.length > 0) return txt;
+                    if (typeof txt === "string" && txt.length > 0) candidates.push(txt);
                   } catch (_) {}
                 }
                 try {
                   const { dir, name } = splitRelPath(relPath);
-                  if (!name) return null;
-                  const dHandle = await getOpfsSubDirHandle(dir, false);
-                  if (!dHandle) return null;
-                  const fHandle = await dHandle.getFileHandle(name, { create: false });
-                  const file = await fHandle.getFile();
-                  return await file.text();
-                } catch (_) {
-                  return null;
+                  if (name) {
+                    const dHandle = await getOpfsSubDirHandle(dir, false);
+                    if (dHandle) {
+                      const fHandle = await dHandle.getFileHandle(name, { create: false });
+                      const file = await fHandle.getFile();
+                      const opfsTxt = await file.text();
+                      if (typeof opfsTxt === "string" && opfsTxt.length > 0) candidates.push(opfsTxt);
+                    }
+                  }
+                } catch (_) {}
+                try {
+                  const idbTxt = await appFallbackIdbGet(String(relPath || "").replace(/^\/+/, ""));
+                  if (typeof idbTxt === "string" && idbTxt.length > 0) candidates.push(idbTxt);
+                } catch (_) {}
+                if (candidates.length === 0) return null;
+                if (candidates.length === 1) return candidates[0];
+                let bestTxt = candidates[0];
+                let bestTs = 0;
+                for (const c of candidates) {
+                  const m = /"updatedAt"\s*:\s*([0-9]+)/.exec(c);
+                  const ts = m ? Number(m[1]) : 0;
+                  if (ts > bestTs) {
+                    bestTs = ts;
+                    bestTxt = c;
+                  }
                 }
+                return bestTxt;
               };
+              window.__ephoneAppLocalWriteText = appLocalWriteText;
+              window.__ephoneAppLocalReadText = appLocalReadText;
 
               const appLocalWriteBytes = async (relPath, uint8Bytes) => {
                 const bytes = uint8Bytes instanceof Uint8Array ? uint8Bytes : new Uint8Array(uint8Bytes || 0);

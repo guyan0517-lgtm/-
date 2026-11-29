@@ -1,0 +1,108 @@
+{
+  "connectionMode": "reverse_ws",
+  "onebotUrl": "ws://127.0.0.1:3000/api/qqbot/ws",
+  "endpoint": "ws://127.0.0.1:3000/api/qqbot/ws",
+  "accessToken": "",
+  "selfId": "",
+  "nickname": "群控助手",
+  "activeGroupId": "88482026",
+  "mainApi": {
+    "url": "",
+    "apiKey": "",
+    "model": ""
+  },
+  "subApi": {
+    "url": "",
+    "apiKey": "",
+    "model": ""
+  },
+  "accountPresets": [],
+  "privateChats": {},
+  "naiPresets": [],
+  "customStickers": [],
+  "globalPaused": false,
+  "visionCache": {},
+  "groups": {
+    "88482026": {
+      "groupId": "88482026",
+      "groupName": "八月二十二日跑团群",
+      "enabled": true,
+      "mode": "trpg",
+      "debounceSec": 8,
+      "contextLimit": 180,
+      "idleAskMin": 15,
+      "cooldownSec": 5,
+      "autoNaiImage": true,
+      "naiMode": "trpg_every_round",
+      "modImgMode": "auto",
+      "personaId": "",
+      "aiPersona": "你是一位经验丰富、沉稳自然的真人跑团守秘人KP兼群友。说话自然流畅，绝不说教，遇到单人向NPC搭话或独立行动时直接回应对应玩家，遇到全员关键节点时引导大家自然互动。",
+      "customPrompt": "单条消息保持自然分段气泡感，不要长篇大论刷屏；严格区分公开表象与私聊秘密线索。",
+      "tailPromptEnabled": true,
+      "tailPrompt": "每一回合都必须精益求精！你必须端正态度，严禁偷懒缩水！每回合必须在顶级 thinking 字段内用中文一条不漏地彻底自检思维链，绝不能擅自快进剧情。必须严格遵照单回合行动原则与世界书设定，先充分渲染情绪氛围与环境场景细节，再描写人物互动细节。单气泡字数要饱满，切勿为了省事而简写略写，保持细腻深度的文风，每一回合都必须做到最好！",
+      "thoughtChainId": "",
+      "thoughtItems": [
+        {
+          "id": "tc_single",
+          "title": "单人搭话独立回应",
+          "content": "当某位群友单独向NPC搭话或声明独立行动且不牵连他人时，直接引用回复该群友，无需死等全员表态。",
+          "enabled": true
+        },
+        {
+          "id": "tc_bracket",
+          "title": "识别括号场外沟通",
+          "content": "完整阅读群友在括号内发的规则提问、环境确认或场外沟通，及时给出清晰解答。",
+          "enabled": true
+        },
+        {
+          "id": "tc_rp_quiet",
+          "title": "玩家对戏保持安静",
+          "content": "当群友之间正在进行角色扮演对戏且不需要NPC插话时，副API自动判定保持安静不打断。",
+          "enabled": true
+        },
+        {
+          "id": "tc_secret",
+          "title": "单人线秘密发小窗",
+          "content": "遇到专属HO秘密、高难侦查独享线索或单人线剧情时，表面信息发群内，秘密内容通过小窗或单人群私发。",
+          "enabled": true
+        },
+        {
+          "id": "tc_no_godmod",
+          "title": "禁止替群友做决定",
+          "content": "绝不替玩家扮演其角色台词与心理，绝不强行篡改玩家的行动意愿，保持自然真人语气。",
+          "enabled": true
+        }
+      ],
+      "worldBookId": "",
+      "enabledWorldBookIds": [],
+      "stickerCategoryId": "ALL",
+      "moduleId": "",
+      "chapterId": "ALL",
+      "selectedModuleChapterIds": [],
+      "memberRemarks": {
+        "10001": "早川秋",
+        "10002": "佐藤葵"
+      },
+      "playerBindings": [
+        {
+          "qq": "10001",
+          "alias": "",
+          "qqRemark": "早川秋",
+          "slot": "HO1",
+          "cardId": "",
+          "cardName": "早川秋",
+          "persona": "冷静敏锐的刑侦调查员，擅长观察环境细节与审讯推理，性格外冷内热，对异常现象抱有强烈求知欲。"
+        },
+        {
+          "qq": "10002",
+          "alias": "",
+          "qqRemark": "佐藤葵",
+          "slot": "HO2",
+          "cardId": "",
+          "cardName": "佐藤葵",
+          "persona": "温和细心的民俗学研究生，擅长交涉、聆听与古籍查阅，说话礼貌温和，在团队中负责调和气氛与情报整理。"
+        }
+      ]
+    }
+  }
+}
