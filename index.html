@@ -2561,7 +2561,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v31.8</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v31.9</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -112953,7 +112953,7 @@ ${specificRules}`;
           }
           if ("serviceWorker" in navigator) {
             navigator.serviceWorker
-              .register("sw.js?v=31.8", { updateViaCache: "none" })
+              .register("sw.js?v=31.9", { updateViaCache: "none" })
               .then((registration) => {
                 registration.update().catch(() => {});
                 console.log(
@@ -114068,9 +114068,58 @@ ${specificRules}`;
                     } catch (_) {}
                   }
 
-                  // 3. 复制分离存储的数据库表记录与 _index.json 增量聊天分片
+                  // 3. 复制分离存储的数据库表记录与 _index.json 增量聊天分片，并主动探测所有已知聊天室与思维链增量文件
+                  const copiedFoldersSet = new Set();
+                  const copiedRecordsSet = new Set();
+                  const copyIncrementalChatFolderFromTermux = async (folderPathRaw) => {
+                    const folderPath = String(folderPathRaw || "").replace(/^\/+/, "");
+                    if (!folderPath || copiedFoldersSet.has(folderPath)) return;
+                    try {
+                      const metaRes = await origWindowFetch(termuxBase + "/" + folderPath + "/meta.json", { method: "GET", cache: "no-store" });
+                      if (metaRes && metaRes.ok) {
+                        const metaTxt = await metaRes.text();
+                        if (metaTxt && metaTxt.trim().startsWith("{")) {
+                          copiedFoldersSet.add(folderPath);
+                          await appLocalWriteText(folderPath + "/meta.json", metaTxt);
+                          copiedJson++;
+                          const metaObj = JSON.parse(metaTxt);
+                          const msgKeys = Array.isArray(metaObj && metaObj.messageOrder) ? metaObj.messageOrder : [];
+                          const sigKeys = (metaObj && metaObj.messageSigs && typeof metaObj.messageSigs === "object") ? Object.keys(metaObj.messageSigs) : [];
+                          const allMKeys = Array.from(new Set([...msgKeys, ...sigKeys]));
+                          for (const mKey of allMKeys) {
+                            try {
+                              const mRes = await origWindowFetch(termuxBase + "/" + folderPath + "/msg_" + encodeURIComponent(mKey) + ".json", { method: "GET", cache: "no-store" });
+                              if (mRes && mRes.ok) {
+                                const mTxt = await mRes.text();
+                                if (mTxt) {
+                                  await appLocalWriteText(folderPath + "/msg_" + mKey + ".json", mTxt);
+                                  copiedJson++;
+                                }
+                              }
+                            } catch (_) {}
+                          }
+                        }
+                      }
+                    } catch (_) {}
+                  };
+                  const copyIncrementalRecordFromTermux = async (recPathRaw) => {
+                    const cleanRecPath = String(recPathRaw || "").replace(/^\/+/, "");
+                    if (!cleanRecPath || copiedRecordsSet.has(cleanRecPath)) return;
+                    try {
+                      const recRes = await origWindowFetch(termuxBase + "/records/" + encodeURIComponent(cleanRecPath), { method: "GET", cache: "no-store" });
+                      if (recRes && recRes.ok) {
+                        const recTxt = await recRes.text();
+                        if (recTxt && recTxt.trim().startsWith("{")) {
+                          copiedRecordsSet.add(cleanRecPath);
+                          await appLocalWriteText("records/" + cleanRecPath, recTxt);
+                          copiedJson++;
+                        }
+                      }
+                    } catch (_) {}
+                  };
+
                   try {
-                    const idxRes = await origWindowFetch(termuxBase + "/records/_index.json", { method: "GET" });
+                    const idxRes = await origWindowFetch(termuxBase + "/records/_index.json", { method: "GET", cache: "no-store" });
                     if (idxRes && idxRes.ok) {
                       const idxTxt = await idxRes.text();
                       if (idxTxt && idxTxt.trim().length > 2) {
@@ -114081,45 +114130,48 @@ ${specificRules}`;
                           ? Object.entries(idxData.files)
                           : [];
                         for (const [recPath, meta] of idxFiles) {
+                          if (meta && meta.chatFolder) {
+                            await copyIncrementalChatFolderFromTermux(meta.chatFolder);
+                          } else if (recPath) {
+                            await copyIncrementalRecordFromTermux(recPath);
+                          }
+                        }
+                      }
+                    }
+                  } catch (_) {}
+
+                  // 主动根据当前数据库中的聊天室、思维链、世界书、人设 ID 探测 Termux 增量文件夹与记录，防止 _index.json 漏记导致最新两天数据未被复制
+                  try {
+                    if (typeof db !== "undefined") {
+                      if (db.chats) {
+                        const allDbChats = await db.chats.toArray();
+                        for (const c of allDbChats) {
+                          if (!c || c.id === undefined) continue;
+                          const safeId = String(c.id).replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80);
+                          await copyIncrementalChatFolderFromTermux("chats/" + safeId);
+                        }
+                      }
+                      const probeIdsForTable = async (tName, maxNumericId) => {
+                        const idSet = new Set();
+                        for (let n = 1; n <= maxNumericId; n++) idSet.add(String(n));
+                        if (db[tName]) {
                           try {
-                            if (meta && meta.chatFolder) {
-                              const folderPath = String(meta.chatFolder).replace(/^\/+/, "");
-                              const metaRes = await origWindowFetch(termuxBase + "/" + folderPath + "/meta.json", { method: "GET" });
-                              if (metaRes && metaRes.ok) {
-                                const metaTxt = await metaRes.text();
-                                if (metaTxt) {
-                                  await appLocalWriteText(folderPath + "/meta.json", metaTxt);
-                                  copiedJson++;
-                                  const metaObj = JSON.parse(metaTxt);
-                                  const msgKeys = Array.isArray(metaObj && metaObj.messageOrder) ? metaObj.messageOrder : [];
-                                  for (const mKey of msgKeys) {
-                                    try {
-                                      const mRes = await origWindowFetch(termuxBase + "/" + folderPath + "/msg_" + mKey + ".json", { method: "GET" });
-                                      if (mRes && mRes.ok) {
-                                        const mTxt = await mRes.text();
-                                        if (mTxt) {
-                                          await appLocalWriteText(folderPath + "/msg_" + mKey + ".json", mTxt);
-                                          copiedJson++;
-                                        }
-                                      }
-                                    } catch (_) {}
-                                  }
-                                }
-                              }
-                            } else if (recPath) {
-                              const cleanRecPath = String(recPath).replace(/^\/+/, "");
-                              const recRes = await origWindowFetch(termuxBase + "/records/" + cleanRecPath, { method: "GET" });
-                              if (recRes && recRes.ok) {
-                                const recTxt = await recRes.text();
-                                if (recTxt) {
-                                  await appLocalWriteText("records/" + cleanRecPath, recTxt);
-                                  copiedJson++;
-                                }
+                            const rows = await db[tName].toArray();
+                            for (const r of rows) {
+                              if (r && r.id !== undefined) {
+                                const sId = String(r.id).replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80);
+                                if (sId) idSet.add(sId);
                               }
                             }
                           } catch (_) {}
                         }
-                      }
+                        for (const sId of idSet) {
+                          await copyIncrementalRecordFromTermux(tName + "_" + sId + ".json");
+                        }
+                      };
+                      await probeIdsForTable("thoughtChainPresets", 60);
+                      await probeIdsForTable("worldBooks", 40);
+                      await probeIdsForTable("personaPresets", 40);
                     }
                   } catch (_) {}
 
@@ -134037,7 +134089,6 @@ ${specificRules}`;
               if (authRows) authRows.style.display = "none";
               if (folderRow) folderRow.style.display = "flex";
               if (folderDisp) folderDisp.value = "EPhoneVault";
-              try { localStorage.setItem("ephone_app_use_direct_local_vault", "1"); } catch (_) {}
             } else if (mode === "server") {
               try { localStorage.removeItem("ephone_app_use_direct_local_vault"); } catch (_) {}
               if (urlRow) urlRow.style.display = "flex";
@@ -136540,6 +136591,39 @@ ${specificRules}`;
 
             if (!newSet.aiPersona && oldSet.aiPersona) out.settings.aiPersona = oldSet.aiPersona;
             if (!newSet.myPersona && oldSet.myPersona) out.settings.myPersona = oldSet.myPersona;
+            // 保留更新时间更新的绑定思维链与群共享思维链，防止旧备份覆盖新修改的思维链
+            if (oldSet.boundThoughtChainPreset || newSet.boundThoughtChainPreset) {
+              const oldTc = oldSet.boundThoughtChainPreset;
+              const newTc = newSet.boundThoughtChainPreset;
+              if (oldTc && newTc) {
+                const oldTs = Number(oldTc.updatedAt) || 0;
+                const newTs = Number(newTc.updatedAt) || 0;
+                out.settings.boundThoughtChainPreset = oldTs > newTs ? oldTc : newTc;
+              } else {
+                out.settings.boundThoughtChainPreset = newTc || oldTc;
+              }
+            }
+            if (Array.isArray(oldSet.sharedThoughtChains) || Array.isArray(newSet.sharedThoughtChains)) {
+              const oldList = Array.isArray(oldSet.sharedThoughtChains) ? oldSet.sharedThoughtChains : [];
+              const newList = Array.isArray(newSet.sharedThoughtChains) ? newSet.sharedThoughtChains : [];
+              const tcMap = new Map();
+              for (const tc of oldList) {
+                if (!tc || typeof tc !== "object") continue;
+                const key = String(tc.presetId || tc.id || tc.name || "");
+                if (key) tcMap.set(key, tc);
+              }
+              for (const tc of newList) {
+                if (!tc || typeof tc !== "object") continue;
+                const key = String(tc.presetId || tc.id || tc.name || "");
+                if (!key) continue;
+                const prev = tcMap.get(key);
+                if (prev && (Number(prev.updatedAt) || 0) > (Number(tc.updatedAt) || 0)) {
+                  continue;
+                }
+                tcMap.set(key, tc);
+              }
+              out.settings.sharedThoughtChains = Array.from(tcMap.values());
+            }
             if (Array.isArray(oldSet.stickerLibrary) && oldSet.stickerLibrary.length > 0) {
               const newLib = Array.isArray(newSet.stickerLibrary) ? newSet.stickerLibrary : [];
               const libMap = new Map();
@@ -136728,131 +136812,311 @@ ${specificRules}`;
             return out;
           }
 
+          async function captureCurrentDatabaseSnapshotForMerge() {
+            const snap = {
+              chats: [],
+              worldBooks: [],
+              thoughtChainPresets: [],
+              personaPresets: [],
+              userStickers: [],
+              charStickers: [],
+              apiPresets: [],
+            };
+            try {
+              if (typeof db !== "undefined") {
+                const dbChats = db.chats ? await db.chats.toArray() : [];
+                const chatMap = new Map();
+                for (const c of dbChats) {
+                  if (c && c.id !== undefined) chatMap.set(String(c.id), c);
+                }
+                if (typeof state !== "undefined" && state && state.chats && typeof state.chats === "object") {
+                  for (const [cid, memChat] of Object.entries(state.chats)) {
+                    if (!memChat || typeof memChat !== "object") continue;
+                    const existing = chatMap.get(String(cid));
+                    if (existing) {
+                      chatMap.set(String(cid), mergeChatObjectsKeepNewest(existing, memChat));
+                    } else {
+                      chatMap.set(String(cid), memChat);
+                    }
+                  }
+                }
+                snap.chats = Array.from(chatMap.values());
+                if (db.worldBooks) snap.worldBooks = await db.worldBooks.toArray();
+                if (db.thoughtChainPresets) snap.thoughtChainPresets = await db.thoughtChainPresets.toArray();
+                if (db.personaPresets) snap.personaPresets = await db.personaPresets.toArray();
+                if (db.userStickers) snap.userStickers = await db.userStickers.toArray();
+                if (db.charStickers) snap.charStickers = await db.charStickers.toArray();
+                if (db.apiPresets) snap.apiPresets = await db.apiPresets.toArray();
+              }
+            } catch (_) {}
+            return snap;
+          }
+
+          function pickNewestThoughtChainPreset(existingTc, incomingTc) {
+            if (!existingTc) return incomingTc;
+            if (!incomingTc) return existingTc;
+            const existTs = Number(existingTc.updatedAt) || 0;
+            const incTs = Number(incomingTc.updatedAt) || 0;
+            const newer = incTs >= existTs ? incomingTc : existingTc;
+            const older = incTs >= existTs ? existingTc : incomingTc;
+            const merged = { ...older, ...newer, id: existingTc.id !== undefined ? existingTc.id : incomingTc.id };
+            if ((!Array.isArray(merged.entries) || merged.entries.length === 0) && Array.isArray(older.entries) && older.entries.length > 0) {
+              merged.entries = older.entries;
+            }
+            if ((!Array.isArray(merged.groups) || merged.groups.length === 0) && Array.isArray(older.groups) && older.groups.length > 0) {
+              merged.groups = older.groups;
+            }
+            return merged;
+          }
+
           async function mergeNewerSnapshotAndTermuxIntoDb(preImportSnapshot = null) {
             let restoredItemsCount = 0;
-            const cfg = loadVaultConfig();
-            const baseUrl = String(cfg.url || "http://127.0.0.1:8765").replace(/\/+$/, "");
-            const termuxPreReachable = await checkTermuxEndpointReachable(baseUrl, true);
-            if (termuxPreReachable) {
-              await ensureTermuxMediaListSynced(baseUrl, true);
-            }
-
-            // 1. 先将 preImportSnapshot 中比旧备份包更新的会话、世界书、思维链、人设、表情包合并回 db，同时严格保留导入备份中的有效头像
-            if (preImportSnapshot && typeof db !== "undefined") {
+            const prevSuspend = _suspendVaultAutoOffload;
+            _suspendVaultAutoOffload = true;
+            try {
+              const cfg = loadVaultConfig();
+              const baseUrl = String(cfg.url || "http://127.0.0.1:8765").replace(/\/+$/, "");
+              const rawFetch = window.__ephoneOrigWindowFetch || window.fetch.bind(window);
+              let rawTermuxReachable = false;
               try {
-                if (Array.isArray(preImportSnapshot.chats) && preImportSnapshot.chats.length > 0 && db.chats) {
-                  const currentDbChats = await db.chats.toArray();
-                  for (const newerChat of preImportSnapshot.chats) {
-                    if (!newerChat) continue;
-                    const matchedOld = currentDbChats.find(
-                      (c) =>
-                        c &&
-                        (String(c.id) === String(newerChat.id) ||
-                          (c.name && newerChat.name && String(c.name).trim() === String(newerChat.name).trim() && Boolean(c.isGroup) === Boolean(newerChat.isGroup))),
-                    );
-                    if (matchedOld) {
-                      const mergedChat = mergeChatObjectsKeepNewest(matchedOld, newerChat);
-                      await db.chats.put(mergedChat);
-                      restoredItemsCount++;
-                    } else {
-                      await db.chats.put(newerChat);
-                      restoredItemsCount++;
-                    }
-                  }
-                }
-                const mergeTableByIdOrName = async (tableName, rows) => {
-                  if (!Array.isArray(rows) || rows.length === 0 || !db[tableName]) return;
-                  const existing = await db[tableName].toArray();
-                  for (const item of rows) {
-                    if (!item || typeof item !== "object") continue;
-                    const match = existing.find(
-                      (e) =>
-                        e &&
-                        ((item.id !== undefined && String(e.id) === String(item.id)) ||
-                          (item.name && e.name && String(e.name).trim() === String(item.name).trim()) ||
-                          (tableName === "personaPresets" && item.persona && e.persona && String(e.persona).trim() === String(item.persona).trim())),
-                    );
-                    if (match) {
-                      const mergedRow = { ...match, ...item, id: match.id };
-                      if ("avatar" in match || "avatar" in item) {
-                        const bestAva = pickBestMergedAvatar(match.avatar, item.avatar);
-                        if (bestAva) mergedRow.avatar = bestAva;
-                      }
-                      if ("url" in match || "url" in item) {
-                        const bestUrl = pickBestMergedAvatar(match.url || match.dataUrl, item.url || item.dataUrl);
-                        if (bestUrl) mergedRow.url = bestUrl;
-                      }
-                      await db[tableName].put(mergedRow);
-                    } else {
-                      await db[tableName].put(item);
-                    }
-                    restoredItemsCount++;
-                  }
-                };
-                await mergeTableByIdOrName("worldBooks", preImportSnapshot.worldBooks);
-                await mergeTableByIdOrName("thoughtChainPresets", preImportSnapshot.thoughtChainPresets);
-                await mergeTableByIdOrName("personaPresets", preImportSnapshot.personaPresets);
-                await mergeTableByIdOrName("userStickers", preImportSnapshot.userStickers);
-                await mergeTableByIdOrName("charStickers", preImportSnapshot.charStickers);
-                await mergeTableByIdOrName("apiPresets", preImportSnapshot.apiPresets);
-              } catch (e) {
-                console.warn("合并导入前快照异常:", e);
+                const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+                const tid = ctrl ? setTimeout(() => ctrl.abort(), 1500) : null;
+                const pingRes = await rawFetch(baseUrl + "/media-list", {
+                  method: "GET",
+                  cache: "no-store",
+                  signal: ctrl ? ctrl.signal : undefined,
+                });
+                if (tid) clearTimeout(tid);
+                if (pingRes && pingRes.ok) rawTermuxReachable = true;
+              } catch (_) {}
+
+              const termuxPreReachable = rawTermuxReachable || (await checkTermuxEndpointReachable(baseUrl, true));
+              if (termuxPreReachable) {
+                await ensureTermuxMediaListSynced(baseUrl, true);
               }
-            }
 
-            // 2. 从 Termux 本地服务 (qqbot_store.json, qqbot_thoughts_*.json, tavern_store.json) 逆向提取并合并今日最新数据
-            let qqStore = null;
-            let tavernStore = null;
-            const termuxReachable = await checkTermuxEndpointReachable(baseUrl, true);
-            if (termuxReachable) {
-              try {
-                const qRes = await fetch(baseUrl + "/load", { cache: "no-store" });
-                if (qRes && qRes.ok) {
-                  const qTxt = await qRes.text();
-                  if (qTxt && qTxt.trim().startsWith("{")) {
-                    qqStore = JSON.parse(qTxt);
-                  }
+              // 优先从真实的 Termux 服务读取最新增量文件，若 Termux 未开启则回退读取 APP 本地 EPhoneVault 目录
+              const fetchTermuxFirstThenLocal = async (urlStr, opts) => {
+                if (rawTermuxReachable) {
+                  try {
+                    const r = await rawFetch(urlStr, opts);
+                    if (r && r.ok) return r;
+                  } catch (_) {}
                 }
-              } catch (_) {}
-              try {
-                const tRes = await fetch(baseUrl + "/tavern_store.json", { cache: "no-store" });
-                if (tRes && tRes.ok) {
-                  const tTxt = await tRes.text();
-                  if (tTxt && tTxt.trim().startsWith("{")) {
-                    tavernStore = JSON.parse(tTxt);
-                  }
-                }
-              } catch (_) {}
-              // 2.0 读取并合并按单条记录或酒馆式聊天室独立文件夹增量同步到 Termux 的 /records/_index.json
-              if (typeof db !== "undefined") {
+                return await fetch(urlStr, opts);
+              };
+
+              // 1. 先将 preImportSnapshot 中比旧备份包更新的会话、世界书、思维链、人设、表情包合并回 db，同时严格保留导入备份中的有效头像
+              if (preImportSnapshot && typeof db !== "undefined") {
                 try {
-                  const idxRes = await fetch(baseUrl + "/records/_index.json", { cache: "no-store" });
-                  if (idxRes && idxRes.ok) {
-                    const idxData = await idxRes.json();
-                    const fileMap = (idxData && typeof idxData.files === "object" && idxData.files) ? idxData.files : {};
-                    const fileKeys = Object.keys(fileMap);
+                  if (Array.isArray(preImportSnapshot.chats) && preImportSnapshot.chats.length > 0 && db.chats) {
+                    const currentDbChats = await db.chats.toArray();
+                    for (const newerChat of preImportSnapshot.chats) {
+                      if (!newerChat) continue;
+                      const matchedOld = currentDbChats.find(
+                        (c) =>
+                          c &&
+                          (String(c.id) === String(newerChat.id) ||
+                            (c.name && newerChat.name && String(c.name).trim() === String(newerChat.name).trim() && Boolean(c.isGroup) === Boolean(newerChat.isGroup))),
+                      );
+                      if (matchedOld) {
+                        const mergedChat = mergeChatObjectsKeepNewest(matchedOld, newerChat);
+                        await db.chats.put(mergedChat);
+                        restoredItemsCount++;
+                      } else {
+                        await db.chats.put(newerChat);
+                        restoredItemsCount++;
+                      }
+                    }
+                  }
+                  const mergeTableByIdOrName = async (tableName, rows) => {
+                    if (!Array.isArray(rows) || rows.length === 0 || !db[tableName]) return;
+                    const existing = await db[tableName].toArray();
+                    for (const item of rows) {
+                      if (!item || typeof item !== "object") continue;
+                      const match = existing.find(
+                        (e) =>
+                          e &&
+                          ((item.id !== undefined && String(e.id) === String(item.id)) ||
+                            (item.name && e.name && String(e.name).trim() === String(item.name).trim()) ||
+                            (tableName === "personaPresets" && item.persona && e.persona && String(e.persona).trim() === String(item.persona).trim())),
+                      );
+                      if (match) {
+                        let mergedRow;
+                        if (tableName === "thoughtChainPresets") {
+                          mergedRow = pickNewestThoughtChainPreset(match, item);
+                        } else {
+                          const matchTs = Number(match.updatedAt) || 0;
+                          const itemTs = Number(item.updatedAt) || 0;
+                          mergedRow = matchTs > itemTs ? { ...item, ...match, id: match.id } : { ...match, ...item, id: match.id };
+                        }
+                        if ("avatar" in match || "avatar" in item) {
+                          const bestAva = pickBestMergedAvatar(match.avatar, item.avatar);
+                          if (bestAva) mergedRow.avatar = bestAva;
+                        }
+                        if ("url" in match || "url" in item) {
+                          const bestUrl = pickBestMergedAvatar(match.url || match.dataUrl, item.url || item.dataUrl);
+                          if (bestUrl) mergedRow.url = bestUrl;
+                        }
+                        await db[tableName].put(mergedRow);
+                      } else {
+                        await db[tableName].put(item);
+                      }
+                      restoredItemsCount++;
+                    }
+                  };
+                  await mergeTableByIdOrName("worldBooks", preImportSnapshot.worldBooks);
+                  await mergeTableByIdOrName("thoughtChainPresets", preImportSnapshot.thoughtChainPresets);
+                  await mergeTableByIdOrName("personaPresets", preImportSnapshot.personaPresets);
+                  await mergeTableByIdOrName("userStickers", preImportSnapshot.userStickers);
+                  await mergeTableByIdOrName("charStickers", preImportSnapshot.charStickers);
+                  await mergeTableByIdOrName("apiPresets", preImportSnapshot.apiPresets);
+                } catch (e) {
+                  console.warn("合并导入前快照异常:", e);
+                }
+              }
+
+              // 2. 从 Termux 本地服务与 APP 本地目录逆向提取并合并最新增量数据
+              let qqStore = null;
+              let tavernStore = null;
+              const termuxReachable = rawTermuxReachable || (await checkTermuxEndpointReachable(baseUrl, true));
+              if (termuxReachable) {
+                try {
+                  const qRes = await fetchTermuxFirstThenLocal(baseUrl + "/load", { cache: "no-store" });
+                  if (qRes && qRes.ok) {
+                    const qTxt = await qRes.text();
+                    if (qTxt && qTxt.trim().startsWith("{")) {
+                      qqStore = JSON.parse(qTxt);
+                    }
+                  }
+                } catch (_) {}
+                try {
+                  const tRes = await fetchTermuxFirstThenLocal(baseUrl + "/tavern_store.json", { cache: "no-store" });
+                  if (tRes && tRes.ok) {
+                    const tTxt = await tRes.text();
+                    if (tTxt && tTxt.trim().startsWith("{")) {
+                      tavernStore = JSON.parse(tTxt);
+                    }
+                  }
+                } catch (_) {}
+
+                // 2.0 读取并合并增量同步到 Termux 和 APP 本地的 /records/_index.json，并主动探测所有已知聊天室与思维链增量文件
+                if (typeof db !== "undefined") {
+                  try {
+                    const combinedFileMap = {};
+                    if (rawTermuxReachable) {
+                      try {
+                        const rawIdxRes = await rawFetch(baseUrl + "/records/_index.json", { cache: "no-store" });
+                        if (rawIdxRes && rawIdxRes.ok) {
+                          const rawIdxData = await rawIdxRes.json();
+                          if (rawIdxData && typeof rawIdxData.files === "object" && rawIdxData.files) {
+                            Object.assign(combinedFileMap, rawIdxData.files);
+                          }
+                        }
+                      } catch (_) {}
+                    }
+                    try {
+                      const localIdxRes = await fetch(baseUrl + "/records/_index.json", { cache: "no-store" });
+                      if (localIdxRes && localIdxRes.ok) {
+                        const localIdxData = await localIdxRes.json();
+                        if (localIdxData && typeof localIdxData.files === "object" && localIdxData.files) {
+                          for (const [k, v] of Object.entries(localIdxData.files)) {
+                            if (!combinedFileMap[k] || (Number(v?.updatedAt) || 0) > (Number(combinedFileMap[k]?.updatedAt) || 0)) {
+                              combinedFileMap[k] = v;
+                            }
+                          }
+                        }
+                      }
+                    } catch (_) {}
+
+                    // 主动将当前 db.chats 中的所有聊天室加入增量文件夹探测列表，哪怕 _index.json 曾被重置也能直接找回 28-29 号的所有聊天消息
+                    if (db.chats) {
+                      try {
+                        const existingDbChats = await db.chats.toArray();
+                        for (const c of existingDbChats) {
+                          if (!c || c.id === undefined) continue;
+                          const safeId = String(c.id).replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80);
+                          const fKey = `chats_${safeId}.json`;
+                          if (!combinedFileMap[fKey]) {
+                            combinedFileMap[fKey] = {
+                              table: "chats",
+                              id: c.id,
+                              deleted: false,
+                              isIncrementalFolder: true,
+                              chatFolder: `chats/${safeId}`,
+                            };
+                          }
+                        }
+                      } catch (_) {}
+                    }
+
+                    // 主动探测思维链预设表 thoughtChainPresets_1..60 及现有思维链 ID
+                    if (db.thoughtChainPresets) {
+                      try {
+                        const existingTcs = await db.thoughtChainPresets.toArray();
+                        const tcIds = new Set();
+                        for (let n = 1; n <= 40; n++) tcIds.add(n);
+                        for (const tc of existingTcs) {
+                          if (tc && tc.id !== undefined) tcIds.add(tc.id);
+                        }
+                        for (const tid of tcIds) {
+                          const safeId = String(tid).replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80);
+                          const fKey = `thoughtChainPresets_${safeId}.json`;
+                          if (!combinedFileMap[fKey]) {
+                            combinedFileMap[fKey] = {
+                              table: "thoughtChainPresets",
+                              id: tid,
+                              deleted: false,
+                            };
+                          }
+                        }
+                      } catch (_) {}
+                    }
+
+                    const fileKeys = Object.keys(combinedFileMap);
                     for (let fIdx = 0; fIdx < fileKeys.length; fIdx++) {
                       const recPath = fileKeys[fIdx];
-                      const meta = fileMap[recPath];
+                      const meta = combinedFileMap[recPath];
                       if (!recPath || !meta || meta.deleted) continue;
                       const tName = meta.table;
                       if (!tName || !db[tName]) continue;
                       try {
-                        const recObj = await fetchTermuxRecordOrChatFolder(baseUrl, recPath, meta);
+                        let recObj = null;
+                        if (rawTermuxReachable) {
+                          recObj = await fetchTermuxRecordOrChatFolder(baseUrl, recPath, meta, rawFetch);
+                        }
+                        if (!recObj) {
+                          recObj = await fetchTermuxRecordOrChatFolder(baseUrl, recPath, meta, fetch);
+                        }
                         if (!recObj || typeof recObj !== "object") continue;
                         if (tName === "chats" && db.chats) {
-                          const existingChat = recObj.id !== undefined ? await db.chats.get(recObj.id) : null;
+                          let existingChat = null;
+                          if (recObj.id !== undefined) {
+                            existingChat = (await db.chats.get(recObj.id)) || (await db.chats.get(String(recObj.id)));
+                            if (!existingChat && !isNaN(Number(recObj.id))) {
+                              existingChat = await db.chats.get(Number(recObj.id));
+                            }
+                          }
                           if (existingChat) {
                             const mergedC = mergeChatObjectsKeepNewest(existingChat, recObj);
-                            if (Array.isArray(recObj.history)) {
-                              mergedC.history = recObj.history;
-                            }
-                            if (Array.isArray(recObj.mainLineHistory)) {
-                              mergedC.mainLineHistory = recObj.mainLineHistory;
-                            }
                             await db.chats.put(mergedC);
                           } else {
                             await db.chats.put(recObj);
+                          }
+                          restoredItemsCount++;
+                        } else if (tName === "thoughtChainPresets" && db.thoughtChainPresets) {
+                          const allTcs = await db.thoughtChainPresets.toArray();
+                          const matchedTc = allTcs.find(
+                            (t) =>
+                              t &&
+                              ((recObj.id !== undefined && String(t.id) === String(recObj.id)) ||
+                                (recObj.name && t.name && String(t.name).trim() === String(recObj.name).trim())),
+                          );
+                          if (matchedTc) {
+                            const mergedTc = pickNewestThoughtChainPreset(matchedTc, recObj);
+                            await db.thoughtChainPresets.put(mergedTc);
+                          } else {
+                            await db.thoughtChainPresets.put(recObj);
                           }
                           restoredItemsCount++;
                         } else {
@@ -136861,159 +137125,259 @@ ${specificRules}`;
                         }
                       } catch (_) {}
                     }
-                  }
-                } catch (_) {}
+                  } catch (_) {}
+                }
               }
-            }
 
-            // 2A. 恢复并合并 qqbot_store.json 中的群控配置、人设、思维链、表情包、API 与同名群聊记录
-            if (qqStore && typeof qqStore === "object") {
-              const qCfg = qqStore.config || {};
-              const qLogs = qqStore.logs || {};
-              const qMem = qqStore.memory || {};
-              const gMap = qCfg.groups || {};
-              const gIds = Object.keys(gMap);
-              const hasRealQqContent =
-                gIds.some((k) => k !== "88482026") ||
-                Object.keys(qCfg.privateChats || {}).length > 0 ||
-                Boolean(qCfg.mainApi && (qCfg.mainApi.apiKey || qCfg.mainApi.url));
-
-              if (hasRealQqContent) {
+              // 2.1 从已合并的所有聊天室的 settings.boundThoughtChainPreset 与 settings.sharedThoughtChains 中逆向恢复最新的思维链修改
+              if (typeof db !== "undefined" && db.chats && db.thoughtChainPresets) {
                 try {
-                  const snapForLs = {
-                    ...qCfg,
-                    savedAt: Date.now(),
-                  };
-                  localStorage.setItem("tukey_qqbot_persistent_config_v3", JSON.stringify(snapForLs));
-                  restoredItemsCount++;
-                  fetch("/api/qqbot/config", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(qCfg),
-                  }).catch(() => {});
-                } catch (_) {}
-              }
-
-              if (typeof db !== "undefined") {
-                // 恢复 API 配置
-                if (qCfg.mainApi && (qCfg.mainApi.apiKey || qCfg.mainApi.url) && db.apiConfig) {
-                  try {
-                    const curApi = (await db.apiConfig.get("main")) || { id: "main" };
-                    if (!curApi.apiKey && qCfg.mainApi.apiKey) {
-                      curApi.apiKey = qCfg.mainApi.apiKey;
-                      curApi.proxyUrl = qCfg.mainApi.url || curApi.proxyUrl || "";
-                      curApi.model = qCfg.mainApi.model || curApi.model || "";
-                      await db.apiConfig.put(curApi);
-                      restoredItemsCount++;
-                    }
-                  } catch (_) {}
-                }
-
-                // 恢复自定义表情包
-                if (Array.isArray(qCfg.customStickers) && qCfg.customStickers.length > 0 && db.userStickers) {
-                  try {
-                    const existingStks = await db.userStickers.toArray();
-                    for (const stk of qCfg.customStickers) {
-                      if (!stk || !(stk.url || stk.dataUrl)) continue;
-                      const sUrl = stk.url || stk.dataUrl;
-                      const exists = existingStks.some((e) => e && (e.id === stk.id || e.url === sUrl));
-                      if (!exists) {
-                        await db.userStickers.put({
-                          id: stk.id || "stk_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
-                          name: stk.name || stk.meaning || "表情",
-                          url: sUrl,
-                          categoryId: stk.categoryId || "CUSTOM",
-                        });
-                        restoredItemsCount++;
-                      }
-                    }
-                  } catch (_) {}
-                }
-
-                // 遍历所有群聊：提取思维链预设、玩家与AI人设、以及群聊消息并合并到 db.chats
-                const candidateGids = Array.from(new Set([...gIds, "2163069348"]));
-                const existingThoughts = db.thoughtChainPresets ? await db.thoughtChainPresets.toArray() : [];
-                const existingPersonas = db.personaPresets ? await db.personaPresets.toArray() : [];
-                const existingChats = db.chats ? await db.chats.toArray() : [];
-
-                for (const gid of candidateGids) {
-                  const g = gMap[gid];
-                  const safeGid = String(gid).replace(/[^a-zA-Z0-9_-]/g, "_");
-                  let diskThoughts = [];
-                  if (termuxReachable) {
-                    try {
-                      const thRes = await fetch(baseUrl + `/qqbot_thoughts_${safeGid}.json`, { cache: "no-store" });
-                      if (thRes && thRes.ok) {
-                        const thJson = await thRes.json();
-                        if (Array.isArray(thJson)) diskThoughts = thJson;
-                      }
-                    } catch (_) {}
-                  }
-
-                  if (!g && diskThoughts.length === 0) continue;
-                  if (gid === "88482026" && gIds.length > 1 && (!qLogs[gid] || qLogs[gid].length === 0)) {
-                    continue;
-                  }
-
-                  const gName = (g && g.groupName) || "群聊 " + gid;
-
-                  // A. 提取群控中的思维链条目写入 db.thoughtChainPresets
-                  if (g && Array.isArray(g.thoughtItems) && g.thoughtItems.length > 0 && db.thoughtChainPresets) {
-                    const tcName = gName + " 思维链";
-                    const matchedTc = existingThoughts.find(
+                  const allChatsNow = await db.chats.toArray();
+                  const allTcsNow = await db.thoughtChainPresets.toArray();
+                  const upsertThoughtChainFromChatBinding = async (candidateTc) => {
+                    if (!candidateTc || typeof candidateTc !== "object") return;
+                    const hasEntries = Array.isArray(candidateTc.entries) && candidateTc.entries.length > 0;
+                    const hasContent = Boolean(candidateTc.content || candidateTc.headerContent || candidateTc.generalContent);
+                    if (!hasEntries && !hasContent) return;
+                    const targetId = candidateTc.presetId !== undefined ? candidateTc.presetId : candidateTc.id;
+                    const matched = allTcsNow.find(
                       (t) =>
                         t &&
-                        ((g.thoughtChainId && String(t.id) === String(g.thoughtChainId)) ||
-                          t.name === tcName ||
-                          t.name === gName),
+                        ((targetId !== undefined && String(t.id) === String(targetId)) ||
+                          (candidateTc.name && t.name && String(t.name).trim() === String(candidateTc.name).trim())),
                     );
-                    const tcEntries = g.thoughtItems.map((it, idx) => ({
-                      id: String(it.id || "tc_ent_" + idx),
-                      key: it.key || it.title || "条目" + (idx + 1),
-                      title: it.title || it.key || "条目" + (idx + 1),
-                      groupId: it.groupId ? String(it.groupId) : "",
-                      content: String(it.content || ""),
-                      enabled: it.enabled !== false,
-                    }));
-                    const tcObj = {
-                      ...(matchedTc || {}),
-                      name: (matchedTc && matchedTc.name) || tcName,
-                      headerContent: g.thoughtHeaderContent || (matchedTc && matchedTc.headerContent) || "",
-                      generalContent: g.thoughtGeneralContent || (matchedTc && matchedTc.generalContent) || "",
-                      cocContent: g.thoughtCocContent || (matchedTc && matchedTc.cocContent) || "",
-                      groups: Array.isArray(g.thoughtGroups) ? g.thoughtGroups : (matchedTc && matchedTc.groups) || [],
-                      entries: tcEntries,
-                      content: tcEntries.map((e) => `${e.title}：${e.content}`).join("\n"),
-                    };
-                    if (matchedTc && matchedTc.id !== undefined) {
-                      tcObj.id = matchedTc.id;
-                    } else if (g.thoughtChainId && !isNaN(Number(g.thoughtChainId))) {
-                      tcObj.id = Number(g.thoughtChainId);
+                    if (matched) {
+                      const candTs = Number(candidateTc.updatedAt) || 0;
+                      const matchTs = Number(matched.updatedAt) || 0;
+                      if (candTs > matchTs || (!Array.isArray(matched.entries) || matched.entries.length === 0)) {
+                        const updatedTc = {
+                          ...matched,
+                          name: candidateTc.name || matched.name,
+                          headerContent: candidateTc.headerContent !== undefined ? candidateTc.headerContent : matched.headerContent,
+                          generalContent: candidateTc.generalContent !== undefined ? candidateTc.generalContent : matched.generalContent,
+                          cocContent: candidateTc.cocContent !== undefined ? candidateTc.cocContent : matched.cocContent,
+                          groups: Array.isArray(candidateTc.groups) ? candidateTc.groups : matched.groups,
+                          entries: Array.isArray(candidateTc.entries) ? candidateTc.entries : matched.entries,
+                          content: candidateTc.content || matched.content,
+                          updatedAt: Math.max(candTs, matchTs, Date.now()),
+                          id: matched.id,
+                        };
+                        await db.thoughtChainPresets.put(updatedTc);
+                        const idx = allTcsNow.indexOf(matched);
+                        if (idx !== -1) allTcsNow[idx] = updatedTc;
+                        restoredItemsCount++;
+                      }
+                    } else {
+                      const newTc = {
+                        name: candidateTc.name || "恢复的思维链",
+                        headerContent: candidateTc.headerContent || "",
+                        generalContent: candidateTc.generalContent || "",
+                        cocContent: candidateTc.cocContent || "",
+                        groups: Array.isArray(candidateTc.groups) ? candidateTc.groups : [],
+                        entries: Array.isArray(candidateTc.entries) ? candidateTc.entries : [],
+                        content: candidateTc.content || "",
+                        updatedAt: Number(candidateTc.updatedAt) || Date.now(),
+                      };
+                      if (targetId !== undefined && !isNaN(Number(targetId))) {
+                        newTc.id = Number(targetId);
+                      }
+                      await db.thoughtChainPresets.put(newTc);
+                      allTcsNow.push(newTc);
+                      restoredItemsCount++;
                     }
-                    await db.thoughtChainPresets.put(tcObj);
+                  };
+                  for (const c of allChatsNow) {
+                    if (!c || !c.settings) continue;
+                    if (c.settings.boundThoughtChainPreset) {
+                      await upsertThoughtChainFromChatBinding(c.settings.boundThoughtChainPreset);
+                    }
+                    if (Array.isArray(c.settings.sharedThoughtChains)) {
+                      for (const stc of c.settings.sharedThoughtChains) {
+                        await upsertThoughtChainFromChatBinding(stc);
+                      }
+                    }
+                  }
+                } catch (_) {}
+              }
+
+              // 2A. 恢复并合并 qqbot_store.json 中的群控配置、人设、思维链、表情包、API 与同名群聊记录
+              if (qqStore && typeof qqStore === "object") {
+                const qCfg = qqStore.config || {};
+                const qLogs = qqStore.logs || {};
+                const gMap = qCfg.groups || {};
+                const gIds = Object.keys(gMap);
+                const hasRealQqContent =
+                  gIds.some((k) => k !== "88482026") ||
+                  Object.keys(qCfg.privateChats || {}).length > 0 ||
+                  Boolean(qCfg.mainApi && (qCfg.mainApi.apiKey || qCfg.mainApi.url));
+
+                if (hasRealQqContent) {
+                  try {
+                    const snapForLs = {
+                      ...qCfg,
+                      savedAt: Date.now(),
+                    };
+                    localStorage.setItem("tukey_qqbot_persistent_config_v3", JSON.stringify(snapForLs));
                     restoredItemsCount++;
+                    fetch("/api/qqbot/config", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify(qCfg),
+                    }).catch(() => {});
+                  } catch (_) {}
+                }
+
+                if (typeof db !== "undefined") {
+                  // 恢复 API 配置
+                  if (qCfg.mainApi && (qCfg.mainApi.apiKey || qCfg.mainApi.url) && db.apiConfig) {
+                    try {
+                      const curApi = (await db.apiConfig.get("main")) || { id: "main" };
+                      if (!curApi.apiKey && qCfg.mainApi.apiKey) {
+                        curApi.apiKey = qCfg.mainApi.apiKey;
+                        curApi.proxyUrl = qCfg.mainApi.url || curApi.proxyUrl || "";
+                        curApi.model = qCfg.mainApi.model || curApi.model || "";
+                        await db.apiConfig.put(curApi);
+                        restoredItemsCount++;
+                      }
+                    } catch (_) {}
                   }
 
-                  // C. 清理之前误插入到小手机聊天列表里的外部QQ机器人控制台群聊条目，只允许合并原本就属于小手机的同名群聊
-                  if (db.chats) {
+                  // 恢复自定义表情包
+                  if (Array.isArray(qCfg.customStickers) && qCfg.customStickers.length > 0 && db.userStickers) {
                     try {
-                      await db.chats.delete("qqgroup_" + gid);
+                      const existingStks = await db.userStickers.toArray();
+                      for (const stk of qCfg.customStickers) {
+                        if (!stk || !(stk.url || stk.dataUrl)) continue;
+                        const sUrl = stk.url || stk.dataUrl;
+                        const exists = existingStks.some((e) => e && (e.id === stk.id || e.url === sUrl));
+                        if (!exists) {
+                          await db.userStickers.put({
+                            id: stk.id || "stk_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+                            name: stk.name || stk.meaning || "表情",
+                            url: sUrl,
+                            categoryId: stk.categoryId || "CUSTOM",
+                          });
+                          restoredItemsCount++;
+                        }
+                      }
                     } catch (_) {}
+                  }
+
+                  // 遍历所有群聊：提取思维链预设、玩家与AI人设、以及群聊消息并合并到 db.chats
+                  const candidateGids = Array.from(new Set([...gIds, "2163069348"]));
+                  const existingThoughts = db.thoughtChainPresets ? await db.thoughtChainPresets.toArray() : [];
+
+                  for (const gid of candidateGids) {
+                    const g = gMap[gid];
+                    const safeGid = String(gid).replace(/[^a-zA-Z0-9_-]/g, "_");
+                    let diskThoughts = [];
+                    if (termuxReachable) {
+                      try {
+                        const thRes = await fetchTermuxFirstThenLocal(baseUrl + `/qqbot_thoughts_${safeGid}.json`, { cache: "no-store" });
+                        if (thRes && thRes.ok) {
+                          const thJson = await thRes.json();
+                          if (Array.isArray(thJson)) diskThoughts = thJson;
+                        }
+                      } catch (_) {}
+                    }
+
+                    if (!g && diskThoughts.length === 0) continue;
+                    if (gid === "88482026" && gIds.length > 1 && (!qLogs[gid] || qLogs[gid].length === 0)) {
+                      continue;
+                    }
+
+                    const gName = (g && g.groupName) || "群聊 " + gid;
+
+                    // A. 提取群控中的思维链条目写入 db.thoughtChainPresets
+                    if (g && Array.isArray(g.thoughtItems) && g.thoughtItems.length > 0 && db.thoughtChainPresets) {
+                      const tcName = gName + " 思维链";
+                      const matchedTc = existingThoughts.find(
+                        (t) =>
+                          t &&
+                          ((g.thoughtChainId && String(t.id) === String(g.thoughtChainId)) ||
+                            t.name === tcName ||
+                            t.name === gName),
+                      );
+                      const tcEntries = g.thoughtItems.map((it, idx) => ({
+                        id: String(it.id || "tc_ent_" + idx),
+                        key: it.key || it.title || "条目" + (idx + 1),
+                        title: it.title || it.key || "条目" + (idx + 1),
+                        groupId: it.groupId ? String(it.groupId) : "",
+                        content: String(it.content || ""),
+                        enabled: it.enabled !== false,
+                      }));
+                      const tcObj = {
+                        ...(matchedTc || {}),
+                        name: (matchedTc && matchedTc.name) || tcName,
+                        headerContent: g.thoughtHeaderContent || (matchedTc && matchedTc.headerContent) || "",
+                        generalContent: g.thoughtGeneralContent || (matchedTc && matchedTc.generalContent) || "",
+                        cocContent: g.thoughtCocContent || (matchedTc && matchedTc.cocContent) || "",
+                        groups: Array.isArray(g.thoughtGroups) ? g.thoughtGroups : (matchedTc && matchedTc.groups) || [],
+                        entries: tcEntries,
+                        content: tcEntries.map((e) => `${e.title}：${e.content}`).join("\n"),
+                      };
+                      if (matchedTc && matchedTc.id !== undefined) {
+                        tcObj.id = matchedTc.id;
+                      } else if (g.thoughtChainId && !isNaN(Number(g.thoughtChainId))) {
+                        tcObj.id = Number(g.thoughtChainId);
+                      }
+                      await db.thoughtChainPresets.put(tcObj);
+                      restoredItemsCount++;
+                    }
+
+                    // C. 清理之前误插入到小手机聊天列表里的外部QQ机器人控制台群聊条目，只允许合并原本就属于小手机的同名群聊
+                    if (db.chats) {
+                      try {
+                        await db.chats.delete("qqgroup_" + gid);
+                      } catch (_) {}
+                    }
                   }
                 }
               }
-            }
 
-            // 3. 合并完成后，如果当前 Termux 在线，立即将合并后的全量快照同步写入 Termux backup.json
-            if (termuxReachable) {
+              // 3. 将合并后的 db.chats 与 db.thoughtChainPresets 立即同步到内存 state 并刷新界面
               try {
-                const mergedSnapBlob = await buildFullDatabaseSnapshotBlobLowMemory();
-                await fetch(baseUrl + "/backup.json", {
-                  method: "PUT",
-                  headers: { "Content-Type": "application/json; charset=utf-8" },
-                  body: mergedSnapBlob,
-                });
+                if (typeof db !== "undefined" && db.chats && typeof state !== "undefined" && state) {
+                  const latestChats = await db.chats.toArray();
+                  if (!state.chats) state.chats = {};
+                  for (const c of latestChats) {
+                    if (c && c.id !== undefined) {
+                      state.chats[c.id] = c;
+                    }
+                  }
+                  if (typeof renderChatList === "function") {
+                    renderChatList();
+                  }
+                  if (
+                    state.activeChatId !== null &&
+                    state.activeChatId !== undefined &&
+                    document.getElementById("chat-interface-screen")?.classList.contains("active") &&
+                    typeof renderChatInterface === "function"
+                  ) {
+                    renderChatInterface(state.activeChatId);
+                  }
+                }
+                if (typeof window.refreshMashuThoughtChainsCache === "function") {
+                  await window.refreshMashuThoughtChainsCache();
+                }
+                if (typeof renderThoughtChainPresets === "function") {
+                  await renderThoughtChainPresets();
+                }
               } catch (_) {}
+
+              // 4. 合并完成后，如果当前本地存储在线，立即将合并后的全量快照同步写入 backup.json
+              if (termuxReachable) {
+                try {
+                  const mergedSnapBlob = await buildFullDatabaseSnapshotBlobLowMemory();
+                  await fetch(baseUrl + "/backup.json", {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json; charset=utf-8" },
+                    body: mergedSnapBlob,
+                  });
+                } catch (_) {}
+              }
+            } finally {
+              _suspendVaultAutoOffload = prevSuspend;
             }
 
             return restoredItemsCount;
@@ -137142,6 +137506,7 @@ ${specificRules}`;
             const mode = normalizeVaultMode(cfg.mode);
             setVaultInfoText("正在从外部存储读取备份并合并本地最新进度...");
             try {
+              const preRestoreSnapshot = await captureCurrentDatabaseSnapshotForMerge();
               let parsedSnap = null;
               const baseUrl = (cfg.url || "http://127.0.0.1:8765").replace(/\/+$/, "");
               if (mode === "server" || mode === "folder" || mode === "apk") {
@@ -137202,8 +137567,8 @@ ${specificRules}`;
                 await applyFullDatabaseSnapshot(parsedSnap);
               }
 
-              // 无论是否存在 backup.json，均从 Termux 本地实时存储提取并合并最新进度
-              const recoveredCount = await mergeNewerSnapshotAndTermuxIntoDb(null);
+              // 无论是否存在 backup.json，均将当前本地最新进度与 Termux 本地实时增量存储合并回数据库
+              const recoveredCount = await mergeNewerSnapshotAndTermuxIntoDb(preRestoreSnapshot);
               if (!parsedSnap && recoveredCount === 0) {
                 throw new Error("未找到备份文件，请先导入旧备份包或确认 Termux 已连接");
               }
@@ -138946,23 +139311,26 @@ ${specificRules}`;
             return Array.from(refs);
           }
 
-          async function fetchTermuxRecordOrChatFolder(baseUrl, recPath, idxMeta) {
+          async function fetchTermuxRecordOrChatFolder(baseUrl, recPath, idxMeta, customFetchFn) {
+            const fetchFn = typeof customFetchFn === "function" ? customFetchFn : fetch;
             if (idxMeta && idxMeta.isIncrementalFolder && idxMeta.chatFolder) {
               try {
-                const metaRes = await fetch(`${baseUrl}/${idxMeta.chatFolder}/meta.json`, { cache: "no-store" });
+                const metaRes = await fetchFn(`${baseUrl}/${idxMeta.chatFolder}/meta.json`, { cache: "no-store" });
                 if (metaRes && metaRes.ok) {
                   const metaObj = await metaRes.json();
                   if (metaObj && typeof metaObj === "object" && metaObj.chatData && typeof metaObj.chatData === "object") {
                     const chatObj = metaObj.chatData;
                     const order = Array.isArray(metaObj.messageOrder) ? metaObj.messageOrder : [];
+                    const sigKeys = (metaObj.messageSigs && typeof metaObj.messageSigs === "object") ? Object.keys(metaObj.messageSigs) : [];
+                    const allKeys = Array.from(new Set([...order, ...sigKeys]));
                     const loadedHistory = [];
                     const BATCH = 16;
-                    for (let i = 0; i < order.length; i += BATCH) {
-                      const slice = order.slice(i, i + BATCH);
+                    for (let i = 0; i < allKeys.length; i += BATCH) {
+                      const slice = allKeys.slice(i, i + BATCH);
                       const batchMsgs = await Promise.all(
                         slice.map(async (mKey) => {
                           try {
-                            const mr = await fetch(`${baseUrl}/${idxMeta.chatFolder}/msg_${encodeURIComponent(mKey)}.json`, { cache: "no-store" });
+                            const mr = await fetchFn(`${baseUrl}/${idxMeta.chatFolder}/msg_${encodeURIComponent(mKey)}.json`, { cache: "no-store" });
                             if (!mr || !mr.ok) return null;
                             const mObj = await mr.json();
                             if (!mObj || typeof mObj !== "object" || mObj._deleted) return null;
@@ -138982,13 +139350,17 @@ ${specificRules}`;
                 }
               } catch (_) {}
             }
-            const rRes = await fetch(`${baseUrl}/records/${encodeURIComponent(recPath)}`, { cache: "no-store" });
+            const rRes = await fetchFn(`${baseUrl}/records/${encodeURIComponent(recPath)}`, { cache: "no-store" });
             if (!rRes || !rRes.ok) return null;
             return await rRes.json();
           }
 
           async function ensureTermuxRecordsIndexLoaded(baseUrl) {
-            if (_termuxRecordsIndexCache && typeof _termuxRecordsIndexCache.files === "object") {
+            if (
+              _termuxRecordsIndexCache &&
+              _termuxRecordsIndexCache._loadedFromDisk &&
+              typeof _termuxRecordsIndexCache.files === "object"
+            ) {
               return _termuxRecordsIndexCache;
             }
             try {
@@ -138996,12 +139368,18 @@ ${specificRules}`;
               if (r && r.ok) {
                 const d = await r.json();
                 if (d && typeof d === "object" && typeof d.files === "object") {
+                  d._loadedFromDisk = true;
+                  if (_termuxRecordsIndexCache && typeof _termuxRecordsIndexCache.files === "object") {
+                    d.files = { ...d.files, ..._termuxRecordsIndexCache.files };
+                  }
                   _termuxRecordsIndexCache = d;
                   return _termuxRecordsIndexCache;
                 }
               }
             } catch (_) {}
-            _termuxRecordsIndexCache = { updatedAt: Date.now(), files: {} };
+            if (!_termuxRecordsIndexCache || typeof _termuxRecordsIndexCache.files !== "object") {
+              _termuxRecordsIndexCache = { updatedAt: Date.now(), files: {}, _loadedFromDisk: false };
+            }
             return _termuxRecordsIndexCache;
           }
 
@@ -139013,11 +139391,30 @@ ${specificRules}`;
               _termuxRecordsIndexFlushTimer = null;
               if (!cachedTermuxOk || !_termuxRecordsIndexCache) return;
               try {
+                if (!_termuxRecordsIndexCache._loadedFromDisk) {
+                  try {
+                    const r = await fetch(`${baseUrl}/records/_index.json`, { cache: "no-store" });
+                    if (r && r.ok) {
+                      const diskIdx = await r.json();
+                      if (diskIdx && typeof diskIdx.files === "object") {
+                        _termuxRecordsIndexCache.files = {
+                          ...diskIdx.files,
+                          ..._termuxRecordsIndexCache.files,
+                        };
+                        _termuxRecordsIndexCache._loadedFromDisk = true;
+                      }
+                    }
+                  } catch (_) {}
+                }
                 _termuxRecordsIndexCache.updatedAt = Date.now();
+                const payloadToSave = {
+                  updatedAt: _termuxRecordsIndexCache.updatedAt,
+                  files: _termuxRecordsIndexCache.files || {},
+                };
                 await fetch(`${baseUrl}/records/_index.json`, {
                   method: "PUT",
                   headers: { "Content-Type": "application/json; charset=utf-8" },
-                  body: JSON.stringify(_termuxRecordsIndexCache)
+                  body: JSON.stringify(payloadToSave)
                 });
               } catch (_) {}
             }, 1200);
@@ -139082,10 +139479,22 @@ ${specificRules}`;
               }
             }
 
+            const explicitDeletedSet = new Set(
+              Array.isArray(chatObj.settings?.deletedMessageTimestamps)
+                ? chatObj.settings.deletedMessageTimestamps.map((t) => String(t))
+                : []
+            );
             const deletedKeys = [];
             for (const oldKey of folderState.syncedMsgs.keys()) {
               if (!usedKeys.has(oldKey)) {
-                deletedKeys.push(oldKey);
+                const tsMatch = /^t_(\d+)/.exec(String(oldKey));
+                if (tsMatch && explicitDeletedSet.has(tsMatch[1])) {
+                  deletedKeys.push(oldKey);
+                } else {
+                  // 若并非用户主动删除的消息，绝不将磁盘上的新消息分片标记为 _deleted，保留在序列中防止旧快照误删新消息
+                  currentOrder.push(oldKey);
+                  currentSigs[oldKey] = folderState.syncedMsgs.get(oldKey);
+                }
               }
             }
 
@@ -139628,7 +140037,11 @@ ${specificRules}`;
                 transferBtn.textContent = "转存中";
                 updateVaultStatusBadge("转存中", false);
                 try {
-                  // 先从 Termux 合并恢复所有聊天、人设、世界书与全量备份到当前 APP 数据库，再把所有图片、画师串与文件复制到 APP 本地隐藏目录
+                  // 1. 先完整保存当前 APP 数据库中的最新聊天记录、修改过的思维链与世界书快照，绝不允许旧 backup.json 覆盖掉当前最新数据
+                  const preTransferSnapshot = await captureCurrentDatabaseSnapshotForMerge();
+                  try {
+                    localStorage.removeItem("ephone_app_use_direct_local_vault");
+                  } catch (_) {}
                   try {
                     const rawFetch = window.__ephoneOrigWindowFetch || window.fetch.bind(window);
                     const bRes = await rawFetch("http://127.0.0.1:8765/backup.json", { method: "GET", cache: "no-store" });
@@ -139642,12 +140055,18 @@ ${specificRules}`;
                       }
                     }
                   } catch (_) {}
+                  // 2. 立即把转存前的最新快照以及 Termux 中按单条消息和单条记录增量保存的 28-29 号最新聊天与思维链合并回数据库
                   try {
-                    await mergeNewerSnapshotAndTermuxIntoDb(null);
+                    await mergeNewerSnapshotAndTermuxIntoDb(preTransferSnapshot);
                   } catch (_) {}
+                  // 3. 将 Termux 中的所有增量记录、画师串及媒体图片完整复制到 APP 本地隐藏目录 EPhoneVault
                   const res = await window.__ephoneCopyTermuxToAppLocalVault((msg) => {
                     setVaultInfoText(msg);
                   });
+                  // 4. 复制完成后再次执行合并，确保刚复制到本机目录的所有增量聊天分片与思维链预设全部合入当前数据库并刷新界面
+                  try {
+                    await mergeNewerSnapshotAndTermuxIntoDb(preTransferSnapshot);
+                  } catch (_) {}
                   try {
                     if (typeof window.retryNaiTermuxHydrationAndImages === "function") {
                       await window.retryNaiTermuxHydrationAndImages();
@@ -139679,7 +140098,7 @@ ${specificRules}`;
                     } catch (_) {}
                     refreshAllVaultImagesAfterTermuxConnected();
                     await testVaultConnection(true);
-                    const summaryMsg = "已将 " + (res.copiedMedia || 0) + " 个图片与媒体文件、" + (res.copiedJson || 0) + " 份画师串及数据文件复制到 APP 本地隐藏目录 EPhoneVault，Termux 原有文件已完整保留供网页版使用，下次启动 APP 将直接从本机隐藏目录读取";
+                    const summaryMsg = "已将 " + (res.copiedMedia || 0) + " 个图片与媒体文件、" + (res.copiedJson || 0) + " 份画师串及最新增量聊天与思维链复制到 APP 本地隐藏目录 EPhoneVault，最新进度已合并找回";
                     setVaultInfoText(summaryMsg);
                     if (typeof window.showCustomAlert === "function") {
                       window.showCustomAlert("转存完成", summaryMsg);
@@ -139754,10 +140173,14 @@ ${specificRules}`;
 
             hydrateDomVaultImages();
             testVaultConnection(true);
-            setTimeout(() => {
+            setTimeout(async () => {
               hookDatabaseAutoOffload();
               hydrateDomVaultImages();
-            }, 200);
+              // 启动时自动从 Termux 或本机 EPhoneVault 增量目录扫描找回所有最新聊天分片与修改过的思维链并合入数据库
+              try {
+                await mergeNewerSnapshotAndTermuxIntoDb(null);
+              } catch (_) {}
+            }, 400);
 
             let hydrateTimer = null;
             function nodeContainsVaultRef(n) {
