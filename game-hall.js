@@ -4264,7 +4264,7 @@ code, pre {
       Generate: () => triggerCharacterReplyGeneration({ isContinue: false, isSwipeRegen: false }),
       generateQuietPrompt: async (quietPrompt) => {
         const res = await callTavernAiCompletion([{ role: 'user', content: String(quietPrompt || '') }], null, { isBackground: true });
-        return res.rawContent || res.content || res.reasoning || '';
+        return res.content || res.rawContent || '';
       },
       generateRaw: async (opts = {}) => {
         let promptArr = [];
@@ -4286,7 +4286,7 @@ code, pre {
         }
         const reqMax = (opts && typeof opts === 'object') ? Number(opts.responseLength || opts.max_tokens || 8192) : 8192;
         const res = await callTavernAiCompletion(promptArr, null, { isBackground: true, maxTokens: reqMax });
-        return res.rawContent || res.content || res.reasoning || '';
+        return res.content || res.rawContent || '';
       },
       getTokenCount: (text) => estimateTokens(String(text || '')),
       getTokenCountAsync: async (text) => estimateTokens(String(text || '')),
@@ -4800,6 +4800,7 @@ code, pre {
 
     const transportMode = tavernState.apiConfig?.transportMode || 'auto';
     const shouldTryLocalProxy =
+      !isStreamReq &&
       (method === 'POST' || method === 'GET') &&
       transportMode !== 'direct' &&
       typeof window.executeLocalBackendProxyFetch === 'function' &&
@@ -4822,7 +4823,30 @@ code, pre {
       }
     }
 
-    return await doDirectFetchOnce();
+    try {
+      return await doDirectFetchOnce();
+    } catch (directErr) {
+      if (directErr && directErr.name === 'AbortError') throw directErr;
+      if (
+        isStreamReq &&
+        (method === 'POST' || method === 'GET') &&
+        transportMode !== 'direct' &&
+        typeof window.executeLocalBackendProxyFetch === 'function' &&
+        (transportMode === 'local' || (typeof window.isLocalBackendSwitchEnabled === 'function' && window.isLocalBackendSwitchEnabled()))
+      ) {
+        const fallbackLocalRes = await window.executeLocalBackendProxyFetch(
+          url,
+          method,
+          options.headers || {},
+          parsedBody,
+          options.signal,
+          null,
+          transportMode === 'local'
+        );
+        if (fallbackLocalRes) return fallbackLocalRes;
+      }
+      throw directErr;
+    }
   }
 
   function setupSillyTavernGlobalBridge() {
@@ -5003,9 +5027,10 @@ code, pre {
               const reqMaxTokens = (typeof bodyObj.max_tokens === 'number' && bodyObj.max_tokens > 0)
                 ? Math.min(8192, Math.max(256, bodyObj.max_tokens))
                 : 4096;
+              const rawInputMsgs = Array.isArray(bodyObj.messages) ? bodyObj.messages : [];
               const normalizedBackendMsgs = typeof postProcessTavernWireMessages === 'function'
-                ? await postProcessTavernWireMessages(Array.isArray(bodyObj.messages) ? bodyObj.messages : [], { strict: true, placeholders: true })
-                : (Array.isArray(bodyObj.messages) ? bodyObj.messages : []);
+                ? await postProcessTavernWireMessages(rawInputMsgs, { strict: true, placeholders: true })
+                : rawInputMsgs;
               const openAiPayload = {
                 model: bodyObj.model || fallbackCreds.model || 'gpt-4o-mini',
                 messages: normalizedBackendMsgs,
@@ -5023,6 +5048,9 @@ code, pre {
                   }
                 } catch (_) {}
               }
+              if (!Array.isArray(openAiPayload.tools) || openAiPayload.tools.length === 0) {
+                delete openAiPayload.tool_choice;
+              }
               if (typeof openAiPayload.max_tokens === 'number' && openAiPayload.max_tokens > 8192) {
                 openAiPayload.max_tokens = 8192;
               }
@@ -5030,11 +5058,6 @@ code, pre {
               const endpoints = cleanBaseForEp.endsWith('/v1')
                 ? [cleanBaseForEp + '/chat/completions', cleanBaseForEp.replace(/\/v1$/i, '') + '/chat/completions']
                 : [cleanBaseForEp + '/v1/chat/completions', cleanBaseForEp + '/chat/completions'];
-              const headers = {
-                'Content-Type': 'application/json',
-                ...(key ? { 'Authorization': 'Bearer ' + key } : {}),
-                ...(wantStream ? { 'Accept': 'text/event-stream' } : { 'Accept': 'application/json' })
-              };
               const releaseSubKeepAlive = typeof window.acquireBackgroundTaskKeepAlive === 'function'
                 ? window.acquireBackgroundTaskKeepAlive()
                 : null;
@@ -5046,171 +5069,223 @@ code, pre {
                   window.ensureBackgroundKeepAlive();
                 }
               }, 2000);
-              let upstreamRes = null;
-              let lastErr = null;
-              for (let epIdx = 0; epIdx < endpoints.length; epIdx++) {
-                const ep = endpoints[epIdx];
-                try {
-                  if (!wantStream && typeof window.requestLlmapiWithFallback === 'function') {
-                    upstreamRes = await window.requestLlmapiWithFallback(ep, {
-                      method: 'POST',
-                      headers,
-                      body: JSON.stringify(openAiPayload),
-                      signal: init?.signal,
-                      _preserveCallerStream: true,
-                      _preserveCallerMaxTokens: true
-                    });
-                  } else {
-                    upstreamRes = await executeTavernRawFetchWithProxyFallback(ep, {
-                      method: 'POST',
-                      headers,
-                      body: JSON.stringify(openAiPayload),
-                      signal: init?.signal
-                    });
+
+              const sendSubApiRequest = async (payloadToUse) => {
+                const reqHeaders = {
+                  'Content-Type': 'application/json',
+                  ...(key ? { 'Authorization': 'Bearer ' + key } : {}),
+                  ...(payloadToUse.stream ? { 'Accept': 'text/event-stream' } : { 'Accept': 'application/json' })
+                };
+                let resObj = null;
+                let errObj = null;
+                for (let epIdx = 0; epIdx < endpoints.length; epIdx++) {
+                  const ep = endpoints[epIdx];
+                  try {
+                    if (typeof window.requestLlmapiWithFallback === 'function') {
+                      resObj = await window.requestLlmapiWithFallback(ep, {
+                        method: 'POST',
+                        headers: reqHeaders,
+                        body: JSON.stringify(payloadToUse),
+                        signal: init?.signal,
+                        _preserveCallerStream: true,
+                        _preserveCallerMaxTokens: true
+                      });
+                    } else {
+                      resObj = await executeTavernRawFetchWithProxyFallback(ep, {
+                        method: 'POST',
+                        headers: reqHeaders,
+                        body: JSON.stringify(payloadToUse),
+                        signal: init?.signal
+                      });
+                    }
+                    if (resObj && (resObj.status === 404 || resObj.status === 405) && epIdx + 1 < endpoints.length) {
+                      continue;
+                    }
+                    break;
+                  } catch (err) {
+                    if (err && err.name === 'AbortError') throw err;
+                    errObj = err;
                   }
-                  if (upstreamRes && (upstreamRes.status === 404 || upstreamRes.status === 405) && epIdx + 1 < endpoints.length) {
-                    continue;
-                  }
-                  break;
-                } catch (err) {
-                  if (err && err.name === 'AbortError') {
-                    clearInterval(subPulseTimer);
-                    if (typeof releaseSubKeepAlive === 'function') releaseSubKeepAlive();
-                    throw err;
-                  }
-                  lastErr = err;
                 }
-              }
+                return { resObj, errObj };
+              };
+
+              const parseAnyCompletionText = (rawBodyText) => {
+                const trimmedBody = String(rawBodyText || '').replace(/^\s*:[^\r\n]*$/gm, '').trim();
+                let aggContent = '';
+                let aggReasoning = '';
+                if (!trimmedBody) return { cleanContent: '', reasoning: '' };
+
+                if (/^\s*data:\s*/m.test(trimmedBody)) {
+                  const lines = trimmedBody.split(/\r?\n/);
+                  for (const rawLine of lines) {
+                    const line = rawLine.trim();
+                    if (!line.startsWith('data:')) continue;
+                    const dataStr = line.slice(5).trim();
+                    if (!dataStr || dataStr === '[DONE]') continue;
+                    try {
+                      const chunk = JSON.parse(dataStr);
+                      const choice = chunk.choices && chunk.choices[0];
+                      const delta = choice ? (choice.delta || choice.message || {}) : {};
+                      if (typeof delta.content === 'string') aggContent += delta.content;
+                      else if (Array.isArray(delta.content)) {
+                        delta.content.forEach(p => {
+                          if (typeof p === 'string') aggContent += p;
+                          else if (p && (p.type === 'thinking' || p.thinking)) aggReasoning += (p.thinking || p.text || '');
+                          else if (p && p.text) aggContent += p.text;
+                        });
+                      } else if (choice && typeof choice.text === 'string') {
+                        aggContent += choice.text;
+                      } else if (chunk.delta || chunk.content_block || Array.isArray(chunk.content)) {
+                        const dText = chunk.delta?.text || chunk.content_block?.text || chunk.content?.[0]?.text || '';
+                        const dThink = (chunk.delta?.type === 'thinking_delta' ? chunk.delta.thinking : '') || '';
+                        if (dText) aggContent += dText;
+                        if (dThink) aggReasoning += dThink;
+                      } else if (Array.isArray(chunk.candidates) && chunk.candidates[0]?.content?.parts) {
+                        chunk.candidates[0].content.parts.forEach(p => {
+                          if (!p || typeof p.text !== 'string') return;
+                          if (p.thought) aggReasoning += p.text;
+                          else aggContent += p.text;
+                        });
+                      }
+                      if (typeof delta.reasoning_content === 'string') aggReasoning += delta.reasoning_content;
+                      else if (typeof delta.reasoning === 'string') aggReasoning += delta.reasoning;
+                      else if (typeof delta.thinking === 'string') aggReasoning += delta.thinking;
+                    } catch (_) {}
+                  }
+                } else {
+                  let parsedJson = null;
+                  try {
+                    parsedJson = JSON.parse(trimmedBody);
+                  } catch (_) {
+                    const fb = trimmedBody.indexOf('{');
+                    const lb = trimmedBody.lastIndexOf('}');
+                    if (fb !== -1 && lb > fb) {
+                      try { parsedJson = JSON.parse(trimmedBody.slice(fb, lb + 1)); } catch (_) {}
+                    }
+                  }
+                  if (parsedJson && typeof parsedJson === 'object' && !parsedJson.error) {
+                    if (Array.isArray(parsedJson.choices) && parsedJson.choices[0]) {
+                      const ch0 = parsedJson.choices[0];
+                      const msg0 = ch0.message || ch0.delta || {};
+                      if (typeof msg0.content === 'string') {
+                        aggContent = msg0.content;
+                      } else if (Array.isArray(msg0.content)) {
+                        msg0.content.forEach(p => {
+                          if (typeof p === 'string') aggContent += p;
+                          else if (p && (p.type === 'thinking' || p.thinking)) aggReasoning += (p.thinking || p.text || '');
+                          else if (p && p.text) aggContent += p.text;
+                        });
+                      } else if (typeof ch0.text === 'string') {
+                        aggContent = ch0.text;
+                      }
+                      aggReasoning += (msg0.reasoning_content || msg0.reasoning || msg0.thinking || '');
+                    } else if (Array.isArray(parsedJson.content)) {
+                      parsedJson.content.forEach(b => {
+                        if (!b) return;
+                        if (b.type === 'thinking' && (b.thinking || b.text)) aggReasoning += (b.thinking || b.text);
+                        else if (typeof b.text === 'string') aggContent += b.text;
+                        else if (typeof b === 'string') aggContent += b;
+                      });
+                    } else if (Array.isArray(parsedJson.candidates) && parsedJson.candidates[0]?.content?.parts) {
+                      parsedJson.candidates[0].content.parts.forEach(p => {
+                        if (!p || typeof p.text !== 'string') return;
+                        if (p.thought) aggReasoning += p.text;
+                        else aggContent += p.text;
+                      });
+                    } else if (typeof parsedJson.content === 'string') {
+                      aggContent = parsedJson.content;
+                    }
+                  }
+                }
+
+                const stripped = typeof extractReasoningAndCleanReply === 'function'
+                  ? extractReasoningAndCleanReply(aggContent, { hasPrefill: false, isLiveStream: false })
+                  : { cleanReply: aggContent, reasoning: '' };
+                const combinedReasoning = [aggReasoning, stripped.reasoning].filter(Boolean).join('\n\n');
+                let cleanContent = stripped.cleanReply || '';
+                if (!cleanContent && combinedReasoning) {
+                  const strippedFromReasoning = typeof extractReasoningAndCleanReply === 'function'
+                    ? extractReasoningAndCleanReply(combinedReasoning, { hasPrefill: false, isLiveStream: false }).cleanReply
+                    : combinedReasoning;
+                  if (strippedFromReasoning && strippedFromReasoning.includes('{') && strippedFromReasoning.includes('}')) {
+                    cleanContent = strippedFromReasoning;
+                  }
+                }
+                return { cleanContent, reasoning: combinedReasoning };
+              };
+
               try {
+                let { resObj: upstreamRes, errObj: lastErr } = await sendSubApiRequest(openAiPayload);
+                let rawBodyText = upstreamRes ? await readTavernNonStreamBodySafely(upstreamRes).catch(() => '') : '';
+                let extracted = (upstreamRes && upstreamRes.ok) ? parseAnyCompletionText(rawBodyText) : { cleanContent: '', reasoning: '' };
+
+                // If non-streaming or extra parameters failed or returned empty, automatically retry once with minimal compatible streaming payload
+                if (!upstreamRes || !upstreamRes.ok || !extracted.cleanContent) {
+                  const fallbackPayload = {
+                    model: openAiPayload.model,
+                    messages: normalizedBackendMsgs,
+                    temperature: openAiPayload.temperature,
+                    max_tokens: Math.min(4096, reqMaxTokens),
+                    stream: !openAiPayload.stream
+                  };
+                  const retryAttempt = await sendSubApiRequest(fallbackPayload);
+                  if (retryAttempt.resObj && retryAttempt.resObj.ok) {
+                    const retryText = await readTavernNonStreamBodySafely(retryAttempt.resObj).catch(() => '');
+                    const retryExtracted = parseAnyCompletionText(retryText);
+                    if (retryExtracted.cleanContent || !upstreamRes || !upstreamRes.ok) {
+                      upstreamRes = retryAttempt.resObj;
+                      rawBodyText = retryText;
+                      extracted = retryExtracted;
+                    }
+                  }
+                }
+
                 if (!upstreamRes) {
                   return new Response(JSON.stringify({ error: { message: lastErr?.message || '网络连接失败' } }), { status: 502, headers: { 'Content-Type': 'application/json' } });
                 }
-                if (!wantStream && upstreamRes.ok) {
-                  const rawBodyText = await readTavernNonStreamBodySafely(upstreamRes).catch(() => '');
-                  const trimmedBody = rawBodyText.replace(/^\s*:[^\r\n]*$/gm, '').trim();
-                  if (/^\s*data:\s*/m.test(trimmedBody)) {
-                    let aggContent = '';
-                    let aggReasoning = '';
-                    const lines = trimmedBody.split(/\r?\n/);
-                    for (const rawLine of lines) {
-                      const line = rawLine.trim();
-                      if (!line.startsWith('data:')) continue;
-                      const dataStr = line.slice(5).trim();
-                      if (!dataStr || dataStr === '[DONE]') continue;
-                      try {
-                        const chunk = JSON.parse(dataStr);
-                        const choice = chunk.choices && chunk.choices[0];
-                        const delta = choice ? (choice.delta || choice.message || {}) : {};
-                        if (typeof delta.content === 'string') aggContent += delta.content;
-                        else if (Array.isArray(delta.content)) {
-                          delta.content.forEach(p => {
-                            if (typeof p === 'string') aggContent += p;
-                            else if (p && (p.type === 'thinking' || p.thinking)) aggReasoning += (p.thinking || p.text || '');
-                            else if (p && p.text) aggContent += p.text;
-                          });
-                        } else if (choice && typeof choice.text === 'string') {
-                          aggContent += choice.text;
-                        } else if (Array.isArray(chunk.candidates) && chunk.candidates[0]?.content?.parts) {
-                          chunk.candidates[0].content.parts.forEach(p => {
-                            if (!p || typeof p.text !== 'string') return;
-                            if (p.thought) aggReasoning += p.text;
-                            else aggContent += p.text;
-                          });
-                        }
-                        if (typeof delta.reasoning_content === 'string') aggReasoning += delta.reasoning_content;
-                        else if (typeof delta.reasoning === 'string') aggReasoning += delta.reasoning;
-                      } catch (_) {}
-                    }
-                    const finalSseContent = aggContent || aggReasoning;
-                    const synthJson = {
-                      choices: [
-                        {
-                          index: 0,
-                          message: {
-                            role: 'assistant',
-                            content: finalSseContent,
-                            ...(aggReasoning ? { reasoning_content: aggReasoning } : {})
-                          },
-                          finish_reason: 'stop'
-                        }
-                      ]
-                    };
-                    return new Response(JSON.stringify(synthJson), {
-                      status: 200,
-                      headers: { 'Content-Type': 'application/json' }
-                    });
-                  }
-                  try {
-                    let parsedJson = null;
-                    try {
-                      parsedJson = JSON.parse(trimmedBody);
-                    } catch (_) {
-                      const fb = trimmedBody.indexOf('{');
-                      const lb = trimmedBody.lastIndexOf('}');
-                      if (fb !== -1 && lb > fb) {
-                        parsedJson = JSON.parse(trimmedBody.slice(fb, lb + 1));
-                      }
-                    }
-                    if (parsedJson && typeof parsedJson === 'object' && !parsedJson.error) {
-                      let normText = '';
-                      let normReasoning = '';
-                      if (Array.isArray(parsedJson.choices) && parsedJson.choices[0]) {
-                        const ch0 = parsedJson.choices[0];
-                        const msg0 = ch0.message || ch0.delta || {};
-                        if (typeof msg0.content === 'string') {
-                          normText = msg0.content;
-                        } else if (Array.isArray(msg0.content)) {
-                          msg0.content.forEach(p => {
-                            if (typeof p === 'string') normText += p;
-                            else if (p && (p.type === 'thinking' || p.thinking)) normReasoning += (p.thinking || p.text || '');
-                            else if (p && p.text) normText += p.text;
-                          });
-                        } else if (typeof ch0.text === 'string') {
-                          normText = ch0.text;
-                        }
-                        normReasoning += (msg0.reasoning_content || msg0.reasoning || msg0.thinking || '');
-                      } else if (Array.isArray(parsedJson.content)) {
-                        parsedJson.content.forEach(b => {
-                          if (!b) return;
-                          if (b.type === 'thinking' && (b.thinking || b.text)) normReasoning += (b.thinking || b.text);
-                          else if (typeof b.text === 'string') normText += b.text;
-                          else if (typeof b === 'string') normText += b;
-                        });
-                      } else if (Array.isArray(parsedJson.candidates) && parsedJson.candidates[0]?.content?.parts) {
-                        parsedJson.candidates[0].content.parts.forEach(p => {
-                          if (!p || typeof p.text !== 'string') return;
-                          if (p.thought) normReasoning += p.text;
-                          else normText += p.text;
-                        });
-                      } else if (typeof parsedJson.content === 'string') {
-                        normText = parsedJson.content;
-                      }
-                      const finalNormContent = normText || normReasoning;
-                      if (finalNormContent && typeof parsedJson.choices?.[0]?.message?.content !== 'string') {
-                        parsedJson.choices = [
-                          {
-                            index: 0,
-                            message: {
-                              role: 'assistant',
-                              content: finalNormContent,
-                              ...(normReasoning ? { reasoning_content: normReasoning } : {})
-                            },
-                            finish_reason: 'stop'
-                          }
-                        ];
-                        return new Response(JSON.stringify(parsedJson), {
-                          status: 200,
-                          headers: { 'Content-Type': 'application/json' }
-                        });
-                      }
-                    }
-                  } catch (_) {}
-                  return new Response(rawBodyText, {
-                    status: upstreamRes.status,
+
+                if (!upstreamRes.ok) {
+                  return new Response(rawBodyText || JSON.stringify({ error: { message: 'HTTP ' + (upstreamRes.status || 500) } }), {
+                    status: upstreamRes.status || 500,
                     headers: { 'Content-Type': 'application/json' }
                   });
                 }
-                return upstreamRes;
+
+                const finalOutContent = extracted.cleanContent || extracted.reasoning || '';
+                if (wantStream) {
+                  const ssePayload = 'data: ' + JSON.stringify({
+                    choices: [
+                      {
+                        index: 0,
+                        delta: { content: finalOutContent },
+                        finish_reason: 'stop'
+                      }
+                    ]
+                  }) + '\n\ndata: [DONE]\n\n';
+                  return new Response(ssePayload, {
+                    status: 200,
+                    headers: { 'Content-Type': 'text/event-stream; charset=utf-8' }
+                  });
+                }
+
+                const synthJson = {
+                  choices: [
+                    {
+                      index: 0,
+                      message: {
+                        role: 'assistant',
+                        content: finalOutContent,
+                        ...(extracted.reasoning ? { reasoning_content: extracted.reasoning } : {})
+                      },
+                      finish_reason: 'stop'
+                    }
+                  ]
+                };
+                return new Response(JSON.stringify(synthJson), {
+                  status: 200,
+                  headers: { 'Content-Type': 'application/json' }
+                });
               } finally {
                 clearInterval(subPulseTimer);
                 if (typeof releaseSubKeepAlive === 'function') releaseSubKeepAlive();
@@ -7159,7 +7234,7 @@ code, pre {
         }
         const reqMax = (opts && typeof opts === 'object') ? Number(opts.responseLength || opts.max_tokens || 8192) : 8192;
         const res = await callTavernAiCompletion(promptArr, null, { isBackground: true, maxTokens: reqMax });
-        return res.rawContent || res.content || res.reasoning || '';
+        return res.content || res.rawContent || '';
       },
       getVariables: window.getVariables,
       insertOrAssignVariables: window.insertOrAssignVariables,
@@ -14199,6 +14274,11 @@ function buildFallbackCodeFromItem(drinkObj) {
       if (unclosedStdMatch) {
         if (unclosedStdMatch[1].trim()) reasoningChunks.push(unclosedStdMatch[1].trim());
         text = text.slice(0, unclosedStdMatch.index);
+      } else if (options && options.hasPrefill && reasoningChunks.length === 0 && text.trim()) {
+        // When prompt prefill opened a <thinking> block and the closing </thinking> tag has not arrived yet during live streaming,
+        // stream the in-progress reasoning inside the thinking box instead of dumping raw thinking into the main reply body
+        reasoningChunks.push(text.trim());
+        text = '';
       }
     }
 
@@ -14328,7 +14408,7 @@ function buildFallbackCodeFromItem(drinkObj) {
 
     const preset = getActivePreset();
     const isStreamSettingOn = isTavernStreamEnabled();
-    const useStreaming = isStreamSettingOn && typeof onStreamUpdate === 'function';
+    const useStreaming = Boolean(options?.forceStream) || (isStreamSettingOn && (typeof onStreamUpdate === 'function' || isBackground));
     const hasPrefill = detectAssistantReasoningPrefill(messages);
 
     const cleanBase = normalizeTavernBaseUrl(creds.baseUrl);
@@ -14736,8 +14816,9 @@ function buildFallbackCodeFromItem(drinkObj) {
 
       let lastStreamFlushTime = 0;
       const flushLiveDom = (isLive, forceNow = false) => {
+        if (typeof onStreamUpdate !== 'function') return;
         const nowPerf = performance.now();
-        if (isLive && !forceNow && nowPerf - lastStreamFlushTime < 48) {
+        if (isLive && !forceNow && nowPerf - lastStreamFlushTime < 16) {
           return;
         }
         lastStreamFlushTime = nowPerf;
@@ -14866,6 +14947,15 @@ function buildFallbackCodeFromItem(drinkObj) {
       genTime: elapsedSec
     };
     } catch (callErr) {
+      if (isBackground && !useStreaming && !options?._retriedWithStream) {
+        try {
+          return await callTavernAiCompletion(messages, onStreamUpdate, {
+            ...(options || {}),
+            forceStream: true,
+            _retriedWithStream: true
+          });
+        } catch (_) {}
+      }
       try {
         if (typeof markApiCallFail === 'function') {
           markApiCallFail(callErr && callErr.message ? callErr.message : '请求失败');
@@ -19852,8 +19942,8 @@ function buildFallbackCodeFromItem(drinkObj) {
       updateCut(lastDoctype);
     }
 
-    // 2. Check unclosed card status/interactive blocks (e.g. <gourmet_journal>, <chef_newspaper>, <magical_menu>, <Achievement>, <status_block>, <bbs_start>)
-    const blockTags = ['gourmet_journal', 'chef_newspaper', 'magical_menu', 'Achievement', 'status_block', 'status_bar', 'rpg_status', 'bbs_start', 'bbs_end', 'bbs_items', 'bbs_vars', 'bbi_image'];
+    // 2. Check unclosed card status/interactive blocks or style/script blocks
+    const blockTags = ['style', 'script', 'gourmet_journal', 'chef_newspaper', 'magical_menu', 'Achievement', 'status_block', 'status_bar', 'rpg_status', 'bbs_start', 'bbs_end', 'bbs_items', 'bbs_vars', 'bbi_image'];
     for (const tag of blockTags) {
       const openRx = new RegExp('<' + tag + '\\b[^>]*>', 'gi');
       let match;
@@ -19874,21 +19964,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       updateCut(0);
     }
 
-    // 4. Check unclosed generic custom XML/HTML container tags or trailing incomplete '<tag...' at stream tail
-    const standardHtmlTags = new Set(['p', 'br', 'hr', 'img', 'input', 'meta', 'link', 'span', 'strong', 'em', 'b', 'i', 'u', 's', 'q', 'code', 'pre', 'ul', 'ol', 'li', 'table', 'thead', 'tbody', 'tr', 'td', 'th', 'div', 'section', 'article', 'header', 'footer', 'blockquote', 'details', 'summary', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'a', 'button', 'label', 'select', 'option', 'form', 'svg', 'path', 'circle', 'rect', 'line', 'polyline', 'polygon', 'style', 'script', 'html', 'head', 'body', 'iframe', 'audio', 'video', 'source', 'font', 'small', 'sub', 'sup', 'mark', 'del', 'ins', 'ruby', 'rt', 'rp']);
-    const customOpenRx = /<([a-zA-Z][a-zA-Z0-9_-]{2,})\b[^<>]*>/g;
-    let cMatch;
-    while ((cMatch = customOpenRx.exec(text)) !== null) {
-      const tName = cMatch[1];
-      const lowerName = tName.toLowerCase();
-      if (standardHtmlTags.has(lowerName) && lowerName !== 'style' && lowerName !== 'script') continue;
-      if (cMatch[0].endsWith('/>')) continue;
-      const closeTagRx = new RegExp('<\\/' + tName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*>', 'i');
-      if (!closeTagRx.test(text.slice(cMatch.index))) {
-        updateCut(cMatch.index);
-        break;
-      }
-    }
+    // 4. Check trailing incomplete '<tag...' at stream tail
     const trailingHalfTag = text.match(/<[a-zA-Z!/][^>]{0,240}$/);
     if (trailingHalfTag && trailingHalfTag.index !== undefined) {
       updateCut(trailingHalfTag.index);
@@ -20325,7 +20401,6 @@ function buildFallbackCodeFromItem(drinkObj) {
     let currentApiMessages = [];
     let nonStreamWaitTimer = null;
     try {
-      await tavernEventSource.emit(TAVERN_EVENT_TYPES.GENERATION_STARTED, genType, {}, false);
       let bbsAborted = false;
       if (typeof window.bbs_generateInterceptor === 'function') {
         try {
@@ -20348,6 +20423,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         renderTavernChatFloors(false, { scrollToBottom: true });
         return;
       }
+      await tavernEventSource.emit(TAVERN_EVENT_TYPES.GENERATION_STARTED, genType, {}, false);
       const apiMessages = buildTavernApiMessages({ isImpersonate, isContinue, isSwipeRegen, targetMesIndex });
       const activeCredsForHook = resolveTavernApiCredentials();
       const genDataPayload = {

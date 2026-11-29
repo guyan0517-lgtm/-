@@ -2561,7 +2561,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v31.9</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v32.2</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -112953,7 +112953,7 @@ ${specificRules}`;
           }
           if ("serviceWorker" in navigator) {
             navigator.serviceWorker
-              .register("sw.js?v=31.9", { updateViaCache: "none" })
+              .register("sw.js?v=32.2", { updateViaCache: "none" })
               .then((registration) => {
                 registration.update().catch(() => {});
                 console.log(
@@ -114026,8 +114026,9 @@ ${specificRules}`;
                   if (pingRes && pingRes.ok) termuxReachable = true;
                 } catch (_) {}
 
-                // 1. 复制 Termux 中的 JSON 数据文件（包含画师串 nai_collection_store.json、酒馆数据 tavern_store.json、全量备份 backup.json 等）
+                // 1. 复制 Termux 中的 JSON 数据文件（包含小手机核心数据库 ephone_core_store.json、画师串 nai_collection_store.json、酒馆数据 tavern_store.json、全量备份 backup.json 等）
                 const jsonStoreFiles = [
+                  "ephone_core_store.json",
                   "nai_collection_store.json",
                   "tavern_store.json",
                   "qqbot_store.json",
@@ -114037,14 +114038,17 @@ ${specificRules}`;
                 if (termuxReachable) {
                   for (const jf of jsonStoreFiles) {
                     try {
-                      if (typeof onProgress === "function") onProgress("正在复制数据 " + jf);
+                      const targetName = jf === "load" ? "qqbot_store.json" : jf;
                       const r = await origWindowFetch(termuxBase + "/" + jf, { method: "GET" });
                       if (r && r.ok) {
                         const txt = await r.text();
                         if (txt && txt.trim().length > 2) {
-                          const targetName = jf === "load" ? "backup.json" : jf;
-                          await appLocalWriteText(targetName, txt);
-                          copiedJson++;
+                          const existingTxt = await appLocalReadText(targetName);
+                          if (existingTxt !== txt) {
+                            if (typeof onProgress === "function") onProgress("正在同步数据 " + targetName);
+                            await appLocalWriteText(targetName, txt);
+                            copiedJson++;
+                          }
                         }
                       }
                     } catch (_) {}
@@ -114058,8 +114062,10 @@ ${specificRules}`;
                       if (lr && lr.ok) {
                         const lj = await lr.json();
                         const items = Array.isArray(lj && lj.items) ? lj.items : [];
+                        const existingAlbum = await appLocalListFiles(folder);
+                        const existingAlbumSet = new Set(existingAlbum.files || []);
                         for (const item of items) {
-                          if (item && item.id) {
+                          if (item && item.id && !existingAlbumSet.has(item.id + ".json")) {
                             await appLocalWriteText(folder + "/" + item.id + ".json", JSON.stringify(item));
                             copiedJson++;
                           }
@@ -114080,13 +114086,26 @@ ${specificRules}`;
                         const metaTxt = await metaRes.text();
                         if (metaTxt && metaTxt.trim().startsWith("{")) {
                           copiedFoldersSet.add(folderPath);
+                          let localMetaSigs = {};
+                          try {
+                            const prevLocalMetaTxt = await appLocalReadText(folderPath + "/meta.json");
+                            if (prevLocalMetaTxt) {
+                              const prevLocalMeta = JSON.parse(prevLocalMetaTxt);
+                              if (prevLocalMeta && prevLocalMeta.messageSigs && typeof prevLocalMeta.messageSigs === "object") {
+                                localMetaSigs = prevLocalMeta.messageSigs;
+                              }
+                            }
+                          } catch (_) {}
                           await appLocalWriteText(folderPath + "/meta.json", metaTxt);
-                          copiedJson++;
                           const metaObj = JSON.parse(metaTxt);
                           const msgKeys = Array.isArray(metaObj && metaObj.messageOrder) ? metaObj.messageOrder : [];
-                          const sigKeys = (metaObj && metaObj.messageSigs && typeof metaObj.messageSigs === "object") ? Object.keys(metaObj.messageSigs) : [];
+                          const remoteSigs = (metaObj && metaObj.messageSigs && typeof metaObj.messageSigs === "object") ? metaObj.messageSigs : {};
+                          const sigKeys = Object.keys(remoteSigs);
                           const allMKeys = Array.from(new Set([...msgKeys, ...sigKeys]));
                           for (const mKey of allMKeys) {
+                            if (localMetaSigs[mKey] && remoteSigs[mKey] && localMetaSigs[mKey] === remoteSigs[mKey]) {
+                              continue;
+                            }
                             try {
                               const mRes = await origWindowFetch(termuxBase + "/" + folderPath + "/msg_" + encodeURIComponent(mKey) + ".json", { method: "GET", cache: "no-store" });
                               if (mRes && mRes.ok) {
@@ -114205,25 +114224,34 @@ ${specificRules}`;
                     } catch (_) {}
                   }
 
-                  // 4. 复制 Termux 中的所有本地图片与媒体文件到 APP 本地隐藏目录 EPhoneVault/media，且绝不删除 Termux 中的原文件
+                  // 4. 复制 Termux 中的所有本地图片与媒体文件到 APP 本地隐藏目录 EPhoneVault/media，已存在的文件直接跳过绝不重复复制
                   try {
                     const mr = await origWindowFetch(termuxBase + "/media-list", { method: "GET" });
                     if (mr && mr.ok) {
                       const mj = await mr.json();
                       const files = Array.isArray(mj && mj.files) ? mj.files : [];
-                      const total = files.length;
                       const existingLocal = await appLocalListFiles("media");
-                      const existingSet = new Set(existingLocal.files || []);
-                      const BATCH = 4;
-                      for (let i = 0; i < files.length; i += BATCH) {
-                        const slice = files.slice(i, i + BATCH);
+                      const existingSet = new Set();
+                      for (const ef of (existingLocal.files || [])) {
+                        if (!ef) continue;
+                        existingSet.add(ef);
+                        const eStem = String(ef).replace(/\.[a-zA-Z0-9]+$/, "");
+                        if (eStem) {
+                          existingSet.add(eStem);
+                          existingSet.add(eStem + ".epdat");
+                        }
+                      }
+                      const missingFiles = files.filter((fn) => {
+                        if (!fn || fn === ".nomedia") return false;
+                        const stem = String(fn).replace(/\.[a-zA-Z0-9]+$/, "");
+                        return !(existingSet.has(fn) || (stem && existingSet.has(stem)));
+                      });
+                      const totalMissing = missingFiles.length;
+                      const BATCH = 6;
+                      for (let i = 0; i < missingFiles.length; i += BATCH) {
+                        const slice = missingFiles.slice(i, i + BATCH);
                         await Promise.all(
                           slice.map(async (fn) => {
-                            if (!fn) return;
-                            if (existingSet.has(fn)) {
-                              copiedMedia++;
-                              return;
-                            }
                             const candidateUrls = [
                               termuxBase + "/media/" + encodeURIComponent(fn),
                               termuxBase + "/" + encodeURIComponent(fn),
@@ -114244,8 +114272,8 @@ ${specificRules}`;
                             }
                           })
                         );
-                        if (typeof onProgress === "function") {
-                          onProgress("正在复制文件 " + Math.min(i + BATCH, total) + " / " + total);
+                        if (typeof onProgress === "function" && totalMissing > 0) {
+                          onProgress("正在增量复制新文件 " + Math.min(i + BATCH, totalMissing) + " / " + totalMissing);
                         }
                       }
                     }
@@ -114391,8 +114419,10 @@ ${specificRules}`;
                 let relPath = pathname.replace(/^\/+/, "");
                 if (relPath.startsWith("files/")) {
                   relPath = "media/" + relPath.slice("files/".length);
-                } else if (relPath === "full-backup" || relPath === "load" || relPath === "save") {
+                } else if (relPath === "full-backup") {
                   relPath = "backup.json";
+                } else if (relPath === "load" || relPath === "save") {
+                  relPath = "qqbot_store.json";
                 }
 
                 if (method === "DELETE") {
@@ -134244,12 +134274,12 @@ ${specificRules}`;
 
           function isCapacitorApkEnvironment() {
             if (typeof window === "undefined") return false;
-            if (window.Capacitor || window.androidBridge || window.cordova) return true;
+            if (window.Capacitor || window.EPhoneNativeBridge || window.androidBridge || window.cordova) return true;
             const proto = (window.location && window.location.protocol) || "";
             if (proto === "capacitor:" || proto === "file:") return true;
             const host = (window.location && window.location.hostname ? window.location.hostname : "").toLowerCase();
             const port = (window.location && window.location.port) || "";
-            if (host === "localhost" && (!port || port === "80" || port === "443") && proto === "https:") {
+            if (host === "localhost" && (!port || port === "80" || port === "443")) {
               return true;
             }
             return false;
@@ -136880,8 +136910,8 @@ ${specificRules}`;
               let rawTermuxReachable = false;
               try {
                 const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-                const tid = ctrl ? setTimeout(() => ctrl.abort(), 1500) : null;
-                const pingRes = await rawFetch(baseUrl + "/media-list", {
+                const tid = ctrl ? setTimeout(() => ctrl.abort(), 3500) : null;
+                const pingRes = await rawFetch(baseUrl + "/ping", {
                   method: "GET",
                   cache: "no-store",
                   signal: ctrl ? ctrl.signal : undefined,
@@ -136999,6 +137029,116 @@ ${specificRules}`;
                     }
                   }
                 } catch (_) {}
+
+                // 1.9 仅在 APP 端优先读取并合并照抄酒馆 tavern_store.json 机制的 ephone_core_store.json，手机网页版完全保持原有逻辑不启用此机制
+                const isNativeAppEnv = Boolean(
+                  window.EPhoneNativeBridge ||
+                  (window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform()) ||
+                  /Capacitor/i.test(navigator.userAgent || "")
+                );
+                if (isNativeAppEnv && typeof db !== "undefined") {
+                  try {
+                    const coreStoresToMerge = [];
+                    if (rawTermuxReachable) {
+                      try {
+                        const rawCoreRes = await rawFetch(baseUrl + "/ephone_core_store.json", { cache: "no-store" });
+                        if (rawCoreRes && rawCoreRes.ok) {
+                          const rawCoreTxt = await rawCoreRes.text();
+                          if (rawCoreTxt && rawCoreTxt.trim().startsWith("{")) {
+                            coreStoresToMerge.push(JSON.parse(rawCoreTxt));
+                          }
+                        }
+                      } catch (_) {}
+                    }
+                    try {
+                      const localCoreRes = await fetch(baseUrl + "/ephone_core_store.json", { cache: "no-store" });
+                      if (localCoreRes && localCoreRes.ok) {
+                        const localCoreTxt = await localCoreRes.text();
+                        if (localCoreTxt && localCoreTxt.trim().startsWith("{")) {
+                          coreStoresToMerge.push(JSON.parse(localCoreTxt));
+                        }
+                      }
+                    } catch (_) {}
+
+                    for (const coreStore of coreStoresToMerge) {
+                      if (!coreStore || typeof coreStore.tables !== "object" || !coreStore.tables) continue;
+                      const deletedChatsSet = new Set(
+                        Array.isArray(coreStore.deletedChatIds) ? coreStore.deletedChatIds.map((x) => String(x)) : []
+                      );
+                      if (deletedChatsSet.size > 0 && db.chats) {
+                        for (const delCid of deletedChatsSet) {
+                          try {
+                            await db.chats.delete(delCid);
+                            if (!isNaN(Number(delCid))) await db.chats.delete(Number(delCid));
+                          } catch (_) {}
+                        }
+                      }
+                      const cTables = coreStore.tables;
+                      if (Array.isArray(cTables.chats) && cTables.chats.length > 0 && db.chats) {
+                        const curChats = await db.chats.toArray();
+                        for (const diskChat of cTables.chats) {
+                          if (!diskChat || diskChat.id === undefined) continue;
+                          if (deletedChatsSet.has(String(diskChat.id))) continue;
+                          const matched = curChats.find((c) => c && String(c.id) === String(diskChat.id));
+                          if (matched) {
+                            const mergedC = mergeChatObjectsKeepNewest(matched, diskChat);
+                            await db.chats.put(mergedC);
+                          } else {
+                            await db.chats.put(diskChat);
+                          }
+                          restoredItemsCount++;
+                        }
+                      }
+                      const auxTables = [
+                        "thoughtChainPresets",
+                        "worldBooks",
+                        "personaPresets",
+                        "userStickers",
+                        "charStickers",
+                        "apiPresets",
+                        "favorites",
+                        "memories",
+                        "qzoneSettings",
+                        "qzonePosts",
+                        "qzoneAlbums",
+                        "qzonePhotos",
+                        "qzoneFavorites",
+                        "qzoneGroups",
+                        "customAvatarFrames"
+                      ];
+                      for (const tName of auxTables) {
+                        const rows = cTables[tName];
+                        if (!Array.isArray(rows) || rows.length === 0 || !db[tName]) continue;
+                        const existingRows = await db[tName].toArray();
+                        for (const row of rows) {
+                          if (!row || typeof row !== "object") continue;
+                          const matchedRow = existingRows.find(
+                            (e) =>
+                              e &&
+                              ((row.id !== undefined && String(e.id) === String(row.id)) ||
+                                (row.key !== undefined && String(e.key) === String(row.key)) ||
+                                (row.name && e.name && String(e.name).trim() === String(row.name).trim()))
+                          );
+                          if (matchedRow) {
+                            if (tName === "thoughtChainPresets") {
+                              await db.thoughtChainPresets.put(pickNewestThoughtChainPreset(matchedRow, row));
+                            } else {
+                              const mTs = Number(matchedRow.updatedAt) || 0;
+                              const rTs = Number(row.updatedAt) || 0;
+                              const mergedRow = mTs > rTs
+                                ? { ...row, ...matchedRow, id: matchedRow.id !== undefined ? matchedRow.id : row.id }
+                                : { ...matchedRow, ...row, id: matchedRow.id !== undefined ? matchedRow.id : row.id };
+                              await db[tName].put(mergedRow);
+                            }
+                          } else {
+                            await db[tName].put(row);
+                          }
+                          restoredItemsCount++;
+                        }
+                      }
+                    }
+                  } catch (_) {}
+                }
 
                 // 2.0 读取并合并增量同步到 Termux 和 APP 本地的 /records/_index.json，并主动探测所有已知聊天室与思维链增量文件
                 if (typeof db !== "undefined") {
@@ -137364,18 +137504,6 @@ ${specificRules}`;
                   await renderThoughtChainPresets();
                 }
               } catch (_) {}
-
-              // 4. 合并完成后，如果当前本地存储在线，立即将合并后的全量快照同步写入 backup.json
-              if (termuxReachable) {
-                try {
-                  const mergedSnapBlob = await buildFullDatabaseSnapshotBlobLowMemory();
-                  await fetch(baseUrl + "/backup.json", {
-                    method: "PUT",
-                    headers: { "Content-Type": "application/json; charset=utf-8" },
-                    body: mergedSnapBlob,
-                  });
-                } catch (_) {}
-              }
             } finally {
               _suspendVaultAutoOffload = prevSuspend;
             }
@@ -138119,7 +138247,7 @@ ${specificRules}`;
                 const cfg = loadVaultConfig();
                 const baseUrl = String(cfg.url || "http://127.0.0.1:8765").replace(/\/+$/, "");
                 if (cachedTermuxOk || (await checkTermuxEndpointReachable(baseUrl))) {
-                  const termuxJsonPaths = ["/backup.json", "/load", "/tavern_store.json", "/nai_collection_store.json"];
+                  const termuxJsonPaths = ["/ephone_core_store.json", "/backup.json", "/load", "/tavern_store.json", "/nai_collection_store.json"];
                   for (const p of termuxJsonPaths) {
                     try {
                       const r = await fetch(baseUrl + p, { cache: "no-store" });
@@ -139185,6 +139313,9 @@ ${specificRules}`;
                     }
                   } catch (_) {}
                   const res = await origBulkAdd(rows, ...rest);
+                  if (!_suspendVaultAutoOffload) {
+                    scheduleAutoTermuxBackupSave(false);
+                  }
                   return res;
                 };
               }
@@ -139219,6 +139350,9 @@ ${specificRules}`;
                     }
                   } catch (_) {}
                   const res = await origBulkPut(rows, ...rest);
+                  if (!_suspendVaultAutoOffload) {
+                    scheduleAutoTermuxBackupSave(false);
+                  }
                   return res;
                 };
               }
@@ -139313,6 +139447,7 @@ ${specificRules}`;
 
           async function fetchTermuxRecordOrChatFolder(baseUrl, recPath, idxMeta, customFetchFn) {
             const fetchFn = typeof customFetchFn === "function" ? customFetchFn : fetch;
+            let folderChatObj = null;
             if (idxMeta && idxMeta.isIncrementalFolder && idxMeta.chatFolder) {
               try {
                 const metaRes = await fetchFn(`${baseUrl}/${idxMeta.chatFolder}/meta.json`, { cache: "no-store" });
@@ -139345,14 +139480,22 @@ ${specificRules}`;
                       }
                     }
                     chatObj.history = loadedHistory;
-                    return chatObj;
+                    folderChatObj = chatObj;
                   }
                 }
               } catch (_) {}
             }
-            const rRes = await fetchFn(`${baseUrl}/records/${encodeURIComponent(recPath)}`, { cache: "no-store" });
-            if (!rRes || !rRes.ok) return null;
-            return await rRes.json();
+            let flatRecordObj = null;
+            try {
+              const rRes = await fetchFn(`${baseUrl}/records/${encodeURIComponent(recPath)}`, { cache: "no-store" });
+              if (rRes && rRes.ok) {
+                flatRecordObj = await rRes.json();
+              }
+            } catch (_) {}
+            if (folderChatObj && flatRecordObj && typeof mergeChatObjectsKeepNewest === "function") {
+              return mergeChatObjectsKeepNewest(flatRecordObj, folderChatObj);
+            }
+            return folderChatObj || flatRecordObj;
           }
 
           async function ensureTermuxRecordsIndexLoaded(baseUrl) {
@@ -139422,6 +139565,16 @@ ${specificRules}`;
 
           function markSingleRecordDeletedInTermuxIndex(tableName, rawId) {
             try {
+              if (tableName === "chats" && rawId !== undefined) {
+                try {
+                  const delRaw = localStorage.getItem("ephone_deleted_chat_ids_v1");
+                  const delArr = delRaw ? JSON.parse(delRaw) : [];
+                  const delSet = new Set(Array.isArray(delArr) ? delArr.map((x) => String(x)) : []);
+                  delSet.add(String(rawId));
+                  localStorage.setItem("ephone_deleted_chat_ids_v1", JSON.stringify(Array.from(delSet).slice(-500)));
+                } catch (_) {}
+              }
+              scheduleAutoTermuxBackupSave(false);
               const cfg = loadVaultConfig();
               if (!cfg || !cfg.auto || !cachedTermuxOk || !tableName || rawId === undefined) return;
               const safeId = String(rawId).replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80) || "record";
@@ -139566,6 +139719,7 @@ ${specificRules}`;
           function syncSingleRecordToTermuxIncrementally(tableName, rowObj) {
             try {
               if (!tableName || !rowObj || typeof rowObj !== "object") return;
+              scheduleAutoTermuxBackupSave(false);
               const cfg = loadVaultConfig();
               if (!cfg || !cfg.auto || !cachedTermuxOk) return;
               const rawId = rowObj.id !== undefined ? rowObj.id : (rowObj.key !== undefined ? rowObj.key : "main");
@@ -139605,8 +139759,124 @@ ${specificRules}`;
             } catch (_) {}
           }
 
-          function scheduleAutoTermuxBackupSave() {
-            // 已改为按单条记录增量写入 Termux，不再执行30秒全量打包
+          // 仅在 APP 端启用照抄酒馆 performTavernStoreSaveNow / saveTavernStore 的轻量总表自动落盘机制 (ephone_core_store.json)，手机网页版完全不启用
+          let _ephoneCoreStoreDebounceTimer = null;
+          let _ephoneCoreStoreSaving = false;
+          let _ephoneCoreStorePending = false;
+
+          function isNativeAppForCoreStore() {
+            return Boolean(
+              window.EPhoneNativeBridge ||
+              (window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform()) ||
+              /Capacitor/i.test(navigator.userAgent || "")
+            );
+          }
+
+          async function performEphoneCoreStoreSaveNow() {
+            if (!isNativeAppForCoreStore()) return;
+            if (_ephoneCoreStoreSaving) {
+              _ephoneCoreStorePending = true;
+              return;
+            }
+            if (typeof db === "undefined" || !db.chats) return;
+            _ephoneCoreStoreSaving = true;
+            try {
+              const cfg = loadVaultConfig();
+              const baseUrl = String(cfg.url || "http://127.0.0.1:8765").replace(/\/+$/, "");
+              if (!cachedTermuxOk && !(await checkTermuxEndpointReachable(baseUrl, false))) {
+                return;
+              }
+              const chatsArr = await db.chats.toArray();
+              const hasRealChats = Array.isArray(chatsArr) && chatsArr.some(
+                (c) => c && (c.name !== "玛修" || (Array.isArray(c.history) && c.history.length > 0))
+              );
+              // 照抄酒馆防空库反向覆盖保护：若当前内存中是刚初始化的空白默认状态，绝不允许覆盖磁盘上已有的 ephone_core_store.json
+              if (!hasRealChats) {
+                return;
+              }
+              const coreTableNames = [
+                "chats",
+                "thoughtChainPresets",
+                "worldBooks",
+                "personaPresets",
+                "userStickers",
+                "charStickers",
+                "apiPresets",
+                "favorites",
+                "memories",
+                "qzoneSettings",
+                "qzonePosts",
+                "qzoneAlbums",
+                "qzonePhotos",
+                "qzoneFavorites",
+                "qzoneGroups",
+                "customAvatarFrames"
+              ];
+              const tablesPayload = {};
+              for (const tName of coreTableNames) {
+                if (!db[tName]) continue;
+                try {
+                  const rows = tName === "chats" ? chatsArr : await db[tName].toArray();
+                  const cleanRows = JSON.parse(JSON.stringify(rows || []));
+                  restoreVaultRefsInObjectDeep(cleanRows);
+                  tablesPayload[tName] = cleanRows;
+                } catch (_) {}
+              }
+              let deletedChatIds = [];
+              try {
+                const delRaw = localStorage.getItem("ephone_deleted_chat_ids_v1");
+                if (delRaw) {
+                  const parsedDel = JSON.parse(delRaw);
+                  if (Array.isArray(parsedDel)) deletedChatIds = parsedDel;
+                }
+              } catch (_) {}
+
+              const payloadStr = JSON.stringify({
+                version: "32.2",
+                updatedAt: Date.now(),
+                deletedChatIds,
+                tables: tablesPayload
+              });
+              await fetch(`${baseUrl}/ephone_core_store.json`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json; charset=utf-8" },
+                body: payloadStr
+              });
+            } catch (_) {
+            } finally {
+              _ephoneCoreStoreSaving = false;
+              if (_ephoneCoreStorePending) {
+                _ephoneCoreStorePending = false;
+                scheduleAutoTermuxBackupSave(false);
+              }
+            }
+          }
+
+          function scheduleAutoTermuxBackupSave(immediate = false) {
+            if (!isNativeAppForCoreStore()) return;
+            if (_ephoneCoreStoreDebounceTimer) {
+              clearTimeout(_ephoneCoreStoreDebounceTimer);
+              _ephoneCoreStoreDebounceTimer = null;
+            }
+            if (immediate) {
+              performEphoneCoreStoreSaveNow();
+              return;
+            }
+            _ephoneCoreStoreDebounceTimer = setTimeout(() => {
+              _ephoneCoreStoreDebounceTimer = null;
+              performEphoneCoreStoreSaveNow();
+            }, 2500);
+          }
+
+          if (typeof document !== "undefined" && !window._ephoneCoreStoreVisHooked && isNativeAppForCoreStore()) {
+            window._ephoneCoreStoreVisHooked = true;
+            document.addEventListener("visibilitychange", () => {
+              if (document.visibilityState === "hidden" && _ephoneCoreStoreDebounceTimer) {
+                clearTimeout(_ephoneCoreStoreDebounceTimer);
+                _ephoneCoreStoreDebounceTimer = null;
+                performEphoneCoreStoreSaveNow();
+              }
+            });
           }
 
           window.getGlmTranslateConfig = function () {
@@ -140037,11 +140307,9 @@ ${specificRules}`;
                 transferBtn.textContent = "转存中";
                 updateVaultStatusBadge("转存中", false);
                 try {
-                  // 1. 先完整保存当前 APP 数据库中的最新聊天记录、修改过的思维链与世界书快照，绝不允许旧 backup.json 覆盖掉当前最新数据
+                  // 1. 先完整保存当前 APP 数据库中的最新聊天记录、修改过的思维链与世界书快照，严禁调用 table.clear 全表清空覆盖
                   const preTransferSnapshot = await captureCurrentDatabaseSnapshotForMerge();
-                  try {
-                    localStorage.removeItem("ephone_app_use_direct_local_vault");
-                  } catch (_) {}
+                  const hasExistingLocalChats = Array.isArray(preTransferSnapshot.chats) && preTransferSnapshot.chats.length > 0;
                   try {
                     const rawFetch = window.__ephoneOrigWindowFetch || window.fetch.bind(window);
                     const bRes = await rawFetch("http://127.0.0.1:8765/backup.json", { method: "GET", cache: "no-store" });
@@ -140050,20 +140318,20 @@ ${specificRules}`;
                       if (bBlob && bBlob.size > 2) {
                         const parsedSnap = await parseBackupBlobOrFileLowMemory(bBlob);
                         if (parsedSnap && typeof parsedSnap === "object") {
-                          await applyFullDatabaseSnapshot(parsedSnap);
+                          if (!hasExistingLocalChats) {
+                            await applyFullDatabaseSnapshot(parsedSnap);
+                          } else if (parsedSnap.tables && typeof parsedSnap.tables === "object") {
+                            await mergeNewerSnapshotAndTermuxIntoDb(parsedSnap.tables);
+                          }
                         }
                       }
                     }
                   } catch (_) {}
-                  // 2. 立即把转存前的最新快照以及 Termux 中按单条消息和单条记录增量保存的 28-29 号最新聊天与思维链合并回数据库
-                  try {
-                    await mergeNewerSnapshotAndTermuxIntoDb(preTransferSnapshot);
-                  } catch (_) {}
-                  // 3. 将 Termux 中的所有增量记录、画师串及媒体图片完整复制到 APP 本地隐藏目录 EPhoneVault
+                  // 2. 将 Termux 中尚未复制的增量记录、画师串及媒体图片增量复制到 APP 本地隐藏目录 EPhoneVault，已存在的文件直接跳过不重复复制
                   const res = await window.__ephoneCopyTermuxToAppLocalVault((msg) => {
                     setVaultInfoText(msg);
                   });
-                  // 4. 复制完成后再次执行合并，确保刚复制到本机目录的所有增量聊天分片与思维链预设全部合入当前数据库并刷新界面
+                  // 3. 将转存前快照与 Termux 及本机目录中的最新增量聊天分片和思维链预设合入数据库并刷新界面，且绝不反向覆盖 Termux 的 backup.json
                   try {
                     await mergeNewerSnapshotAndTermuxIntoDb(preTransferSnapshot);
                   } catch (_) {}
@@ -140075,8 +140343,6 @@ ${specificRules}`;
                       await window.offloadNaiDedicatedStoreToTermuxSilently();
                     }
                   } catch (_) {}
-                  await runVaultImageOffload(true);
-                  await runVaultBackup(true);
                   if (!res.termuxReachable && (res.totalLocalMediaCount || 0) === 0 && (res.copiedMedia || 0) === 0) {
                     const warnMsg = "当前未检测到开启的 Termux 服务，如果你之前的图片存在 Termux 中，请先打开一次 Termux 再点击转存，把图片完整搬到 APP 本地目录后以后就无需再开 Termux 了";
                     setVaultInfoText(warnMsg);
@@ -140088,17 +140354,11 @@ ${specificRules}`;
                       modeSel.value = "apk";
                       syncVaultModeRows();
                     }
-                    try {
-                      if (typeof window.offloadNaiDedicatedStoreToTermuxSilently === "function") {
-                        await window.offloadNaiDedicatedStoreToTermuxSilently();
-                      }
-                      if (typeof window.retryNaiTermuxHydrationAndImages === "function") {
-                        await window.retryNaiTermuxHydrationAndImages();
-                      }
-                    } catch (_) {}
                     refreshAllVaultImagesAfterTermuxConnected();
                     await testVaultConnection(true);
-                    const summaryMsg = "已将 " + (res.copiedMedia || 0) + " 个图片与媒体文件、" + (res.copiedJson || 0) + " 份画师串及最新增量聊天与思维链复制到 APP 本地隐藏目录 EPhoneVault，最新进度已合并找回";
+                    const summaryMsg = (res.copiedMedia || 0) > 0 || (res.copiedJson || 0) > 0
+                      ? "本次增量新增复制 " + (res.copiedMedia || 0) + " 个新媒体文件、" + (res.copiedJson || 0) + " 份增量数据到 APP 本地目录 EPhoneVault，已存在的 " + (res.totalLocalMediaCount || 0) + " 个文件已自动跳过不重复复制"
+                      : "APP 本地目录 EPhoneVault 中已有全部 " + (res.totalLocalMediaCount || 0) + " 个媒体文件与最新数据，无需重复复制";
                     setVaultInfoText(summaryMsg);
                     if (typeof window.showCustomAlert === "function") {
                       window.showCustomAlert("转存完成", summaryMsg);
@@ -140176,10 +140436,12 @@ ${specificRules}`;
             setTimeout(async () => {
               hookDatabaseAutoOffload();
               hydrateDomVaultImages();
-              // 启动时自动从 Termux 或本机 EPhoneVault 增量目录扫描找回所有最新聊天分片与修改过的思维链并合入数据库
-              try {
-                await mergeNewerSnapshotAndTermuxIntoDb(null);
-              } catch (_) {}
+              // 仅在 APP 端启动时自动从本地目录扫描找回最新聊天分片与修改过的思维链并合入数据库，手机网页版不自动执行
+              if (isNativeAppForCoreStore()) {
+                try {
+                  await mergeNewerSnapshotAndTermuxIntoDb(null);
+                } catch (_) {}
+              }
             }, 400);
 
             let hydrateTimer = null;
