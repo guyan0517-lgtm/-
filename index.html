@@ -2561,7 +2561,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v32.3</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v32.4</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -49988,12 +49988,14 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 "  def _patched_put(s):",
                 "   n = int(s.headers.get('Content-Length', 0)); b = s.rfile.read(n)",
                 "   raw_path = s.path.split('?')[0]",
-                "   if raw_path.startswith('/tuhua-album/') or raw_path.startswith('/shengtu-album/') or raw_path.startswith('/watermark-album/'):",
+                "   if raw_path.startswith('/tuhua-album/') or raw_path.startswith('/shengtu-album/') or raw_path.startswith('/watermark-album/') or raw_path.startswith('/sibanshiji-album/'):",
                 "    is_wm = raw_path.startswith('/watermark-album/')",
+                "    is_sbsj = raw_path.startswith('/sibanshiji-album/')",
                 "    if raw_path.startswith('/tuhua-album/'): prefix_len = len('/tuhua-album/')",
                 "    elif raw_path.startswith('/shengtu-album/'): prefix_len = len('/shengtu-album/')",
+                "    elif is_sbsj: prefix_len = len('/sibanshiji-album/')",
                 "    else: prefix_len = len('/watermark-album/')",
-                "    album_name = '水印' if is_wm else '徒花'",
+                "    album_name = '水印' if is_wm else ('四半世纪' if is_sbsj else '徒花')",
                 "    fname = os.path.basename(urllib.request.unquote(raw_path[prefix_len:])) or ('clean.jpg' if is_wm else 'NAI_Image.png')",
                 "    album_dir = _get_album_dir(album_name)",
                 "    os.makedirs(album_dir, exist_ok=True)",
@@ -50004,13 +50006,13 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 "    p = os.path.join(album_dir, fname)",
                 "    with open(p, 'wb') as f: f.write(b)",
                 "    threading.Thread(target=_scan_album_file, args=(p, album_name), daemon=True).start()",
-                "    out = b'WATERMARK_ALBUM_OK' if is_wm else b'TUHUA_ALBUM_OK'",
+                "    out = b'WATERMARK_ALBUM_OK' if is_wm else (b'SIBANSHIJI_ALBUM_OK' if is_sbsj else b'TUHUA_ALBUM_OK')",
                 "    s.send_response(200); s._c(len(out)); s.end_headers(); s.wfile.write(out); return",
                 "   rel = urllib.request.unquote(raw_path.lstrip('/'))",
                 "   p = os.path.abspath(os.path.join(root_dir, rel)); os.makedirs(os.path.dirname(p), exist_ok=True)",
                 "   with open(p, 'wb') as f: f.write(b)",
-                "   if '/DCIM/徒花/' in p or '/DCIM/生图/' in p or '/DCIM/水印/' in p:",
-                "    an = '水印' if '/DCIM/水印/' in p else '徒花'",
+                "   if '/DCIM/徒花/' in p or '/DCIM/生图/' in p or '/DCIM/水印/' in p or '/DCIM/四半世纪/' in p:",
+                "    an = '水印' if '/DCIM/水印/' in p else ('四半世纪' if '/DCIM/四半世纪/' in p else '徒花')",
                 "    threading.Thread(target=_scan_album_file, args=(p, an), daemon=True).start()",
                 "   s.send_response(200); s._c(2); s.end_headers(); s.wfile.write(b'ok')",
                 "  m.H.do_PUT = _patched_put",
@@ -50048,12 +50050,13 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           }
           window.ensureTermuxWatermarkAlbumHotPatched = ensureTermuxWatermarkAlbumHotPatched;
 
-          // 将图片直接写入手机系统图库的独立相册分类（/sdcard/DCIM/水印 或 /sdcard/DCIM/徒花），水印与三击下载完全共用同一套保存逻辑
+          // 将图片直接写入手机系统图库的独立相册分类（/sdcard/DCIM/水印、/sdcard/DCIM/徒花 或 /sdcard/DCIM/四半世纪），水印与三击下载完全共用同一套保存逻辑
           async function saveCleanedBlobToWatermarkAlbum(blob, blobUrl, filename, targetAlbumName, dataUrlForNative) {
             const isTuhua = targetAlbumName === "徒花";
-            const albumName = isTuhua ? "徒花" : "水印";
-            const routePrefix = isTuhua ? "tuhua-album" : "watermark-album";
-            const expectedAck = isTuhua ? "TUHUA_ALBUM_OK" : "WATERMARK_ALBUM_OK";
+            const isSibanshiji = targetAlbumName === "四半世纪";
+            const albumName = isSibanshiji ? "四半世纪" : (isTuhua ? "徒花" : "水印");
+            const routePrefix = isSibanshiji ? "sibanshiji-album" : (isTuhua ? "tuhua-album" : "watermark-album");
+            const expectedAck = isSibanshiji ? "SIBANSHIJI_ALBUM_OK" : (isTuhua ? "TUHUA_ALBUM_OK" : "WATERMARK_ALBUM_OK");
             const mimeType = (blob && blob.type) ? blob.type : (String(filename || "").toLowerCase().endsWith(".png") ? "image/png" : "image/jpeg");
 
             // 1. 若处于已配备原生图库桥接的安卓 APP 内，优先通过原生 MediaStore 写入系统图库对应相册分类（DCIM/徒花 或 DCIM/水印）
@@ -60364,9 +60367,11 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           const pureImgCard = bubble.querySelector('.chat-module-pure-image-card');
           if (pureImgCard) {
             pureImgCard.onclick = (e) => {
+              const imgInside = pureImgCard.querySelector('img');
+              if (imgInside && e.target === imgInside) return;
               e.stopPropagation();
               const src = msg.imageUrl || msg.content;
-              if (src && typeof openImageViewer === 'function') openImageViewer(src);
+              if (src && typeof openImageViewer === 'function') openImageViewer(src, '四半世纪');
             };
           }
 
@@ -60490,10 +60495,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
                 const imgEl = slot.querySelector('img');
                 if (imgEl) {
-                  imgEl.onclick = (e) => {
-                    e.stopPropagation();
-                    if (typeof openImageViewer === 'function') openImageViewer(img.dataUrl);
-                  };
+                  imgEl.classList.add('chat-image');
                 }
               } catch (err) {
                 console.warn("加载模组插图失败:", err);
@@ -129562,13 +129564,27 @@ ${specificRules}`;
           } catch (_) {}
         }, 1200);
 
-        // 下载图片的核心函数：完全复用「水印」图库保存逻辑，统一写入手机图库「徒花」独立相册文件夹（/sdcard/DCIM/徒花）
-        async function downloadImage(imageSrc, filename, imgElement) {
+        // 下载图片的核心函数：完全复用「水印」图库保存逻辑，生图工作台写入「徒花」（/sdcard/DCIM/徒花），聊天与其余位置写入「四半世纪」（/sdcard/DCIM/四半世纪）
+        async function downloadImage(imageSrc, filename, imgElement, customAlbumName) {
           try {
             const safeFilename = String(filename || `NAI_Image_${Date.now()}.png`).trim();
+            const isFromNaiStudio =
+              customAlbumName === "徒花" ||
+              (!customAlbumName &&
+                imgElement &&
+                (imgElement.id === "mod-nai-gen-result-img" ||
+                  imgElement.id === "mod-nai-inspect-preview-img" ||
+                  imgElement.classList?.contains("mod-nai-specimen-img") ||
+                  imgElement.classList?.contains("mod-nai-col-edit-sq-img") ||
+                  Boolean(imgElement.closest && imgElement.closest("#mod-nai-col-detail-img-stage, #mod-nai-col-edit-sq-preview, #mod-nai-studio-modal")) ||
+                  (imgElement.id === "image-viewer-img" && imgElement.getAttribute("data-viewer-album") === "徒花")));
+            const targetAlbum = customAlbumName || (isFromNaiStudio ? "徒花" : "四半世纪");
             let resolvedData = null;
             try {
-              resolvedData = await resolveImageSrcToBlobAndDataUrl(imageSrc, imgElement);
+              const srcToResolve =
+                (imgElement && imgElement.getAttribute && imgElement.getAttribute("data-vault-ref")) ||
+                imageSrc;
+              resolvedData = await resolveImageSrcToBlobAndDataUrl(srcToResolve, imgElement);
             } catch (_) {}
 
             if (
@@ -129581,12 +129597,12 @@ ${specificRules}`;
                 resolvedData.blob,
                 tempBlobUrl,
                 safeFilename,
-                "徒花",
+                targetAlbum,
                 resolvedData.dataUrl
               );
               if (saveMode === "album") {
                 try { URL.revokeObjectURL(tempBlobUrl); } catch (_) {}
-                showDownloadToast("已存入图库「徒花」", "success");
+                showDownloadToast(`已存入图库「${targetAlbum}」`, "success");
                 return;
               }
               setTimeout(() => {
@@ -129742,53 +129758,81 @@ ${specificRules}`;
         document.addEventListener(
           "click",
           function (e) {
-            const target = e.target;
+            const pathArr = typeof e.composedPath === "function" ? e.composedPath() : [];
+            const rawTarget = (pathArr.length > 0 && pathArr[0] && pathArr[0].tagName) ? pathArr[0] : e.target;
+            if (!rawTarget) return;
+            const target = rawTarget.tagName === "IMG"
+              ? rawTarget
+              : (rawTarget.closest ? rawTarget.closest("img") : null);
+            if (!target || target.tagName !== "IMG") return;
 
-            // 检查是否是支持三击下载的图片（聊天图片、生图台结果图、收藏夹详情图、编辑预览图、检查器预览图、全屏预览图）
-            const isNaiPanelPreviewImg =
-              target.tagName === "IMG" &&
-              (target.id === "mod-nai-gen-result-img" ||
-                target.id === "mod-nai-inspect-preview-img" ||
-                target.id === "image-viewer-img" ||
-                target.classList.contains("mod-nai-specimen-img") ||
-                target.classList.contains("mod-nai-col-edit-sq-img") ||
-                Boolean(target.closest("#mod-nai-col-detail-img-stage")) ||
-                Boolean(target.closest("#mod-nai-col-edit-sq-preview")));
-            const isChatImage =
-              target.tagName === "IMG" &&
+            // 检查是否是生图工作台内的预览图（存入「徒花」相册）
+            const isNaiStudioOnlyImg =
+              target.id === "mod-nai-gen-result-img" ||
+              target.id === "mod-nai-inspect-preview-img" ||
+              target.classList.contains("mod-nai-specimen-img") ||
+              target.classList.contains("mod-nai-col-edit-sq-img") ||
+              Boolean(target.closest && target.closest("#mod-nai-col-detail-img-stage, #mod-nai-col-edit-sq-preview, #mod-nai-studio-modal"));
+            const isViewerImg = target.id === "image-viewer-img";
+            const isNaiPanelPreviewImg = isNaiStudioOnlyImg || isViewerImg;
+
+            const isExcludedSmallUiImg =
+              target.classList.contains("avatar") ||
+              target.classList.contains("chat-avatar") ||
+              target.classList.contains("user-avatar") ||
+              target.classList.contains("sticker-image") ||
+              target.classList.contains("icon") ||
+              target.classList.contains("app-icon-img") ||
+              target.classList.contains("dock-icon-img") ||
+              Boolean(target.closest && target.closest(".mesAvatarWrapper, .avatar, .chat-avatar, .sticker-item, .emoji-picker, .app-icon, .dock-item"));
+
+            const isInsideShadowSlot = pathArr.some(
+              (node) => node && node.nodeType === 1 && (node.hasAttribute?.("data-bbi-slot") || node.id === "bbi-app-host")
+            );
+
+            const isChatOrModuleImage =
+              !isExcludedSmallUiImg &&
               (isNaiPanelPreviewImg ||
+                isInsideShadowSlot ||
                 target.classList.contains("realimag-image") ||
                 target.classList.contains("naiimag-image") ||
                 target.classList.contains("chat-image") ||
+                target.classList.contains("ai-generated-image") ||
+                target.classList.contains("tavern-md-img") ||
                 target.classList.contains("essence-preview-img") ||
-                (target.closest(".message-bubble") &&
-                  !target.classList.contains("avatar") &&
-                  !target.classList.contains("sticker-image") &&
-                  !target.classList.contains("icon")));
+                Boolean(
+                  target.closest &&
+                    target.closest(
+                      ".message-bubble, #chat-messages, .chat-module-pure-image-card, .chat-module-inline-img-card, .horror-revealed-img, .mes_text, .tavern-floor-attached-images, #weibo-screen, #forum-screen, #lovers-space-screen, #date-screen, #taobao-screen, #chat-location-rich-popup"
+                    )
+                ));
 
-            if (isChatImage && target.src && !target.src.includes("KYr2qRCK")) {
+            if (isChatOrModuleImage && (target.src || target.getAttribute("data-vault-ref")) && !String(target.src || "").includes("KYr2qRCK")) {
+              const targetAlbum = isNaiStudioOnlyImg || (isViewerImg && target.getAttribute("data-viewer-album") === "徒花")
+                ? "徒花"
+                : "四半世纪";
               const rect = target.getBoundingClientRect();
-              const cornerWidth = Math.min(54, Math.max(28, rect.width * 0.3));
-              const cornerHeight = Math.min(54, Math.max(28, rect.height * 0.3));
+              const cornerWidth = Math.min(48, Math.max(24, rect.width * 0.25));
+              const cornerHeight = Math.min(48, Math.max(24, rect.height * 0.25));
               const isEditCropImage =
                 target.id === "image-viewer-img" ||
                 target.classList.contains("mod-nai-col-edit-sq-img") ||
-                Boolean(target.closest("#mod-nai-col-edit-img-stage")) ||
-                Boolean(target.closest("#mod-nai-folder-edit-img-stage")) ||
-                Boolean(target.closest("#mod-nai-col-edit-sq-preview"));
+                Boolean(target.closest && target.closest("#mod-nai-col-edit-img-stage, #mod-nai-folder-edit-img-stage, #mod-nai-col-edit-sq-preview"));
               const isCornerClick =
                 !isEditCropImage &&
+                rect.width >= 90 &&
+                rect.height >= 90 &&
                 e.clientX >= rect.right - cornerWidth &&
                 e.clientY >= rect.bottom - cornerHeight;
 
-              // 如果点击的是右下角透明区域，立即展开全屏预览
+              // 如果点击的是右下角区域，立即展开全屏预览
               if (isCornerClick) {
                 clickCount = 0;
                 lastClickedElement = null;
                 if (clickTimer) clearTimeout(clickTimer);
                 e.preventDefault();
                 e.stopPropagation();
-                openImageViewer(target.src);
+                openImageViewer(target.currentSrc || target.src, targetAlbum);
                 return;
               }
 
@@ -129805,7 +129849,7 @@ ${specificRules}`;
               }
 
               // 如果达到三击，触发下载
-              if (clickCount === 3) {
+              if (clickCount >= 3) {
                 clickCount = 0;
                 lastClickedElement = null;
 
@@ -129814,19 +129858,19 @@ ${specificRules}`;
 
                 addVisualFeedback(target);
 
-                const imageSrc = target.src;
+                const imageSrc = target.getAttribute("data-vault-ref") || target.currentSrc || target.src;
                 if (!imageSrc || imageSrc === "about:blank") {
                   showDownloadToast("图片加载中，请稍后重试", "error");
                   return;
                 }
 
                 const filename = generateFilename(target);
-                downloadImage(imageSrc, filename, target);
+                downloadImage(imageSrc, filename, target, targetAlbum);
               } else {
                 clickTimer = setTimeout(() => {
                   clickCount = 0;
                   lastClickedElement = null;
-                }, 400);
+                }, 550);
               }
             }
           },
@@ -129839,13 +129883,16 @@ ${specificRules}`;
 
       // 全屏图片展开预览器与下载逻辑
       let currentViewingImageSrc = null;
+      let currentViewingImageAlbum = "四半世纪";
 
-      function openImageViewer(src) {
+      function openImageViewer(src, albumName) {
         if (!src || src.includes("KYr2qRCK") || src === "about:blank") return;
         const modal = document.getElementById("image-viewer-modal");
         const img = document.getElementById("image-viewer-img");
         if (!modal || !img) return;
         currentViewingImageSrc = src;
+        currentViewingImageAlbum = albumName || "四半世纪";
+        img.setAttribute("data-viewer-album", currentViewingImageAlbum);
         img.src = src;
         modal.style.display = "flex";
         void modal.offsetWidth;
@@ -129892,7 +129939,8 @@ ${specificRules}`;
           downloadBtn.addEventListener("click", (e) => {
             e.stopPropagation();
             if (!currentViewingImageSrc) return;
-            downloadImage(currentViewingImageSrc, `preview_image_${Date.now()}.png`);
+            const viewerImg = document.getElementById("image-viewer-img");
+            downloadImage(currentViewingImageSrc, `preview_image_${Date.now()}.png`, viewerImg, currentViewingImageAlbum);
           });
         }
 
@@ -141616,7 +141664,7 @@ ${specificRules}`;
                 } catch (_) {}
               }
 
-              const CLOUD_PREVIEW_ORIGIN = "https://ais-pre-jncx7f2rmkbdifintcphgk-643613065540.asia-southeast1.run.app";
+              const CLOUD_PREVIEW_ORIGIN = "https://ais-pre-2jfhlhjgfdgbq5ac2vpk6m-764623873601.asia-southeast1.run.app";
               let liveCloudIndexHtml = "";
               let liveCloudVer = 0;
               try {

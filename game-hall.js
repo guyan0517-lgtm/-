@@ -1996,14 +1996,65 @@ code, pre {
     return mutated;
   }
 
+  function extractRawJsonPatchArraysFromText(rawStr) {
+    const str = String(rawStr || '');
+    const results = [];
+    const patchRx = /<(?:JSONPatch|json_patch)>([\s\S]*?)<\/(?:JSONPatch|json_patch)>/gi;
+    let pm;
+    while ((pm = patchRx.exec(str)) !== null) {
+      if (pm[1] && pm[1].trim()) results.push(pm[1]);
+    }
+    if (results.length > 0) return results;
+    if (/"op"\s*:\s*"(?:replace|add|remove|move|copy|test|delta|insert)"/i.test(str) && /"path"\s*:\s*"\//i.test(str)) {
+      const cleaned = str
+        .replace(/```(?:json|js|javascript|jsonpatch)?/gi, '')
+        .replace(/^\s*\/\/.*$/gm, '')
+        .trim();
+      let searchFrom = 0;
+      while (searchFrom < cleaned.length) {
+        const startIdx = cleaned.indexOf('[', searchFrom);
+        if (startIdx === -1) break;
+        let depth = 0;
+        let inStr = false;
+        let esc = false;
+        let endIdx = -1;
+        for (let i = startIdx; i < cleaned.length; i++) {
+          const ch = cleaned[i];
+          if (esc) { esc = false; continue; }
+          if (ch === '\\') { esc = true; continue; }
+          if (ch === '"') { inStr = !inStr; continue; }
+          if (inStr) continue;
+          if (ch === '[') depth++;
+          else if (ch === ']') {
+            depth--;
+            if (depth === 0) {
+              endIdx = i;
+              break;
+            }
+          }
+        }
+        if (endIdx > startIdx) {
+          const slice = cleaned.slice(startIdx, endIdx + 1);
+          if (/"op"\s*:/i.test(slice) && /"path"\s*:/i.test(slice)) {
+            results.push(slice);
+          }
+          searchFrom = endIdx + 1;
+        } else {
+          break;
+        }
+      }
+    }
+    return results;
+  }
+
   function parseAndApplyJsonPatchBlocks(rawStr, targetObj) {
     if (!rawStr || typeof rawStr !== 'string' || !targetObj || typeof targetObj !== 'object') return false;
     let mutated = false;
-    const patchRx = /<JSONPatch>([\s\S]*?)<\/JSONPatch>/gi;
-    let pm;
-    while ((pm = patchRx.exec(rawStr)) !== null) {
-      const inner = String(pm[1] || '')
-        .replace(/```(?:json|js|javascript)?/gi, '')
+    const candidates = extractRawJsonPatchArraysFromText(rawStr);
+    for (const rawBlock of candidates) {
+      const inner = String(rawBlock || '')
+        .replace(/```(?:json|js|javascript|jsonpatch)?/gi, '')
+        .replace(/^\s*\/\/.*$/gm, '')
         .replace(/,\s*([\]}])/g, '$1')
         .trim();
       if (!inner) continue;
@@ -2043,7 +2094,7 @@ code, pre {
     const body = blockMatch ? blockMatch[1] : rawText;
     let changed = false;
 
-    if (/<JSONPatch>/i.test(body)) {
+    if (/<(?:JSONPatch|json_patch)>/i.test(body) || (/"op"\s*:/i.test(body) && /"path"\s*:\s*"\//i.test(body))) {
       if (parseAndApplyJsonPatchBlocks(body, statDataObj)) {
         changed = true;
       }
@@ -5306,27 +5357,6 @@ code, pre {
                 let rawBodyText = upstreamRes ? await readTavernNonStreamBodySafely(upstreamRes).catch(() => '') : '';
                 let extracted = (upstreamRes && upstreamRes.ok) ? parseAnyCompletionText(rawBodyText) : { cleanContent: '', reasoning: '' };
 
-                // If non-streaming or extra parameters failed or returned empty, automatically retry once with minimal compatible streaming payload
-                if (!upstreamRes || !upstreamRes.ok || !extracted.cleanContent) {
-                  const fallbackPayload = {
-                    model: openAiPayload.model,
-                    messages: normalizedBackendMsgs,
-                    temperature: openAiPayload.temperature,
-                    max_tokens: Math.min(4096, reqMaxTokens),
-                    stream: !openAiPayload.stream
-                  };
-                  const retryAttempt = await sendSubApiRequest(fallbackPayload);
-                  if (retryAttempt.resObj && retryAttempt.resObj.ok) {
-                    const retryText = await readTavernNonStreamBodySafely(retryAttempt.resObj).catch(() => '');
-                    const retryExtracted = parseAnyCompletionText(retryText);
-                    if (retryExtracted.cleanContent || !upstreamRes || !upstreamRes.ok) {
-                      upstreamRes = retryAttempt.resObj;
-                      rawBodyText = retryText;
-                      extracted = retryExtracted;
-                    }
-                  }
-                }
-
                 if (!upstreamRes) {
                   return new Response(JSON.stringify({ error: { message: lastErr?.message || '网络连接失败' } }), { status: 502, headers: { 'Content-Type': 'application/json' } });
                 }
@@ -6218,10 +6248,13 @@ code, pre {
     const applyMvuUpdateVariableBlock = (rawText, statDataTarget) => {
       if (!rawText || !statDataTarget || typeof statDataTarget !== 'object') return false;
       const blocks = [];
-      const rx = /<(?:UpdateVariable|updatevariable)>([\s\S]*?)<\/(?:UpdateVariable|updatevariable)>/gi;
+      const rx = /<(?:UpdateVariable|updatevariable|Update|update_variable|JSONPatch|json_patch)>([\s\S]*?)<\/(?:UpdateVariable|updatevariable|Update|update_variable|JSONPatch|json_patch)>/gi;
       let m;
       while ((m = rx.exec(String(rawText))) !== null) {
         if (m[1] && m[1].trim()) blocks.push(m[1]);
+      }
+      if (blocks.length === 0 && /"op"\s*:\s*"(?:replace|add|remove|move|copy|test|delta|insert)"/i.test(String(rawText)) && /"path"\s*:\s*"\//i.test(String(rawText))) {
+        blocks.push(String(rawText));
       }
       if (blocks.length === 0) return false;
       let mutated = false;
@@ -6285,7 +6318,7 @@ code, pre {
         return s;
       };
       for (const block of blocks) {
-        if (/<JSONPatch>/i.test(block)) {
+        if (/<(?:JSONPatch|json_patch)>/i.test(block) || (/"op"\s*:/i.test(block) && /"path"\s*:\s*"\//i.test(block))) {
           if (parseAndApplyJsonPatchBlocks(block, statDataTarget)) {
             mutated = true;
           }
@@ -6423,6 +6456,7 @@ code, pre {
     };
 
     const resolveVarStoreByOpts = (opts) => {
+      ensureCardStptPreloadAndInitialVars();
       if (opts && opts.type === 'global') return getGlobalVariablesStore();
       if (opts && opts.type === 'message') {
         const sess = getActiveChatSession();
@@ -6473,8 +6507,11 @@ code, pre {
             targetMsg.data.variables.stat_data = {};
           }
           applyActiveMvuSchemaToStatData(targetMsg.data.variables.stat_data);
-          if (targetMsg.mes && /<(?:UpdateVariable|updatevariable)>/i.test(targetMsg.mes)) {
-            applyMvuUpdateVariableBlock(targetMsg.mes, targetMsg.data.variables.stat_data);
+          for (let p = 0; p <= idx; p++) {
+            const mText = msgs[p] && msgs[p].mes;
+            if (mText && (/<(?:UpdateVariable|updatevariable|Update|update_variable|JSONPatch|json_patch)>/i.test(mText) || (/"op"\s*:/i.test(mText) && /"path"\s*:\s*"\//i.test(mText)))) {
+              applyMvuUpdateVariableBlock(mText, targetMsg.data.variables.stat_data);
+            }
           }
           targetMsg.variables[swipeIdx] = targetMsg.data.variables;
           return targetMsg.data.variables;
@@ -8671,7 +8708,12 @@ code, pre {
       .replace(
         /if\s*\(\s*!target\s*\)\s*\{\s*if\s*\(\s*!audio\.paused\s*\)\s*audio\.pause\(\)\s*;\s*statusMusicUrl\s*=\s*['"]['"]\s*;\s*statusMusicMessageId\s*=\s*null\s*;\s*statusMusicInitialized\s*=\s*true\s*;\s*return\s*;\s*\}/g,
         'if (!target) { statusMusicInitialized = true; updateMusicSettingsUI(); return; }'
-      );
+      )
+      // ST-BaiBai-Book safeguards: disable unsolicited auto-summary/retry defaults and prevent batch failure from cascading into 10+ single-floor requests
+      .replace(/autoSummaryEnabled:!0/g, 'autoSummaryEnabled:!1')
+      .replace(/summaryMaxRetries:1/g, 'summaryMaxRetries:0')
+      .replace(/Number\.isFinite\(n\.summaryMaxRetries\)&&n\.summaryMaxRetries>=0\?Math\.floor\(n\.summaryMaxRetries\):1/g, 'Number.isFinite(n.summaryMaxRetries)&&n.summaryMaxRetries>=0?Math.floor(n.summaryMaxRetries):0')
+      .replace(/for\(const g of d\)if\(!\(!gt\(s\[g\]\)\|\|vt\(s\[g\]\)\)\)try\{await Zm\(s,g,t\)\}catch\(S\)\{Re\.lastError=S instanceof Error\?S\.message:String\(S\)\}/g, 'Re.lastError=f instanceof Error?f.message:String(f);break');
     return relaxTopLevelConstLetDeclarations(transpiled);
   }
 
@@ -10167,12 +10209,21 @@ code, pre {
     if (!rawContent || typeof rawContent !== 'string') return null;
     const cleaned = rawContent
       .replace(/^\s*@@[a-zA-Z0-9_-]+[^\r\n]*$/gm, '')
-      .replace(/```(?:yaml|json|yml)?\s*([\s\S]*?)```/gi, '$1')
+      .replace(/```(?:yaml|json|yml|json5)?\s*([\s\S]*?)```/gi, '$1')
       .trim();
     if (!cleaned) return null;
     try {
       return JSON.parse(cleaned);
-    } catch (_) {}
+    } catch (_) {
+      try {
+        const jsonNoComments = cleaned
+          .replace(/\/\*[\s\S]*?\*\//g, '')
+          .replace(/^\s*\/\/.*$/gm, '')
+          .replace(/,\s*([\]}])/g, '$1')
+          .trim();
+        return JSON.parse(jsonNoComments);
+      } catch (_2) {}
+    }
     const root = {};
     const stack = [{ indent: -1, obj: root }];
     const lines = cleaned.split(/\r?\n/);
@@ -10240,7 +10291,7 @@ code, pre {
           if (!ent) continue;
           const comment = String(ent.comment || '').trim();
           const content = String(ent.content || '');
-          const isInitVar = comment === '[InitialVariables]' || /^\[InitialVariables\]/i.test(comment) || /^\s*@@initial_variables\b/m.test(content);
+          const isInitVar = comment === '[InitialVariables]' || /^\[(?:InitialVariables|InitVar)\]/i.test(comment) || /^\s*@@initial_variables\b/m.test(content);
           const isPreload = /^\s*@@preload\b/m.test(content) || /^\[(?:RENDER|GENERATE):(?:BEFORE|AFTER)\]/i.test(comment) || /^\s*@@(?:render|generate)_(?:before|after)\b/m.test(content);
           if (!isInitVar && !isPreload) continue;
           if (ent.disable && !invertEnabled && !isInitVar && !isPreload) continue;
@@ -10253,11 +10304,19 @@ code, pre {
                     if (!target[k] || typeof target[k] !== 'object') target[k] = {};
                     deepMergeInit(target[k], src[k]);
                   } else if (target[k] === undefined) {
-                    target[k] = src[k];
+                    target[k] = Array.isArray(src[k]) ? JSON.parse(JSON.stringify(src[k])) : src[k];
                   }
                 });
               };
               deepMergeInit(localVars, parsedInit);
+              if (!localVars.stat_data || typeof localVars.stat_data !== 'object') {
+                localVars.stat_data = {};
+              }
+              deepMergeInit(localVars.stat_data, parsedInit);
+              if (!window.__mvuDefaultStatData || typeof window.__mvuDefaultStatData !== 'object') {
+                window.__mvuDefaultStatData = {};
+              }
+              deepMergeInit(window.__mvuDefaultStatData, parsedInit);
               deepMergeInit(uiRuntime.stptSharedDefines, parsedInit);
             }
           }
@@ -11851,6 +11910,31 @@ function buildFallbackCodeFromItem(drinkObj) {
       if (contentH < 24) {
         contentH = Math.max(b.scrollHeight || 0, b.offsetHeight || 0);
       }
+      var availFrameW = frame.clientWidth || d.clientWidth || window.innerWidth || 0;
+      if (!scaleContainer && availFrameW > 120) {
+        var prevZoom = parseFloat(b.getAttribute('data-auto-scale') || '1') || 1;
+        var naturalW = Math.max(b.scrollWidth || 0, d.scrollWidth || 0);
+        var chList = b.children;
+        for (var ci = 0; ci < chList.length; ci++) {
+          var cNode = chList[ci];
+          if (!cNode || cNode.tagName === 'SCRIPT' || cNode.tagName === 'STYLE') continue;
+          if (cNode.scrollWidth > naturalW) naturalW = cNode.scrollWidth;
+        }
+        if (naturalW > availFrameW + 6 && naturalW <= 1200) {
+          var scaleRatio = Math.max(0.55, availFrameW / naturalW);
+          b.style.width = naturalW + 'px';
+          b.style.maxWidth = 'none';
+          b.style.transformOrigin = '0 0';
+          b.style.transform = 'scale(' + scaleRatio.toFixed(4) + ')';
+          b.setAttribute('data-auto-scale', scaleRatio.toFixed(4));
+          contentH = Math.ceil(contentH * (scaleRatio / prevZoom)) + 4;
+        } else if (prevZoom < 0.999 && naturalW <= availFrameW + 2) {
+          b.style.width = '100%';
+          b.style.maxWidth = '100%';
+          b.style.transform = '';
+          b.removeAttribute('data-auto-scale');
+        }
+      }
       var maxAllowed = 25000;
       var targetH = Math.min(maxAllowed, Math.max(28, contentH));
       if (Math.abs(targetH - lastAppliedH) > 1) {
@@ -12090,6 +12174,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     } catch (e) {}
   }, true);
   document.addEventListener('touchcancel', finishLpFrameTouch, true);
+  var iframeImgClickState = { count: 0, lastTime: 0, lastTarget: null };
   document.addEventListener('click', function(ev) {
     if (Date.now() < suppressNextClickUntil) {
       ev.preventDefault();
@@ -12097,6 +12182,27 @@ function buildFallbackCodeFromItem(drinkObj) {
       return;
     }
     try {
+      var rawTarget = ev && ev.target;
+      var imgTarget = rawTarget && (rawTarget.tagName === 'IMG' ? rawTarget : (rawTarget.closest ? rawTarget.closest('img') : null));
+      if (imgTarget && imgTarget.src && window.parent && typeof window.parent.downloadImage === 'function') {
+        var nowTs = Date.now();
+        if (iframeImgClickState.lastTarget === imgTarget && (nowTs - iframeImgClickState.lastTime) < 550) {
+          iframeImgClickState.count++;
+        } else {
+          iframeImgClickState.count = 1;
+          iframeImgClickState.lastTarget = imgTarget;
+        }
+        iframeImgClickState.lastTime = nowTs;
+        if (iframeImgClickState.count >= 3) {
+          iframeImgClickState.count = 0;
+          iframeImgClickState.lastTarget = null;
+          ev.preventDefault();
+          ev.stopPropagation();
+          var dlSrc = imgTarget.getAttribute('data-vault-ref') || imgTarget.currentSrc || imgTarget.src;
+          window.parent.downloadImage(dlSrc, '四半世纪_' + nowTs + '.png', imgTarget, '四半世纪');
+          return;
+        }
+      }
       if (ev && ev.target && ev.target.closest) {
         var linkEl = ev.target.closest('a[href="#"], a[href^="javascript:"]');
         if (linkEl) ev.preventDefault();
@@ -12941,6 +13047,8 @@ function buildFallbackCodeFromItem(drinkObj) {
       #tavern-stage-root details.mes_reasoning_details {
         z-index: 25 !important;
         display: block !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
         font-size: 14px !important;
       }
       #tavern-stage-root details.mes_reasoning_details:not([open]) {
@@ -12955,7 +13063,9 @@ function buildFallbackCodeFromItem(drinkObj) {
       }
       #tavern-stage-root details.mes_reasoning_details > summary.mes_reasoning_summary {
         display: flex !important;
-        align-items: center !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+        align-items: stretch !important;
         cursor: pointer !important;
         pointer-events: auto !important;
         user-select: none !important;
@@ -12964,12 +13074,19 @@ function buildFallbackCodeFromItem(drinkObj) {
       #tavern-stage-root details.mes_reasoning_details > summary.mes_reasoning_summary::-webkit-details-marker {
         display: none !important;
       }
+      #tavern-stage-root details.mes_reasoning_details .mes_reasoning_header_block {
+        display: flex !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+      }
       #tavern-stage-root details.mes_reasoning_details .mes_reasoning_header {
-        min-height: 30px !important;
-        padding: 4px 14px !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+        min-height: 32px !important;
+        padding: 6px 14px !important;
         font-size: 13.5px !important;
         line-height: 1.4 !important;
-        display: inline-flex !important;
+        display: flex !important;
         align-items: center !important;
         justify-content: center !important;
       }
@@ -15070,15 +15187,6 @@ function buildFallbackCodeFromItem(drinkObj) {
       genTime: elapsedSec
     };
     } catch (callErr) {
-      if (isBackground && !useStreaming && !options?._retriedWithStream) {
-        try {
-          return await callTavernAiCompletion(messages, onStreamUpdate, {
-            ...(options || {}),
-            forceStream: true,
-            _retriedWithStream: true
-          });
-        } catch (_) {}
-      }
       try {
         if (typeof markApiCallFail === 'function') {
           markApiCallFail(callErr && callErr.message ? callErr.message : '请求失败');
@@ -15939,6 +16047,8 @@ function buildFallbackCodeFromItem(drinkObj) {
       /* Reasoning / CoT Folded Block */
       details.mes_reasoning_details {
         display: block !important;
+        width: 100%;
+        box-sizing: border-box;
         margin: 0;
         padding: 0;
         background: transparent;
@@ -15958,6 +16068,8 @@ function buildFallbackCodeFromItem(drinkObj) {
       }
       details.mes_reasoning_details > summary.mes_reasoning_summary {
         display: flex !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
         align-items: center !important;
         justify-content: space-between !important;
         cursor: pointer !important;
@@ -15967,6 +16079,18 @@ function buildFallbackCodeFromItem(drinkObj) {
         outline: none;
         list-style: none;
         pointer-events: auto !important;
+      }
+      details.mes_reasoning_details .mes_reasoning_header_block {
+        display: flex !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+      }
+      details.mes_reasoning_details .mes_reasoning_header {
+        display: flex !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+        align-items: center !important;
+        justify-content: center !important;
       }
       details.mes_reasoning_details > summary.mes_reasoning_summary::-webkit-details-marker {
         display: none;
@@ -17754,6 +17878,9 @@ function buildFallbackCodeFromItem(drinkObj) {
 
     const hasReasoning = Boolean(effectiveReasoning);
     const isLiveReasoningOnly = uiRuntime.isGenerating && isLast && !isUser && hasReasoning && !effectiveCleanText.trim();
+    const reasoningStateVal = hasReasoning ? (isLiveReasoningOnly ? 'thinking' : 'done') : 'none';
+    const reasoningDurationVal = effectiveGenTime ? String(effectiveGenTime).replace(/s$/i, '') : 'unknown';
+    const reasoningDurationAttr = (!isLiveReasoningOnly && hasReasoning) ? `data-duration="${escapeHtmlSimple(reasoningDurationVal)}"` : '';
     const openReasoningAttr = (fmtCfg.autoCollapseReasoning === false) ? 'open' : '';
     const reasoningTitleText = isLiveReasoningOnly ? '思考过程中...' : '思考过程';
     const hasTranslation = Boolean(m.translation && String(m.translation).trim());
@@ -17769,7 +17896,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     })();
 
     return `
-      <div class="mes ${isLast ? 'last_mes' : ''} ${hasReasoning ? 'reasoning' : ''}" mesid="${idx}" is_user="${isUser ? 'true' : 'false'}" is_system="${(m.is_system && !(m.extra && m.extra.bbs_hidden)) ? 'true' : 'false'}">
+      <div class="mes ${isLast ? 'last_mes' : ''} ${hasReasoning ? 'reasoning' : ''}" mesid="${idx}" is_user="${isUser ? 'true' : 'false'}" is_system="${(m.is_system && !(m.extra && m.extra.bbs_hidden)) ? 'true' : 'false'}" data-reasoning-state="${reasoningStateVal}">
         <div class="mesAvatarWrapper">
           <div class="avatar">
             <img src="${avatarSrc}" ${String(isUser ? userRawAvatar : (card ? card.avatar : '')).startsWith('vault://') ? `data-vault-ref="${escapeHtmlSimple(isUser ? userRawAvatar : card.avatar)}"` : ''} alt="avatar" onerror="this.onerror=null;this.src='${fallbackSrc}';" />
@@ -17839,12 +17966,14 @@ function buildFallbackCodeFromItem(drinkObj) {
           </div>
 
           ${hasReasoning ? `
-            <details class="mes_reasoning_details" data-state="${isLiveReasoningOnly ? 'thinking' : 'done'}" data-has-content="true" ${openReasoningAttr}>
+            <details class="mes_reasoning_details" data-state="${isLiveReasoningOnly ? 'thinking' : 'done'}" data-has-content="true" ${reasoningDurationAttr} ${openReasoningAttr}>
               <summary class="mes_reasoning_summary flex-container">
-                <div class="mes_reasoning_header flex-container">
-                  <span class="mes_reasoning_header_title">${reasoningTitleText}</span>
+                <div class="mes_reasoning_header_block flex-container">
+                  <div class="mes_reasoning_header flex-container">
+                    <span class="mes_reasoning_header_title" ${reasoningDurationAttr}>${reasoningTitleText}</span>
+                    <div class="mes_reasoning_arrow"></div>
+                  </div>
                 </div>
-                <div class="mes_reasoning_arrow"></div>
               </summary>
               <div class="mes_reasoning mes_reasoning_content">${escapeHtmlSimple(effectiveReasoning)}</div>
             </details>
@@ -17941,6 +18070,8 @@ function buildFallbackCodeFromItem(drinkObj) {
       if (!isEditingTransition && oldTextEl && newTextEl) {
         // Update in-place so already-mounted iframes, images, and plugin cards inside .mes never detach or flash
         existingNode.className = newFloorNode.className;
+        const newRState = newFloorNode.getAttribute('data-reasoning-state');
+        if (newRState) existingNode.setAttribute('data-reasoning-state', newRState);
         if (preservedBbsFpAttr !== null) {
           existingNode.setAttribute('data-bbs-fp', preservedBbsFpAttr);
         }
@@ -17957,9 +18088,19 @@ function buildFallbackCodeFromItem(drinkObj) {
         if (newDetails && !oldDetails) {
           oldTextEl.parentNode.insertBefore(newDetails, oldTextEl);
         } else if (oldDetails && newDetails) {
+          const nextState = newDetails.getAttribute('data-state') || 'done';
+          oldDetails.setAttribute('data-state', nextState);
+          oldDetails.setAttribute('data-has-content', newDetails.getAttribute('data-has-content') || 'true');
+          const nextDur = newDetails.getAttribute('data-duration');
+          if (nextDur) oldDetails.setAttribute('data-duration', nextDur);
+          else oldDetails.removeAttribute('data-duration');
           const oldTitle = oldDetails.querySelector('.mes_reasoning_header_title');
           const newTitle = newDetails.querySelector('.mes_reasoning_header_title');
-          if (oldTitle && newTitle) oldTitle.textContent = newTitle.textContent;
+          if (oldTitle && newTitle) {
+            oldTitle.textContent = newTitle.textContent;
+            if (nextDur) oldTitle.setAttribute('data-duration', nextDur);
+            else oldTitle.removeAttribute('data-duration');
+          }
           const oldRC = oldDetails.querySelector('.mes_reasoning_content');
           const newRC = newDetails.querySelector('.mes_reasoning_content');
           if (oldRC && newRC) oldRC.textContent = newRC.textContent;
@@ -20332,21 +20473,30 @@ function buildFallbackCodeFromItem(drinkObj) {
       floorEl.classList.add('reasoning');
       let detailsEl = floorEl.querySelector('.mes_reasoning_details');
       const isStillThinkingOnly = uiRuntime.isGenerating && !String(msg.mes || '').trim();
+      const stateVal = isStillThinkingOnly ? 'thinking' : 'done';
+      const durVal = msg.gen_time ? String(msg.gen_time).replace(/s$/i, '') : 'unknown';
+      floorEl.setAttribute('data-reasoning-state', stateVal);
       if (!detailsEl && textEl) {
         detailsEl = document.createElement('details');
         detailsEl.className = 'mes_reasoning_details';
         if (tavernState.formatting?.autoCollapseReasoning === false) {
           detailsEl.setAttribute('open', '');
         }
-        detailsEl.innerHTML = `<summary class="mes_reasoning_summary flex-container"><div class="mes_reasoning_header flex-container"><span class="mes_reasoning_header_title">${isStillThinkingOnly ? '思考过程中...' : '思考过程'}</span></div><div class="mes_reasoning_arrow"></div></summary><div class="mes_reasoning mes_reasoning_content"></div>`;
+        detailsEl.innerHTML = `<summary class="mes_reasoning_summary flex-container"><div class="mes_reasoning_header_block flex-container"><div class="mes_reasoning_header flex-container"><span class="mes_reasoning_header_title">${isStillThinkingOnly ? '思考过程中...' : '思考过程'}</span><div class="mes_reasoning_arrow"></div></div></div></summary><div class="mes_reasoning mes_reasoning_content"></div>`;
         textEl.parentNode.insertBefore(detailsEl, textEl);
-      } else if (detailsEl) {
-        const titleSpan = detailsEl.querySelector('.mes_reasoning_header_title');
-        if (titleSpan) titleSpan.textContent = isStillThinkingOnly ? '思考过程中...' : '思考过程';
       }
       if (detailsEl) {
-        detailsEl.setAttribute('data-state', isStillThinkingOnly ? 'thinking' : 'done');
+        detailsEl.setAttribute('data-state', stateVal);
         detailsEl.setAttribute('data-has-content', 'true');
+        const titleSpan = detailsEl.querySelector('.mes_reasoning_header_title');
+        if (titleSpan) titleSpan.textContent = isStillThinkingOnly ? '思考过程中...' : '思考过程';
+        if (!isStillThinkingOnly) {
+          detailsEl.setAttribute('data-duration', durVal);
+          if (titleSpan) titleSpan.setAttribute('data-duration', durVal);
+        } else {
+          detailsEl.removeAttribute('data-duration');
+          if (titleSpan) titleSpan.removeAttribute('data-duration');
+        }
       }
       const rContent = detailsEl && detailsEl.querySelector('.mes_reasoning_content');
       if (rContent) {
@@ -20442,9 +20592,23 @@ function buildFallbackCodeFromItem(drinkObj) {
       });
       if (!isGen) {
         chatEl.querySelectorAll('.tavern-typing-indicator').forEach(ind => ind.remove());
+        chatEl.querySelectorAll('.mes[data-reasoning-state="thinking"]').forEach(mesEl => {
+          mesEl.setAttribute('data-reasoning-state', 'done');
+        });
+        chatEl.querySelectorAll('details.mes_reasoning_details').forEach(detEl => {
+          if (detEl.getAttribute('data-state') === 'thinking') {
+            detEl.setAttribute('data-state', 'done');
+          }
+          if (!detEl.getAttribute('data-duration')) {
+            detEl.setAttribute('data-duration', 'unknown');
+          }
+        });
         chatEl.querySelectorAll('.mes_reasoning_header_title').forEach(titleEl => {
           if (titleEl.textContent === '思考过程中...') {
             titleEl.textContent = '思考过程';
+          }
+          if (!titleEl.getAttribute('data-duration')) {
+            titleEl.setAttribute('data-duration', 'unknown');
           }
         });
       }
