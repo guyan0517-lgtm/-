@@ -362,7 +362,45 @@ code, pre {
   };
 
   // 运行时临时状态
-  const extensionPrompts = {};
+  const extensionPrompts = {
+    '2_floating_prompt': { value: '', position: 1, depth: 4, scan: false, role: 0 }
+  };
+  const tavernMacroHandlers = new Map();
+  const tavernMacroRegistry = {
+    registry: {
+      getMacro: (name) => {
+        const key = String(name || '').trim();
+        if (!key) return undefined;
+        if (!tavernMacroHandlers.has(key)) {
+          tavernMacroHandlers.set(key, {
+            name: key,
+            handler: () => {
+              const sess = getActiveChatSession();
+              const msgs = (sess && Array.isArray(sess.messages)) ? sess.messages : [];
+              if (key.toLowerCase() === 'lastusermessage') {
+                const lastUser = [...msgs].reverse().find(m => m && m.is_user);
+                return lastUser ? (lastUser.mes || '') : '';
+              }
+              if (key.toLowerCase() === 'lastcharmessage') {
+                const lastChar = [...msgs].reverse().find(m => m && !m.is_user && !m.is_system);
+                return lastChar ? (lastChar.mes || '') : '';
+              }
+              if (key.toLowerCase() === 'lastmessage') {
+                return msgs.length > 0 ? (msgs[msgs.length - 1].mes || '') : '';
+              }
+              return '';
+            }
+          });
+        }
+        return tavernMacroHandlers.get(key);
+      },
+      registerMacro: (name, handlerFn) => {
+        const key = String(name || '').trim();
+        if (!key) return;
+        tavernMacroHandlers.set(key, { name: key, handler: typeof handlerFn === 'function' ? handlerFn : () => '' });
+      }
+    }
+  };
   const rngPoolMemoryCache = new Map();
   const stEventListeners = {};
   let isGenerating = false;
@@ -1906,7 +1944,11 @@ code, pre {
     const parts = cleanKey.replace(/\[(\d+)\]/g, '.$1').split('.').filter(Boolean);
     let cur = storeObj;
     for (const p of parts) {
-      if (cur === null || cur === undefined || typeof cur !== 'object') return undefined;
+      if (cur === null || cur === undefined) return undefined;
+      if (typeof cur !== 'object') {
+        if (p === '0') return cur;
+        return undefined;
+      }
       cur = cur[p];
     }
     return cur;
@@ -1916,19 +1958,37 @@ code, pre {
     if (!storeObj || typeof storeObj !== 'object' || !rawPath) return;
     const cleanKey = String(rawPath).trim();
     if (!cleanKey.includes('.') && !cleanKey.includes('[')) {
-      storeObj[cleanKey] = val;
+      const existingTop = storeObj[cleanKey];
+      if (Array.isArray(existingTop) && existingTop.length === 2 && typeof existingTop[1] === 'string' && !Array.isArray(val)) {
+        existingTop[0] = val;
+      } else {
+        storeObj[cleanKey] = val;
+      }
       return;
     }
     const parts = cleanKey.replace(/\[(\d+)\]/g, '.$1').split('.').filter(Boolean);
     let cur = storeObj;
     for (let i = 0; i < parts.length - 1; i++) {
       const p = parts[i];
-      if (cur[p] === null || cur[p] === undefined || typeof cur[p] !== 'object') {
-        cur[p] = /^\d+$/.test(parts[i + 1]) ? [] : {};
+      const nextPart = parts[i + 1];
+      if (cur[p] === null || cur[p] === undefined) {
+        cur[p] = /^\d+$/.test(nextPart) ? (nextPart === '0' ? [undefined, ''] : []) : {};
+      } else if (typeof cur[p] !== 'object') {
+        if (nextPart === '0') {
+          cur[p] = [cur[p], ''];
+        } else {
+          cur[p] = /^\d+$/.test(nextPart) ? [] : {};
+        }
       }
       cur = cur[p];
     }
-    cur[parts[parts.length - 1]] = val;
+    const lastKey = parts[parts.length - 1];
+    const existingLeaf = cur[lastKey];
+    if (Array.isArray(existingLeaf) && existingLeaf.length === 2 && typeof existingLeaf[1] === 'string' && !Array.isArray(val)) {
+      existingLeaf[0] = val;
+    } else {
+      cur[lastKey] = val;
+    }
   }
 
   function deleteDeepVarByPath(storeObj, rawPath) {
@@ -1946,7 +2006,13 @@ code, pre {
       cur = cur[p];
     }
     if (cur && typeof cur === 'object') {
-      delete cur[parts[parts.length - 1]];
+      const lastKey = parts[parts.length - 1];
+      if (Array.isArray(cur) && /^\d+$/.test(lastKey)) {
+        const idx = Number(lastKey);
+        if (idx >= 0 && idx < cur.length) cur.splice(idx, 1);
+      } else {
+        delete cur[lastKey];
+      }
     }
   }
 
@@ -1969,14 +2035,16 @@ code, pre {
     let mutated = false;
     const decodePointerSeg = (seg) => String(seg || '').replace(/~1/g, '/').replace(/~0/g, '~');
     for (const item of patchArr) {
-      if (!item || typeof item !== 'object' || typeof item.path !== 'string') continue;
+      if (!item || typeof item !== 'object') continue;
       const op = String(item.op || 'replace').toLowerCase();
-      const rawSegs = item.path.replace(/^\/+/, '').split('/').filter(Boolean).map(decodePointerSeg);
+      const rawPathStr = typeof item.path === 'string' ? item.path : (typeof item.to === 'string' ? item.to : '');
+      if (!rawPathStr) continue;
+      const rawSegs = rawPathStr.replace(/^\/+/, '').split('/').filter(Boolean).map(decodePointerSeg);
       if (rawSegs.length === 0) continue;
       if (rawSegs[0] === 'stat_data') rawSegs.shift();
       if (rawSegs.length === 0) continue;
       const dotPath = rawSegs.join('.');
-      if (op === 'remove') {
+      if (op === 'remove' || op === 'delete' || op === 'unset') {
         const lastSeg = rawSegs[rawSegs.length - 1];
         const parentPath = rawSegs.slice(0, -1).join('.');
         const parentRef = parentPath ? getDeepVarByPath(targetObj, parentPath) : targetObj;
@@ -1990,19 +2058,48 @@ code, pre {
           deleteDeepVarByPath(targetObj, dotPath);
           mutated = true;
         }
-      } else if (op === 'add' || op === 'replace') {
+      } else if (op === 'delta') {
+        const deltaNum = Number(item.value ?? item.delta ?? 0) || 0;
+        const curVal = getDeepVarByPath(targetObj, dotPath);
+        if (Array.isArray(curVal) && curVal.length >= 1 && typeof curVal[0] === 'number') {
+          curVal[0] = Number(curVal[0] || 0) + deltaNum;
+          mutated = true;
+        } else {
+          const baseNum = Number(curVal || 0) || 0;
+          setDeepVarByPath(targetObj, dotPath, baseNum + deltaNum);
+          mutated = true;
+        }
+      } else if (op === 'move' || op === 'copy') {
+        const fromStr = typeof item.from === 'string' ? item.from : '';
+        if (!fromStr) continue;
+        const fromSegs = fromStr.replace(/^\/+/, '').split('/').filter(Boolean).map(decodePointerSeg);
+        if (fromSegs[0] === 'stat_data') fromSegs.shift();
+        if (fromSegs.length === 0) continue;
+        const fromDot = fromSegs.join('.');
+        const movedVal = getDeepVarByPath(targetObj, fromDot);
+        if (movedVal !== undefined) {
+          const cloned = (movedVal && typeof movedVal === 'object') ? JSON.parse(JSON.stringify(movedVal)) : movedVal;
+          if (op === 'move') deleteDeepVarByPath(targetObj, fromDot);
+          setDeepVarByPath(targetObj, dotPath, cloned);
+          mutated = true;
+        }
+      } else if (op === 'add' || op === 'replace' || op === 'insert') {
         const lastSeg = rawSegs[rawSegs.length - 1];
         const parentPath = rawSegs.slice(0, -1).join('.');
         const parentRef = parentPath ? getDeepVarByPath(targetObj, parentPath) : targetObj;
         const valClone = item.value !== undefined && item.value !== null && typeof item.value === 'object'
           ? JSON.parse(JSON.stringify(item.value))
           : item.value;
-        if (op === 'add' && Array.isArray(parentRef) && (lastSeg === '-' || /^\d+$/.test(lastSeg))) {
+        if ((op === 'add' || op === 'insert') && Array.isArray(parentRef) && (lastSeg === '-' || /^\d+$/.test(lastSeg) || item.index !== undefined)) {
           if (lastSeg === '-') {
             parentRef.push(valClone);
           } else {
-            const idx = Number(lastSeg);
-            parentRef.splice(idx, 0, valClone);
+            const idx = item.index !== undefined ? Number(item.index) : Number(lastSeg);
+            if (!Number.isNaN(idx) && idx >= 0) {
+              parentRef.splice(idx, 0, valClone);
+            } else {
+              parentRef.push(valClone);
+            }
           }
           mutated = true;
         } else {
@@ -2014,8 +2111,15 @@ code, pre {
     return mutated;
   }
 
+  function normalizeJsonPatchTextQuotes(rawStr) {
+    return String(rawStr || '')
+      .replace(/<\/?q\b[^>]*>/gi, '"')
+      .replace(/[“”]/g, '"')
+      .replace(/[‘’]/g, "'");
+  }
+
   function extractRawJsonPatchArraysFromText(rawStr) {
-    const str = String(rawStr || '');
+    const str = normalizeJsonPatchTextQuotes(rawStr);
     const results = [];
     const patchRx = /<(?:JSONPatch|json_patch)>([\s\S]*?)<\/(?:JSONPatch|json_patch)>/gi;
     let pm;
@@ -2023,9 +2127,9 @@ code, pre {
       if (pm[1] && pm[1].trim()) results.push(pm[1]);
     }
     if (results.length > 0) return results;
-    if (/"op"\s*:\s*"(?:replace|add|remove|move|copy|test|delta|insert)"/i.test(str) && /"path"\s*:\s*"\//i.test(str)) {
+    if (/["']?op["']?\s*:\s*["'](?:replace|add|remove|delete|unset|move|copy|test|delta|insert)["']/i.test(str) && /["']?path["']?\s*:\s*["']\//i.test(str)) {
       const cleaned = str
-        .replace(/```(?:json|js|javascript|jsonpatch)?/gi, '')
+        .replace(/```(?:json|js|javascript|jsonpatch|json5)?/gi, '')
         .replace(/^\s*\/\/.*$/gm, '')
         .trim();
       let searchFrom = 0;
@@ -2053,7 +2157,7 @@ code, pre {
         }
         if (endIdx > startIdx) {
           const slice = cleaned.slice(startIdx, endIdx + 1);
-          if (/"op"\s*:/i.test(slice) && /"path"\s*:/i.test(slice)) {
+          if (/["']?op["']?\s*:/i.test(slice) && /["']?path["']?\s*:/i.test(slice)) {
             results.push(slice);
           }
           searchFrom = endIdx + 1;
@@ -2070,8 +2174,8 @@ code, pre {
     let mutated = false;
     const candidates = extractRawJsonPatchArraysFromText(rawStr);
     for (const rawBlock of candidates) {
-      const inner = String(rawBlock || '')
-        .replace(/```(?:json|js|javascript|jsonpatch)?/gi, '')
+      const inner = normalizeJsonPatchTextQuotes(rawBlock)
+        .replace(/```(?:json|js|javascript|jsonpatch|json5)?/gi, '')
         .replace(/^\s*\/\/.*$/gm, '')
         .replace(/,\s*([\]}])/g, '$1')
         .trim();
@@ -2087,7 +2191,15 @@ code, pre {
         if (applyJsonPatchOperationsToTarget(arr, targetObj)) {
           mutated = true;
         }
-      } catch (_) {}
+      } catch (_) {
+        try {
+          const fnParsed = new Function(`return (${jsonSlice});`)();
+          const arr = Array.isArray(fnParsed) ? fnParsed : [fnParsed];
+          if (applyJsonPatchOperationsToTarget(arr, targetObj)) {
+            mutated = true;
+          }
+        } catch (_2) {}
+      }
     }
     return mutated;
   }
@@ -2108,11 +2220,12 @@ code, pre {
 
   function parseAndApplyMvuUpdateVariableText(rawText, statDataObj) {
     if (!rawText || typeof rawText !== 'string' || !statDataObj || typeof statDataObj !== 'object') return false;
-    const blockMatch = rawText.match(/<(?:UpdateVariable|Update|update_variable)>([\s\S]*?)<\/(?:UpdateVariable|Update|update_variable)>/i);
-    const body = blockMatch ? blockMatch[1] : rawText;
+    const normalizedRaw = normalizeJsonPatchTextQuotes(rawText);
+    const blockMatch = normalizedRaw.match(/<(?:UpdateVariable|Update|update_variable)>([\s\S]*?)<\/(?:UpdateVariable|Update|update_variable)>/i);
+    const body = blockMatch ? blockMatch[1] : normalizedRaw;
     let changed = false;
 
-    if (/<(?:JSONPatch|json_patch)>/i.test(body) || (/"op"\s*:/i.test(body) && /"path"\s*:\s*"\//i.test(body))) {
+    if (/<(?:JSONPatch|json_patch)>/i.test(body) || (/["']?op["']?\s*:/i.test(body) && /["']?path["']?\s*:\s*["']\//i.test(body))) {
       if (parseAndApplyJsonPatchBlocks(body, statDataObj)) {
         changed = true;
       }
@@ -3856,13 +3969,36 @@ code, pre {
     const lines = Array.isArray(scanInput) ? scanInput.map(x => String(x || '')) : [String(scanInput || '')];
     const mockMsgs = lines.map(m => ({ mes: m }));
     const buckets = collectTriggeredWorldBookEntries(card, mockMsgs);
-    const activeBooks = (tavernState.worldBooks || []).filter(b => b && b.enabled);
+    const activeBooks = [];
+    const seenBookIds = new Set();
+    if (card && card.worldBookId) {
+      const charBook = (tavernState.worldBooks || []).find(b => b && b.id === card.worldBookId);
+      if (charBook && charBook.enabled !== false) {
+        activeBooks.push(charBook);
+        seenBookIds.add(charBook.id);
+      }
+    }
+    if (card && Array.isArray(card.worldBookIds)) {
+      card.worldBookIds.forEach(wbId => {
+        const b = (tavernState.worldBooks || []).find(x => x && x.id === wbId);
+        if (b && b.enabled !== false && !seenBookIds.has(b.id)) {
+          activeBooks.push(b);
+          seenBookIds.add(b.id);
+        }
+      });
+    }
+    (tavernState.worldBooks || []).forEach(b => {
+      if (b && b.enabled && !seenBookIds.has(b.id)) {
+        activeBooks.push(b);
+        seenBookIds.add(b.id);
+      }
+    });
     const baseScanText = lines.join('\n');
     const activatedSet = new Set();
     activeBooks.forEach(book => {
       (book.entries || []).forEach(entry => {
         if (entry && !entry.disable && (entry.content || '').trim()) {
-          if (evaluateWorldEntryMatch(entry, baseScanText, false)) {
+          if (entry.constant || evaluateWorldEntryMatch(entry, baseScanText, false)) {
             activatedSet.add(Object.assign({}, entry, { world: book.name || book.id || 'default' }));
           }
         }
@@ -4339,6 +4475,9 @@ code, pre {
       chatMetadata: sess ? sess.metadata : { integrity: 'chat_uuid_default' },
       extensionSettings: tavernState.extensionSettings,
       extension_settings: tavernState.extensionSettings,
+      extensionPrompts: extensionPrompts,
+      extension_prompts: extensionPrompts,
+      macros: tavernMacroRegistry,
       variables: {
         local: getChatVariablesStore(),
         global: getGlobalVariablesStore(),
@@ -4391,8 +4530,16 @@ code, pre {
           isLastFloor: true
         });
       },
-      getRegexedString: (rawStr, placement) => {
-        return applyTavernRegexPipeline(String(rawStr || ''), { isPrompt: false, placement });
+      getRegexedString: (rawStr, placement, options = {}) => {
+        return applyTavernRegexPipeline(String(rawStr || ''), {
+          isUser: placement === 1,
+          isPrompt: Boolean(options && options.isPrompt),
+          isEdit: Boolean(options && options.isEdit),
+          isWorldInfo: placement === 5,
+          isCharacterDef: placement === 4,
+          depth: options && typeof options.depth === 'number' ? options.depth : undefined,
+          placement
+        });
       },
       eventSource: tavernEventSource,
       event_types: TAVERN_EVENT_TYPES,
@@ -6480,9 +6627,17 @@ code, pre {
     const resolveVarStoreByOpts = (opts) => {
       ensureCardStptPreloadAndInitialVars();
       if (opts && opts.type === 'global') return getGlobalVariablesStore();
+      const sess = getActiveChatSession();
+      const msgs = sess && Array.isArray(sess.messages) ? sess.messages : [];
+      const syncTopLevelStatKeys = (varsContainer) => {
+        if (!varsContainer || typeof varsContainer !== 'object' || !varsContainer.stat_data || typeof varsContainer.stat_data !== 'object') return;
+        Object.keys(varsContainer.stat_data).forEach(k => {
+          if (k !== 'stat_data' && k !== 'display_data' && k !== 'delta_data' && k !== 'schema') {
+            varsContainer[k] = varsContainer.stat_data[k];
+          }
+        });
+      };
       if (opts && opts.type === 'message') {
-        const sess = getActiveChatSession();
-        const msgs = sess && Array.isArray(sess.messages) ? sess.messages : [];
         const rawId = opts.message_id !== undefined && opts.message_id !== null && opts.message_id !== 'latest' ? Number(opts.message_id) : (msgs.length - 1);
         const idx = (Number.isNaN(rawId) || rawId < 0) ? Math.max(0, msgs.length + (Number.isNaN(rawId) ? -1 : rawId)) : rawId;
         const targetMsg = msgs[idx];
@@ -6513,28 +6668,31 @@ code, pre {
             if (inherited) {
               deepMergeVariables(targetMsg.data.variables, inherited);
             }
-            if (window.__mvuDefaultStatData && typeof window.__mvuDefaultStatData === 'object') {
-              if (!targetMsg.data.variables.stat_data || typeof targetMsg.data.variables.stat_data !== 'object') {
-                targetMsg.data.variables.stat_data = {};
-              }
-              const defaultsClone = deepCloneSafe(window.__mvuDefaultStatData);
-              Object.keys(defaultsClone).forEach(k => {
-                if (targetMsg.data.variables.stat_data[k] === undefined) {
-                  targetMsg.data.variables.stat_data[k] = defaultsClone[k];
-                }
-              });
-            }
           }
           if (!targetMsg.data.variables.stat_data || typeof targetMsg.data.variables.stat_data !== 'object') {
             targetMsg.data.variables.stat_data = {};
           }
+          if (window.__mvuDefaultStatData && typeof window.__mvuDefaultStatData === 'object') {
+            const defaultsClone = deepCloneSafe(window.__mvuDefaultStatData);
+            const mergeMissingDefaults = (dst, src) => {
+              Object.keys(src).forEach(k => {
+                if (dst[k] === undefined) {
+                  dst[k] = src[k];
+                } else if (src[k] && typeof src[k] === 'object' && !Array.isArray(src[k]) && dst[k] && typeof dst[k] === 'object' && !Array.isArray(dst[k])) {
+                  mergeMissingDefaults(dst[k], src[k]);
+                }
+              });
+            };
+            mergeMissingDefaults(targetMsg.data.variables.stat_data, defaultsClone);
+          }
           applyActiveMvuSchemaToStatData(targetMsg.data.variables.stat_data);
           for (let p = 0; p <= idx; p++) {
             const mText = msgs[p] && msgs[p].mes;
-            if (mText && (/<(?:UpdateVariable|updatevariable|Update|update_variable|JSONPatch|json_patch)>/i.test(mText) || (/"op"\s*:/i.test(mText) && /"path"\s*:\s*"\//i.test(mText)))) {
+            if (mText && (/<(?:UpdateVariable|updatevariable|Update|update_variable|JSONPatch|json_patch)>/i.test(mText) || (/["'“”]?op["'“”]?\s*:/i.test(mText) && /["'“”]?path["'“”]?\s*:\s*["'“”]\//i.test(mText)) || /_\.(?:set|assign|insert|merge|add|remove|unset|delete)\s*\(/i.test(mText))) {
               applyMvuUpdateVariableBlock(mText, targetMsg.data.variables.stat_data);
             }
           }
+          syncTopLevelStatKeys(targetMsg.data.variables);
           targetMsg.variables[swipeIdx] = targetMsg.data.variables;
           return targetMsg.data.variables;
         }
@@ -6545,17 +6703,72 @@ code, pre {
       }
       if (window.__mvuDefaultStatData && typeof window.__mvuDefaultStatData === 'object') {
         const defaultsClone = deepCloneSafe(window.__mvuDefaultStatData);
-        Object.keys(defaultsClone).forEach(k => {
-          if (chatStore.stat_data[k] === undefined) {
-            chatStore.stat_data[k] = defaultsClone[k];
-          }
-        });
+        const mergeMissingDefaults = (dst, src) => {
+          Object.keys(src).forEach(k => {
+            if (dst[k] === undefined) {
+              dst[k] = src[k];
+            } else if (src[k] && typeof src[k] === 'object' && !Array.isArray(src[k]) && dst[k] && typeof dst[k] === 'object' && !Array.isArray(dst[k])) {
+              mergeMissingDefaults(dst[k], src[k]);
+            }
+          });
+        };
+        mergeMissingDefaults(chatStore.stat_data, defaultsClone);
       }
       applyActiveMvuSchemaToStatData(chatStore.stat_data);
+      for (let p = 0; p < msgs.length; p++) {
+        const mText = msgs[p] && msgs[p].mes;
+        if (mText && (/<(?:UpdateVariable|updatevariable|Update|update_variable|JSONPatch|json_patch)>/i.test(mText) || (/["'“”]?op["'“”]?\s*:/i.test(mText) && /["'“”]?path["'“”]?\s*:\s*["'“”]\//i.test(mText)) || /_\.(?:set|assign|insert|merge|add|remove|unset|delete)\s*\(/i.test(mText))) {
+          applyMvuUpdateVariableBlock(mText, chatStore.stat_data);
+        }
+      }
+      syncTopLevelStatKeys(chatStore);
       return chatStore;
     };
     window.getVariables = (opts) => {
       return resolveVarStoreByOpts(opts);
+    };
+    window.getAllVariables = () => {
+      const globalVars = getGlobalVariablesStore();
+      const chatVars = resolveVarStoreByOpts({ type: 'chat' });
+      const curId = (window.TavernHelper && typeof window.TavernHelper.getCurrentMessageId === 'function')
+        ? window.TavernHelper.getCurrentMessageId()
+        : 'latest';
+      const msgVars = resolveVarStoreByOpts({ type: 'message', message_id: curId });
+      const out = {};
+      deepMergeVariables(out, globalVars);
+      deepMergeVariables(out, chatVars);
+      deepMergeVariables(out, msgVars);
+      return out;
+    };
+    window.insertVariables = async (varsObj, opts) => {
+      const target = resolveVarStoreByOpts(opts);
+      if (varsObj && typeof varsObj === 'object') {
+        const fillMissing = (dst, src) => {
+          Object.keys(src).forEach(k => {
+            if (dst[k] === undefined) {
+              dst[k] = (src[k] && typeof src[k] === 'object') ? deepCloneSafe(src[k]) : src[k];
+            } else if (src[k] && typeof src[k] === 'object' && !Array.isArray(src[k]) && dst[k] && typeof dst[k] === 'object' && !Array.isArray(dst[k])) {
+              fillMissing(dst[k], src[k]);
+            }
+          });
+        };
+        fillMissing(target, varsObj);
+        if (opts && opts.type === 'message') {
+          const chatStore = getChatVariablesStore();
+          fillMissing(chatStore, varsObj);
+        }
+        await saveTavernStore();
+      }
+      return target;
+    };
+    window.initializeGlobal = (globalName, val) => {
+      const name = String(globalName || '').trim();
+      if (!name) return;
+      window[name] = val;
+      if (window.__ST_BRIDGE__) window.__ST_BRIDGE__[name] = val;
+      try {
+        tavernEventSource.emit(`global_${name}_initialized`);
+      } catch (_) {}
     };
     window.insertOrAssignVariables = async (varsObj, opts) => {
       const target = resolveVarStoreByOpts(opts);
@@ -7676,14 +7889,25 @@ code, pre {
         }
         return window.EjsTemplate.getFeatures();
       },
-      evalTemplate: async (tmpl) => evaluateStPromptTemplate(String(tmpl ?? ''), getActiveCard()),
-      prepareContext: async () => ({
-        variables: getChatVariablesStore(),
-        global: getGlobalVariablesStore(),
-        user: getUserDisplayName(),
-        char: getActiveCard()?.name || '角色'
-      }),
-      allVariables: () => Object.assign({}, getGlobalVariablesStore(), getChatVariablesStore()),
+      evalTemplate: async (tmpl, env) => evaluateStPromptTemplate(String(tmpl ?? ''), getActiveCard(), env),
+      prepareContext: async (extraCtx = {}, endFloor = undefined) => {
+        const floorVars = (typeof endFloor === 'number' && !Number.isNaN(endFloor) && endFloor >= 0)
+          ? window.getVariables({ type: 'message', message_id: endFloor })
+          : getChatVariablesStore();
+        return Object.assign({
+          variables: floorVars,
+          global: getGlobalVariablesStore(),
+          user: getUserDisplayName(),
+          char: getActiveCard()?.name || '角色',
+          _endFloor: endFloor
+        }, (extraCtx && typeof extraCtx === 'object') ? extraCtx : {});
+      },
+      allVariables: (endFloor) => {
+        const floorVars = (typeof endFloor === 'number' && !Number.isNaN(endFloor) && endFloor >= 0)
+          ? window.getVariables({ type: 'message', message_id: endFloor })
+          : getChatVariablesStore();
+        return Object.assign({}, getGlobalVariablesStore(), floorVars);
+      },
       getVariables: window.getVariables
     };
     if (!window._) {
@@ -10168,10 +10392,28 @@ code, pre {
       .replace(/\{\{maxPrompt\}\}/gi, String(preset ? (preset.openai_max_context || 64000) : 64000))
       .replace(/\{\{idle_duration\}\}/gi, '刚刚')
       .replace(/\{\{lastGenerationType\}\}/gi, 'normal')
-      .replace(/\{\{lastMessage\}\}/gi, lastMsg)
+      .replace(/\{\{lastMessage\}\}/gi, () => {
+        const entry = tavernMacroRegistry.registry.getMacro('lastMessage');
+        if (entry && typeof entry.handler === 'function') {
+          try { return String(entry.handler() ?? ''); } catch (_) {}
+        }
+        return lastMsg;
+      })
       .replace(/\{\{lastMessageId\}\}/gi, String(Math.max(0, msgs.length - 1)))
-      .replace(/\{\{lastUserMessage\}\}/gi, lastUserMsgObj ? (lastUserMsgObj.mes || '') : '')
-      .replace(/\{\{lastCharMessage\}\}/gi, lastCharMsgObj ? (lastCharMsgObj.mes || '') : '')
+      .replace(/\{\{lastUserMessage\}\}/gi, () => {
+        const entry = tavernMacroRegistry.registry.getMacro('lastUserMessage');
+        if (entry && typeof entry.handler === 'function') {
+          try { return String(entry.handler() ?? ''); } catch (_) {}
+        }
+        return lastUserMsgObj ? (lastUserMsgObj.mes || '') : '';
+      })
+      .replace(/\{\{lastCharMessage\}\}/gi, () => {
+        const entry = tavernMacroRegistry.registry.getMacro('lastCharMessage');
+        if (entry && typeof entry.handler === 'function') {
+          try { return String(entry.handler() ?? ''); } catch (_) {}
+        }
+        return lastCharMsgObj ? (lastCharMsgObj.mes || '') : '';
+      })
       .replace(/\{\{newline\}\}/gi, '\n')
       .replace(/\{\{trim\}\}/gi, '')
       .replace(/\{\{time\}\}/gi, now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))
@@ -10238,9 +10480,97 @@ code, pre {
     return cfg;
   }
 
+  function parseSimpleYamlScalarOrInline(rawValStr) {
+    const valStr = String(rawValStr ?? '').trim();
+    if (!valStr) return '';
+    if (valStr === 'true') return true;
+    if (valStr === 'false') return false;
+    if (valStr === 'null' || valStr === '~') return null;
+    if (/^-?\d+(?:\.\d+)?$/.test(valStr)) return Number(valStr);
+    if ((valStr.startsWith('"') && valStr.endsWith('"')) || (valStr.startsWith("'") && valStr.endsWith("'"))) {
+      return valStr.slice(1, -1);
+    }
+    if (valStr.startsWith('[') && valStr.endsWith(']')) {
+      try { return JSON.parse(valStr); } catch (_) {}
+      const inner = valStr.slice(1, -1).trim();
+      if (!inner) return [];
+      const items = [];
+      let cur = '';
+      let depthB = 0;
+      let depthC = 0;
+      let qChar = '';
+      let esc = false;
+      for (let i = 0; i < inner.length; i++) {
+        const ch = inner[i];
+        if (esc) { cur += ch; esc = false; continue; }
+        if (ch === '\\') { cur += ch; esc = true; continue; }
+        if (qChar) {
+          cur += ch;
+          if (ch === qChar) qChar = '';
+          continue;
+        }
+        if (ch === '"' || ch === "'") { qChar = ch; cur += ch; continue; }
+        if (ch === '[') depthB++;
+        else if (ch === ']') depthB = Math.max(0, depthB - 1);
+        else if (ch === '{') depthC++;
+        else if (ch === '}') depthC = Math.max(0, depthC - 1);
+        if (ch === ',' && depthB === 0 && depthC === 0) {
+          items.push(parseSimpleYamlScalarOrInline(cur));
+          cur = '';
+        } else {
+          cur += ch;
+        }
+      }
+      if (cur.trim()) items.push(parseSimpleYamlScalarOrInline(cur));
+      return items;
+    }
+    if (valStr.startsWith('{') && valStr.endsWith('}')) {
+      try { return JSON.parse(valStr); } catch (_) {}
+      try { return new Function(`return (${valStr});`)(); } catch (_2) {}
+      const inner = valStr.slice(1, -1).trim();
+      if (!inner) return {};
+      const outObj = {};
+      const pairs = inner.split(',');
+      for (const pair of pairs) {
+        const colonIdx = pair.indexOf(':');
+        if (colonIdx > 0) {
+          const k = pair.slice(0, colonIdx).trim().replace(/^['"]|['"]$/g, '');
+          const v = parseSimpleYamlScalarOrInline(pair.slice(colonIdx + 1));
+          if (k) outObj[k] = v;
+        }
+      }
+      return outObj;
+    }
+    return valStr;
+  }
+
+  function stripYamlInlineComment(valStr) {
+    let qChar = '';
+    let esc = false;
+    for (let i = 0; i < valStr.length; i++) {
+      const ch = valStr[i];
+      if (esc) { esc = false; continue; }
+      if (ch === '\\') { esc = true; continue; }
+      if (qChar) {
+        if (ch === qChar) qChar = '';
+        continue;
+      }
+      if (ch === '"' || ch === "'") { qChar = ch; continue; }
+      if (ch === '#' && (i === 0 || /\s/.test(valStr[i - 1]))) {
+        return valStr.slice(0, i).trim();
+      }
+    }
+    return valStr.trim();
+  }
+
   function parseSimpleYamlOrJsonInitVars(rawContent) {
     if (!rawContent || typeof rawContent !== 'string') return null;
-    const cleaned = rawContent
+    let extracted = rawContent;
+    const initTagMatch = extracted.match(/<initvar\b[^>]*>([\s\S]*?)<\/initvar>/i);
+    if (initTagMatch && initTagMatch[1]) {
+      extracted = initTagMatch[1];
+    }
+    const cleaned = extracted
       .replace(/^\s*@@[a-zA-Z0-9_-]+[^\r\n]*$/gm, '')
       .replace(/```(?:yaml|json|yml|json5)?\s*([\s\S]*?)```/gi, '$1')
       .trim();
@@ -10255,43 +10585,78 @@ code, pre {
           .replace(/,\s*([\]}])/g, '$1')
           .trim();
         return JSON.parse(jsonNoComments);
-      } catch (_2) {}
+      } catch (_2) {
+        if ((cleaned.startsWith('{') && cleaned.endsWith('}')) || (cleaned.startsWith('[') && cleaned.endsWith(']'))) {
+          try {
+            const fnObj = new Function(`return (${cleaned});`)();
+            if (fnObj && typeof fnObj === 'object') return fnObj;
+          } catch (_3) {}
+        }
+      }
     }
     const root = {};
-    const stack = [{ indent: -1, obj: root }];
+    const stack = [{ indent: -1, container: root, parentObj: null, parentKey: null }];
     const lines = cleaned.split(/\r?\n/);
     for (const rawLine of lines) {
-      if (!rawLine.trim() || rawLine.trim().startsWith('#')) continue;
+      const trimmedFull = rawLine.trim();
+      if (!trimmedFull || trimmedFull.startsWith('#') || trimmedFull.startsWith('//')) continue;
       const indentMatch = rawLine.match(/^(\s*)/);
       const indent = indentMatch ? indentMatch[1].replace(/\t/g, '  ').length : 0;
-      const trimmed = rawLine.trim();
-      const kvMatch = trimmed.match(/^([^:#]+?)\s*:\s*(.*)$/);
-      if (!kvMatch) continue;
-      const key = kvMatch[1].trim().replace(/^['"]|['"]$/g, '');
-      let valStr = kvMatch[2].trim();
-      if (valStr.includes(' #')) {
-        valStr = valStr.split(' #')[0].trim();
-      }
       while (stack.length > 1 && stack[stack.length - 1].indent >= indent) {
         stack.pop();
       }
-      const parent = stack[stack.length - 1].obj;
+      const top = stack[stack.length - 1];
+      if (/^-(?:\s+.*)?$/.test(trimmedFull)) {
+        if (!Array.isArray(top.container) && top.parentObj && top.parentKey !== null) {
+          const existing = top.parentObj[top.parentKey];
+          if (existing && typeof existing === 'object' && !Array.isArray(existing) && Object.keys(existing).length === 0) {
+            const newArr = [];
+            top.parentObj[top.parentKey] = newArr;
+            top.container = newArr;
+          }
+        }
+        if (Array.isArray(top.container)) {
+          const itemBody = stripYamlInlineComment(trimmedFull.replace(/^-\s*/, ''));
+          if (!itemBody) {
+            const childObj = {};
+            top.container.push(childObj);
+            stack.push({ indent, container: childObj, parentObj: top.container, parentKey: top.container.length - 1 });
+          } else {
+            const itemKv = itemBody.match(/^([^:#\[\]{}]+?)\s*:\s*(.*)$/);
+            if (itemKv) {
+              const ik = itemKv[1].trim().replace(/^['"]|['"]$/g, '');
+              const ivRaw = stripYamlInlineComment(itemKv[2]);
+              const childObj = {};
+              if (!ivRaw) {
+                const subChild = {};
+                childObj[ik] = subChild;
+                top.container.push(childObj);
+                stack.push({ indent, container: childObj, parentObj: top.container, parentKey: top.container.length - 1 });
+                stack.push({ indent: indent + 2, container: subChild, parentObj: childObj, parentKey: ik });
+              } else {
+                childObj[ik] = parseSimpleYamlScalarOrInline(ivRaw);
+                top.container.push(childObj);
+                stack.push({ indent, container: childObj, parentObj: top.container, parentKey: top.container.length - 1 });
+              }
+            } else {
+              top.container.push(parseSimpleYamlScalarOrInline(itemBody));
+            }
+          }
+        }
+        continue;
+      }
+      const kvMatch = trimmedFull.match(/^([^:#]+?)\s*:\s*(.*)$/);
+      if (!kvMatch) continue;
+      const key = kvMatch[1].trim().replace(/^['"]|['"]$/g, '');
+      const valStr = stripYamlInlineComment(kvMatch[2]);
+      const parent = top.container;
+      if (!parent || typeof parent !== 'object' || Array.isArray(parent)) continue;
       if (!valStr) {
         const child = {};
         parent[key] = child;
-        stack.push({ indent, obj: child });
+        stack.push({ indent, container: child, parentObj: parent, parentKey: key });
       } else {
-        let parsedVal = valStr;
-        if (valStr === 'true') parsedVal = true;
-        else if (valStr === 'false') parsedVal = false;
-        else if (valStr === 'null' || valStr === '~') parsedVal = null;
-        else if (/^-?\d+(?:\.\d+)?$/.test(valStr)) parsedVal = Number(valStr);
-        else if ((valStr.startsWith('{') && valStr.endsWith('}')) || (valStr.startsWith('[') && valStr.endsWith(']'))) {
-          try { parsedVal = JSON.parse(valStr); } catch (_) {}
-        } else if ((valStr.startsWith('"') && valStr.endsWith('"')) || (valStr.startsWith("'") && valStr.endsWith("'"))) {
-          parsedVal = valStr.slice(1, -1);
-        }
-        parent[key] = parsedVal;
+        parent[key] = parseSimpleYamlScalarOrInline(valStr);
       }
     }
     return Object.keys(root).length > 0 ? root : null;
@@ -10312,51 +10677,74 @@ code, pre {
       const stptCfg = getStPromptTemplateConfig();
       const invertEnabled = stptCfg.invert_enabled !== false;
       const localVars = getChatVariablesStore();
+      const otherCardBoundBookIds = new Set();
+      (tavernState.cards || []).forEach(c => {
+        if (!c || (card && c.id === card.id)) return;
+        if (c.worldBookId) otherCardBoundBookIds.add(String(c.worldBookId));
+        if (Array.isArray(c.worldBookIds)) c.worldBookIds.forEach(id => otherCardBoundBookIds.add(String(id)));
+      });
       const books = (tavernState.worldBooks || []).filter(wb => {
         if (!wb || !Array.isArray(wb.entries)) return false;
         const boundIds = (card && Array.isArray(card.worldBookIds)) ? card.worldBookIds : [];
         const singleBoundId = card && card.worldBookId ? String(card.worldBookId) : '';
-        return wb.enabled !== false || boundIds.includes(wb.id) || (singleBoundId && wb.id === singleBoundId) || (card && wb.name === card.name);
+        const isBoundToActiveCard = boundIds.includes(wb.id) || (singleBoundId && wb.id === singleBoundId) || (card && wb.name === card.name);
+        if (isBoundToActiveCard) return true;
+        if (otherCardBoundBookIds.has(String(wb.id))) return false;
+        return wb.enabled === true;
       });
+      const mergeParsedInitIntoStores = (parsedInit) => {
+        if (!parsedInit || typeof parsedInit !== 'object') return;
+        const deepMergeInit = (target, src) => {
+          Object.keys(src).forEach(k => {
+            if (src[k] && typeof src[k] === 'object' && !Array.isArray(src[k])) {
+              if (!target[k] || typeof target[k] !== 'object' || Array.isArray(target[k])) target[k] = {};
+              deepMergeInit(target[k], src[k]);
+            } else if (target[k] === undefined) {
+              target[k] = Array.isArray(src[k]) ? JSON.parse(JSON.stringify(src[k])) : src[k];
+            }
+          });
+        };
+        deepMergeInit(localVars, parsedInit);
+        if (!localVars.stat_data || typeof localVars.stat_data !== 'object') {
+          localVars.stat_data = {};
+        }
+        deepMergeInit(localVars.stat_data, parsedInit);
+        if (!window.__mvuDefaultStatData || typeof window.__mvuDefaultStatData !== 'object') {
+          window.__mvuDefaultStatData = {};
+        }
+        deepMergeInit(window.__mvuDefaultStatData, parsedInit);
+        deepMergeInit(uiRuntime.stptSharedDefines, parsedInit);
+      };
+      if (uiRuntime._lastMvuDefaultCardId !== (card ? card.id : 'default')) {
+        uiRuntime._lastMvuDefaultCardId = card ? card.id : 'default';
+        window.__mvuDefaultStatData = {};
+      }
       const preloadEntries = [];
       for (const wb of books) {
         for (const ent of wb.entries) {
           if (!ent) continue;
           const comment = String(ent.comment || '').trim();
+          const commentLower = comment.toLowerCase();
           const content = String(ent.content || '');
-          const isInitVar = comment === '[InitialVariables]' || /^\[(?:InitialVariables|InitVar)\]/i.test(comment) || /^\s*@@initial_variables\b/m.test(content);
+          const isInitVar = commentLower.includes('[initvar]') || commentLower.includes('[initialvariables]') || /^\s*@@initial_variables\b/m.test(content) || /<initvar\b[^>]*>[\s\S]*?<\/initvar>/i.test(content);
           const isPreload = /^\s*@@preload\b/m.test(content) || /^\[(?:RENDER|GENERATE):(?:BEFORE|AFTER)\]/i.test(comment) || /^\s*@@(?:render|generate)_(?:before|after)\b/m.test(content);
           if (!isInitVar && !isPreload) continue;
           if (ent.disable && !invertEnabled && !isInitVar && !isPreload) continue;
           if (isInitVar) {
             const parsedInit = parseSimpleYamlOrJsonInitVars(content);
-            if (parsedInit && typeof parsedInit === 'object') {
-              const deepMergeInit = (target, src) => {
-                Object.keys(src).forEach(k => {
-                  if (src[k] && typeof src[k] === 'object' && !Array.isArray(src[k])) {
-                    if (!target[k] || typeof target[k] !== 'object') target[k] = {};
-                    deepMergeInit(target[k], src[k]);
-                  } else if (target[k] === undefined) {
-                    target[k] = Array.isArray(src[k]) ? JSON.parse(JSON.stringify(src[k])) : src[k];
-                  }
-                });
-              };
-              deepMergeInit(localVars, parsedInit);
-              if (!localVars.stat_data || typeof localVars.stat_data !== 'object') {
-                localVars.stat_data = {};
-              }
-              deepMergeInit(localVars.stat_data, parsedInit);
-              if (!window.__mvuDefaultStatData || typeof window.__mvuDefaultStatData !== 'object') {
-                window.__mvuDefaultStatData = {};
-              }
-              deepMergeInit(window.__mvuDefaultStatData, parsedInit);
-              deepMergeInit(uiRuntime.stptSharedDefines, parsedInit);
-            }
+            mergeParsedInitIntoStores(parsedInit);
           }
           if (isPreload && content.includes('<%')) {
             preloadEntries.push(ent);
           }
         }
+      }
+      const firstGreetingText = (sess && Array.isArray(sess.messages) && sess.messages[0] && sess.messages[0].mes)
+        ? String(sess.messages[0].mes)
+        : (card && card.first_mes ? String(card.first_mes) : '');
+      if (firstGreetingText && /<initvar\b[^>]*>([\s\S]*?)<\/initvar>/i.test(firstGreetingText)) {
+        const parsedGreetingInit = parseSimpleYamlOrJsonInitVars(firstGreetingText);
+        mergeParsedInitIntoStores(parsedGreetingInit);
       }
       preloadEntries.sort((a, b) => (Number(a.order) || 100) - (Number(b.order) || 100));
       for (const ent of preloadEntries) {
@@ -10422,7 +10810,7 @@ code, pre {
     return combined;
   }
 
-  function evaluateStPromptTemplate(rawText, cardObj) {
+  function evaluateStPromptTemplate(rawText, cardObj, envObj) {
     if (!rawText || typeof rawText !== 'string' || !rawText.includes('<%')) return rawText;
     const stptCfg = getStPromptTemplateConfig();
     if (stptCfg.enabled === false) return rawText;
@@ -10432,7 +10820,11 @@ code, pre {
       const persona = getActivePersona();
       const sess = getActiveChatSession();
       const msgs = (sess && Array.isArray(sess.messages)) ? sess.messages : [];
-      const localVars = getChatVariablesStore();
+      const localVars = (envObj && envObj.variables && typeof envObj.variables === 'object')
+        ? envObj.variables
+        : ((envObj && typeof envObj._endFloor === 'number' && envObj._endFloor >= 0 && typeof window.getVariables === 'function')
+          ? window.getVariables({ type: 'message', message_id: envObj._endFloor })
+          : getChatVariablesStore());
       const globalVars = getGlobalVariablesStore();
       const sharedDefines = uiRuntime.stptSharedDefines || (uiRuntime.stptSharedDefines = {});
       const parseAutoValue = (v) => {
@@ -11815,12 +12207,15 @@ function buildFallbackCodeFromItem(drinkObj) {
       });
       window.getContext = window.parent.getContext;
       window.getVariables = window.parent.getVariables;
+      window.getAllVariables = window.parent.getAllVariables;
+      window.insertVariables = window.parent.insertVariables;
       window.insertOrAssignVariables = window.parent.insertOrAssignVariables;
       window.replaceVariables = window.parent.replaceVariables;
       window.updateVariablesWith = window.parent.updateVariablesWith;
       window.deleteVariable = window.parent.deleteVariable;
       window.registerVariableSchema = window.parent.registerVariableSchema;
       window.registerMvuSchema = window.parent.registerMvuSchema;
+      window.initializeGlobal = window.parent.initializeGlobal;
       window.Mvu = Object.assign({}, window.parent.Mvu || {}, {
         getCurrentMvuData: function() {
           return window.parent.Mvu.getMvuData({ type: 'message', message_id: window.getCurrentMessageId() });
@@ -12422,7 +12817,8 @@ function buildFallbackCodeFromItem(drinkObj) {
       return t;
     };
 
-    // Extract inline code (`...`) FIRST so raw <tags> inside backticks are escaped and style="..." is never corrupted by quote wrapping
+    // Extract inline code (`...`) and <details>/<pre> blocks FIRST so JSON/code inside them is never corrupted by dialogue quote wrapping
+    working = working.replace(/<(details|pre)\b[\s\S]*?<\/\1>/gi, block => holdHtmlChunk(block));
     working = working.replace(/`([^`\n]+)`/g, (_, codeInner) => {
       return holdHtmlChunk(`<code style="background:rgba(0,0,0,0.06);padding:1px 5px;border-radius:4px;font-family:monospace;font-size:0.92em;">${escapeHtmlSimple(codeInner)}</code>`);
     });
@@ -12442,13 +12838,18 @@ function buildFallbackCodeFromItem(drinkObj) {
       .replace(/＊([^＊\n]+)＊/g, (_, inner) => holdHtmlChunk('<em>') + inner + holdHtmlChunk('</em>'))
       .replace(/（([^）\n]+)）/g, (_, inner) => holdHtmlChunk('<em>') + '（' + inner + '）' + holdHtmlChunk('</em>'));
 
-    // 6. Wrap dialogue quotes in <q> if enabled (safe because all HTML tags & attributes are held in tagHolders)
+    // 6. Wrap dialogue quotes in <q> if enabled (safe because all HTML tags, attributes, and <details>/<pre> blocks are held in tagHolders)
     if (!tavernState.formatting || tavernState.formatting.wrapQuotesInQ !== false) {
       working = working
         .replace(/“([^”\n]+)”/g, '<q>“$1”</q>')
         .replace(/「([^」\n]+)」/g, '<q>「$1”</q>'.replace('”', '」'))
         .replace(/『([^』\n]+)』/g, '<q>『$1』</q>')
-        .replace(/"([^"\n]+)"/g, '<q>“$1”</q>');
+        .replace(/"([^"\n]+)"/g, (full, inner) => {
+          if (/^\s*(?:op|path|value|from|delta|index|replace|add|remove|insert|move)\s*$/i.test(inner) || /^\//.test(inner)) {
+            return full;
+          }
+          return `<q>“${inner}”</q>`;
+        });
     }
 
     if (tavernState.formatting && tavernState.formatting.collapseNewlines) {
@@ -21115,8 +21516,8 @@ function buildFallbackCodeFromItem(drinkObj) {
       updateCharacterSpriteLayerOnly();
       const lastFloorBeforeEndEvt = sess && sess.messages.length > 0 ? sess.messages[sess.messages.length - 1] : null;
       const mesBeforeEndEvt = lastFloorBeforeEndEvt ? lastFloorBeforeEndEvt.mes : '';
-      const lastFloorIdxForEndEvt = sess && Array.isArray(sess.messages) ? Math.max(0, sess.messages.length - 1) : 0;
-      await tavernEventSource.emit(TAVERN_EVENT_TYPES.GENERATION_ENDED, lastFloorIdxForEndEvt);
+      const chatLengthForEndEvt = sess && Array.isArray(sess.messages) ? sess.messages.length : 0;
+      await tavernEventSource.emit(TAVERN_EVENT_TYPES.GENERATION_ENDED, chatLengthForEndEvt);
       if (lastFloorBeforeEndEvt && lastFloorBeforeEndEvt.mes !== mesBeforeEndEvt) {
         const curSw = Number(lastFloorBeforeEndEvt.swipe_id || 0);
         if (Array.isArray(lastFloorBeforeEndEvt.swipes)) {
