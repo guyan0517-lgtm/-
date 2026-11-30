@@ -46,14 +46,14 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?v=28.1" />
+    <link rel="stylesheet" href="style.css?v=32.5" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?v=21.4" defer></script>
+    <script src="game-hall.js?v=32.5" defer></script>
     <script src="forum.js" defer></script>
     <script src="lovers-space.js" defer></script>
     <script src="taobao.js" defer></script>
@@ -2561,7 +2561,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v32.4</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v32.5</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -45521,6 +45521,33 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             if (panel) {
               panel.classList.remove("nai-theme-folio", "nai-theme-tavern", "nai-theme-apple", "nai-theme-default", "nai-theme-puppy");
               panel.classList.add("nai-theme-" + validTheme);
+              if (!panel._naiKeyboardNavGuardBound) {
+                panel._naiKeyboardNavGuardBound = true;
+                const syncNaiInputFocusState = () => {
+                  const chatListScreen = document.getElementById("chat-list-screen");
+                  const bottomNav = document.getElementById("chat-list-bottom-nav");
+                  const activeEl = document.activeElement;
+                  const isTypingInNai = Boolean(
+                    activeEl &&
+                    panel.contains(activeEl) &&
+                    (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA" || activeEl.isContentEditable) &&
+                    activeEl.type !== "checkbox" &&
+                    activeEl.type !== "radio" &&
+                    activeEl.type !== "range" &&
+                    activeEl.type !== "file"
+                  );
+                  if (chatListScreen) {
+                    chatListScreen.classList.toggle("nai-input-focused", isTypingInNai);
+                  }
+                  if (bottomNav) {
+                    bottomNav.style.display = isTypingInNai ? "none" : "";
+                  }
+                };
+                panel.addEventListener("focusin", syncNaiInputFocusState);
+                panel.addEventListener("focusout", () => {
+                  setTimeout(syncNaiInputFocusState, 80);
+                });
+              }
             }
             [settingsModal, cleanModal, wmModal].forEach((mEl) => {
               if (mEl) {
@@ -86280,6 +86307,17 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           if (cutStartIndex < chat.history.length) {
             removedMessages = chat.history.slice(cutStartIndex);
             chat.history = chat.history.slice(0, cutStartIndex);
+            if (!chat.settings) chat.settings = {};
+            const prevDelTs = Array.isArray(chat.settings.deletedMessageTimestamps)
+              ? chat.settings.deletedMessageTimestamps.map((t) => String(t))
+              : [];
+            const nextDelSet = new Set(prevDelTs);
+            for (const rm of removedMessages) {
+              if (rm && rm.timestamp != null) nextDelSet.add(String(rm.timestamp));
+            }
+            chat.settings.deletedMessageTimestamps = Array.from(nextDelSet).slice(-2000);
+            chat.updatedAt = Date.now();
+            chat.settings.updatedAt = chat.updatedAt;
           }
 
           // 重新生成时，回滚本轮AI修改过的酒桌游戏面板状态与短期伏笔记录，恢复到玩家出招后的面板快照
@@ -113899,7 +113937,30 @@ ${specificRules}`;
                 } catch (_) { resolve(null); }
               });
 
+              const _appDeletedVaultRelPaths = new Set();
+
+              const appFallbackIdbDelete = (k) => new Promise((resolve) => {
+                try {
+                  const req = indexedDB.open("EPhoneAppVaultFallbackDB", 1);
+                  req.onupgradeneeded = () => {
+                    const db = req.result;
+                    if (!db.objectStoreNames.contains("files")) db.createObjectStore("files");
+                  };
+                  req.onsuccess = () => {
+                    try {
+                      const tx = req.result.transaction("files", "readwrite");
+                      tx.objectStore("files").delete(k);
+                      tx.oncomplete = () => resolve(true);
+                      tx.onerror = () => resolve(false);
+                    } catch (_) { resolve(false); }
+                  };
+                  req.onerror = () => resolve(false);
+                } catch (_) { resolve(false); }
+              });
+
               const appLocalWriteText = async (relPath, textContent) => {
+                const cleanRel = String(relPath || "").replace(/^\/+/, "");
+                _appDeletedVaultRelPaths.delete(cleanRel);
                 const str = typeof textContent === "string" ? textContent : JSON.stringify(textContent);
                 let wrotePrimary = false;
                 if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.vaultWriteText === "function") {
@@ -113924,7 +113985,7 @@ ${specificRules}`;
                     }
                   } catch (_) {}
                 }
-                const wroteIdb = await appFallbackIdbSet(String(relPath || "").replace(/^\/+/, ""), str);
+                const wroteIdb = await appFallbackIdbSet(cleanRel, str);
                 return wrotePrimary || wroteIdb;
               };
 
@@ -114014,6 +114075,11 @@ ${specificRules}`;
               };
 
               const appLocalDeleteFile = async (relPath) => {
+                const cleanRel = String(relPath || "").replace(/^\/+/, "");
+                if (cleanRel) {
+                  _appDeletedVaultRelPaths.add(cleanRel);
+                  await appFallbackIdbDelete(cleanRel);
+                }
                 if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.vaultDeleteFile === "function") {
                   try { window.EPhoneNativeBridge.vaultDeleteFile(relPath); } catch (_) {}
                 }
@@ -114025,6 +114091,7 @@ ${specificRules}`;
                 } catch (_) {}
                 return true;
               };
+              window.__ephoneAppLocalDeleteFile = appLocalDeleteFile;
 
               const appLocalListFiles = async (subDir) => {
                 const fileMap = new Map();
@@ -114496,6 +114563,7 @@ ${specificRules}`;
 
                 if (method === "DELETE") {
                   await appLocalDeleteFile(relPath);
+                  origWindowFetch(urlObj.toString(), init).catch(() => {});
                   return new Response(JSON.stringify({ ok: true }), {
                     status: 200,
                     headers: { "Content-Type": "application/json" }
@@ -114503,6 +114571,7 @@ ${specificRules}`;
                 }
 
                 if (method === "PUT" || method === "POST") {
+                  _appDeletedVaultRelPaths.delete(relPath);
                   const isJsonPath = relPath.endsWith(".json") || pathname === "/full-backup" || pathname === "/save";
                   if (isJsonPath) {
                     const txt = await extractRequestBodyText(init);
@@ -114511,6 +114580,7 @@ ${specificRules}`;
                     const bytes = await extractRequestBodyBytes(init);
                     await appLocalWriteBytes(relPath, bytes);
                   }
+                  origWindowFetch(urlObj.toString(), init).catch(() => {});
                   return new Response(JSON.stringify({ ok: true }), {
                     status: 200,
                     headers: { "Content-Type": "application/json" }
@@ -114518,10 +114588,13 @@ ${specificRules}`;
                 }
 
                 if (method === "GET" || method === "HEAD") {
+                  if (_appDeletedVaultRelPaths.has(relPath)) {
+                    return new Response("Not Found", { status: 404 });
+                  }
                   const isJsonPath = relPath.endsWith(".json");
                   if (isJsonPath) {
                     let txt = await appLocalReadText(relPath);
-                    if (txt === null) {
+                    if (txt === null && !_appDeletedVaultRelPaths.has(relPath)) {
                       try {
                         const tr = await origWindowFetch(urlObj.toString(), { method: "GET" });
                         if (tr && tr.ok) {
@@ -114543,11 +114616,12 @@ ${specificRules}`;
                       const stem = relPath.replace(/\.[a-zA-Z0-9]+$/, "");
                       const tryExts = [".epdat", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".mp3", ".wav", ".ogg", ".ttf"];
                       for (const ext of tryExts) {
+                        if (_appDeletedVaultRelPaths.has(stem + ext)) continue;
                         bytes = await appLocalReadBytes(stem + ext);
                         if (bytes) break;
                       }
                     }
-                    if (!bytes) {
+                    if (!bytes && !_appDeletedVaultRelPaths.has(relPath)) {
                       try {
                         const tr = await origWindowFetch(urlObj.toString(), { method: "GET" });
                         if (tr && tr.ok) {
@@ -121644,8 +121718,11 @@ ${specificRules}`;
               ...incomingStrList
             ]);
             chat.settings.deletedMessageTimestamps = Array.from(delSet).slice(-2000);
+            chat.updatedAt = Date.now();
+            chat.settings.updatedAt = chat.updatedAt;
 
             const deletedContentSet = new Set();
+            const deletedVaultRefs = new Set();
             const collectDeletedContents = (arr) => {
               if (!Array.isArray(arr)) return;
               arr.forEach((m) => {
@@ -121655,6 +121732,13 @@ ${specificRules}`;
                   }
                   if (typeof m.optimizedContent === "string" && m.optimizedContent.trim()) {
                     deletedContentSet.add(m.optimizedContent.trim());
+                  }
+                  const mediaFields = [m.imageUrl, m.url, m.image, m.audioUrl, typeof m.content === "string" ? m.content : ""];
+                  for (const mf of mediaFields) {
+                    if (typeof mf === "string" && mf.includes("vault://")) {
+                      const matches = mf.match(/vault:\/\/[a-zA-Z0-9._-]+/g);
+                      if (matches) matches.forEach((ref) => deletedVaultRefs.add(ref));
+                    }
                   }
                 }
               });
@@ -121674,6 +121758,13 @@ ${specificRules}`;
                   });
                 }
               });
+            }
+            if (deletedVaultRefs.size > 0 && typeof window.deleteVaultMediaRefIfUnreferenced === "function") {
+              setTimeout(() => {
+                deletedVaultRefs.forEach((ref) => {
+                  window.deleteVaultMediaRefIfUnreferenced(ref).catch(() => {});
+                });
+              }, 800);
             }
 
             const filterAndCleanArray = (arr) => {
@@ -136657,14 +136748,19 @@ ${specificRules}`;
             return bVal || sVal || "";
           }
 
-          function mergeChatObjectsKeepNewest(olderChat, newerChat) {
-            if (!olderChat) return newerChat;
-            if (!newerChat) return olderChat;
+          function mergeChatObjectsKeepNewest(firstChat, secondChat) {
+            if (!firstChat) return secondChat;
+            if (!secondChat) return firstChat;
+            const firstTs = Math.max(Number(firstChat.updatedAt) || 0, Number(firstChat.settings && firstChat.settings.updatedAt) || 0);
+            const secondTs = Math.max(Number(secondChat.updatedAt) || 0, Number(secondChat.settings && secondChat.settings.updatedAt) || 0);
+            const olderChat = firstTs > secondTs ? secondChat : firstChat;
+            const newerChat = firstTs > secondTs ? firstChat : secondChat;
             const out = {
               ...olderChat,
               ...newerChat,
               id: olderChat.id !== undefined ? olderChat.id : newerChat.id,
               name: newerChat.name || olderChat.name,
+              updatedAt: Math.max(firstTs, secondTs),
             };
             const oldSet = (olderChat && olderChat.settings) || {};
             const newSet = (newerChat && newerChat.settings) || {};
@@ -138304,11 +138400,8 @@ ${specificRules}`;
               }
             };
 
-            // 1. 扫描内存映射表与当前页面 DOM 中正在挂载的所有图片引用
+            // 1. 扫描当前页面 DOM 中正在挂载的所有图片引用（不再把 blobUrlToVaultRefMap 历史会话缓存算作有效引用，确保用户删除消息或头像后能物理删除对应本地文件）
             try {
-              for (const vRef of blobUrlToVaultRefMap.values()) {
-                addVaultStr(vRef);
-              }
               const domEls = document.querySelectorAll("[data-vault-ref], [data-vault-bg-ref], img[src]");
               domEls.forEach((el) => {
                 addVaultStr(el.getAttribute("data-vault-ref") || "");
@@ -139747,22 +139840,10 @@ ${specificRules}`;
               }
             }
 
-            const explicitDeletedSet = new Set(
-              Array.isArray(chatObj.settings?.deletedMessageTimestamps)
-                ? chatObj.settings.deletedMessageTimestamps.map((t) => String(t))
-                : []
-            );
             const deletedKeys = [];
             for (const oldKey of folderState.syncedMsgs.keys()) {
               if (!usedKeys.has(oldKey)) {
-                const tsMatch = /^t_(\d+)/.exec(String(oldKey));
-                if (tsMatch && explicitDeletedSet.has(tsMatch[1])) {
-                  deletedKeys.push(oldKey);
-                } else {
-                  // 若并非用户主动删除的消息，绝不将磁盘上的新消息分片标记为 _deleted，保留在序列中防止旧快照误删新消息
-                  currentOrder.push(oldKey);
-                  currentSigs[oldKey] = folderState.syncedMsgs.get(oldKey);
-                }
+                deletedKeys.push(oldKey);
               }
             }
 

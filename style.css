@@ -2015,6 +2015,18 @@ button, input, select, textarea, .moe-btn, .moe-btn-mini, .moe-btn-secondary, .d
   -webkit-backdrop-filter: blur(10px);
 }
 
+#chat-list-screen.nai-input-focused #chat-list-bottom-nav,
+#chat-list-screen:has(#module-nai-panel input:focus) #chat-list-bottom-nav,
+#chat-list-screen:has(#module-nai-panel textarea:focus) #chat-list-bottom-nav {
+  display: none !important;
+}
+
+#chat-list-screen.nai-input-focused #modules-view,
+#chat-list-screen:has(#module-nai-panel input:focus) #modules-view,
+#chat-list-screen:has(#module-nai-panel textarea:focus) #modules-view {
+  padding-bottom: 0 !important;
+}
+
 .nav-item {
   flex: 1;
   text-align: center;
