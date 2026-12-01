@@ -2561,7 +2561,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v33.1</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v33.2</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -54451,15 +54451,35 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             st.pos2Text = p2Val;
             st.negText = negVal;
 
-            if (artistEl && document.activeElement !== artistEl) artistEl.value = a1Val;
-            if (artist2El && document.activeElement !== artist2El) artist2El.value = a2Val;
+            const setInputValPreservingAppSelection = (el, nextVal) => {
+              if (!el || document.activeElement === el) return;
+              const str = String(nextVal !== undefined && nextVal !== null ? nextVal : "");
+              if (el.value === str) return;
+              const hasActiveRangeNow =
+                typeof el.selectionStart === "number" &&
+                typeof el.selectionEnd === "number" &&
+                el.selectionEnd > el.selectionStart;
+              const hadRecordedAppSel =
+                typeof el.__capLastNonEmptySelStart === "number" &&
+                typeof el.__capLastNonEmptySelEnd === "number" &&
+                el.__capLastNonEmptySelEnd > el.__capLastNonEmptySelStart &&
+                el.__capLastNonEmptySelTs &&
+                Date.now() - el.__capLastNonEmptySelTs < 3000;
+              if ((hasActiveRangeNow || hadRecordedAppSel) && String(el.value || "").trim().length > 0) {
+                return;
+              }
+              el.value = str;
+            };
+
+            setInputValPreservingAppSelection(artistEl, a1Val);
+            setInputValPreservingAppSelection(artist2El, a2Val);
             if (ac1El) ac1El.checked = st.artist1Checked !== false;
             if (ac2El) ac2El.checked = Boolean(st.artist2Checked);
-            if (pos1El && document.activeElement !== pos1El) pos1El.value = p1Val;
-            if (pos2El && document.activeElement !== pos2El) pos2El.value = p2Val;
+            setInputValPreservingAppSelection(pos1El, p1Val);
+            setInputValPreservingAppSelection(pos2El, p2Val);
             if (c1El) c1El.checked = st.pos1Checked !== false;
             if (c2El) c2El.checked = Boolean(st.pos2Checked);
-            if (negEl && document.activeElement !== negEl) negEl.value = negVal;
+            setInputValPreservingAppSelection(negEl, negVal);
 
             const charMasterEl = document.getElementById("mod-nai-char-master-check");
             if (charMasterEl) charMasterEl.checked = Boolean(st.charMasterChecked);
@@ -54502,9 +54522,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               if (cleanGenEl) cleanGenEl.checked = Boolean(st.cleanOnGenerate);
             }
 
-            if (inspectArtistEl && document.activeElement !== inspectArtistEl) inspectArtistEl.value = st.inspectArtistText || "";
-            if (inspectPosEl && document.activeElement !== inspectPosEl) inspectPosEl.value = st.inspectPosText || "";
-            if (inspectNegEl && document.activeElement !== inspectNegEl) inspectNegEl.value = st.inspectNegText || "";
+            setInputValPreservingAppSelection(inspectArtistEl, st.inspectArtistText || "");
+            setInputValPreservingAppSelection(inspectPosEl, st.inspectPosText || "");
+            setInputValPreservingAppSelection(inspectNegEl, st.inspectNegText || "");
             if (inspectStatusEl && st.inspectStatusText) {
               inspectStatusEl.textContent = st.inspectStatusText;
             }
@@ -113867,6 +113887,146 @@ ${specificRules}`;
               return false;
             };
 
+            let lastNonEmptySelectionInfo = {
+              el: null,
+              start: 0,
+              end: 0,
+              text: "",
+              ts: 0
+            };
+
+            const recordActiveSelectionIfAny = (candidateEl) => {
+              try {
+                const el = (candidateEl && isElementEditableField(candidateEl)) ? candidateEl : resolveEditableTarget();
+                if (el && el.tagName) {
+                  const tag = el.tagName.toUpperCase();
+                  if (tag === "INPUT" || tag === "TEXTAREA") {
+                    const s = typeof el.selectionStart === "number" ? el.selectionStart : 0;
+                    const e = typeof el.selectionEnd === "number" ? el.selectionEnd : 0;
+                    if (e > s) {
+                      const val = String(el.value || "");
+                      const sliced = val.slice(s, e);
+                      if (sliced.length > 0) {
+                        el.__capLastNonEmptySelStart = s;
+                        el.__capLastNonEmptySelEnd = e;
+                        el.__capLastNonEmptySelText = sliced;
+                        el.__capLastNonEmptySelTs = Date.now();
+                        lastNonEmptySelectionInfo = {
+                          el,
+                          start: s,
+                          end: e,
+                          text: sliced,
+                          ts: Date.now()
+                        };
+                        return;
+                      }
+                    }
+                  }
+                }
+                const sel = window.getSelection ? window.getSelection() : null;
+                const selStr = sel ? String(sel.toString() || "") : "";
+                if (selStr.length > 0) {
+                  lastNonEmptySelectionInfo = {
+                    el: el || document.activeElement || null,
+                    start: 0,
+                    end: selStr.length,
+                    text: selStr,
+                    ts: Date.now()
+                  };
+                }
+              } catch (_) {}
+            };
+
+            document.addEventListener("selectionchange", () => {
+              recordActiveSelectionIfAny(null);
+            }, true);
+            document.addEventListener("select", (e) => {
+              recordActiveSelectionIfAny(e && e.target ? e.target : null);
+            }, true);
+            document.addEventListener("touchend", (e) => {
+              recordActiveSelectionIfAny(e && e.target ? e.target : null);
+            }, true);
+            document.addEventListener("mouseup", (e) => {
+              recordActiveSelectionIfAny(e && e.target ? e.target : null);
+            }, true);
+            document.addEventListener("keyup", (e) => {
+              recordActiveSelectionIfAny(e && e.target ? e.target : null);
+            }, true);
+
+            const extractSelectedRangeForInput = (active) => {
+              if (!active || !active.tagName) return { start: 0, end: 0, text: "" };
+              const val = String(active.value || "");
+              const s = typeof active.selectionStart === "number" ? active.selectionStart : 0;
+              const e = typeof active.selectionEnd === "number" ? active.selectionEnd : 0;
+              if (e > s) {
+                return { start: s, end: e, text: val.slice(s, e) };
+              }
+              const now = Date.now();
+              if (
+                typeof active.__capLastNonEmptySelStart === "number" &&
+                typeof active.__capLastNonEmptySelEnd === "number" &&
+                active.__capLastNonEmptySelEnd > active.__capLastNonEmptySelStart &&
+                active.__capLastNonEmptySelTs &&
+                now - active.__capLastNonEmptySelTs < 2500
+              ) {
+                const rs = Math.max(0, Math.min(val.length, active.__capLastNonEmptySelStart));
+                const re = Math.max(rs, Math.min(val.length, active.__capLastNonEmptySelEnd));
+                if (re > rs) {
+                  return { start: rs, end: re, text: val.slice(rs, re) };
+                }
+              }
+              if (
+                lastNonEmptySelectionInfo &&
+                lastNonEmptySelectionInfo.el === active &&
+                lastNonEmptySelectionInfo.end > lastNonEmptySelectionInfo.start &&
+                now - lastNonEmptySelectionInfo.ts < 2500
+              ) {
+                const rs = Math.max(0, Math.min(val.length, lastNonEmptySelectionInfo.start));
+                const re = Math.max(rs, Math.min(val.length, lastNonEmptySelectionInfo.end));
+                if (re > rs) {
+                  return { start: rs, end: re, text: val.slice(rs, re) };
+                }
+              }
+              return { start: s, end: s, text: "" };
+            };
+
+            const extractCurrentSelectedTextAnywhere = (active) => {
+              if (active && active.tagName) {
+                const tag = active.tagName.toUpperCase();
+                if (tag === "INPUT" || tag === "TEXTAREA") {
+                  const info = extractSelectedRangeForInput(active);
+                  if (info.text) return info.text;
+                }
+              }
+              const sel = window.getSelection ? window.getSelection() : null;
+              const selStr = sel ? String(sel.toString() || "") : "";
+              if (selStr.length > 0) return selStr;
+              if (
+                lastNonEmptySelectionInfo &&
+                lastNonEmptySelectionInfo.text &&
+                Date.now() - lastNonEmptySelectionInfo.ts < 2500
+              ) {
+                return lastNonEmptySelectionInfo.text;
+              }
+              return "";
+            };
+
+            document.addEventListener("copy", (e) => {
+              try {
+                const active = resolveEditableTarget() || document.activeElement;
+                const selectedText = extractCurrentSelectedTextAnywhere(active);
+                if (!selectedText) return;
+                lastKnownNativeClipboardText = selectedText;
+                if (e.clipboardData && typeof e.clipboardData.setData === "function") {
+                  e.clipboardData.setData("text/plain", selectedText);
+                  e.preventDefault();
+                }
+                if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.copyToClipboard === "function") {
+                  window.EPhoneNativeBridge.copyToClipboard(selectedText);
+                }
+              } catch (_) {}
+            }, true);
+
             window.__ephoneInsertTextAtActiveCursor = insertTextIntoActiveElementAtCursor;
             window.__ephoneSelectAllActiveInput = function () {
               try {
@@ -113875,7 +114035,9 @@ ${specificRules}`;
                 const tag = (active.tagName || "").toUpperCase();
                 if (tag === "INPUT" || tag === "TEXTAREA") {
                   active.focus();
-                  active.setSelectionRange(0, (active.value || "").length);
+                  const len = (active.value || "").length;
+                  active.setSelectionRange(0, len);
+                  recordActiveSelectionIfAny(active);
                   return true;
                 }
                 if (active.isContentEditable) {
@@ -113885,6 +114047,7 @@ ${specificRules}`;
                     range.selectNodeContents(active);
                     sel.removeAllRanges();
                     sel.addRange(range);
+                    recordActiveSelectionIfAny(active);
                     return true;
                   }
                 }
@@ -113893,19 +114056,8 @@ ${specificRules}`;
             };
             window.__ephoneCopyActiveInput = function () {
               try {
-                const active = resolveEditableTarget();
-                if (!active) return false;
-                const tag = (active.tagName || "").toUpperCase();
-                let text = "";
-                if (tag === "INPUT" || tag === "TEXTAREA") {
-                  const s = typeof active.selectionStart === "number" ? active.selectionStart : 0;
-                  const e = typeof active.selectionEnd === "number" ? active.selectionEnd : 0;
-                  text = e > s ? (active.value || "").slice(s, e) : (active.value || "");
-                } else if (active.isContentEditable) {
-                  const sel = window.getSelection ? window.getSelection() : null;
-                  const selStr = sel ? String(sel.toString() || "") : "";
-                  text = selStr.length > 0 ? selStr : String(active.innerText || active.textContent || "");
-                }
+                const active = resolveEditableTarget() || document.activeElement;
+                const text = extractCurrentSelectedTextAnywhere(active);
                 if (text) {
                   lastKnownNativeClipboardText = text;
                   if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.copyToClipboard === "function") {
@@ -113928,16 +114080,22 @@ ${specificRules}`;
                   const proto = tag === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
                   const desc = Object.getOwnPropertyDescriptor(proto, "value");
                   const curVal = desc && desc.get ? desc.get.call(active) : (active.value || "");
-                  const s = typeof active.selectionStart === "number" ? active.selectionStart : 0;
-                  const e = typeof active.selectionEnd === "number" ? active.selectionEnd : 0;
-                  const cutText = e > s ? curVal.slice(s, e) : curVal;
+                  const selInfo = extractSelectedRangeForInput(active);
+                  const s = selInfo.start;
+                  const e = selInfo.end;
+                  const cutText = e > s ? curVal.slice(s, e) : "";
                   if (!cutText) return false;
                   lastKnownNativeClipboardText = cutText;
                   if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.copyToClipboard === "function") {
                     window.EPhoneNativeBridge.copyToClipboard(cutText);
                   }
-                  const nextVal = e > s ? (curVal.slice(0, s) + curVal.slice(e)) : "";
-                  const nextPos = e > s ? s : 0;
+                  const nextVal = curVal.slice(0, s) + curVal.slice(e);
+                  const nextPos = s;
+                  active.__capLastNonEmptySelStart = 0;
+                  active.__capLastNonEmptySelEnd = 0;
+                  active.__capLastNonEmptySelText = "";
+                  active.__capLastNonEmptySelTs = 0;
+                  lastNonEmptySelectionInfo.ts = 0;
                   active.__bypassCapHook = true;
                   if (desc && desc.set) desc.set.call(active, nextVal);
                   else active.value = nextVal;
@@ -113951,9 +114109,10 @@ ${specificRules}`;
                   return true;
                 }
                 if (active.isContentEditable) {
-                  window.__ephoneCopyActiveInput();
-                  document.execCommand("delete");
-                  return true;
+                  if (window.__ephoneCopyActiveInput()) {
+                    document.execCommand("delete");
+                    return true;
+                  }
                 }
               } catch (_) {}
               return false;
@@ -114160,17 +114319,8 @@ ${specificRules}`;
                   const lowerCmd = String(cmd || "").toLowerCase();
                   if (lowerCmd === "copy" && window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.copyToClipboard === "function") {
                     try {
-                      let selected = "";
                       const active = resolveEditableTarget() || document.activeElement;
-                      const tag = active && active.tagName ? active.tagName.toUpperCase() : "";
-                      if (tag === "INPUT" || tag === "TEXTAREA") {
-                        const s = typeof active.selectionStart === "number" ? active.selectionStart : 0;
-                        const e = typeof active.selectionEnd === "number" ? active.selectionEnd : 0;
-                        selected = e > s ? String(active.value || "").slice(s, e) : String(active.value || "");
-                      } else {
-                        const sel = window.getSelection ? window.getSelection() : null;
-                        selected = sel ? String(sel.toString() || "") : "";
-                      }
+                      const selected = extractCurrentSelectedTextAnywhere(active);
                       if (selected) {
                         lastKnownNativeClipboardText = selected;
                         window.EPhoneNativeBridge.copyToClipboard(selected);
