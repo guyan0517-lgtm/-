@@ -557,8 +557,151 @@ code, pre {
           });
         } catch (_) {}
       });
+      hydrateAllBaiBaiShadowRoots(vaultRef, blobUrl);
     } catch (_) {}
   }
+
+  const BBI_TRANSPARENT_PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+
+  function hydrateSingleBaiBaiShadowRoot(sr, specificVaultRef = null, specificBlobUrl = null) {
+    if (!sr || typeof sr.querySelectorAll !== 'function') return;
+    try {
+      if (typeof window.hydrateDomVaultImages === 'function') {
+        try { window.hydrateDomVaultImages(sr); } catch (_) {}
+      }
+      sr.querySelectorAll('img').forEach(img => {
+        const attrSrc = img.getAttribute('src') || '';
+        const trackedRef = img.getAttribute('data-vault-ref') || '';
+        if (specificVaultRef && specificBlobUrl && (attrSrc === specificVaultRef || trackedRef === specificVaultRef)) {
+          img.setAttribute('data-vault-ref', specificVaultRef);
+          if (img.getAttribute('src') !== specificBlobUrl) {
+            img.src = specificBlobUrl;
+          }
+          return;
+        }
+        const vRef = attrSrc.startsWith('vault://') ? attrSrc : (trackedRef.startsWith('vault://') ? trackedRef : '');
+        if (vRef) {
+          if (img.getAttribute('data-vault-ref') !== vRef) {
+            img.setAttribute('data-vault-ref', vRef);
+          }
+          if (resolvedVaultBlobMap.has(vRef)) {
+            const resolvedUrl = resolvedVaultBlobMap.get(vRef);
+            if (resolvedUrl && img.getAttribute('src') !== resolvedUrl) {
+              img.src = resolvedUrl;
+            }
+            return;
+          }
+          const fastCached = typeof window.getCachedVaultBlobUrl === 'function' ? window.getCachedVaultBlobUrl(vRef) : null;
+          if (fastCached) {
+            resolvedVaultBlobMap.set(vRef, fastCached);
+            if (img.getAttribute('src') !== fastCached) {
+              img.src = fastCached;
+            }
+            return;
+          }
+          if (attrSrc.startsWith('vault://')) {
+            img.src = BBI_TRANSPARENT_PIXEL;
+          }
+          if (typeof window.resolveVaultRefToUrl === 'function' && img._bbiResolvingRef !== vRef) {
+            img._bbiResolvingRef = vRef;
+            window.resolveVaultRefToUrl(vRef)
+              .then(resolved => {
+                img._bbiResolvingRef = null;
+                if (resolved && typeof resolved === 'string' && resolved !== vRef && !resolved.startsWith('vault://')) {
+                  resolvedVaultBlobMap.set(vRef, resolved);
+                  if (img.getAttribute('data-vault-ref') === vRef && img.getAttribute('src') !== resolved) {
+                    img.src = resolved;
+                  }
+                } else {
+                  // Vault image truly missing: trigger error handler so ST-BaiBai-Image switches to regenerate button
+                  img.removeAttribute('data-vault-ref');
+                  img.src = '/user/images/missing_' + encodeURIComponent(vRef) + '.jpg';
+                }
+              })
+              .catch(() => {
+                img._bbiResolvingRef = null;
+              });
+          }
+          return;
+        }
+        if (attrSrc.includes('user/files/')) {
+          const fName = decodeURIComponent(attrSrc.split('user/files/').pop().split('?')[0] || '');
+          const b64Store = tavernState.extensionSettings && tavernState.extensionSettings._userFilesB64;
+          if (fName && b64Store && b64Store[fName]) {
+            const rawB64 = String(b64Store[fName]);
+            const ext = (fName.split('.').pop() || 'jpg').toLowerCase();
+            const mime = ext === 'png' ? 'image/png' : (ext === 'webp' ? 'image/webp' : 'image/jpeg');
+            const dataUrl = rawB64.startsWith('data:') ? rawB64 : `data:${mime};base64,${rawB64}`;
+            img.src = dataUrl;
+            offloadImageToVault(dataUrl, fName).then(newRef => {
+              if (newRef && String(newRef).startsWith('vault://')) {
+                img.setAttribute('data-vault-ref', newRef);
+                delete b64Store[fName];
+              }
+            }).catch(() => {});
+          }
+        }
+      });
+    } catch (_) {}
+  }
+
+  function observeBaiBaiShadowRoot(sr) {
+    if (!sr || sr._bbiVaultObserved) return;
+    sr._bbiVaultObserved = true;
+    hydrateSingleBaiBaiShadowRoot(sr);
+    try {
+      const obs = new MutationObserver(() => {
+        hydrateSingleBaiBaiShadowRoot(sr);
+      });
+      obs.observe(sr, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
+    } catch (_) {}
+  }
+
+  function hydrateAllBaiBaiShadowRoots(specificVaultRef = null, specificBlobUrl = null) {
+    try {
+      const bbiHost = document.getElementById('bbi-app-host');
+      if (bbiHost && bbiHost.shadowRoot) {
+        observeBaiBaiShadowRoot(bbiHost.shadowRoot);
+        hydrateSingleBaiBaiShadowRoot(bbiHost.shadowRoot, specificVaultRef, specificBlobUrl);
+      }
+      document.querySelectorAll('[data-bbi-slot]').forEach(slotEl => {
+        if (slotEl && slotEl.shadowRoot) {
+          observeBaiBaiShadowRoot(slotEl.shadowRoot);
+          hydrateSingleBaiBaiShadowRoot(slotEl.shadowRoot, specificVaultRef, specificBlobUrl);
+        }
+      });
+    } catch (_) {}
+  }
+  window.__hydrateAllBbiShadowRoots = hydrateAllBaiBaiShadowRoots;
+
+  window.__resolveTavernBbiPath = function (rawPath) {
+    if (!rawPath || typeof rawPath !== 'string') return '';
+    const trimmed = rawPath.trim();
+    if (trimmed.startsWith('vault://')) {
+      if (resolvedVaultBlobMap.has(trimmed)) {
+        return resolvedVaultBlobMap.get(trimmed);
+      }
+      const fastCached = typeof window.getCachedVaultBlobUrl === 'function' ? window.getCachedVaultBlobUrl(trimmed) : null;
+      if (fastCached) {
+        resolvedVaultBlobMap.set(trimmed, fastCached);
+        return fastCached;
+      }
+      triggerAsyncVaultResolution(trimmed);
+      setTimeout(() => hydrateAllBaiBaiShadowRoots(), 30);
+      return trimmed;
+    }
+    if (trimmed.includes('user/files/')) {
+      const fName = decodeURIComponent(trimmed.split('user/files/').pop().split('?')[0] || '');
+      const b64Store = tavernState.extensionSettings && tavernState.extensionSettings._userFilesB64;
+      if (fName && b64Store && b64Store[fName]) {
+        const rawB64 = String(b64Store[fName]);
+        const ext = (fName.split('.').pop() || 'jpg').toLowerCase();
+        const mime = ext === 'png' ? 'image/png' : (ext === 'webp' ? 'image/webp' : 'image/jpeg');
+        return rawB64.startsWith('data:') ? rawB64 : `data:${mime};base64,${rawB64}`;
+      }
+    }
+    return trimmed;
+  };
 
   function triggerAsyncVaultResolution(vaultRef) {
     if (!vaultRef || !String(vaultRef).startsWith('vault://')) return;
@@ -5820,7 +5963,8 @@ code, pre {
               }
               const fileName = bodyObj.filename || bodyObj.name || ('file_' + Date.now() + '.' + (bodyObj.format || 'png'));
               const rawData = bodyObj.image || bodyObj.data || '';
-              if (cleanPath === 'api/files/upload' && rawData) {
+              const isImageUpload = cleanPath === 'api/images/upload' || /\.(?:png|jpe?g|webp|gif)$/i.test(fileName);
+              if (cleanPath === 'api/files/upload' && rawData && !isImageUpload) {
                 if (!tavernState.extensionSettings._userFilesB64) tavernState.extensionSettings._userFilesB64 = {};
                 tavernState.extensionSettings._userFilesB64[fileName] = String(rawData).replace(/^data:[^,]+,/, '');
                 if (/\.json$/i.test(fileName)) {
@@ -5834,22 +5978,18 @@ code, pre {
                 }
                 return new Response(JSON.stringify({ ok: true, path: 'user/files/' + fileName }), { status: 200, headers: { 'Content-Type': 'application/json' } });
               }
-              const mime = cleanPath === 'api/images/upload'
-                ? ('image/' + ((bodyObj.format === 'jpg' ? 'jpeg' : bodyObj.format) || 'png'))
-                : 'application/octet-stream';
+              const extHint = (bodyObj.format || fileName.split('.').pop() || 'png').toLowerCase();
+              const mime = 'image/' + (extHint === 'jpg' ? 'jpeg' : (extHint || 'png'));
               const dataUrl = String(rawData).startsWith('data:') ? rawData : `data:${mime};base64,${rawData}`;
-              let savedUrl = dataUrl;
-              try {
-                const tRes = await rawFetch('http://127.0.0.1:8765/upload', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ filename: fileName, data: dataUrl })
-                });
-                if (tRes.ok) {
-                  const tJson = await tRes.json();
-                  if (tJson && tJson.url) savedUrl = tJson.url;
-                }
-              } catch (_) {}
+              let savedUrl = await offloadImageToVault(dataUrl, fileName);
+              if (savedUrl && String(savedUrl).startsWith('vault://') && typeof window.resolveVaultRefToUrl === 'function') {
+                try {
+                  const resolvedNow = await window.resolveVaultRefToUrl(savedUrl);
+                  if (resolvedNow && !String(resolvedNow).startsWith('vault://')) {
+                    resolvedVaultBlobMap.set(savedUrl, resolvedNow);
+                  }
+                } catch (_) {}
+              }
               if (!tavernState.extensionSettings._uploadedGallery) tavernState.extensionSettings._uploadedGallery = [];
               tavernState.extensionSettings._uploadedGallery.unshift({
                 path: savedUrl,
@@ -5860,7 +6000,8 @@ code, pre {
               if (tavernState.extensionSettings._uploadedGallery.length > 60) {
                 tavernState.extensionSettings._uploadedGallery.length = 60;
               }
-              return new Response(JSON.stringify({ path: savedUrl }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+              setTimeout(() => hydrateAllBaiBaiShadowRoots(), 50);
+              return new Response(JSON.stringify({ ok: true, path: savedUrl }), { status: 200, headers: { 'Content-Type': 'application/json' } });
             }
             if (cleanPath === 'api/files/delete' || cleanPath === 'api/images/delete') {
               let bodyObj = {};
@@ -5910,11 +6051,96 @@ code, pre {
               }), { status: 200, headers: { 'Content-Type': 'application/json' } });
             }
             if (cleanPath === 'api/extensions/update') {
+              let bodyObj = {};
+              if (init && typeof init.body === 'string') {
+                try { bodyObj = JSON.parse(init.body); } catch (_) {}
+              }
+              const rawExtName = String(bodyObj.extensionName || '').replace(/^third-party\//i, '').trim();
+              let updatedAny = false;
+              const ts = Date.now();
+              const updateBaiBaiImageNow = async () => {
+                const [jsRes, cssRes] = await Promise.all([
+                  rawFetch(`https://raw.githubusercontent.com/baibai-git/ST-BaiBai-Image/main/dist/index.js?t=${ts}`, { cache: 'no-store' }),
+                  rawFetch(`https://raw.githubusercontent.com/baibai-git/ST-BaiBai-Image/main/dist/index.css?t=${ts}`, { cache: 'no-store' })
+                ]);
+                if (jsRes.ok) {
+                  const jsTxt = await jsRes.text();
+                  const cssTxt = cssRes.ok ? await cssRes.text() : '';
+                  if (cssTxt) cachedBaiBaiShadowCss = cssTxt;
+                  if (jsTxt && jsTxt.includes('bbi-app-host')) {
+                    (tavernState.plugins || []).forEach(p => {
+                      if (p && isBaiBaiImagePlugin(p)) {
+                        p.code = jsTxt;
+                        p.content = jsTxt;
+                        updatedAny = true;
+                      }
+                    });
+                  }
+                }
+              };
+              const updateBaiBaiBookNow = async () => {
+                const [jsRes, cssRes] = await Promise.all([
+                  rawFetch(`https://raw.githubusercontent.com/baibai-git/ST-BaiBai-Book/main/dist/index.js?t=${ts}`, { cache: 'no-store' }),
+                  rawFetch(`https://raw.githubusercontent.com/baibai-git/ST-BaiBai-Book/main/dist/index.css?t=${ts}`, { cache: 'no-store' })
+                ]);
+                if (jsRes.ok) {
+                  const jsTxt = await jsRes.text();
+                  const cssTxt = cssRes.ok ? await cssRes.text() : '';
+                  if (cssTxt) cachedBaiBaiBookShadowCss = cssTxt;
+                  if (jsTxt && jsTxt.includes('bbs-app-host')) {
+                    (tavernState.plugins || []).forEach(p => {
+                      if (p && isBaiBaiBookPlugin(p)) {
+                        p.code = jsTxt;
+                        p.content = jsTxt;
+                        updatedAny = true;
+                      }
+                    });
+                  }
+                }
+              };
+              try {
+                if (/baibai-image|柏宝绘/i.test(rawExtName)) {
+                  await updateBaiBaiImageNow();
+                } else if (/baibai-book|柏宝书/i.test(rawExtName)) {
+                  await updateBaiBaiBookNow();
+                } else if (rawExtName) {
+                  for (const p of (tavernState.plugins || [])) {
+                    if (!p) continue;
+                    const pName = String(p.name || '');
+                    const pRepo = String(p.repoBaseUrl || '');
+                    if (pName === rawExtName || pRepo.toLowerCase().includes(rawExtName.toLowerCase())) {
+                      if (isBaiBaiImagePlugin(p)) {
+                        await updateBaiBaiImageNow();
+                      } else if (isBaiBaiBookPlugin(p)) {
+                        await updateBaiBaiBookNow();
+                      } else if (p.repoBaseUrl && p.jsEntryPath) {
+                        const rUrl = `${p.repoBaseUrl.replace(/\/+$/, '')}/${p.jsEntryPath.replace(/^\/+/, '')}?t=${ts}`;
+                        const ghRes = await rawFetch(rUrl, { cache: 'no-store' });
+                        if (ghRes.ok) {
+                          const jsTxt = await ghRes.text();
+                          if (jsTxt && !isHostAppHtmlFallback(jsTxt)) {
+                            p.code = jsTxt;
+                            p.content = jsTxt;
+                            updatedAny = true;
+                          }
+                        }
+                      }
+                    }
+                  }
+                } else {
+                  await Promise.all([updateBaiBaiImageNow(), updateBaiBaiBookNow()]);
+                }
+                if (updatedAny) {
+                  await saveTavernStore(true);
+                }
+              } catch (updErr) {
+                console.warn('Extension update fetch warning:', updErr);
+              }
               return new Response(JSON.stringify({
                 ok: true,
-                isUpToDate: true,
-                shortCommitHash: '4710000',
-                fullCommitHash: '4710000'
+                isUpToDate: false,
+                shortCommitHash: 'latest',
+                fullCommitHash: 'latest'
               }), { status: 200, headers: { 'Content-Type': 'application/json' } });
             }
             if (cleanPath.startsWith('api/extensions/')) {
@@ -7566,6 +7792,60 @@ code, pre {
         }
       },
       generate: async (opts = {}) => {
+        if (opts && typeof opts === 'object' && (opts.should_silence || opts.generation_id || opts.overrides || opts.custom_api || opts.preset_name)) {
+          let targetPreset = getActivePreset();
+          if (opts.preset_name && Array.isArray(tavernState.presets)) {
+            const pName = String(opts.preset_name).trim();
+            const found = tavernState.presets.find(p => p && (p.name === pName || p.id === pName));
+            if (found) targetPreset = found;
+          }
+          const overrideChatPrompts = (opts.overrides && opts.overrides.chat_history && Array.isArray(opts.overrides.chat_history.prompts))
+            ? opts.overrides.chat_history.prompts
+            : null;
+          const builtMessages = buildTavernApiMessages({
+            forDebugConsole: true,
+            customPreset: targetPreset,
+            overrideChatHistoryPrompts: overrideChatPrompts,
+            extraUserInput: typeof opts.user_input === 'string' ? opts.user_input : ''
+          });
+          const genType = 'quiet';
+          const genParams = { automatic_trigger: true, quiet_prompt: opts.user_input || '' };
+          await tavernEventSource.emit(TAVERN_EVENT_TYPES.GENERATION_AFTER_COMMANDS, genType, genParams, false);
+          const promptReadyPayload = { chat: builtMessages.map(m => ({ role: m.role, content: m.content })), dryRun: false };
+          await tavernEventSource.emit(TAVERN_EVENT_TYPES.CHAT_COMPLETION_PROMPT_READY, promptReadyPayload);
+          const finalMessages = Array.isArray(promptReadyPayload.chat) ? promptReadyPayload.chat : builtMessages;
+          const customApi = (opts.custom_api && typeof opts.custom_api === 'object') ? opts.custom_api : null;
+          const reqBody = {
+            messages: finalMessages,
+            model: (customApi && customApi.model) || '',
+            temperature: targetPreset?.temperature ?? 1,
+            top_p: targetPreset?.top_p ?? 1,
+            max_tokens: (customApi && Number(customApi.max_tokens) > 0) ? Number(customApi.max_tokens) : (targetPreset?.max_tokens || 4096),
+            stream: Boolean(opts.should_stream),
+            chat_completion_source: (customApi && customApi.source) || 'openai',
+            custom_url: (customApi && customApi.apiurl) || '',
+            custom_api_key: (customApi && customApi.key) || ''
+          };
+          await tavernEventSource.emit(TAVERN_EVENT_TYPES.GENERATE_AFTER_DATA, reqBody, false);
+          await tavernEventSource.emit(TAVERN_EVENT_TYPES.CHAT_COMPLETION_SETTINGS_READY, reqBody);
+          const resp = await window.fetch('/api/backends/chat-completions/generate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(reqBody)
+          });
+          if (!resp.ok) {
+            const errTxt = await resp.text().catch(() => '');
+            throw new Error(`HTTP ${resp.status}: ${errTxt || resp.statusText}`);
+          }
+          const data = await resp.json();
+          const choiceMsg = data?.choices?.[0]?.message || {};
+          const text = String(choiceMsg.content ?? data?.content ?? '');
+          const reasoning = String(choiceMsg.reasoning_content ?? choiceMsg.reasoning ?? '');
+          if (opts.should_return_reasoning) {
+            return { text, reasoning };
+          }
+          return text;
+        }
         if (opts && opts.user_input) {
           await executeTavernSlashCommand('/send ' + opts.user_input + ' | /trigger');
         } else {
@@ -8968,7 +9248,13 @@ code, pre {
       const bbiHost = document.getElementById('bbi-app-host');
       if (bbiHost && bbiHost.shadowRoot) {
         applyBaiBaiCssToSingleHost(bbiHost, bbiHost.shadowRoot, false, '');
+        observeBaiBaiShadowRoot(bbiHost.shadowRoot);
       }
+      document.querySelectorAll('[data-bbi-slot]').forEach(slotEl => {
+        if (slotEl && slotEl.shadowRoot) {
+          observeBaiBaiShadowRoot(slotEl.shadowRoot);
+        }
+      });
       const enableBbsBeautify = Boolean(tavernState.uiSettings && tavernState.uiSettings.enableBaiBaiBookBeautify);
       const bbsBeautifyCss = enableBbsBeautify ? buildBaiBaiBookBeautifyCss() : '';
 
@@ -9000,6 +9286,9 @@ code, pre {
           const enableBbsBeautify = Boolean(tavernState.uiSettings && tavernState.uiSettings.enableBaiBaiBookBeautify);
           const bbsBeautifyCss = enableBbsBeautify ? buildBaiBaiBookBeautifyCss() : '';
           applyBaiBaiCssToSingleHost(this, sr, enableBbsBeautify, bbsBeautifyCss);
+        }
+        if (this.id === 'bbi-app-host' || (this.hasAttribute && this.hasAttribute('data-bbi-slot'))) {
+          observeBaiBaiShadowRoot(sr);
         }
       } catch (_) {}
       return sr;
@@ -9258,9 +9547,15 @@ code, pre {
       .replace(/function Nn\(\)\{const e=de\(\);e\?\.saveChat&&\(Ks&&clearTimeout\(Ks\),Ks=setTimeout\(\(\)=>\{Ks=null,e\.saveChat\(\)\},1500\)\)\}/g, 'function Nn(){const e=de();e?.saveChat?.()}')
       .replace(/function ur\(e,t\)\{if\(!e\|\|\(e\.mes=t,!Array\.isArray\(e\.swipes\)\)\)return;const n=typeof e\.swipe_id=="number"\?e\.swipe_id:0;n>=0&&n<e\.swipes\.length&&\(e\.swipes\[n\]=t\)\}/g, 'function ur(e,t){if(!e)return;e.mes=t;if(Array.isArray(e.swipes)){const n=typeof e.swipe_id=="number"?e.swipe_id:0;n>=0&&n<e.swipes.length&&(e.swipes[n]=t)}try{const ctx=de();if(ctx&&Array.isArray(ctx.chat)){const idx=ctx.chat.indexOf(e);if(idx>=0&&typeof ctx.updateMessageBlock==="function")ctx.updateMessageBlock(idx)}}catch(_){}}')
       .replace(/function Ue\(R\)\{Re\.running\|\|ye\.value!==null\|\|zm\(R\)\}/g, 'async function Ue(R){if(Re.running||ye.value!==null)return;await zm(R);if(Re.lastError&&typeof Oe==="function")Oe(Re.lastError,"error");else if(vt(de()?.chat?.[R])&&typeof Oe==="function")Oe("楼层 #"+R+" 摘要已生成","success")}')
-      // ST-BaiBai-Image floor palette button: keep observer alive across #chat re-renders, add icon button box class, always show confirmation popup, and force image generation on manual click
+      // ST-BaiBai-Image floor palette button & Vault image resolution: keep observer alive across #chat re-renders, resolve vault:// inside ShadowRoot cards, and mark truly missing images so the regenerate button appears
       .replace(/function kh\(\)\{if\(nl\)return!0;const e=document\.getElementById\("chat"\);/g, 'function kh(){window.__bbiSyncFloorButtons=lf;window.__bbiClickFloorBtn=kM;const e=document.getElementById("chat");if(!e)return!1;if(nl&&window.__bbiObsChatEl===e)return!0;if(nl){try{nl.disconnect()}catch(_){}nl=null}window.__bbiObsChatEl=e;')
+      .replace(/function vg\(\)\{if\(Ml\)return!0;const e=document\.getElementById\("chat"\);/g, 'function vg(){window.__bbiSyncFloorButtons=Jf;window.__bbiClickFloorBtn=FO;const e=document.getElementById("chat");if(!e)return!1;if(Ml&&window.__bbiObsChatEl===e)return!0;if(Ml){try{Ml.disconnect()}catch(_){}Ml=null}window.__bbiObsChatEl=e;')
       .replace(/e\.className=`mes_button fa-solid \$\{\$h\} \$\{Sh\}`/g, 'e.className=`mes_button tavern-mes-icon-btn fa-solid ${$h} ${Sh}`')
+      .replace(/e\.className=`mes_button fa-solid \$\{_g\} \$\{wg\}`/g, 'e.className=`mes_button tavern-mes-icon-btn fa-solid ${_g} ${wg}`')
+      .replace(/Me=V\(\(\)=>_e\.value\?\.path\?\?""\)/g, 'Me=V(()=>typeof window.__resolveTavernBbiPath==="function"?window.__resolveTavernBbiPath(_e.value?.path??""):(_e.value?.path??""))')
+      .replace(/Bh\(\{src:j\.path,/g, 'Bh({src:typeof window.__resolveTavernBbiPath==="function"?window.__resolveTavernBbiPath(j.path):j.path,')
+      .replace(/function zh\(e,t\)\{if\(!e\)return;const n=document\.createElement\("a"\);/g, 'async function zh(e,t){if(!e)return;if(String(e).startsWith("vault://")&&typeof window.resolveVaultRefToUrl==="function"){try{const r=await window.resolveVaultRefToUrl(e);if(r)e=r}catch(_){}}const n=document.createElement("a");')
+      .replace(/async function T4\(e\)\{if\(!e\|\|!\/\^\\\/\?user\\\/images\\\/\/\.test\(Ei\(e\)\)\)return!1;const t=Ei\(e\);if\(fr\.has\(t\)\)return!0;if\(Pl\.has\(t\)\)return!1;Pl\.add\(t\);try\{const n=await j\$\(e\);return n&&!n\.exists\?\(fr\.add\(t\),!0\):!1\}finally\{Pl\.delete\(t\)\}\}/g, 'async function T4(e){if(!e||String(e).startsWith("data:"))return!1;if(String(e).startsWith("vault://")){if(typeof window.resolveVaultRefToUrl==="function"){try{const r=await window.resolveVaultRefToUrl(e);if(r&&r!==e&&!String(r).startsWith("vault://")){if(typeof window.__hydrateAllBbiShadowRoots==="function")window.__hydrateAllBbiShadowRoots(e,r);return!1}}catch(_){}}fr.add(Ei(e));return!0}const t=Ei(e);if(fr.has(t))return!0;if(/^\\/?user\\/files\\//.test(t)){const fn=t.split("user/files/").pop().split("?")[0];if(window.extension_settings&&window.extension_settings._userFilesB64&&window.extension_settings._userFilesB64[fn]){if(typeof window.__hydrateAllBbiShadowRoots==="function")window.__hydrateAllBbiShadowRoots();return!1}fr.add(t);return!0}if(String(e).startsWith("blob:")){fr.add(t);return!0}if(!/^\\/?user\\/images\\//.test(t))return!1;if(Pl.has(t))return!1;Pl.add(t);try{const n=await j$(e);return n&&!n.exists?(fr.add(t),!0):!1}finally{Pl.delete(t)}}')
       .replace(/const i=jl\(s\.mes\?\?""\);if\(!\(i&&!await ai\(\{[\s\S]*?\}\)\)\)\{af\(e,!0\);try\{await wh\(t,\{replace:i\}\)\}finally\{af\(e,!1\)\}\}/g, 'e._bbiHandledTs=Date.now();const i=jl(s.mes??"");const ok=typeof n.callGenericPopup==="function"?(await n.callGenericPopup(i?"<div style=\\"font-weight:700;font-size:15px;margin-bottom:8px;\\">重新生成插图</div><div style=\\"line-height:1.6;\\">本楼已有柏宝绘生图内容，确定重新调用柏宝绘生成并覆盖当前插图吗？</div>":"<div style=\\"font-weight:700;font-size:15px;margin-bottom:8px;\\">调用柏宝绘生图</div><div style=\\"line-height:1.6;\\">确定调用柏宝绘为本层楼单独生成插图吗？</div>",2))===1:await ai(i?{title:"重新生成插图",text:"本楼已有生图内容，确定重新调用柏宝绘生成并覆盖当前插图吗？",confirmText:"确定覆盖"}:{title:"调用柏宝绘生图",text:"确定调用柏宝绘为本层楼单独生成插图吗？",confirmText:"确定调用"});if(ok){toastr.info("正在调用柏宝绘为本楼生成插图，请稍候...","柏宝绘");af(e,!0);try{await wh(t,{replace:i})}finally{af(e,!1)}}')
       .replace(/const Ge=s\.swipe_id\?\?0,Ve=ye\.images\.length>0&&\(w\.autoTag\.autoGenerate\|\|!!r\);if\(Ve\)if\(r\)Jl\(u,e,Ge,r\.seq,"force"\);else for\(let z=0;z<ye\.images\.length;z\+\+\)Jl\(u,e,Ge,z\);/g, 'const Ge=s.swipe_id??0,Ve=ye.images.length>0&&(w.autoTag.autoGenerate||!!t.manual||!!r);if(Ve)if(r)Jl(u,e,Ge,r.seq,"force");else for(let z=0;z<ye.images.length;z++)Jl(u,e,Ge,z,t.manual?"force":"auto");');
     return relaxTopLevelConstLetDeclarations(transpiled);
@@ -9363,13 +9658,17 @@ code, pre {
     if (isBaiBaiImagePlugin(plugin)) {
       plugin.repoBaseUrl = 'https://raw.githubusercontent.com/baibai-git/ST-BaiBai-Image/main';
       plugin.jsEntryPath = 'dist/index.js';
-      if ((!plugin.code || !String(plugin.code).includes('bbi-app-host')) && !baiBaiUpgradeInFlight) {
+      if ((!plugin.code || !String(plugin.code).includes('bbi-app-host') || !String(plugin.code).includes('/api/images/upload')) && !baiBaiUpgradeInFlight) {
         baiBaiUpgradeInFlight = true;
-        fetch('https://raw.githubusercontent.com/baibai-git/ST-BaiBai-Image/main/dist/index.js')
-          .then(r => (r.ok ? r.text() : ''))
-          .then(async jsTxt => {
+        Promise.all([
+          fetch('https://raw.githubusercontent.com/baibai-git/ST-BaiBai-Image/main/dist/index.js', { cache: 'no-store' }).then(r => (r.ok ? r.text() : '')),
+          fetch('https://raw.githubusercontent.com/baibai-git/ST-BaiBai-Image/main/dist/index.css', { cache: 'no-store' }).then(r => (r.ok ? r.text() : ''))
+        ])
+          .then(async ([jsTxt, cssTxt]) => {
+            if (cssTxt) cachedBaiBaiShadowCss = cssTxt;
             if (jsTxt && jsTxt.includes('bbi-app-host')) {
               plugin.code = jsTxt;
+              plugin.content = jsTxt;
               await saveTavernStore();
               executeUserPluginScript(plugin);
             }
@@ -9380,6 +9679,7 @@ code, pre {
       }
       if (document.getElementById('bbi-app-host') && document.getElementById('bbi-menu-item') && !execOpts.forceRerun) {
         syncBaiBaiShadowDomCss();
+        hydrateAllBaiBaiShadowRoots();
         return;
       }
     }
@@ -13088,10 +13388,27 @@ function buildFallbackCodeFromItem(drinkObj) {
       .replace(/(?:^|\r?\n)?[ \t]*<bbs_vars\b[^>]*>[ \t]*\r?\n?(?:[ \t]*[-*•]?\s*(?:设定|变更|新增|删除)[\s:：]+(?:(?!<\/?bbs_vars\b)[^\r\n])*(?:\r?\n|(?=[ \t]*<\/bbs_vars>))|[ \t]*\r?\n)+[ \t]*<\/bbs_vars>[ \t]*(?=\r?\n|<|$)/gi, '')
       .replace(/<\/?(?:content|正文|bbs_start|bbs_end|bbs_items|bbs_vars)\b[^>]*>/gi, '');
 
-    // 3. Protect standalone <style>...</style> + <script>...</script> + <pre>...</pre> blocks
-    working = working.replace(/<style[\s\S]*?<\/style>/gi, match => {
+    // 3. Protect standalone <style>...</style> + <script>...</script> + <pre>...</pre> blocks (scope inline <style> strictly to this floor's .mes_text so it never styles #chat or .mes outer containers)
+    working = working.replace(/<style([^>]*)>([\s\S]*?)<\/style>/gi, (match, attrs, cssBody) => {
       const token = '___TAVERN_PROTECTED_BLOCK_' + protectedBlocks.length + '___';
-      protectedBlocks.push(shouldAdaptDarkInline ? convertHtmlDocToSoftDark(match) : match);
+      const floorScopePrefix = typeof floorIndex === 'number' && floorIndex >= 0
+        ? `#tavern-stage-root #chat .mes[mesid="${floorIndex}"] .mes_text`
+        : `#tavern-stage-root #chat .mes .mes_text`;
+      const scopedCss = String(cssBody || '').replace(/(^|\}|\{)\s*([^@{}][^{}]*?)\s*\{/g, (fullRule, lead, selGroup) => {
+        if (/^\s*@(?:keyframes|-webkit-keyframes|font-face|media|supports)\b/i.test(selGroup)) return fullRule;
+        const safeSelectors = selGroup.split(',').map(s => {
+          const trimmedSel = s.trim();
+          if (!trimmedSel || /^(?:from|to|\d+%)$/i.test(trimmedSel)) return trimmedSel;
+          const cleanedSel = trimmedSel
+            .replace(/\b(?:html|body|#tavern-stage-root|#sheld|#chat)\b/gi, '')
+            .replace(/(?:^|\s+)\.mes(?:_block|_text|AvatarWrapper)?\b/g, '')
+            .trim();
+          return cleanedSel ? `${floorScopePrefix} ${cleanedSel}` : floorScopePrefix;
+        }).filter(Boolean).join(', ');
+        return `${lead} ${safeSelectors || floorScopePrefix} {`;
+      });
+      const rebuiltStyle = `<style${attrs || ''}>${scopedCss}</style>`;
+      protectedBlocks.push(shouldAdaptDarkInline ? convertHtmlDocToSoftDark(rebuiltStyle) : rebuiltStyle);
       return token;
     });
     working = working.replace(/<script[\s\S]*?<\/script>/gi, match => {
@@ -13268,6 +13585,12 @@ function buildFallbackCodeFromItem(drinkObj) {
       });
     }
     finalHtml = finalHtml.replace(/___TAVERN_PROTECTED_BLOCK_(\d+)___/g, (_, idx) => protectedBlocks[Number(idx)] || '');
+    // Balance any unclosed HTML tags (e.g. unclosed <div> from card regex or truncated output) inside a detached container so they never escape .mes_text or wrap subsequent floors
+    try {
+      const balancer = document.createElement('div');
+      balancer.innerHTML = finalHtml;
+      finalHtml = balancer.innerHTML;
+    } catch (_) {}
     return finalHtml;
   }
 
@@ -13758,6 +14081,12 @@ function buildFallbackCodeFromItem(drinkObj) {
 
     // Universal compatibility guards for all SillyTavern themes
     rules.push(`
+      #tavern-stage-root #chat {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        border-radius: 0 !important;
+      }
       #tavern-stage-root .mes .ch_name {
         z-index: 42;
         pointer-events: auto !important;
@@ -14586,18 +14915,28 @@ function buildFallbackCodeFromItem(drinkObj) {
       isContinue = false,
       isSwipeRegen = false,
       targetMesIndex = null,
-      forDebugConsole = false
+      forDebugConsole = false,
+      customPreset = null,
+      overrideChatHistoryPrompts = null,
+      extraUserInput = ''
     } = options;
 
     const card = getActiveCard();
-    const preset = getActivePreset();
+    const preset = customPreset || getActivePreset();
     const persona = getActivePersona();
     const sess = getActiveChatSession();
     const fullChat = sess ? (sess.messages || []) : [];
     // When regenerating an AI message at targetMesIndex, exclude that floor and anything after it so the AI generates a fresh response instead of continuing the old one!
-    const rawChat = (isSwipeRegen && typeof targetMesIndex === 'number' && targetMesIndex >= 0)
-      ? fullChat.slice(0, targetMesIndex)
-      : fullChat;
+    const rawChat = Array.isArray(overrideChatHistoryPrompts)
+      ? overrideChatHistoryPrompts.map((p, idx) => ({
+          mesid: idx,
+          is_user: p.role === 'user',
+          is_system: p.role === 'system',
+          mes: String(p.content ?? '')
+        }))
+      : ((isSwipeRegen && typeof targetMesIndex === 'number' && targetMesIndex >= 0)
+        ? fullChat.slice(0, targetMesIndex)
+        : fullChat);
 
     // Sync built-in CSPRNG D100 pool into extensionPrompts if enabled
     if (!forDebugConsole) {
@@ -14790,6 +15129,14 @@ function buildFallbackCodeFromItem(drinkObj) {
         _isChatContext: true
       };
     });
+    if (extraUserInput && String(extraUserInput).trim()) {
+      chatHistoryMessages.push({
+        role: 'user',
+        content: replaceTavernMacros(String(extraUserInput), card),
+        _debugLabel: '附加用户输入',
+        _isChatContext: true
+      });
+    }
 
     // Official SillyTavern populationInjectionPrompts logic:
     // Group @D depth injections by depth, sort by injection_order descending (higher order injected first, same order + role joined by \n)
@@ -17534,12 +17881,15 @@ function buildFallbackCodeFromItem(drinkObj) {
       try {
         const sess = getActiveChatSession();
         const chatId = sess ? (sess.chatId || sess.id || 'chat_default') : 'chat_default';
-        tavernEventSource.emit(TAVERN_EVENT_TYPES.CHAT_CHANGED, chatId);
-        const msgs = (sess && Array.isArray(sess.messages)) ? sess.messages : [];
-        if (msgs.length > 0) {
-          const lastIdx = msgs.length - 1;
-          if (!msgs[lastIdx].is_user) {
-            tavernEventSource.emit(TAVERN_EVENT_TYPES.CHARACTER_MESSAGE_RENDERED, lastIdx, 'normal');
+        if (uiRuntime.lastEmittedChatChangedId !== chatId) {
+          uiRuntime.lastEmittedChatChangedId = chatId;
+          tavernEventSource.emit(TAVERN_EVENT_TYPES.CHAT_CHANGED, chatId);
+          const msgs = (sess && Array.isArray(sess.messages)) ? sess.messages : [];
+          if (msgs.length > 0) {
+            const lastIdx = msgs.length - 1;
+            if (!msgs[lastIdx].is_user) {
+              tavernEventSource.emit(TAVERN_EVENT_TYPES.CHARACTER_MESSAGE_RENDERED, lastIdx, 'normal');
+            }
           }
         }
       } catch (_) {}
@@ -18967,11 +19317,24 @@ function buildFallbackCodeFromItem(drinkObj) {
       `;
     }
 
-    const renderedFloors = [];
-    for (let idx = startIdx; idx < messages.length; idx++) {
-      renderedFloors.push(buildSingleFloorHtml(messages[idx], idx, messages, card));
+    const frag = document.createDocumentFragment();
+    if (topLazyBarHtml) {
+      const lazyTemp = document.createElement('div');
+      lazyTemp.innerHTML = topLazyBarHtml.trim();
+      while (lazyTemp.firstChild) {
+        frag.appendChild(lazyTemp.firstChild);
+      }
     }
-    chatEl.innerHTML = topLazyBarHtml + renderedFloors.join('');
+    for (let idx = startIdx; idx < messages.length; idx++) {
+      const floorHtml = buildSingleFloorHtml(messages[idx], idx, messages, card);
+      const floorTemp = document.createElement('div');
+      floorTemp.innerHTML = floorHtml.trim();
+      const floorNode = floorTemp.firstElementChild;
+      if (floorNode) {
+        frag.appendChild(floorNode);
+      }
+    }
+    chatEl.replaceChildren(frag);
     executeInlineMessageScripts(chatEl);
     if (typeof window.__bbiSyncFloorButtons === 'function') {
       try { window.__bbiSyncFloorButtons(); } catch (_) {}
@@ -21667,6 +22030,8 @@ function buildFallbackCodeFromItem(drinkObj) {
         syncTavernGeneratingUiState(false);
         await saveTavernStore();
         appendOrUpdateSingleFloorDom(lastIdx);
+        await tavernEventSource.emit(TAVERN_EVENT_TYPES.MESSAGE_RECEIVED, lastIdx, 'continue');
+        await tavernEventSource.emit(TAVERN_EVENT_TYPES.CHARACTER_MESSAGE_RENDERED, lastIdx, 'continue');
       } else if (isSwipeRegen && targetMesIndex !== null && sess.messages[targetMesIndex]) {
         const targetMsg = sess.messages[targetMesIndex];
         if (!Array.isArray(targetMsg.swipes)) targetMsg.swipes = [targetMsg.mes || ''];
