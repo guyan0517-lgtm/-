@@ -46,14 +46,14 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?v=32.9" />
+    <link rel="stylesheet" href="style.css?v=33.0" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?v=32.9" defer></script>
+    <script src="game-hall.js?v=33.0" defer></script>
     <script src="forum.js" defer></script>
     <script src="lovers-space.js" defer></script>
     <script src="taobao.js" defer></script>
@@ -2561,7 +2561,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v32.9</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v33.0</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -33337,6 +33337,16 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             }
           }
 
+          const existingStyle = document.getElementById(styleId);
+          if (
+            existingStyle &&
+            existingStyle.getAttribute("data-font-source-url") === preset.url &&
+            existingStyle.getAttribute("data-font-resolved-url") &&
+            existingStyle.innerHTML.trim().length > 0
+          ) {
+            return;
+          }
+
           if (resolvedUrl.startsWith("vault://")) {
             if (typeof window.resolveVaultRefToUrl === "function") {
               try {
@@ -33348,22 +33358,45 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             }
           }
 
+          if (typeof resolvedUrl === "string" && resolvedUrl.startsWith("blob:")) {
+            window._pinnedFontBlobUrlsSet = window._pinnedFontBlobUrlsSet || new Set();
+            window._pinnedFontBlobUrlsSet.add(resolvedUrl);
+          }
+
           let style = document.getElementById(styleId);
+          if (
+            style &&
+            style.getAttribute("data-font-resolved-url") === resolvedUrl &&
+            style.innerHTML.trim().length > 0
+          ) {
+            style.setAttribute("data-font-source-url", preset.url);
+            return;
+          }
+
+          const familyName = `preset-${preset.id}`;
+          if (typeof window.ensureCustomFontFaceLoaded === "function") {
+            try {
+              await window.ensureCustomFontFaceLoaded(familyName, resolvedUrl);
+            } catch (_) {}
+          }
+
           if (!style) {
             style = document.createElement("style");
             style.id = styleId;
             document.head.appendChild(style);
           }
 
+          style.setAttribute("data-font-source-url", preset.url);
+          style.setAttribute("data-font-resolved-url", resolvedUrl);
           style.innerHTML = `
 			        @font-face {
-			            font-family: 'preset-${preset.id}';
+			            font-family: '${familyName}';
 			            src: url('${resolvedUrl}');
-			            font-display: swap;
+			            font-display: block;
 			        }
 
 			        .font-preview-text[data-preset-id="${preset.id}"] {
-			            font-family: 'preset-${preset.id}', sans-serif !important;
+			            font-family: '${familyName}', sans-serif !important;
 			        }
 			    `;
         }
@@ -41114,12 +41147,75 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           }
         }
 
+        window.ensureCustomFontFaceLoaded = async function (familyName, resolvedUrl) {
+          if (!familyName || !resolvedUrl || typeof FontFace !== "function" || !document.fonts) {
+            return false;
+          }
+          window._customFontFacePromises = window._customFontFacePromises || new Map();
+          const cacheKey = familyName + "::" + resolvedUrl;
+          if (window._customFontFacePromises.has(cacheKey)) {
+            return window._customFontFacePromises.get(cacheKey);
+          }
+          const loadTask = (async () => {
+            try {
+              const ff = new FontFace(familyName, `url('${resolvedUrl}')`, { display: "block" });
+              const loadedFace = await ff.load();
+              document.fonts.add(loadedFace);
+              return true;
+            } catch (_) {
+              window._customFontFacePromises.delete(cacheKey);
+              return false;
+            }
+          })();
+          window._customFontFacePromises.set(cacheKey, loadTask);
+          return loadTask;
+        };
+
         async function applyCustomFont(fontUrl, isPreviewOnly = false) {
           const previewEl = document.getElementById("font-preview");
           if (!fontUrl) {
-            dynamicFontStyle.innerHTML = "";
+            if (isPreviewOnly) {
+              window._appliedPreviewFontSourceUrl = "";
+              window._appliedPreviewFontResolvedUrl = "";
+              const previewStyle = document.getElementById("preview-font-style");
+              if (previewStyle && previewStyle.innerHTML !== "") {
+                previewStyle.innerHTML = "";
+              }
+            } else {
+              window._appliedCustomFontSourceUrl = "";
+              window._appliedCustomFontResolvedUrl = "";
+              if (dynamicFontStyle.innerHTML !== "") {
+                dynamicFontStyle.innerHTML = "";
+              }
+            }
             if (previewEl) previewEl.style.fontFamily = "";
             return;
+          }
+
+          if (
+            !isPreviewOnly &&
+            window._appliedCustomFontSourceUrl === fontUrl &&
+            window._appliedCustomFontResolvedUrl &&
+            dynamicFontStyle.innerHTML.includes("custom-user-font")
+          ) {
+            if (previewEl) {
+              previewEl.style.fontFamily = `'custom-user-font', 'bulangni', sans-serif`;
+            }
+            return;
+          }
+
+          if (
+            isPreviewOnly &&
+            window._appliedPreviewFontSourceUrl === fontUrl &&
+            window._appliedPreviewFontResolvedUrl
+          ) {
+            const existingPreviewStyle = document.getElementById("preview-font-style");
+            if (existingPreviewStyle && existingPreviewStyle.innerHTML.includes("custom-user-font")) {
+              if (previewEl) {
+                previewEl.style.fontFamily = `'custom-user-font', 'bulangni', sans-serif`;
+              }
+              return;
+            }
           }
 
           let effectiveUrl = fontUrl;
@@ -41174,29 +41270,61 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             }
           }
 
+          if (typeof effectiveUrl === "string" && effectiveUrl.startsWith("blob:")) {
+            window._pinnedFontBlobUrlsSet = window._pinnedFontBlobUrlsSet || new Set();
+            window._pinnedFontBlobUrlsSet.add(effectiveUrl);
+          }
+
           const fontName = "custom-user-font";
+          if (
+            !isPreviewOnly &&
+            window._appliedCustomFontResolvedUrl === effectiveUrl &&
+            dynamicFontStyle.innerHTML.includes(fontName)
+          ) {
+            window._appliedCustomFontSourceUrl = fontUrl;
+            if (previewEl) {
+              previewEl.style.fontFamily = `'${fontName}', 'bulangni', sans-serif`;
+            }
+            return;
+          }
+
+          if (typeof window.ensureCustomFontFaceLoaded === "function") {
+            try {
+              await window.ensureCustomFontFaceLoaded(fontName, effectiveUrl);
+            } catch (_) {}
+          }
+
           const newStyle = `
 			        @font-face {
 			          font-family: '${fontName}';
 			          src: url('${effectiveUrl}');
-			          font-display: swap;
+			          font-display: block;
 			        }`;
 
           if (isPreviewOnly) {
+            window._appliedPreviewFontSourceUrl = fontUrl;
+            window._appliedPreviewFontResolvedUrl = effectiveUrl;
             const previewStyle =
               document.getElementById("preview-font-style") ||
               document.createElement("style");
             previewStyle.id = "preview-font-style";
-            previewStyle.innerHTML = newStyle;
+            if (previewStyle.getAttribute("data-resolved-url") !== effectiveUrl || !previewStyle.innerHTML.trim()) {
+              previewStyle.setAttribute("data-resolved-url", effectiveUrl);
+              previewStyle.innerHTML = newStyle;
+            }
             if (!document.getElementById("preview-font-style"))
               document.head.appendChild(previewStyle);
             if (previewEl) {
               previewEl.style.fontFamily = `'${fontName}', 'bulangni', sans-serif`;
             }
           } else {
+            window._appliedCustomFontSourceUrl = fontUrl;
+            window._appliedCustomFontResolvedUrl = effectiveUrl;
+            dynamicFontStyle.setAttribute("data-resolved-url", effectiveUrl);
             dynamicFontStyle.innerHTML = `
 			            ${newStyle}
-			            body {
+			            :root, body {
+			              --app-font-family: '${fontName}', 'bulangni', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 			              font-family: '${fontName}', 'bulangni', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;
 			            }`;
             if (previewEl) {
@@ -41207,19 +41335,33 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
         window.refreshCustomFontsFromVault = function () {
           try {
             if (state && state.globalSettings && state.globalSettings.fontUrl) {
-              applyCustomFont(state.globalSettings.fontUrl, false);
+              const targetFontUrl = state.globalSettings.fontUrl;
+              const isAlreadyApplied =
+                window._appliedCustomFontSourceUrl === targetFontUrl &&
+                Boolean(window._appliedCustomFontResolvedUrl) &&
+                dynamicFontStyle.innerHTML.includes("custom-user-font");
+              if (!isAlreadyApplied) {
+                applyCustomFont(targetFontUrl, false);
+              }
             }
-            if (typeof renderFontPresets === "function") {
+            if (typeof loadFontForPreview === "function" && state && Array.isArray(state.fontPresets)) {
               const fontScreen = document.getElementById("font-settings-screen");
               if (fontScreen && fontScreen.classList.contains("active")) {
-                renderFontPresets();
+                state.fontPresets.forEach((p) => {
+                  if (p && p.url) loadFontForPreview(p);
+                });
               }
             }
           } catch (_) {}
         };
 
         async function resetToDefaultFont() {
-          // 1. 清除全局字体样式
+          // 1. 清除全局字体样式与缓存标记
+          window._appliedCustomFontSourceUrl = "";
+          window._appliedCustomFontResolvedUrl = "";
+          window._appliedPreviewFontSourceUrl = "";
+          window._appliedPreviewFontResolvedUrl = "";
+          dynamicFontStyle.removeAttribute("data-resolved-url");
           dynamicFontStyle.innerHTML = "";
 
           // 2. 更新并保存设置
@@ -41228,7 +41370,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
           // 3. 明确地将全局预览区的字体也恢复为默认
           const globalPreview = document.getElementById("font-preview");
-          globalPreview.style.fontFamily = ""; // 移除内联样式
+          if (globalPreview) globalPreview.style.fontFamily = ""; // 移除内联样式
 
           // 4. 应用一下空的字体设置，确保所有地方都恢复
           applyCustomFont("", true);
@@ -133874,9 +134016,36 @@ ${specificRules}`;
           const MAX_BLOB_CACHE_ITEMS = 600;
           const VAULT_TRANSPARENT_PIXEL = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
+          function isFontVaultKey(key) {
+            if (!key || typeof key !== "string") return false;
+            const clean = key.startsWith("vault://") ? key.slice("vault://".length) : key;
+            return clean.startsWith("font_") || /\.(ttf|otf|woff2?|ttc)$/i.test(clean);
+          }
+
+          function isPinnedFontBlobUrl(targetUrl) {
+            if (!targetUrl) return false;
+            if (window._pinnedFontBlobUrlsSet && window._pinnedFontBlobUrlsSet.has(targetUrl)) return true;
+            if (window._appliedCustomFontResolvedUrl === targetUrl || window._appliedPreviewFontResolvedUrl === targetUrl) return true;
+            const mappedRef = blobUrlToVaultRefMap.get(targetUrl);
+            if (mappedRef && isFontVaultKey(mappedRef)) return true;
+            return false;
+          }
+
           function collectMountedDomBlobUrlsSet() {
             const set = new Set();
             try {
+              if (window._pinnedFontBlobUrlsSet) {
+                window._pinnedFontBlobUrlsSet.forEach((u) => {
+                  if (u) set.add(u);
+                });
+              }
+              if (window._appliedCustomFontResolvedUrl) set.add(window._appliedCustomFontResolvedUrl);
+              if (window._appliedPreviewFontResolvedUrl) set.add(window._appliedPreviewFontResolvedUrl);
+              for (const [k, bUrl] of blobUrlMemoryCache.entries()) {
+                if (bUrl && isFontVaultKey(k)) {
+                  set.add(bUrl);
+                }
+              }
               const activeEls = document.querySelectorAll('img[src^="blob:"], img[data-vault-hydrated-src], [style*="blob:"]');
               for (let i = 0; i < activeEls.length; i++) {
                 const el = activeEls[i];
@@ -133910,6 +134079,7 @@ ${specificRules}`;
 
           function isBlobUrlMountedInDom(targetUrl, precomputedSet = null) {
             if (!targetUrl) return false;
+            if (isPinnedFontBlobUrl(targetUrl)) return true;
             if (precomputedSet) return precomputedSet.has(targetUrl);
             try {
               const activeEls = document.querySelectorAll('img[src^="blob:"], img[data-vault-hydrated-src], [style*="blob:"]');
@@ -133962,6 +134132,7 @@ ${specificRules}`;
             try {
               const mountedSet = collectMountedDomBlobUrlsSet();
               for (const [k, bUrl] of Array.from(blobUrlMemoryCache.entries())) {
+                if (isFontVaultKey(k) || isPinnedFontBlobUrl(bUrl)) continue;
                 if (!bUrl || !mountedSet.has(bUrl)) {
                   blobUrlMemoryCache.delete(k);
                   if (bUrl) {
@@ -133980,11 +134151,15 @@ ${specificRules}`;
           function setVaultBlobCache(fileName, objUrl) {
             if (!fileName || !objUrl) return;
             const cleanName = fileName.startsWith("vault://") ? fileName.slice("vault://".length) : fileName;
+            if (isFontVaultKey(cleanName)) {
+              window._pinnedFontBlobUrlsSet = window._pinnedFontBlobUrlsSet || new Set();
+              window._pinnedFontBlobUrlsSet.add(objUrl);
+            }
             if (blobUrlMemoryCache.has(cleanName)) {
               const prevUrl = blobUrlMemoryCache.get(cleanName);
               if (prevUrl && prevUrl !== objUrl) {
                 blobUrlMemoryCache.delete(cleanName);
-                if (!isBlobUrlMountedInDom(prevUrl)) {
+                if (!isBlobUrlMountedInDom(prevUrl) && !isFontVaultKey(cleanName)) {
                   try {
                     URL.revokeObjectURL(prevUrl);
                     liveSessionBlobUrls.delete(prevUrl);
@@ -133999,7 +134174,7 @@ ${specificRules}`;
               const mountedSet = collectMountedDomBlobUrlsSet();
               for (const [oldestKey, oldUrl] of Array.from(blobUrlMemoryCache.entries())) {
                 if (blobUrlMemoryCache.size <= MAX_BLOB_CACHE_ITEMS) break;
-                if (oldestKey === cleanName) continue;
+                if (oldestKey === cleanName || isFontVaultKey(oldestKey) || isPinnedFontBlobUrl(oldUrl)) continue;
                 if (!oldUrl || !mountedSet.has(oldUrl)) {
                   blobUrlMemoryCache.delete(oldestKey);
                   if (oldUrl) {
@@ -134022,6 +134197,7 @@ ${specificRules}`;
           window.evictVaultBlobCacheByRef = function (vaultRef) {
             if (!vaultRef || typeof vaultRef !== "string") return false;
             const cleanName = vaultRef.startsWith("vault://") ? vaultRef.slice("vault://".length) : vaultRef;
+            if (isFontVaultKey(cleanName)) return false;
             if (!blobUrlMemoryCache.has(cleanName)) return false;
             const bUrl = blobUrlMemoryCache.get(cleanName);
             if (bUrl && isBlobUrlMountedInDom(bUrl)) return false;
@@ -135554,6 +135730,7 @@ ${specificRules}`;
               const cfg = loadVaultConfig();
               const mode = normalizeVaultMode(cfg.mode);
               const candidates = stealthName !== fileName ? [stealthName, fileName] : [fileName];
+              const isFontFile = isFontVaultKey(fileName);
               try {
                 if (mode === "server" || mode === "folder" || mode === "apk") {
                   const baseUrl = String(cfg.url || "http://127.0.0.1:8765").replace(/\/+$/, "");
@@ -135561,14 +135738,17 @@ ${specificRules}`;
                   // 1. 优先从 Termux 本地服务按并发队列稳健读取，防止并发过高打满 Python 监听队列，且绝不复制写入浏览器 OPFS
                   const termuxReady = cachedTermuxOk || (await checkTermuxEndpointReachable(baseUrl));
                   if (termuxReady) {
-                    await acquireTermuxFetchSlot();
+                    if (!isFontFile) {
+                      await acquireTermuxFetchSlot();
+                    }
                     try {
                       const urlPrefixes = [baseUrl + "/media/", baseUrl + "/"];
+                      const fetchTimeoutMs = isFontFile ? 20000 : 3500;
                       for (const prefix of urlPrefixes) {
                         for (const candidate of candidates) {
                           try {
                             const controller = new AbortController();
-                            const tTimer = setTimeout(() => controller.abort(), 3500);
+                            const tTimer = setTimeout(() => controller.abort(), fetchTimeoutMs);
                             const tRes = await fetch(prefix + encodeURIComponent(candidate), {
                               signal: controller.signal,
                             });
@@ -135590,7 +135770,9 @@ ${specificRules}`;
                         }
                       }
                     } finally {
-                      releaseTermuxFetchSlot();
+                      if (!isFontFile) {
+                        releaseTermuxFetchSlot();
+                      }
                     }
                   }
 
@@ -135639,7 +135821,7 @@ ${specificRules}`;
                     }
                   } catch (_) {}
 
-                  // 3. 回退从浏览器 OPFS 读取（若此时 Termux 已在线则迁移至 Termux 并从浏览器 OPFS 删除）
+                  // 3. 回退从浏览器 OPFS 读取（仅在真正连接外部独立 Termux 服务而非 APK 本地目录模式时才迁移并从 OPFS 删除）
                   try {
                     const opfsRoot = await getAutoOpfsDirectoryHandle();
                     if (opfsRoot) {
@@ -135649,6 +135831,10 @@ ${specificRules}`;
                         if (omDir) opfsDirs.push(omDir);
                       } catch (_) {}
                       opfsDirs.push(opfsRoot);
+                      const isDirectApkMode =
+                        isCapacitorApkEnvironment() ||
+                        mode === "apk" ||
+                        localStorage.getItem("ephone_app_use_direct_local_vault") === "1";
                       for (const dHandle of opfsDirs) {
                         for (const candidate of candidates) {
                           try {
@@ -135660,7 +135846,7 @@ ${specificRules}`;
                               const objUrl = URL.createObjectURL(new Blob([cleanBytes], { type: mime }));
                               setVaultBlobCache(fileName, objUrl);
                               failedVaultResolveTimestamps.delete(fileName);
-                              if (cachedTermuxOk) {
+                              if (cachedTermuxOk && !isDirectApkMode) {
                                 uploadToTermuxWithRetry(baseUrl, stealthName, wrapVaultBinary(cleanBytes))
                                   .then((ok) => {
                                     if (ok && typeof dHandle.removeEntry === "function") {
