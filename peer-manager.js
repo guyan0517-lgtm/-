@@ -1957,6 +1957,22 @@
         }
       }
       const myCode = this.normalizePeerCode(this.getOrCreateMyPeerCode());
+      try {
+        if (window.state && window.state.chats) {
+          for (const c of Object.values(window.state.chats)) {
+            if (!c || typeof c !== "object") continue;
+            const lists = [c.history, c.mainLineHistory];
+            for (const arr of lists) {
+              if (!Array.isArray(arr)) continue;
+              for (const m of arr) {
+                if (m && m.eventId) {
+                  this.markEventIdSeen(m.eventId);
+                }
+              }
+            }
+          }
+        }
+      } catch (_) {}
       await this.persistPeerIdentityToGlobalSettings();
       await this.deduplicatePeerChatsInDb();
       await this.refreshAppChatAndContactsUI();
@@ -2784,6 +2800,19 @@
             if (onlyGrp && window.state && window.state.chats) {
               const existingGrpMem = window.state.chats[onlyGrp.id] || window.state.chats[String(onlyGrp.id)];
               if (existingGrpMem) {
+                const memReadTs = Math.max(Number(existingGrpMem.lastReadTimestamp) || 0, Number(existingGrpMem.settings && existingGrpMem.settings.lastReadTimestamp) || 0);
+                const dbReadTs = Math.max(Number(onlyGrp.lastReadTimestamp) || 0, Number(onlyGrp.settings && onlyGrp.settings.lastReadTimestamp) || 0);
+                if (memReadTs > dbReadTs) {
+                  onlyGrp.lastReadTimestamp = memReadTs;
+                  if (onlyGrp.settings) onlyGrp.settings.lastReadTimestamp = memReadTs;
+                }
+                if (existingGrpMem.unreadCount === 0 && (onlyGrp.unreadCount || 0) > 0) {
+                  const dbHistLen = Array.isArray(onlyGrp.history) ? onlyGrp.history.length : 0;
+                  const memHistLen = Array.isArray(existingGrpMem.history) ? existingGrpMem.history.length : 0;
+                  if (dbHistLen <= memHistLen) {
+                    onlyGrp.unreadCount = 0;
+                  }
+                }
                 if (existingGrpMem.activeLineMode === "solo") {
                   onlyGrp.activeLineMode = existingGrpMem.activeLineMode;
                   onlyGrp.isWatchingSoloLine = existingGrpMem.isWatchingSoloLine;
@@ -2803,6 +2832,9 @@
                   }
                 }
               }
+              if (typeof window.reconcileChatUnreadWithReadState === "function") {
+                window.reconcileChatUnreadWithReadState(onlyGrp);
+              }
               window.state.chats[onlyGrp.id] = onlyGrp;
               window.state.chats[String(onlyGrp.id)] = onlyGrp;
             }
@@ -2819,8 +2851,20 @@
           const existingPrimaryMem = window.state && window.state.chats && (window.state.chats[primary.id] || window.state.chats[String(primary.id)]);
           const mergedHistory = [];
           const seenKeys = new Set();
+          let maxLastReadTs = Math.max(Number(primary.lastReadTimestamp) || 0, Number(primary.settings && primary.settings.lastReadTimestamp) || 0);
+          let anyMarkedRead = primary.unreadCount === 0 || (existingPrimaryMem && existingPrimaryMem.unreadCount === 0);
           for (const chatItem of list) {
             const memGrp = window.state && window.state.chats && (window.state.chats[chatItem.id] || window.state.chats[String(chatItem.id)]);
+            maxLastReadTs = Math.max(
+              maxLastReadTs,
+              Number(chatItem.lastReadTimestamp) || 0,
+              Number(chatItem.settings && chatItem.settings.lastReadTimestamp) || 0,
+              Number(memGrp && memGrp.lastReadTimestamp) || 0,
+              Number(memGrp && memGrp.settings && memGrp.settings.lastReadTimestamp) || 0
+            );
+            if (chatItem.unreadCount === 0 || (memGrp && memGrp.unreadCount === 0)) {
+              anyMarkedRead = true;
+            }
             const baseHist = (memGrp && memGrp.activeLineMode === "solo" && Array.isArray(memGrp.mainLineHistory))
               ? memGrp.mainLineHistory
               : (memGrp ? memGrp.history : []);
@@ -2838,6 +2882,14 @@
             }
           }
           mergedHistory.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+          if (maxLastReadTs > 0) {
+            primary.lastReadTimestamp = maxLastReadTs;
+            if (!primary.settings) primary.settings = {};
+            primary.settings.lastReadTimestamp = maxLastReadTs;
+          }
+          if (anyMarkedRead) {
+            primary.unreadCount = 0;
+          }
           if (existingPrimaryMem && existingPrimaryMem.activeLineMode === "solo") {
             primary.activeLineMode = existingPrimaryMem.activeLineMode;
             primary.isWatchingSoloLine = existingPrimaryMem.isWatchingSoloLine;
@@ -2847,6 +2899,9 @@
             primary.history = Array.isArray(existingPrimaryMem.history) ? existingPrimaryMem.history : primary.history;
           } else {
             primary.history = mergedHistory;
+          }
+          if (typeof window.reconcileChatUnreadWithReadState === "function") {
+            window.reconcileChatUnreadWithReadState(primary);
           }
           await window.db.chats.put(primary);
           if (window.state && window.state.chats) {
@@ -4706,6 +4761,14 @@
         ? resolvedHumanSender.avatar
         : (data.senderAvatar || incomingRaw.senderAvatar || window.defaultAvatar);
 
+      const rawIncomingContent = incomingRaw.content;
+      if (msgEvtId) {
+        this.markEventIdSeen(msgEvtId);
+      }
+      if (data.eventId) {
+        this.markEventIdSeen(data.eventId);
+      }
+
       const msgToInsert = {
         ...incomingRaw,
         eventId: msgEvtId,
@@ -4736,6 +4799,16 @@
         }
         msgToInsert._regexApplied = true;
       }
+
+      const isDupGroupMsg = (m) => {
+        if (!m || typeof m !== "object") return false;
+        if (msgEvtId && m.eventId === msgEvtId) return true;
+        if (msgToInsert.id && m.id && m.id === msgToInsert.id) return true;
+        if (m.timestamp && msgToInsert.timestamp && m.timestamp === msgToInsert.timestamp) {
+          if (m.content === msgToInsert.content || m.content === rawIncomingContent) return true;
+        }
+        return false;
+      };
 
       const applyNaiMsgUpdateIfPresent = (list) => {
         if (!Array.isArray(list) || msgToInsert.type !== "naiimag") return null;
@@ -4833,7 +4906,7 @@
           if (!Array.isArray(localT.history)) localT.history = [];
           const updatedLocal = applyNaiMsgUpdateIfPresent(localT.history);
           if (!updatedLocal) {
-            const dupLocal = localT.history.some((m) => (msgEvtId && m.eventId === msgEvtId) || (m.timestamp === msgToInsert.timestamp && m.content === msgToInsert.content));
+            const dupLocal = localT.history.some(isDupGroupMsg);
             if (!dupLocal) localT.history.push(msgToInsert);
           }
         }
@@ -4845,7 +4918,7 @@
               if (!Array.isArray(peerT.history)) peerT.history = [];
               const updatedPeer = applyNaiMsgUpdateIfPresent(peerT.history);
               if (!updatedPeer) {
-                const dupPeer = peerT.history.some((m) => (msgEvtId && m.eventId === msgEvtId) || (m.timestamp === msgToInsert.timestamp && m.content === msgToInsert.content));
+                const dupPeer = peerT.history.some(isDupGroupMsg);
                 if (!dupPeer) peerT.history.push(msgToInsert);
               }
               peerT.publicHistory = peerT.history;
@@ -4856,7 +4929,7 @@
           if (!Array.isArray(groupChat.viewingPeerSoloThread.history)) groupChat.viewingPeerSoloThread.history = [];
           const updatedView = applyNaiMsgUpdateIfPresent(groupChat.viewingPeerSoloThread.history);
           if (!updatedView) {
-            const dupView = groupChat.viewingPeerSoloThread.history.some((m) => (msgEvtId && m.eventId === msgEvtId) || (m.timestamp === msgToInsert.timestamp && m.content === msgToInsert.content));
+            const dupView = groupChat.viewingPeerSoloThread.history.some(isDupGroupMsg);
             if (!dupView) groupChat.viewingPeerSoloThread.history.push(msgToInsert);
           }
           groupChat.viewingPeerSoloThread.publicHistory = groupChat.viewingPeerSoloThread.history;
@@ -4869,7 +4942,7 @@
               window.updateNaiBubbleInDom(groupChat, updatedActive);
             }
           } else {
-            const dupActive = groupChat.history.some((m) => (msgEvtId && m.eventId === msgEvtId) || (m.timestamp === msgToInsert.timestamp && m.content === msgToInsert.content));
+            const dupActive = groupChat.history.some(isDupGroupMsg);
             if (!dupActive) {
               groupChat.history.push(msgToInsert);
               if (window.state && String(window.state.activeChatId) === String(groupChat.id)) {
@@ -4903,11 +4976,7 @@
           if (window.db && window.db.chats) await window.db.chats.put(groupChat);
           return;
         }
-        const dupInMain = groupChat.mainLineHistory.some(
-          (m) =>
-            (msgEvtId && m.eventId === msgEvtId) ||
-            (m.timestamp === msgToInsert.timestamp && m.content === msgToInsert.content)
-        );
+        const dupInMain = groupChat.mainLineHistory.some(isDupGroupMsg);
         if (dupInMain) return;
         groupChat.mainLineHistory.push(msgToInsert);
         groupChat.hasUnreadMainLineInSolo = true;
@@ -4923,11 +4992,7 @@
           if (window.db && window.db.chats) await window.db.chats.put(groupChat);
           return;
         }
-        const isDup = groupChat.history.some(
-          (m) =>
-            (msgEvtId && m.eventId === msgEvtId) ||
-            (m.timestamp === incomingRaw.timestamp && m.content === incomingRaw.content)
-        );
+        const isDup = groupChat.history.some(isDupGroupMsg) || (Array.isArray(groupChat.mainLineHistory) && groupChat.mainLineHistory.some(isDupGroupMsg));
         if (isDup) return;
         groupChat.history.push(msgToInsert);
         if (groupChat.activeLineMode !== "solo" && Array.isArray(groupChat.mainLineHistory)) {
@@ -4957,8 +5022,17 @@
           ? window.isMessageVisibleToCurrentUser(msgToInsert, groupChat)
           : true;
 
-      if (!isCurrentActive && isVisibleToMe) {
+      const lastReadTs = Math.max(
+        Number(groupChat.lastReadTimestamp) || 0,
+        Number(groupChat.settings && groupChat.settings.lastReadTimestamp) || 0
+      );
+      const isAlreadyReadOldMsg = lastReadTs > 0 && Number(msgToInsert.timestamp) > 0 && Number(msgToInsert.timestamp) <= lastReadTs;
+
+      if (!isCurrentActive && isVisibleToMe && !isAlreadyReadOldMsg) {
         groupChat.unreadCount = (groupChat.unreadCount || 0) + 1;
+        if (typeof window.reconcileChatUnreadWithReadState === "function") {
+          window.reconcileChatUnreadWithReadState(groupChat);
+        }
       }
 
       if (isCurrentActive && groupChat.activeLineMode !== "solo") {

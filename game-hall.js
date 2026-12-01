@@ -8513,17 +8513,52 @@ code, pre {
 
   function buildBaiBaiBookBeautifyCss() {
     const activeTheme = tavernState.themes.find(t => t.id === tavernState.activeThemeId) || tavernState.themes[0] || DEFAULT_GOUSU_THEME;
-    const mainText = activeTheme.main_text_color || '#4a4745';
-    const subText = activeTheme.italics_text_color || '#8c8580';
-    const quoteAccent = activeTheme.quote_text_color || '#b8948e';
     const isNight = isTavernThemeDark(activeTheme);
-    const bgBase = isNight ? '#232226' : '#f8f6f3';
-    const bgPanel = isNight ? '#2b292e' : '#fdfcfb';
-    const bgSubtle = isNight ? '#343238' : '#f1ede8';
-    const borderSoft = isNight ? 'rgba(255, 255, 255, 0.09)' : 'rgba(138, 128, 120, 0.16)';
-    const borderStrong = isNight ? 'rgba(255, 255, 255, 0.16)' : 'rgba(138, 128, 120, 0.28)';
-    const accentSoft = isNight ? 'rgba(184, 148, 142, 0.18)' : 'rgba(184, 148, 142, 0.14)';
-    const overlayColor = isNight ? 'rgba(15, 14, 18, 0.56)' : 'rgba(45, 40, 36, 0.28)';
+    const customCssRaw = String(activeTheme.custom_css || '');
+    const isGousuStyle = (
+      activeTheme.id === 'theme_gousu_default' ||
+      activeTheme.id === 'theme_gousu_night' ||
+      /1ear\.png|92232j\.png|--text4/i.test(customCssRaw)
+    );
+
+    const mainText = activeTheme.main_text_color || (isNight ? '#e2e0da' : '#262626');
+    const subText = activeTheme.italics_text_color || (isNight ? '#9ea3b0' : '#737373');
+    const quoteAccent = activeTheme.quote_text_color || (isGousuStyle ? (isNight ? '#434858' : '#555555') : '#8f3d4c');
+
+    const bgBase = isGousuStyle
+      ? (isNight ? '#1e2028' : '#e6e6e6')
+      : (activeTheme.chat_tint_color || activeTheme.blur_tint_color || (isNight ? '#232226' : '#f2efe9'));
+    const bgPanel = isGousuStyle
+      ? (isNight ? '#262932' : '#f7f7f7')
+      : (activeTheme.bot_mes_blur_tint_color || activeTheme.blur_tint_color || (isNight ? '#2b292e' : '#fbf9f5'));
+    const bgSubtle = isGousuStyle
+      ? (isNight ? '#2c303a' : '#ededed')
+      : (activeTheme.user_mes_blur_tint_color || (isNight ? '#343238' : '#eae4dc'));
+    const borderSoft = isGousuStyle
+      ? (isNight ? '#454a5a' : '#d5d5d5')
+      : (activeTheme.border_color || (isNight ? 'rgba(255, 255, 255, 0.14)' : 'rgba(138, 128, 120, 0.24)'));
+    const borderStrong = isGousuStyle
+      ? (isNight ? '#5a6075' : '#888888')
+      : (activeTheme.border_color || (isNight ? 'rgba(255, 255, 255, 0.24)' : 'rgba(138, 128, 120, 0.38)'));
+    const accentBg = isGousuStyle
+      ? (isNight ? '#434858' : '#555555')
+      : quoteAccent;
+    const accentSoft = isGousuStyle
+      ? (isNight ? 'rgba(67, 72, 88, 0.35)' : 'rgba(85, 85, 85, 0.12)')
+      : (isNight ? 'rgba(184, 148, 142, 0.22)' : 'rgba(184, 148, 142, 0.15)');
+    const overlayColor = isNight ? 'rgba(15, 14, 18, 0.62)' : 'rgba(45, 40, 36, 0.32)';
+    const insetHighlight = isNight ? 'inset 0 0 0 1px rgba(255, 255, 255, 0.08)' : 'inset 0 0 0 1.5px #ffffff';
+    const cardTextureBg = isGousuStyle
+      ? (isNight
+          ? `linear-gradient(rgba(38, 41, 50, 0.88), rgba(38, 41, 50, 0.88)), url("https://files.catbox.moe/f6224l.png")`
+          : `linear-gradient(rgba(247, 247, 247, 0.82), rgba(247, 247, 247, 0.82)), url("https://files.catbox.moe/f6224l.png")`)
+      : 'none';
+    const headerPlaidBg = isGousuStyle
+      ? (isNight
+          ? `repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.03) 0px, rgba(255, 255, 255, 0.03) 6px, transparent 6px, transparent 12px), repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.16) 0px, rgba(0, 0, 0, 0.16) 6px, transparent 6px, transparent 12px)`
+          : `repeating-linear-gradient(45deg, rgba(120, 120, 120, 0.07) 0px, rgba(120, 120, 120, 0.07) 6px, transparent 6px, transparent 12px), repeating-linear-gradient(-45deg, rgba(120, 120, 120, 0.07) 0px, rgba(120, 120, 120, 0.07) 6px, transparent 6px, transparent 12px)`)
+      : 'none';
+
     return `
       .bbs-root,
       .bbs-root[data-theme="day"],
@@ -8538,13 +8573,13 @@ code, pre {
         --bbs-ink: ${mainText} !important;
         --bbs-ink-soft: ${subText} !important;
         --bbs-ink-muted: ${subText} !important;
-        --bbs-accent: ${quoteAccent} !important;
+        --bbs-accent: ${accentBg} !important;
         --bbs-accent-soft: ${accentSoft} !important;
         --bbs-accent-ink: #ffffff !important;
         --bbs-line: ${borderSoft} !important;
         --bbs-line-strong: ${borderStrong} !important;
         --bbs-overlay: ${overlayColor} !important;
-        --bbs-shadow: 0 16px 42px -18px rgba(45, 40, 36, 0.18), 0 4px 12px -6px rgba(45, 40, 36, 0.08) !important;
+        --bbs-shadow: 0 14px 36px -14px rgba(0, 0, 0, 0.22), 0 4px 12px -4px rgba(0, 0, 0, 0.08) !important;
         --bbs-bg-primary: ${bgBase} !important;
         --bbs-bg-secondary: ${bgSubtle} !important;
         --bbs-bg-tertiary: ${bgSubtle} !important;
@@ -8556,173 +8591,419 @@ code, pre {
         --bbs-text-muted: ${subText} !important;
         --bbs-border: ${borderSoft} !important;
         --bbs-border-strong: ${borderStrong} !important;
-        --bbs-accent-hover: ${quoteAccent} !important;
-        --bbs-radius: 12px !important;
+        --bbs-accent-hover: ${accentBg} !important;
+        --bbs-radius: 14px !important;
         --bbs-radius-sm: 10px !important;
         --bbs-radius-md: 14px !important;
         --bbs-radius-lg: 18px !important;
-        --bbs-radius-win: 20px !important;
-        --bbs-font-sans: var(--app-font-family, inherit) !important;
-        font-family: var(--app-font-family, inherit) !important;
+        --bbs-radius-win: 22px !important;
+        --bbs-font-sans: "寒蝉全圆体", var(--app-font-family, inherit) !important;
+        --bbs-font-serif: "寒蝉全圆体", var(--app-font-family, inherit) !important;
+        font-family: "寒蝉全圆体", var(--app-font-family, inherit) !important;
       }
       .bbs-root *,
+      .bbs-fp,
+      .bbs-fp *,
       .bbs-fp-card,
       .bbs-fp-card * {
-        font-family: var(--app-font-family, inherit) !important;
+        font-family: "寒蝉全圆体", var(--app-font-family, inherit) !important;
         box-sizing: border-box !important;
       }
-      .bbs-window {
-        background: var(--bbs-bg) !important;
-        border: 1px solid var(--bbs-line-strong) !important;
-        border-radius: var(--bbs-radius-win) !important;
-        color: var(--bbs-ink) !important;
+      /* 楼层底部柏宝书摘要卡片 (.bbs-fp-host) */
+      .bbs-fp,
+      .bbs-root .bbs-fp {
+        margin-top: 10px !important;
+      }
+      .bbs-fp-card,
+      .bbs-root .bbs-fp-card {
+        background-color: ${bgPanel} !important;
+        background-image: none !important;
+        border: 1.5px solid ${borderStrong} !important;
+        border-radius: 18px !important;
+        box-shadow: ${insetHighlight}, 0 3px 10px rgba(0, 0, 0, ${isNight ? '0.26' : '0.06'}) !important;
+        color: ${mainText} !important;
+        padding: 8px 10px !important;
+        margin: 6px 0 !important;
+        overflow: hidden !important;
+        transition: none !important;
+      }
+      .bbs-fp-head,
+      .bbs-root .bbs-fp-head {
+        display: flex !important;
+        align-items: center !important;
+        gap: 8px !important;
+        padding: 4px 6px !important;
+      }
+      .bbs-fp-head-main,
+      .bbs-root .bbs-fp-head-main {
+        display: flex !important;
+        align-items: center !important;
+        flex-wrap: wrap !important;
+        gap: 8px !important;
+        padding: 2px 4px !important;
+        border-radius: 12px !important;
+      }
+      .bbs-fp-head-main:hover,
+      .bbs-root .bbs-fp-head-main:hover {
+        background: ${accentSoft} !important;
+      }
+      .bbs-fp-head-top,
+      .bbs-root .bbs-fp-head-top {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 6px !important;
+      }
+      .bbs-fp-floor,
+      .bbs-root .bbs-fp-floor {
+        background: ${accentBg} !important;
+        color: #ffffff !important;
+        border: 1.5px solid ${borderStrong} !important;
+        box-shadow: ${isNight ? 'none' : 'inset 0 0 0 1px rgba(255, 255, 255, 0.35)'} !important;
+        border-radius: 999px !important;
+        padding: 2px 11px !important;
+        font-size: 12px !important;
+        font-weight: 700 !important;
+        letter-spacing: 0.02em !important;
+        line-height: 1.4 !important;
+      }
+      .bbs-fp-head-time,
+      .bbs-root .bbs-fp-head-time {
+        background: ${isNight ? '#1e2028' : '#ffffff'} !important;
+        color: ${subText} !important;
+        border: 1px solid ${borderSoft} !important;
+        border-radius: 999px !important;
+        padding: 1px 9px !important;
+        font-size: 11px !important;
+      }
+      .bbs-fp-preview,
+      .bbs-root .bbs-fp-preview {
+        color: ${mainText} !important;
+        font-size: 13px !important;
+        font-style: normal !important;
+        line-height: 1.55 !important;
+        margin: 0 !important;
+        padding: 2px 8px !important;
+        background: ${isNight ? 'rgba(0, 0, 0, 0.18)' : 'rgba(255, 255, 255, 0.72)'} !important;
+        border: 1px solid ${borderSoft} !important;
+        border-radius: 999px !important;
+      }
+      .bbs-fp-card.empty .bbs-fp-preview,
+      .bbs-root .bbs-fp-card.empty .bbs-fp-preview {
+        color: ${subText} !important;
+        font-style: normal !important;
+      }
+      .bbs-fp-omitbtn,
+      .bbs-fp-summarybtn,
+      .bbs-root .bbs-fp-omitbtn,
+      .bbs-root .bbs-fp-summarybtn {
+        width: 30px !important;
+        height: 30px !important;
+        min-width: 30px !important;
+        min-height: 30px !important;
+        border-radius: 9px !important;
+        background: ${isNight ? '#2c303a' : '#f5f5f5'} !important;
+        border: 1.5px solid ${borderStrong} !important;
+        box-shadow: ${insetHighlight}, 0 2px 4px rgba(0, 0, 0, ${isNight ? '0.22' : '0.06'}) !important;
+        color: ${mainText} !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        transition: none !important;
+      }
+      .bbs-fp-omitbtn:hover,
+      .bbs-fp-summarybtn:hover,
+      .bbs-root .bbs-fp-omitbtn:hover,
+      .bbs-root .bbs-fp-summarybtn:hover {
+        background: ${accentBg} !important;
+        color: #ffffff !important;
+      }
+      .bbs-fp-drawer,
+      .bbs-root .bbs-fp-drawer {
+        border-top: 1.5px dashed ${borderStrong} !important;
+        margin-top: 6px !important;
+        padding: 10px 8px 6px !important;
+        background: ${isNight ? 'rgba(0, 0, 0, 0.14)' : 'rgba(255, 255, 255, 0.55)'} !important;
+        border-radius: 0 0 12px 12px !important;
+      }
+      .bbs-fp-chip,
+      .bbs-fp-tagline,
+      .bbs-fp-op,
+      .bbs-tag,
+      .bbs-badge,
+      .bbs-root .bbs-fp-chip,
+      .bbs-root .bbs-fp-tagline,
+      .bbs-root .bbs-fp-op,
+      .bbs-root .bbs-tag,
+      .bbs-root .bbs-badge {
+        background: ${isNight ? '#1e2028' : '#ffffff'} !important;
+        color: ${mainText} !important;
+        border: 1px solid ${borderStrong} !important;
+        border-radius: 999px !important;
+        padding: 2px 10px !important;
+        font-weight: 600 !important;
+      }
+      .bbs-fp-group,
+      .bbs-fp-text,
+      .bbs-fp-note,
+      .bbs-root .bbs-fp-group,
+      .bbs-root .bbs-fp-text,
+      .bbs-root .bbs-fp-note {
+        background: ${isNight ? '#1e2028' : '#ffffff'} !important;
+        border: 1px solid ${borderSoft} !important;
+        border-radius: 12px !important;
+        padding: 8px 10px !important;
+        color: ${mainText} !important;
+      }
+      /* 柏宝书主窗口 (#bbs-app-host) */
+      .bbs-window,
+      .bbs-root .bbs-window {
+        background-color: ${bgBase} !important;
+        border: 2px solid ${borderStrong} !important;
+        border-radius: 22px !important;
+        box-shadow: ${insetHighlight}, 0 18px 44px rgba(0, 0, 0, 0.28) !important;
+        color: ${mainText} !important;
+        overflow: hidden !important;
+        transition: none !important;
       }
       .bbs-head,
-      .bbs-nav {
-        background: var(--bbs-surface) !important;
-        border-color: var(--bbs-line) !important;
+      .bbs-root .bbs-head {
+        background-color: ${bgPanel} !important;
+        ${headerPlaidBg !== 'none' ? `background-image: ${headerPlaidBg} !important;` : ''}
+        border-bottom: 1.5px solid ${borderStrong} !important;
+        padding: 12px 16px !important;
       }
-      .bbs-fp-card {
+      .bbs-title,
+      .bbs-root .bbs-title {
+        background: ${accentBg} !important;
+        color: #ffffff !important;
+        border: 1.5px solid ${borderStrong} !important;
+        box-shadow: ${isNight ? 'none' : 'inset 0 0 0 1px rgba(255, 255, 255, 0.35)'} !important;
+        border-radius: 999px !important;
+        padding: 4px 14px !important;
+      }
+      .bbs-title,
+      .bbs-title *,
+      .bbs-root .bbs-title,
+      .bbs-root .bbs-title * {
+        color: #ffffff !important;
+      }
+      .bbs-nav,
+      .bbs-root .bbs-nav {
         background: ${bgPanel} !important;
-        border: 1px solid ${borderSoft} !important;
-        border-radius: 16px !important;
-        box-shadow: 0 4px 16px rgba(45, 40, 36, 0.04) !important;
-        color: ${mainText} !important;
-        padding: 12px 14px !important;
-        margin: 8px 0 !important;
+        border-bottom: 1.5px solid ${borderSoft} !important;
+        padding: 6px 10px !important;
+        gap: 6px !important;
       }
-      .bbs-fp-header,
-      .bbs-fp-section,
-      .bbs-fp-item,
+      .bbs-nav-item,
+      .bbs-root .bbs-nav-item {
+        border-radius: 999px !important;
+        padding: 6px 12px !important;
+        color: ${subText} !important;
+        border: 1px solid transparent !important;
+        transition: none !important;
+      }
+      .bbs-nav-item.active,
+      .bbs-root .bbs-nav-item.active {
+        background: ${accentBg} !important;
+        color: #ffffff !important;
+        border-color: ${borderStrong} !important;
+        font-weight: 700 !important;
+      }
+      .bbs-nav-item.active::after,
+      .bbs-root .bbs-nav-item.active::after {
+        display: none !important;
+      }
+      .bbs-body,
+      .bbs-root .bbs-body {
+        background: ${bgBase} !important;
+      }
+      .bbs-collapsible,
+      .bbs-summary-card,
+      .bbs-item,
+      .bbs-npc,
+      .bbs-npc-group,
+      .bbs-scene-card,
+      .bbs-plan,
+      .bbs-pending,
       .bbs-card,
       .bbs-panel,
       .bbs-modal-window,
-      .bbs-modal {
-        background: ${bgPanel} !important;
-        border-color: ${borderSoft} !important;
+      .bbs-modal,
+      .bbs-root .bbs-collapsible,
+      .bbs-root .bbs-summary-card,
+      .bbs-root .bbs-item,
+      .bbs-root .bbs-npc,
+      .bbs-root .bbs-npc-group,
+      .bbs-root .bbs-scene-card,
+      .bbs-root .bbs-plan,
+      .bbs-root .bbs-pending,
+      .bbs-root .bbs-card,
+      .bbs-root .bbs-panel,
+      .bbs-root .bbs-modal-window,
+      .bbs-root .bbs-modal {
+        background-color: ${bgPanel} !important;
+        background-image: none !important;
+        border: 1.5px solid ${borderSoft} !important;
+        box-shadow: ${insetHighlight}, 0 2px 6px rgba(0, 0, 0, 0.04) !important;
         color: ${mainText} !important;
-        border-radius: 14px !important;
+        border-radius: 16px !important;
+        transition: none !important;
       }
-      .bbs-fp-badge,
-      .bbs-fp-chip,
-      .bbs-fp-tag,
-      .bbs-tag,
-      .bbs-badge {
-        background: ${bgSubtle} !important;
-        color: ${mainText} !important;
-        border: 1px solid ${borderSoft} !important;
-        border-radius: 10px !important;
-        padding: 3px 9px !important;
-        font-weight: 500 !important;
-      }
-      .bbs-fp-summary-box,
-      .bbs-fp-entity-box,
-      .bbs-fp-content {
-        background: ${bgBase} !important;
-        border: 1px solid ${borderSoft} !important;
-        border-radius: 12px !important;
-        color: ${mainText} !important;
+      .bbs-collapsible-head,
+      .bbs-root .bbs-collapsible-head {
+        background: transparent !important;
+        border-bottom: 1px dashed ${borderSoft} !important;
       }
       .bbs-btn,
       .bbs-fp-btn,
-      .bbs-root button:not(.bbs-btn-primary):not(.primary):not(.bbs-icon-btn) {
-        border-radius: 10px !important;
-        border: 1px solid ${borderSoft} !important;
-        background: ${bgSubtle} !important;
+      .bbs-root .bbs-btn,
+      .bbs-root .bbs-fp-btn,
+      .bbs-root button:not(.bbs-btn-primary):not(.primary):not(.bbs-icon-btn):not(.bbs-nav-item):not(.bbs-fp-omitbtn):not(.bbs-fp-summarybtn):not(.bbs-fp-head-main) {
+        border-radius: 999px !important;
+        border: 1.5px solid ${borderStrong} !important;
+        background: ${isNight ? '#2c303a' : '#ffffff'} !important;
         color: ${mainText} !important;
-        box-shadow: none !important;
+        box-shadow: ${insetHighlight} !important;
+        font-weight: 600 !important;
+        transition: none !important;
       }
       .bbs-btn-primary,
-      .bbs-root button.primary {
-        background: ${quoteAccent} !important;
+      .bbs-root .bbs-btn-primary,
+      .bbs-root button.primary,
+      .bbs-seg.active,
+      .bbs-root .bbs-seg.active {
+        background: ${accentBg} !important;
         color: #ffffff !important;
-        border-color: transparent !important;
+        border: 1.5px solid ${borderStrong} !important;
+        border-radius: 999px !important;
+        font-weight: 700 !important;
       }
       .bbs-root select,
+      .bbs-root .bbs-select-trigger,
       .bbs-root input[type="text"],
       .bbs-root input[type="number"],
-      .bbs-root textarea {
-        background: ${bgPanel} !important;
+      .bbs-root input[type="password"],
+      .bbs-root textarea,
+      .bbs-fp-textarea,
+      .bbs-root .bbs-fp-textarea {
+        background: ${isNight ? '#1e2028' : '#ffffff'} !important;
         color: ${mainText} !important;
-        border: 1px solid ${borderSoft} !important;
-        border-radius: 10px !important;
+        border: 1.5px solid ${borderSoft} !important;
+        border-radius: 12px !important;
         min-height: 36px !important;
         line-height: 1.4 !important;
       }
-      .bbs-orb {
-        border-radius: 14px !important;
-        border: 1px solid ${borderSoft} !important;
+      .bbs-orb,
+      .bbs-root .bbs-orb {
+        border-radius: 16px !important;
+        border: 1.5px solid ${borderStrong} !important;
         background: ${bgPanel} !important;
-        box-shadow: 0 4px 14px rgba(45, 40, 36, 0.08) !important;
+        box-shadow: ${insetHighlight}, 0 4px 14px rgba(0, 0, 0, 0.14) !important;
+        color: ${mainText} !important;
       }
     `;
+  }
+
+  function applyBaiBaiCssToSingleHost(hostEl, sr, enableBbsBeautify, bbsBeautifyCss) {
+    if (!hostEl || !sr) return;
+    const stageRoot = document.getElementById('tavern-stage-root');
+    if (stageRoot && stageRoot.style) {
+      const smartVars = [
+        '--SmartThemeBodyColor',
+        '--SmartThemeEmColor',
+        '--SmartThemeUnderlineColor',
+        '--SmartThemeQuoteColor',
+        '--SmartThemeBlurTintColor',
+        '--SmartThemeChatTintColor',
+        '--SmartThemeUserMesBlurTintColor',
+        '--SmartThemeBotMesBlurTintColor',
+        '--SmartThemeShadowColor',
+        '--SmartThemeBorderColor'
+      ];
+      smartVars.forEach(v => {
+        const val = stageRoot.style.getPropertyValue(v);
+        if (val && hostEl.style.getPropertyValue(v) !== val) {
+          hostEl.style.setProperty(v, val);
+        }
+      });
+    }
+    if (hostEl.id === 'bbi-app-host') {
+      if (cachedBaiBaiShadowCss && !sr.getElementById('bbi-inline-shadow-css')) {
+        const styleEl = document.createElement('style');
+        styleEl.id = 'bbi-inline-shadow-css';
+        styleEl.textContent = cachedBaiBaiShadowCss;
+        sr.appendChild(styleEl);
+      }
+      return;
+    }
+    const isBbsMain = hostEl.id === 'bbs-app-host';
+    const isBbsFp = Boolean(hostEl.classList && hostEl.classList.contains('bbs-fp-host'));
+    if (!isBbsMain && !isBbsFp) return;
+    const inlineCssId = isBbsMain ? 'bbs-inline-shadow-css' : 'bbs-fp-inline-shadow-css';
+    if (cachedBaiBaiBookShadowCss && !sr.getElementById(inlineCssId)) {
+      const styleEl = document.createElement('style');
+      styleEl.id = inlineCssId;
+      styleEl.textContent = cachedBaiBaiBookShadowCss;
+      sr.appendChild(styleEl);
+    }
+    const existingBeauty = sr.getElementById('bbs-custom-theme-beautify');
+    if (enableBbsBeautify) {
+      if (existingBeauty) {
+        if (existingBeauty.textContent !== bbsBeautifyCss) {
+          existingBeauty.textContent = bbsBeautifyCss;
+        }
+      } else {
+        const bEl = document.createElement('style');
+        bEl.id = 'bbs-custom-theme-beautify';
+        bEl.textContent = bbsBeautifyCss;
+        sr.appendChild(bEl);
+      }
+    } else if (existingBeauty) {
+      existingBeauty.remove();
+    }
   }
 
   function applyCachedBaiBaiCssToShadowRoots(skipMenuSort = false) {
     try {
       const bbiHost = document.getElementById('bbi-app-host');
-      if (bbiHost && bbiHost.shadowRoot && cachedBaiBaiShadowCss && !bbiHost.shadowRoot.getElementById('bbi-inline-shadow-css')) {
-        const styleEl = document.createElement('style');
-        styleEl.id = 'bbi-inline-shadow-css';
-        styleEl.textContent = cachedBaiBaiShadowCss;
-        bbiHost.shadowRoot.appendChild(styleEl);
+      if (bbiHost && bbiHost.shadowRoot) {
+        applyBaiBaiCssToSingleHost(bbiHost, bbiHost.shadowRoot, false, '');
       }
       const enableBbsBeautify = Boolean(tavernState.uiSettings && tavernState.uiSettings.enableBaiBaiBookBeautify);
       const bbsBeautifyCss = enableBbsBeautify ? buildBaiBaiBookBeautifyCss() : '';
 
       const bbsHost = document.getElementById('bbs-app-host');
       if (bbsHost && bbsHost.shadowRoot) {
-        if (cachedBaiBaiBookShadowCss && !bbsHost.shadowRoot.getElementById('bbs-inline-shadow-css')) {
-          const styleEl = document.createElement('style');
-          styleEl.id = 'bbs-inline-shadow-css';
-          styleEl.textContent = cachedBaiBaiBookShadowCss;
-          bbsHost.shadowRoot.appendChild(styleEl);
-        }
-        const existingBeauty = bbsHost.shadowRoot.getElementById('bbs-custom-theme-beautify');
-        if (enableBbsBeautify) {
-          if (existingBeauty) {
-            if (existingBeauty.textContent !== bbsBeautifyCss) {
-              existingBeauty.textContent = bbsBeautifyCss;
-            }
-          } else {
-            const bEl = document.createElement('style');
-            bEl.id = 'bbs-custom-theme-beautify';
-            bEl.textContent = bbsBeautifyCss;
-            bbsHost.shadowRoot.appendChild(bEl);
-          }
-        } else if (existingBeauty) {
-          existingBeauty.remove();
-        }
+        applyBaiBaiCssToSingleHost(bbsHost, bbsHost.shadowRoot, enableBbsBeautify, bbsBeautifyCss);
       }
       document.querySelectorAll('.bbs-fp-host').forEach(fpHost => {
         if (!fpHost || !fpHost.shadowRoot) return;
-        if (cachedBaiBaiBookShadowCss && !fpHost.shadowRoot.getElementById('bbs-fp-inline-shadow-css')) {
-          const styleEl = document.createElement('style');
-          styleEl.id = 'bbs-fp-inline-shadow-css';
-          styleEl.textContent = cachedBaiBaiBookShadowCss;
-          fpHost.shadowRoot.appendChild(styleEl);
-        }
-        const existingFpBeauty = fpHost.shadowRoot.getElementById('bbs-custom-theme-beautify');
-        if (enableBbsBeautify) {
-          if (existingFpBeauty) {
-            if (existingFpBeauty.textContent !== bbsBeautifyCss) {
-              existingFpBeauty.textContent = bbsBeautifyCss;
-            }
-          } else {
-            const bEl = document.createElement('style');
-            bEl.id = 'bbs-custom-theme-beautify';
-            bEl.textContent = bbsBeautifyCss;
-            fpHost.shadowRoot.appendChild(bEl);
-          }
-        } else if (existingFpBeauty) {
-          existingFpBeauty.remove();
-        }
+        applyBaiBaiCssToSingleHost(fpHost, fpHost.shadowRoot, enableBbsBeautify, bbsBeautifyCss);
       });
       if (!skipMenuSort) {
         syncBookExcerptDomAvatars();
         sortExtensionsMenuDeterministically();
       }
     } catch (_) {}
+  }
+
+  window.__syncBbsShadowRoot = () => {
+    applyCachedBaiBaiCssToShadowRoots(true);
+  };
+  if (!window.__bbsAttachShadowHooked && typeof Element !== 'undefined' && Element.prototype && typeof Element.prototype.attachShadow === 'function') {
+    window.__bbsAttachShadowHooked = true;
+    const origAttachShadow = Element.prototype.attachShadow;
+    Element.prototype.attachShadow = function (init) {
+      const sr = origAttachShadow.call(this, init);
+      try {
+        if (this.id === 'bbs-app-host' || this.id === 'bbi-app-host' || (this.classList && this.classList.contains('bbs-fp-host'))) {
+          const enableBbsBeautify = Boolean(tavernState.uiSettings && tavernState.uiSettings.enableBaiBaiBookBeautify);
+          const bbsBeautifyCss = enableBbsBeautify ? buildBaiBaiBookBeautifyCss() : '';
+          applyBaiBaiCssToSingleHost(this, sr, enableBbsBeautify, bbsBeautifyCss);
+        }
+      } catch (_) {}
+      return sr;
+    };
   }
 
   function sortExtensionsMenuDeterministically() {
@@ -8972,13 +9253,13 @@ code, pre {
       .replace(/function \$t\(\)\{ke\.value=!1,!Re\.running&&Dx\(\{floors:\[\.\.\.Ze\.pendingFloors\]\.sort\(\(R,C\)=>R-C\)\}\)\}/g, 'async function $t(){if(ke.value=!1,Re.running)return;const res=await Dx({floors:[...Ze.pendingFloors].sort((R,C)=>R-C)});if(Re.lastError&&typeof Oe==="function")Oe(Re.lastError,"error");else if(res&&res.done>0&&typeof Oe==="function")Oe("批量补摘完成：已生成 "+res.done+" 层摘要","success")}')
       .replace(/async function Ax\(e,t\)\{[\s\S]*?return!0\}(?=async function ss\(e\))/g, 'async function Ax(e,t){if(!Kt()||!k.autoSummaryEnabled||e==="continue"||e==="quiet"||e==="impersonate")return!1;const n=de();if(!n||!n.getCurrentChatId?.())return!1;const s=n.chat??[];tr(s);const o=Ym(s,e);nr(o);return!1}')
       .replace(/const o=ec\(s\);if\(o\.length>1\)\{console\.log\("\[柏宝书\] 多个摘要缺口,停止自动补摘,交由用户手动处理:",o\);return\}const i=Ox\(s,e\);if\(i<0\)return;const a=ni\(s\)\.find\(c=>c<=i\);/g, 'const i=Ox(s,e);if(i<0)return;const pend=ni(s).filter(c=>c<=i);const a=pend.length?pend[pend.length-1]:void 0;')
-      .replace(/function cR\(\)\{if\(ji\)return;const e=document\.getElementById\("chat"\);/g, 'function cR(){if(ji)return;const e=document.body;')
-      .replace(/function uf\(\)\{if\(Li\)return;const e=document\.getElementById\("send_form"\);/g, 'function uf(){if(Li)return;const e=document.body;')
+      .replace(/function cR\(\)\{if\(ji\)return;const e=document\.getElementById\("chat"\);/g, 'function cR(){window.__bbsSyncFloorPanels=function(){try{cR();ar()}catch(_){}};const e=document.getElementById("chat");if(!e)return;if(ji&&window.__bbsObsChatEl===e)return;if(ji){try{ji.disconnect()}catch(_){}ji=null}window.__bbsObsChatEl=e;')
+      .replace(/function uf\(\)\{if\(Li\)return;const e=document\.getElementById\("send_form"\);/g, 'function uf(){window.__bbsSyncOrb=function(){try{uf();ui()}catch(_){}};const e=document.getElementById("send_form");if(!e)return;if(Li&&window.__bbsObsFormEl===e)return;if(Li){try{Li.disconnect()}catch(_){}Li=null}window.__bbsObsFormEl=e;')
       .replace(/function Nn\(\)\{const e=de\(\);e\?\.saveChat&&\(Ks&&clearTimeout\(Ks\),Ks=setTimeout\(\(\)=>\{Ks=null,e\.saveChat\(\)\},1500\)\)\}/g, 'function Nn(){const e=de();e?.saveChat?.()}')
       .replace(/function ur\(e,t\)\{if\(!e\|\|\(e\.mes=t,!Array\.isArray\(e\.swipes\)\)\)return;const n=typeof e\.swipe_id=="number"\?e\.swipe_id:0;n>=0&&n<e\.swipes\.length&&\(e\.swipes\[n\]=t\)\}/g, 'function ur(e,t){if(!e)return;e.mes=t;if(Array.isArray(e.swipes)){const n=typeof e.swipe_id=="number"?e.swipe_id:0;n>=0&&n<e.swipes.length&&(e.swipes[n]=t)}try{const ctx=de();if(ctx&&Array.isArray(ctx.chat)){const idx=ctx.chat.indexOf(e);if(idx>=0&&typeof ctx.updateMessageBlock==="function")ctx.updateMessageBlock(idx)}}catch(_){}}')
       .replace(/function Ue\(R\)\{Re\.running\|\|ye\.value!==null\|\|zm\(R\)\}/g, 'async function Ue(R){if(Re.running||ye.value!==null)return;await zm(R);if(Re.lastError&&typeof Oe==="function")Oe(Re.lastError,"error");else if(vt(de()?.chat?.[R])&&typeof Oe==="function")Oe("楼层 #"+R+" 摘要已生成","success")}')
       // ST-BaiBai-Image floor palette button: keep observer alive across #chat re-renders, add icon button box class, always show confirmation popup, and force image generation on manual click
-      .replace(/function kh\(\)\{if\(nl\)return!0;const e=document\.getElementById\("chat"\);/g, 'function kh(){window.__bbiSyncFloorButtons=lf;window.__bbiClickFloorBtn=kM;if(nl)return!0;const e=document.body;')
+      .replace(/function kh\(\)\{if\(nl\)return!0;const e=document\.getElementById\("chat"\);/g, 'function kh(){window.__bbiSyncFloorButtons=lf;window.__bbiClickFloorBtn=kM;const e=document.getElementById("chat");if(!e)return!1;if(nl&&window.__bbiObsChatEl===e)return!0;if(nl){try{nl.disconnect()}catch(_){}nl=null}window.__bbiObsChatEl=e;')
       .replace(/e\.className=`mes_button fa-solid \$\{\$h\} \$\{Sh\}`/g, 'e.className=`mes_button tavern-mes-icon-btn fa-solid ${$h} ${Sh}`')
       .replace(/const i=jl\(s\.mes\?\?""\);if\(!\(i&&!await ai\(\{[\s\S]*?\}\)\)\)\{af\(e,!0\);try\{await wh\(t,\{replace:i\}\)\}finally\{af\(e,!1\)\}\}/g, 'e._bbiHandledTs=Date.now();const i=jl(s.mes??"");const ok=typeof n.callGenericPopup==="function"?(await n.callGenericPopup(i?"<div style=\\"font-weight:700;font-size:15px;margin-bottom:8px;\\">重新生成插图</div><div style=\\"line-height:1.6;\\">本楼已有柏宝绘生图内容，确定重新调用柏宝绘生成并覆盖当前插图吗？</div>":"<div style=\\"font-weight:700;font-size:15px;margin-bottom:8px;\\">调用柏宝绘生图</div><div style=\\"line-height:1.6;\\">确定调用柏宝绘为本层楼单独生成插图吗？</div>",2))===1:await ai(i?{title:"重新生成插图",text:"本楼已有生图内容，确定重新调用柏宝绘生成并覆盖当前插图吗？",confirmText:"确定覆盖"}:{title:"调用柏宝绘生图",text:"确定调用柏宝绘为本层楼单独生成插图吗？",confirmText:"确定调用"});if(ok){toastr.info("正在调用柏宝绘为本楼生成插图，请稍候...","柏宝绘");af(e,!0);try{await wh(t,{replace:i})}finally{af(e,!1)}}')
       .replace(/const Ge=s\.swipe_id\?\?0,Ve=ye\.images\.length>0&&\(w\.autoTag\.autoGenerate\|\|!!r\);if\(Ve\)if\(r\)Jl\(u,e,Ge,r\.seq,"force"\);else for\(let z=0;z<ye\.images\.length;z\+\+\)Jl\(u,e,Ge,z\);/g, 'const Ge=s.swipe_id??0,Ve=ye.images.length>0&&(w.autoTag.autoGenerate||!!t.manual||!!r);if(Ve)if(r)Jl(u,e,Ge,r.seq,"force");else for(let z=0;z<ye.images.length;z++)Jl(u,e,Ge,z,t.manual?"force":"auto");');
@@ -18695,6 +18976,12 @@ function buildFallbackCodeFromItem(drinkObj) {
     if (typeof window.__bbiSyncFloorButtons === 'function') {
       try { window.__bbiSyncFloorButtons(); } catch (_) {}
     }
+    if (typeof window.__bbsSyncFloorPanels === 'function') {
+      try { window.__bbsSyncFloorPanels(); } catch (_) {}
+    }
+    if (typeof window.__bbsSyncOrb === 'function') {
+      try { window.__bbsSyncOrb(); } catch (_) {}
+    }
     if (card && Array.isArray(card.helperScripts) && card.helperScripts.some(s => s && s.enabled !== false && String(s.content || '').includes("not('.last_mes').remove()"))) {
       chatEl.querySelectorAll('.mes:not(.last_mes)').forEach(el => el.remove());
     }
@@ -24979,13 +25266,18 @@ function buildFallbackCodeFromItem(drinkObj) {
         const k = target.getAttribute('data-ui-bool');
         tavernState.uiSettings[k] = Boolean(target.checked);
         await saveTavernStore();
+        if (k === 'enableBaiBaiBookBeautify') {
+          applyCachedBaiBaiCssToShadowRoots(true);
+          syncBaiBaiShadowDomCss();
+          return;
+        }
         applyActiveTavernTheme();
         if (k === 'enableCharSprites') {
           updateCharacterSpriteLayerOnly();
           refreshOpenDrawerOnly();
         } else if (k === 'enableNativeTagAutoImage') {
           refreshOpenDrawerOnly();
-        } else if (k !== 'enableBaiBaiBookBeautify') {
+        } else {
           renderTavernChatFloors(false);
         }
         return;

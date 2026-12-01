@@ -46,14 +46,14 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?v=32.8" />
+    <link rel="stylesheet" href="style.css?v=32.9" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?v=32.8" defer></script>
+    <script src="game-hall.js?v=32.9" defer></script>
     <script src="forum.js" defer></script>
     <script src="lovers-space.js" defer></script>
     <script src="taobao.js" defer></script>
@@ -2561,7 +2561,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v32.8</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v32.9</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -41752,6 +41752,34 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 }
               }
             }
+            const existingSameKeyChat = acc[chat.id];
+            if (existingSameKeyChat && existingSameKeyChat !== chat) {
+              const prevLen = Array.isArray(existingSameKeyChat.history) ? existingSameKeyChat.history.length : 0;
+              const curLen = Array.isArray(chat.history) ? chat.history.length : 0;
+              const keepCur = curLen >= prevLen;
+              const winner = keepCur ? chat : existingSameKeyChat;
+              const loser = keepCur ? existingSameKeyChat : chat;
+              if (existingSameKeyChat.unreadCount === 0 || chat.unreadCount === 0) {
+                winner.unreadCount = 0;
+              }
+              const maxReadTs = Math.max(
+                Number(existingSameKeyChat.lastReadTimestamp) || 0,
+                Number(chat.lastReadTimestamp) || 0,
+                Number(existingSameKeyChat.settings && existingSameKeyChat.settings.lastReadTimestamp) || 0,
+                Number(chat.settings && chat.settings.lastReadTimestamp) || 0
+              );
+              if (maxReadTs > 0) {
+                winner.lastReadTimestamp = maxReadTs;
+                if (winner.settings) winner.settings.lastReadTimestamp = maxReadTs;
+              }
+              if (loser.id !== winner.id && typeof db !== "undefined" && db.chats) {
+                db.chats.delete(loser.id).catch(() => {});
+              }
+              chat = winner;
+            }
+            if (typeof window.reconcileChatUnreadWithReadState === "function") {
+              window.reconcileChatUnreadWithReadState(chat);
+            }
             acc[chat.id] = chat;
             return acc;
           }, {});
@@ -56619,13 +56647,219 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           fileInput.click();
         };
 
+        function getChatLatestMessageInfo(chat) {
+          if (!chat || typeof chat !== "object") {
+            return { latestTs: 0, visibleCount: 0, lastMsgKey: "" };
+          }
+          let latestTs = 0;
+          let visibleCount = 0;
+          let lastMsg = null;
+          const scanArr = (arr) => {
+            if (!Array.isArray(arr)) return;
+            for (let i = 0; i < arr.length; i++) {
+              const m = arr[i];
+              if (!m || typeof m !== "object" || m.isTemporary || m.isHidden) continue;
+              if (typeof isMessageVisibleToCurrentUser === "function" && !isMessageVisibleToCurrentUser(m, chat)) {
+                continue;
+              }
+              visibleCount++;
+              lastMsg = m;
+              const ts = Number(m.timestamp) || 0;
+              if (ts > latestTs) latestTs = ts;
+            }
+          };
+          if (chat.activeLineMode === "solo" && Array.isArray(chat.mainLineHistory) && chat.mainLineHistory.length > 0) {
+            scanArr(chat.mainLineHistory);
+          }
+          scanArr(chat.history);
+          const lastMsgKey = lastMsg
+            ? `${lastMsg.eventId || ""}_${Number(lastMsg.timestamp) || 0}_${String(lastMsg.content || "").slice(0, 40)}`
+            : "";
+          return { latestTs, visibleCount, lastMsgKey };
+        }
+        window.getChatLatestMessageInfo = getChatLatestMessageInfo;
+
+        function readSavedChatReadStateFromStorage(chat) {
+          if (!chat || typeof chat !== "object") return null;
+          let best = null;
+          const tryKey = (k) => {
+            if (!k) return;
+            try {
+              const raw = localStorage.getItem("ephone_chat_read_state_" + String(k));
+              if (!raw) return;
+              const parsed = JSON.parse(raw);
+              if (!parsed || typeof parsed !== "object") return;
+              if (!best || (Number(parsed.ts) || 0) >= (Number(best.ts) || 0)) {
+                best = parsed;
+              }
+            } catch (_) {}
+          };
+          if (chat.id !== undefined) tryKey(chat.id);
+          if (chat.peerGroupId) tryKey(chat.peerGroupId);
+          return best;
+        }
+
+        function reconcileChatUnreadWithReadState(chat) {
+          if (!chat || typeof chat !== "object") return 0;
+          const lsState = readSavedChatReadStateFromStorage(chat);
+          const savedReadTs = Math.max(
+            Number(chat.lastReadTimestamp) || 0,
+            Number(chat.settings && chat.settings.lastReadTimestamp) || 0,
+            Number(lsState && lsState.ts) || 0
+          );
+          const savedReadKey = (lsState && lsState.key) || chat.lastReadMsgKey || "";
+          const savedReadLen = Math.max(
+            Number(chat.lastReadHistoryLength) || 0,
+            Number(lsState && lsState.len) || 0
+          );
+          if (savedReadTs > (Number(chat.lastReadTimestamp) || 0)) {
+            chat.lastReadTimestamp = savedReadTs;
+            if (chat.settings && typeof chat.settings === "object") {
+              chat.settings.lastReadTimestamp = savedReadTs;
+            }
+          }
+          if ((chat.unreadCount || 0) > 0) {
+            const chatScreenEl = document.getElementById("chat-interface-screen");
+            const isCurrentlyOpen =
+              typeof state !== "undefined" &&
+              state &&
+              state.activeChatId !== null &&
+              state.activeChatId !== undefined &&
+              String(state.activeChatId) === String(chat.id) &&
+              chatScreenEl &&
+              chatScreenEl.classList.contains("active");
+            const info = getChatLatestMessageInfo(chat);
+            const alreadyRead =
+              isCurrentlyOpen ||
+              info.visibleCount === 0 ||
+              (savedReadTs > 0 && info.latestTs > 0 && info.latestTs <= savedReadTs) ||
+              (Boolean(savedReadKey) && Boolean(info.lastMsgKey) && savedReadKey === info.lastMsgKey) ||
+              (savedReadTs > 0 && info.latestTs === 0 && savedReadLen >= info.visibleCount);
+            if (alreadyRead) {
+              chat.unreadCount = 0;
+              if (typeof db !== "undefined" && db.chats && chat.id !== undefined) {
+                db.chats.put(chat).catch(() => {});
+              }
+            }
+          }
+          return chat.unreadCount || 0;
+        }
+        window.reconcileChatUnreadWithReadState = reconcileChatUnreadWithReadState;
+
+        function markChatAsReadNow(chat, chatIdHint) {
+          let targetChat = chat;
+          if (!targetChat && typeof state !== "undefined" && state && state.chats && chatIdHint !== undefined) {
+            targetChat =
+              state.chats[chatIdHint] ||
+              state.chats[String(chatIdHint)] ||
+              state.chats[Number(chatIdHint)] ||
+              Object.values(state.chats).find((c) => c && String(c.id) === String(chatIdHint));
+          }
+          if (!targetChat || typeof targetChat !== "object") return;
+          const info = getChatLatestMessageInfo(targetChat);
+          const now = Date.now();
+          const readTs = Math.max(
+            now,
+            info.latestTs || 0,
+            Number(targetChat.lastReadTimestamp) || 0,
+            Number(targetChat.settings && targetChat.settings.lastReadTimestamp) || 0
+          );
+          targetChat.unreadCount = 0;
+          targetChat.lastReadTimestamp = readTs;
+          targetChat.lastReadHistoryLength = info.visibleCount;
+          if (info.lastMsgKey) {
+            targetChat.lastReadMsgKey = info.lastMsgKey;
+          }
+          targetChat.updatedAt = Math.max(now, Number(targetChat.updatedAt) || 0);
+          if (!targetChat.settings || typeof targetChat.settings !== "object") {
+            targetChat.settings = {};
+          }
+          targetChat.settings.updatedAt = targetChat.updatedAt;
+          targetChat.settings.lastReadTimestamp = readTs;
+
+          try {
+            const payload = JSON.stringify({
+              ts: readTs,
+              len: info.visibleCount,
+              key: targetChat.lastReadMsgKey || "",
+              updatedAt: targetChat.updatedAt
+            });
+            if (targetChat.id !== undefined) {
+              localStorage.setItem("ephone_chat_read_state_" + String(targetChat.id), payload);
+            }
+            if (targetChat.peerGroupId) {
+              localStorage.setItem("ephone_chat_read_state_" + String(targetChat.peerGroupId), payload);
+            }
+          } catch (_) {}
+
+          if (typeof state !== "undefined" && state && state.chats) {
+            for (const c of Object.values(state.chats)) {
+              if (!c || typeof c !== "object") continue;
+              const isSameChat =
+                String(c.id) === String(targetChat.id) ||
+                (targetChat.isGroup && targetChat.peerGroupId && c.peerGroupId && String(c.peerGroupId) === String(targetChat.peerGroupId));
+              if (isSameChat) {
+                c.unreadCount = 0;
+                c.lastReadTimestamp = readTs;
+                c.lastReadHistoryLength = info.visibleCount;
+                if (targetChat.lastReadMsgKey) c.lastReadMsgKey = targetChat.lastReadMsgKey;
+                c.updatedAt = targetChat.updatedAt;
+                if (c.settings && typeof c.settings === "object") {
+                  c.settings.updatedAt = targetChat.updatedAt;
+                  c.settings.lastReadTimestamp = readTs;
+                }
+              }
+            }
+          }
+
+          try {
+            const listEl = document.getElementById("chat-list");
+            if (listEl && targetChat.id !== undefined) {
+              listEl.querySelectorAll(".chat-list-item").forEach((item) => {
+                if (String(item.dataset.chatId) === String(targetChat.id)) {
+                  const badge = item.querySelector(".unread-count");
+                  if (badge) {
+                    badge.textContent = "0";
+                    badge.style.display = "none";
+                  }
+                }
+              });
+            }
+          } catch (_) {}
+          window._chatListNeedsRender = true;
+
+          const dbInstance = typeof db !== "undefined" ? db : (window.database || null);
+          if (dbInstance && dbInstance.chats && targetChat.id !== undefined) {
+            dbInstance.chats.put(targetChat).catch(() => {});
+            if (typeof targetChat.id === "number") {
+              const strKey = String(targetChat.id);
+              dbInstance.chats.get(strKey).then((dup) => {
+                if (dup && typeof dup.id === "string") {
+                  dbInstance.chats.delete(strKey).catch(() => {});
+                }
+              }).catch(() => {});
+            } else if (typeof targetChat.id === "string" && /^\d+$/.test(targetChat.id)) {
+              const numKey = Number(targetChat.id);
+              if (String(numKey) === targetChat.id) {
+                dbInstance.chats.get(numKey).then((dup) => {
+                  if (dup && typeof dup.id === "number") {
+                    dbInstance.chats.delete(numKey).catch(() => {});
+                  }
+                }).catch(() => {});
+              }
+            }
+          }
+        }
+        window.markChatAsReadNow = markChatAsReadNow;
+
         function updateGlobalChatUnreadBadge() {
           let totalUnread = 0;
           if (state && state.chats) {
             const seenIds = new Set();
             Object.values(state.chats).forEach((chat) => {
-              if (chat && chat.id && !seenIds.has(String(chat.id))) {
+              if (chat && chat.id !== undefined && !seenIds.has(String(chat.id))) {
                 seenIds.add(String(chat.id));
+                reconcileChatUnreadWithReadState(chat);
                 totalUnread += (chat.unreadCount || 0);
               }
             });
@@ -56661,8 +56895,23 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           const chatListEl = document.getElementById("chat-list");
           chatListEl.innerHTML = "";
 
-          // 1. 获取消息栏中显示的会话
-          const allChats = Object.values(state.chats).filter(chat => chat.inMessageList !== false);
+          // 1. 获取消息栏中显示的会话并按 ID 去重
+          const seenListChatIds = new Set();
+          const seenListPeerGroupIds = new Set();
+          const allChats = [];
+          for (const chat of Object.values(state.chats || {})) {
+            if (!chat || typeof chat !== "object" || chat.inMessageList === false) continue;
+            const idKey = String(chat.id);
+            if (seenListChatIds.has(idKey)) continue;
+            if (chat.isGroup && chat.peerGroupId) {
+              const pgKey = String(chat.peerGroupId);
+              if (seenListPeerGroupIds.has(pgKey)) continue;
+              seenListPeerGroupIds.add(pgKey);
+            }
+            seenListChatIds.add(idKey);
+            reconcileChatUnreadWithReadState(chat);
+            allChats.push(chat);
+          }
 
           if (allChats.length === 0) {
             chatListEl.innerHTML =
@@ -57065,6 +57314,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           container.appendChild(content);
           container.appendChild(actions);
 
+          if (typeof reconcileChatUnreadWithReadState === "function") {
+            reconcileChatUnreadWithReadState(chat);
+          }
           const unreadCount = chat.unreadCount || 0;
           const unreadEl = content.querySelector(".unread-count");
           if (unreadCount > 0) {
@@ -60828,9 +61080,12 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           state.chats[String(chat.id)] = chat;
           state.chats[chatId] = chat;
 
-          // 将未读数清零并在后台持久化，不阻塞切换会话的毫秒级渲染
-          if (chat.unreadCount > 0) {
+          // 将未读数清零并记录最新已读时间戳到数据库与本地存储，防止重启或后台同步后红点复现
+          if (typeof markChatAsReadNow === "function") {
+            markChatAsReadNow(chat, chatId);
+          } else if (chat.unreadCount > 0) {
             chat.unreadCount = 0;
+            chat.updatedAt = Date.now();
             if (typeof db !== "undefined" && db.chats) {
               db.chats.put(chat).catch(() => {});
             }
@@ -115811,12 +116066,17 @@ ${specificRules}`;
                 if (exitInput) {
                   window.saveChatDraftRealtime(state.activeChatId, exitInput.value, true);
                 }
-                const currentChat = state.chats[state.activeChatId];
+                const currentChat = state.chats[state.activeChatId] || state.chats[String(state.activeChatId)];
                 if (currentChat) {
-                  currentChat.unreadCount = 0;
-                  const dbInstance = typeof db !== 'undefined' ? db : (window.database || null);
-                  if (dbInstance && dbInstance.chats) {
-                    dbInstance.chats.put(currentChat).catch(() => {});
+                  if (typeof markChatAsReadNow === "function") {
+                    markChatAsReadNow(currentChat, state.activeChatId);
+                  } else {
+                    currentChat.unreadCount = 0;
+                    currentChat.updatedAt = Date.now();
+                    const dbInstance = typeof db !== 'undefined' ? db : (window.database || null);
+                    if (dbInstance && dbInstance.chats) {
+                      dbInstance.chats.put(currentChat).catch(() => {});
+                    }
                   }
                 }
               }
@@ -136755,19 +137015,32 @@ ${specificRules}`;
             const secondTs = Math.max(Number(secondChat.updatedAt) || 0, Number(secondChat.settings && secondChat.settings.updatedAt) || 0);
             const olderChat = firstTs > secondTs ? secondChat : firstChat;
             const newerChat = firstTs > secondTs ? firstChat : secondChat;
+            const preservedPrimaryId = firstChat.id !== undefined ? firstChat.id : secondChat.id;
+            const mergedLastReadTs = Math.max(
+              Number(firstChat.lastReadTimestamp) || 0,
+              Number(secondChat.lastReadTimestamp) || 0,
+              Number(firstChat.settings && firstChat.settings.lastReadTimestamp) || 0,
+              Number(secondChat.settings && secondChat.settings.lastReadTimestamp) || 0
+            );
             const out = {
               ...olderChat,
               ...newerChat,
-              id: olderChat.id !== undefined ? olderChat.id : newerChat.id,
+              id: preservedPrimaryId,
               name: newerChat.name || olderChat.name,
               updatedAt: Math.max(firstTs, secondTs),
             };
+            if (mergedLastReadTs > 0) {
+              out.lastReadTimestamp = mergedLastReadTs;
+            }
             const oldSet = (olderChat && olderChat.settings) || {};
             const newSet = (newerChat && newerChat.settings) || {};
             out.settings = {
               ...oldSet,
               ...newSet,
             };
+            if (mergedLastReadTs > 0) {
+              out.settings.lastReadTimestamp = mergedLastReadTs;
+            }
 
             const bestAiAva = pickBestMergedAvatar(
               oldSet.aiAvatar || oldSet["ai-avatar"] || olderChat.avatar,
@@ -137049,6 +137322,37 @@ ${specificRules}`;
                   }
                 }
               }
+            }
+            const firstUnread = Number(firstChat.unreadCount) || 0;
+            const secondUnread = Number(secondChat.unreadCount) || 0;
+            if (firstUnread === 0 || secondUnread === 0) {
+              const getMaxHistTs = (c) => {
+                if (!c || typeof c !== "object") return 0;
+                let maxT = 0;
+                const check = (arr) => {
+                  if (!Array.isArray(arr)) return;
+                  for (let i = 0; i < arr.length; i++) {
+                    const t = Number(arr[i]?.timestamp) || 0;
+                    if (t > maxT) maxT = t;
+                  }
+                };
+                check(c.history);
+                check(c.mainLineHistory);
+                return maxT;
+              };
+              const outMaxT = getMaxHistTs(out);
+              const firstMaxT = getMaxHistTs(firstChat);
+              const secondMaxT = getMaxHistTs(secondChat);
+              const readSideMaxT = Math.max(
+                firstUnread === 0 ? firstMaxT : 0,
+                secondUnread === 0 ? secondMaxT : 0
+              );
+              if (outMaxT === 0 || outMaxT <= readSideMaxT) {
+                out.unreadCount = 0;
+              }
+            }
+            if (typeof window.reconcileChatUnreadWithReadState === "function") {
+              window.reconcileChatUnreadWithReadState(out);
             }
             return out;
           }
@@ -139688,6 +139992,9 @@ ${specificRules}`;
                       }
                     }
                     chatObj.history = loadedHistory;
+                    if (metaObj.updatedAt && (!chatObj.updatedAt || Number(metaObj.updatedAt) > Number(chatObj.updatedAt))) {
+                      chatObj.updatedAt = Number(metaObj.updatedAt);
+                    }
                     folderChatObj = chatObj;
                   }
                 }
@@ -139701,7 +140008,11 @@ ${specificRules}`;
               }
             } catch (_) {}
             if (folderChatObj && flatRecordObj && typeof mergeChatObjectsKeepNewest === "function") {
-              return mergeChatObjectsKeepNewest(flatRecordObj, folderChatObj);
+              const merged = mergeChatObjectsKeepNewest(flatRecordObj, folderChatObj);
+              if (folderChatObj.unreadCount === 0) {
+                merged.unreadCount = 0;
+              }
+              return merged;
             }
             return folderChatObj || flatRecordObj;
           }
