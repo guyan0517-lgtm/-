@@ -46,14 +46,14 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?v=33.0" />
+    <link rel="stylesheet" href="style.css?v=33.1" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?v=33.0" defer></script>
+    <script src="game-hall.js?v=33.1" defer></script>
     <script src="forum.js" defer></script>
     <script src="lovers-space.js" defer></script>
     <script src="taobao.js" defer></script>
@@ -2561,7 +2561,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v33.0</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v33.1</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -4405,6 +4405,10 @@
                           <svg class="mod-nai-preset-drawer-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
                         </button>
                         <div class="mod-nai-preset-drawer-body" id="mod-nai-drawer-body-artist">
+                          <div class="form-group" style="margin-bottom: 0;">
+                            <label style="font-size: 11.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 3px; display: block;">默认</label>
+                            <select id="mod-nai-default-group-artist" class="moe-input mod-nai-select"></select>
+                          </div>
                           <div class="mod-nai-group-Quickbar">
                             <input type="text" class="moe-input mod-nai-group-input" id="mod-nai-group-input-artist" placeholder="新建分组名称" autocomplete="off" />
                             <button type="button" class="mod-nai-group-add-btn" id="mod-nai-group-add-artist">新建</button>
@@ -4424,6 +4428,10 @@
                           <svg class="mod-nai-preset-drawer-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
                         </button>
                         <div class="mod-nai-preset-drawer-body" id="mod-nai-drawer-body-positive">
+                          <div class="form-group" style="margin-bottom: 0;">
+                            <label style="font-size: 11.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 3px; display: block;">默认</label>
+                            <select id="mod-nai-default-group-positive" class="moe-input mod-nai-select"></select>
+                          </div>
                           <div class="mod-nai-group-Quickbar">
                             <input type="text" class="moe-input mod-nai-group-input" id="mod-nai-group-input-positive" placeholder="新建分组名称" autocomplete="off" />
                             <button type="button" class="mod-nai-group-add-btn" id="mod-nai-group-add-positive">新建</button>
@@ -4443,6 +4451,10 @@
                           <svg class="mod-nai-preset-drawer-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
                         </button>
                         <div class="mod-nai-preset-drawer-body" id="mod-nai-drawer-body-negative">
+                          <div class="form-group" style="margin-bottom: 0;">
+                            <label style="font-size: 11.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 3px; display: block;">默认</label>
+                            <select id="mod-nai-default-group-negative" class="moe-input mod-nai-select"></select>
+                          </div>
                           <div class="mod-nai-group-Quickbar">
                             <input type="text" class="moe-input mod-nai-group-input" id="mod-nai-group-input-negative" placeholder="新建分组名称" autocomplete="off" />
                             <button type="button" class="mod-nai-group-add-btn" id="mod-nai-group-add-negative">新建</button>
@@ -4462,6 +4474,10 @@
                           <svg class="mod-nai-preset-drawer-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
                         </button>
                         <div class="mod-nai-preset-drawer-body" id="mod-nai-drawer-body-character">
+                          <div class="form-group" style="margin-bottom: 0;">
+                            <label style="font-size: 11.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 3px; display: block;">默认</label>
+                            <select id="mod-nai-default-group-character" class="moe-input mod-nai-select"></select>
+                          </div>
                           <div class="mod-nai-group-Quickbar">
                             <input type="text" class="moe-input mod-nai-group-input" id="mod-nai-group-input-character" placeholder="新建分组名称" autocomplete="off" />
                             <button type="button" class="mod-nai-group-add-btn" id="mod-nai-group-add-character">新建</button>
@@ -4481,6 +4497,10 @@
                           <svg class="mod-nai-preset-drawer-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
                         </button>
                         <div class="mod-nai-preset-drawer-body" id="mod-nai-drawer-body-lexicon">
+                          <div class="form-group" style="margin-bottom: 0;">
+                            <label style="font-size: 11.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 3px; display: block;">默认</label>
+                            <select id="mod-nai-default-group-lexicon" class="moe-input mod-nai-select"></select>
+                          </div>
                           <div class="mod-nai-group-Quickbar">
                             <input type="text" class="moe-input mod-nai-group-input" id="mod-nai-group-input-lexicon" placeholder="新建分组名称" autocomplete="off" />
                             <button type="button" class="mod-nai-group-add-btn" id="mod-nai-group-add-lexicon">新建</button>
@@ -45454,6 +45474,11 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               charCardExpanded: false,
               charPresetSelected: "",
               activeCharacters: [],
+              defaultArtistGroup: "",
+              defaultPositiveGroup: "",
+              defaultNegativeGroup: "",
+              defaultCharacterGroup: "",
+              defaultLexiconFolder: DEFAULT_LEXICON_FOLDER_NAME,
               customApiUrl: "",
               customApiKey: "",
               cleanOnGenerate: false,
@@ -45471,6 +45496,33 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               watermarkLight: 100,
               updatedAt: 0
             };
+          }
+
+          function getConfiguredDefaultLexiconFolder() {
+            const st = loadPanelState();
+            const raw = st && typeof st.defaultLexiconFolder === "string" ? st.defaultLexiconFolder.trim() : "";
+            if (!raw) return DEFAULT_LEXICON_FOLDER_NAME;
+            const folders = loadLexiconFolders();
+            if (Array.isArray(folders) && folders.some((f) => f && f.name === raw)) {
+              return raw;
+            }
+            return DEFAULT_LEXICON_FOLDER_NAME;
+          }
+
+          function getConfiguredDefaultPresetGroup(cat) {
+            const st = loadPanelState();
+            const keyMap = {
+              artist: "defaultArtistGroup",
+              positive: "defaultPositiveGroup",
+              negative: "defaultNegativeGroup",
+              character: "defaultCharacterGroup"
+            };
+            const stKey = keyMap[cat];
+            const raw = (st && stKey && typeof st[stKey] === "string") ? st[stKey].trim() : "";
+            if (!raw) return "";
+            const store = loadPresetsStore();
+            const groups = (store && store.groups && Array.isArray(store.groups[cat])) ? store.groups[cat] : [];
+            return groups.includes(raw) ? raw : "";
           }
 
           function loadPanelState() {
@@ -46333,10 +46385,12 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     const existingGroups = (storeBefore.groups && Array.isArray(storeBefore.groups.character))
                       ? storeBefore.groups.character
                       : [];
-                    let groupOptionsHtml = '<option value="">未分组</option>';
+                    const defaultCharGroup = getConfiguredDefaultPresetGroup("character");
+                    let groupOptionsHtml = `<option value=""${!defaultCharGroup ? " selected" : ""}>未分组</option>`;
                     existingGroups.forEach((g) => {
                       const safeG = String(g || "").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-                      groupOptionsHtml += `<option value="${safeG}">${safeG}</option>`;
+                      const isSel = g === defaultCharGroup ? " selected" : "";
+                      groupOptionsHtml += `<option value="${safeG}"${isSel}>${safeG}</option>`;
                     });
                     const extraGroupHtml =
                       '<div style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px;">' +
@@ -46351,9 +46405,11 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     const customGrpEl = document.getElementById("mod-nai-new-char-group-custom");
                     const selGrpEl = document.getElementById("mod-nai-new-char-group-select");
                     const customGrpVal = customGrpEl ? String(customGrpEl.value || "").trim() : "";
-                    const selGrpVal = selGrpEl ? String(selGrpEl.value || "").trim() : "";
+                    const selGrpVal = selGrpEl ? String(selGrpEl.value || "").trim() : defaultCharGroup;
                     chosenGroup = customGrpVal || selGrpVal;
                     cleanName = String(enteredName || "").trim() || cleanName;
+                  } else if (!alreadyExists) {
+                    chosenGroup = getConfiguredDefaultPresetGroup("character");
                   }
 
                   if (!cleanName) {
@@ -46878,11 +46934,47 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             if (!settingsModalEl || settingsModalEl.style.display === "none" || !settingsModalEl.style.display) {
               return;
             }
+            const defaultGroupKeyMap = {
+              artist: "defaultArtistGroup",
+              positive: "defaultPositiveGroup",
+              negative: "defaultNegativeGroup",
+              character: "defaultCharacterGroup"
+            };
             categories.forEach((cat) => {
               const list = Array.isArray(store[cat]) ? store[cat] : [];
               const groups = (store.groups && Array.isArray(store.groups[cat])) ? store.groups[cat] : [];
               const countEl = document.getElementById(`mod-nai-drawer-count-${cat}`);
               const listContainer = document.getElementById(`mod-nai-drawer-list-${cat}`);
+              const defaultGroupSel = document.getElementById(`mod-nai-default-group-${cat}`);
+              if (defaultGroupSel) {
+                const stKey = defaultGroupKeyMap[cat];
+                const curDefaultGrp = getConfiguredDefaultPresetGroup(cat);
+                defaultGroupSel.innerHTML = "";
+                const ungroupedOpt = document.createElement("option");
+                ungroupedOpt.value = "";
+                ungroupedOpt.textContent = "未分组";
+                if (!curDefaultGrp) ungroupedOpt.selected = true;
+                defaultGroupSel.appendChild(ungroupedOpt);
+                groups.forEach((gName) => {
+                  const opt = document.createElement("option");
+                  opt.value = gName;
+                  opt.textContent = gName;
+                  if (gName === curDefaultGrp) opt.selected = true;
+                  defaultGroupSel.appendChild(opt);
+                });
+                defaultGroupSel.value = curDefaultGrp;
+                if (!defaultGroupSel._defaultGroupBound) {
+                  defaultGroupSel._defaultGroupBound = true;
+                  defaultGroupSel.addEventListener("change", () => {
+                    const st = loadPanelState();
+                    if (stKey) {
+                      st[stKey] = defaultGroupSel.value || "";
+                      savePanelState(st);
+                    }
+                  });
+                }
+                syncSimpleCustomSelectDropdown(defaultGroupSel, "未分组");
+              }
               if (countEl) {
                 countEl.textContent = String(list.length);
               }
@@ -46914,6 +47006,12 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                       });
                     }
                     savePresetsStore(curStore);
+                    const stKey = defaultGroupKeyMap[cat];
+                    const curSt = loadPanelState();
+                    if (stKey && curSt[stKey] === gName) {
+                      curSt[stKey] = "";
+                      savePanelState(curSt);
+                    }
                     renderSettingsPresetDrawers();
                     renderPresetSelectOptions();
                   });
@@ -47044,6 +47142,29 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           function renderLexiconGroupingUI(listContainer, countEl, externalTagsContainer) {
             const allLex = loadLocalBookmarksForCategory("lexicon");
             const folders = loadLexiconFolders();
+            const defaultLexSel = document.getElementById("mod-nai-default-group-lexicon");
+            if (defaultLexSel) {
+              const curDefaultFolder = getConfiguredDefaultLexiconFolder();
+              defaultLexSel.innerHTML = "";
+              folders.forEach((fObj) => {
+                if (!fObj || !fObj.name) return;
+                const opt = document.createElement("option");
+                opt.value = fObj.name;
+                opt.textContent = fObj.name;
+                if (fObj.name === curDefaultFolder) opt.selected = true;
+                defaultLexSel.appendChild(opt);
+              });
+              defaultLexSel.value = curDefaultFolder;
+              if (!defaultLexSel._defaultGroupBound) {
+                defaultLexSel._defaultGroupBound = true;
+                defaultLexSel.addEventListener("change", () => {
+                  const st = loadPanelState();
+                  st.defaultLexiconFolder = defaultLexSel.value || DEFAULT_LEXICON_FOLDER_NAME;
+                  savePanelState(st);
+                });
+              }
+              syncSimpleCustomSelectDropdown(defaultLexSel, DEFAULT_LEXICON_FOLDER_NAME);
+            }
             if (countEl) {
               countEl.textContent = String(allLex.length);
             }
@@ -47110,6 +47231,11 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     });
                     if (colLexiconActiveFolder === gName) colLexiconActiveFolder = newName;
                     if (colEditingFolderOriginalName === gName) colEditingFolderOriginalName = newName;
+                    const curSt = loadPanelState();
+                    if (curSt.defaultLexiconFolder === gName) {
+                      curSt.defaultLexiconFolder = newName;
+                      savePanelState(curSt);
+                    }
                     saveLexiconFolders(curFolders);
                     saveLocalBookmarks(curLex, "lexicon");
                     renderSettingsPresetDrawers();
@@ -47129,18 +47255,26 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     e.stopPropagation();
                     const curFolders = loadLexiconFolders().filter((x) => x && x.name !== gName);
                     const curLex = loadLocalBookmarksForCategory("lexicon").slice();
+                    const fallbackFolder = getConfiguredDefaultLexiconFolder() !== gName
+                      ? getConfiguredDefaultLexiconFolder()
+                      : DEFAULT_LEXICON_FOLDER_NAME;
                     curLex.forEach((it) => {
                       if (it && getItemLexiconFolderName(it) === gName) {
-                        it.folder = DEFAULT_LEXICON_FOLDER_NAME;
+                        it.folder = fallbackFolder;
                       }
                     });
                     if (colLexiconActiveFolder === gName) colLexiconActiveFolder = "";
-                    if (colEditingFolderOriginalName === gName) colEditingFolderOriginalName = DEFAULT_LEXICON_FOLDER_NAME;
+                    if (colEditingFolderOriginalName === gName) colEditingFolderOriginalName = fallbackFolder;
+                    const curSt = loadPanelState();
+                    if (curSt.defaultLexiconFolder === gName) {
+                      curSt.defaultLexiconFolder = DEFAULT_LEXICON_FOLDER_NAME;
+                      savePanelState(curSt);
+                    }
                     saveLexiconFolders(curFolders);
                     saveLocalBookmarks(curLex, "lexicon");
                     renderSettingsPresetDrawers();
                     if (colActiveSubView === "folder_edit") {
-                      openLexiconFolderEditView(DEFAULT_LEXICON_FOLDER_NAME);
+                      openLexiconFolderEditView(fallbackFolder);
                     }
                     renderCollectionGrid();
                   });
@@ -47324,10 +47458,12 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             const existingGroups = (storeBefore.groups && Array.isArray(storeBefore.groups[category]))
               ? storeBefore.groups[category]
               : [];
-            let groupOptionsHtml = '<option value="">未分组</option>';
+            const defaultCatGroup = getConfiguredDefaultPresetGroup(category);
+            let groupOptionsHtml = `<option value=""${!defaultCatGroup ? " selected" : ""}>未分组</option>`;
             existingGroups.forEach((g) => {
               const safeG = String(g || "").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-              groupOptionsHtml += `<option value="${safeG}">${safeG}</option>`;
+              const isSel = g === defaultCatGroup ? " selected" : "";
+              groupOptionsHtml += `<option value="${safeG}"${isSel}>${safeG}</option>`;
             });
             const extraGroupHtml =
               '<div style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px;">' +
@@ -47338,13 +47474,13 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               '</div></div>';
 
             let name = "";
-            let chosenGroup = "";
+            let chosenGroup = defaultCatGroup;
             if (typeof window.showCustomPrompt === "function") {
               name = await window.showCustomPrompt("新建预设", "请输入新预设名称", "", "text", extraGroupHtml);
               const customGrpEl = document.getElementById("mod-nai-new-preset-group-custom");
               const selGrpEl = document.getElementById("mod-nai-new-preset-group-select");
               const customGrpVal = customGrpEl ? String(customGrpEl.value || "").trim() : "";
-              const selGrpVal = selGrpEl ? String(selGrpEl.value || "").trim() : "";
+              const selGrpVal = selGrpEl ? String(selGrpEl.value || "").trim() : defaultCatGroup;
               chosenGroup = customGrpVal || selGrpVal;
             } else {
               name = "预设" + Date.now().toString().slice(-4);
@@ -51414,7 +51550,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             if (isLex) {
               const folderLabel = isFolderCard
                 ? (folderCardMeta.folderName || DEFAULT_LEXICON_FOLDER_NAME)
-                : (isEmptyGuide ? (colLexiconActiveFolder || DEFAULT_LEXICON_FOLDER_NAME) : getItemLexiconFolderName(item));
+                : (isEmptyGuide ? (colLexiconActiveFolder || getConfiguredDefaultLexiconFolder()) : getItemLexiconFolderName(item));
               const safeFolderLabel = String(folderLabel).replace(/</g, "&lt;");
               indexSpan.innerHTML =
                 `<span class="mod-nai-lex-idx-badge">${idxNum}</span>` +
@@ -51930,25 +52066,27 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             folderInp.readOnly = isShared;
 
             const folders = loadLexiconFolders();
+            const configuredDefaultFolder = getConfiguredDefaultLexiconFolder();
             const targetFolder = (typeof currentFolderName === "string" && currentFolderName.trim())
               ? currentFolderName.trim()
-              : DEFAULT_LEXICON_FOLDER_NAME;
+              : configuredDefaultFolder;
             folderSel.innerHTML = "";
             const namesSet = new Set();
             folders.forEach((f) => {
               if (f && f.name) namesSet.add(f.name);
             });
             namesSet.add(DEFAULT_LEXICON_FOLDER_NAME);
+            namesSet.add(configuredDefaultFolder);
             namesSet.add(targetFolder);
             Array.from(namesSet).forEach((fn) => {
               const opt = document.createElement("option");
               opt.value = fn;
-              opt.textContent = fn === DEFAULT_LEXICON_FOLDER_NAME ? `${fn} · 默认分组` : fn;
+              opt.textContent = fn === configuredDefaultFolder ? `${fn} · 默认分组` : fn;
               if (fn === targetFolder) opt.selected = true;
               folderSel.appendChild(opt);
             });
             folderSel.value = targetFolder;
-            syncSimpleCustomSelectDropdown(folderSel, DEFAULT_LEXICON_FOLDER_NAME);
+            syncSimpleCustomSelectDropdown(folderSel, configuredDefaultFolder);
             folderInp.value = "";
           }
 
@@ -52340,7 +52478,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               ? (vaultAttr || st.lastGeneratedImage || genImg.src)
               : (st.lastGeneratedImage || "");
             const defaultModelTag = st.model && String(st.model).includes("-5-") ? "V5" : "V4.5";
-            const defaultFolder = isLex ? (colLexiconActiveFolder || DEFAULT_LEXICON_FOLDER_NAME) : "";
+            const defaultFolder = isLex ? (colLexiconActiveFolder || getConfiguredDefaultLexiconFolder()) : "";
             const pos1InpEl = document.getElementById("mod-nai-gen-pos1-input");
             const firstPosText = (pos1InpEl && pos1InpEl.value.trim()) ? pos1InpEl.value.trim() : (st.pos1Text || "");
             const initPosVal = firstPosText || computeActivePositivePrompt() || "";
@@ -52446,7 +52584,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             const negVal = isLex ? "" : (negInp ? negInp.value : "").trim();
             const customFolderVal = (isLex && commitCustomFolder && folderInp) ? folderInp.value.trim() : "";
             const selectedFolderVal = isLex && folderSel ? folderSel.value.trim() : "";
-            const chosenFolder = isLex ? (customFolderVal || selectedFolderVal || getItemLexiconFolderName(colCurrentItem) || DEFAULT_LEXICON_FOLDER_NAME) : "";
+            const chosenFolder = isLex ? (customFolderVal || selectedFolderVal || getItemLexiconFolderName(colCurrentItem) || getConfiguredDefaultLexiconFolder()) : "";
 
             if (!nameVal && !remarkVal && !artistVal && !posVal && !negVal && colEditImagesDraft.length === 0) {
               return false;
@@ -52536,7 +52674,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
           function selectFolderForCoverEdit(folderName) {
             const folders = loadLexiconFolders();
-            const targetName = String(folderName || colLexiconActiveFolder || DEFAULT_LEXICON_FOLDER_NAME).trim() || DEFAULT_LEXICON_FOLDER_NAME;
+            const configuredDefaultFolder = getConfiguredDefaultLexiconFolder();
+            const targetName = String(folderName || colLexiconActiveFolder || configuredDefaultFolder).trim() || configuredDefaultFolder;
             const found = folders.find((f) => f && f.name === targetName) || folders[0] || {
               id: "lf_" + Date.now(),
               name: targetName,
@@ -52560,7 +52699,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 targetSel.appendChild(opt);
               });
               targetSel.value = colEditingFolderOriginalName;
-              syncSimpleCustomSelectDropdown(targetSel, DEFAULT_LEXICON_FOLDER_NAME);
+              syncSimpleCustomSelectDropdown(targetSel, configuredDefaultFolder);
             }
 
             const delBtn = document.getElementById("mod-nai-folder-edit-delete-btn");
@@ -52580,7 +52719,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             colScope = "local";
             const nameInp = document.getElementById("mod-nai-folder-edit-name-input");
             if (nameInp) nameInp.value = "";
-            selectFolderForCoverEdit(folderNameOrNull || colLexiconActiveFolder || DEFAULT_LEXICON_FOLDER_NAME);
+            selectFolderForCoverEdit(folderNameOrNull || colLexiconActiveFolder || getConfiguredDefaultLexiconFolder());
             switchCollectionSubView("folder_edit");
           }
 
@@ -53645,10 +53784,11 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 const list = loadLocalBookmarks();
                 const imgsArr = getBookmarkImagesArray(colCurrentItem);
                 const importPosVersions = getBookmarkPositiveVersions(colCurrentItem);
+                const rawSharedFolder = colCurrentItem && typeof colCurrentItem.folder === "string" ? colCurrentItem.folder.trim() : "";
                 const cloned = {
                   id: (isLex ? "lx_" : "bm_") + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
                   name: colCurrentItem.name || (isLex ? "收录词条" : "收录书签"),
-                  folder: isLex ? (colLexiconActiveFolder || getItemLexiconFolderName(colCurrentItem)) : "",
+                  folder: isLex ? (colLexiconActiveFolder || rawSharedFolder || getConfiguredDefaultLexiconFolder()) : "",
                   modelTag: normalizeModelTagValue(colCurrentItem.modelTag),
                   remark: colCurrentItem.remark || "",
                   image: imgsArr[0] || "",
@@ -54194,17 +54334,25 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               folderDeleteBtn.addEventListener("click", async () => {
                 const origName = colEditingFolderOriginalName;
                 if (!origName || origName === DEFAULT_LEXICON_FOLDER_NAME) return;
+                const fallbackFolder = getConfiguredDefaultLexiconFolder() !== origName
+                  ? getConfiguredDefaultLexiconFolder()
+                  : DEFAULT_LEXICON_FOLDER_NAME;
                 if (typeof window.showCustomConfirm === "function") {
-                  const ok = await window.showCustomConfirm("删除分组", `确定删除分组「${origName}」吗？组内词条将自动归入默认分组「${DEFAULT_LEXICON_FOLDER_NAME}」。`);
+                  const ok = await window.showCustomConfirm("删除分组", `确定删除分组「${origName}」吗？组内词条将自动归入默认分组「${fallbackFolder}」。`);
                   if (!ok) return;
                 }
                 const folders = loadLexiconFolders().filter((f) => f && f.name !== origName);
                 const allLex = loadLocalBookmarksForCategory("lexicon").slice();
                 allLex.forEach((it) => {
                   if (it && getItemLexiconFolderName(it) === origName) {
-                    it.folder = DEFAULT_LEXICON_FOLDER_NAME;
+                    it.folder = fallbackFolder;
                   }
                 });
+                const curSt = loadPanelState();
+                if (curSt.defaultLexiconFolder === origName) {
+                  curSt.defaultLexiconFolder = DEFAULT_LEXICON_FOLDER_NAME;
+                  savePanelState(curSt);
+                }
                 saveLexiconFolders(folders);
                 saveLocalBookmarks(allLex, "lexicon");
                 if (colLexiconActiveFolder === origName) {
