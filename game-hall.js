@@ -17076,18 +17076,20 @@ function buildFallbackCodeFromItem(drinkObj) {
         display: inline-flex !important;
         flex-direction: row !important;
         align-items: center !important;
-        flex-wrap: nowrap !important;
+        flex-wrap: wrap !important;
         white-space: nowrap !important;
+        max-width: min(248px, calc(100vw - 110px)) !important;
         gap: 5px !important;
-        padding: 3px 6px !important;
+        padding: 4px 6px !important;
         border-radius: 14px !important;
-        background: rgba(235, 235, 240, 0.94) !important;
+        background: rgba(235, 235, 240, 0.96) !important;
         border: 1px solid rgba(190, 190, 198, 0.78) !important;
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08) !important;
       }
       .mes[is_user="true"] .extraMesButtons {
         right: auto !important;
         left: calc(100% + 6px) !important;
+        max-width: min(216px, calc(100vw - 140px)) !important;
       }
       .tavern-mes-icon-btn,
       .extraMesButtons .bbi-tag-action,
@@ -17982,6 +17984,14 @@ function buildFallbackCodeFromItem(drinkObj) {
       document.querySelectorAll('[data-tavern-card-owner], [id^="gourmet-fixed-"], [id^="th-fixed-"], #th-detail-popup-ui, #th-infra-room-edit-mask, #th-export-fallback-ui, #th-input-measure, #adv-codex-panel, #adv-codex-toggle').forEach(el => el.remove());
     }
 
+    if (!uiRuntime.draftsByCardId) uiRuntime.draftsByCardId = {};
+    const prevSendTextareaEl = document.getElementById('send_textarea');
+    if (prevSendTextareaEl && uiRuntime.lastShellRenderedCardId) {
+      uiRuntime.draftsByCardId[uiRuntime.lastShellRenderedCardId] = prevSendTextareaEl.value;
+    }
+    const activeCardDraft = (activeCardForShell && uiRuntime.draftsByCardId[activeCardForShell.id]) || '';
+    uiRuntime.lastShellRenderedCardId = activeCardForShell ? activeCardForShell.id : '';
+
     shell.innerHTML = `
       <div id="tavern-stage-root">
         <div id="tavern-bg-layer" style="${bgStyle}"><div id="bg1"></div></div>
@@ -18036,7 +18046,7 @@ function buildFallbackCodeFromItem(drinkObj) {
                   <div id="options_button" class="fa-solid fa-bars interactable" data-action="toggle-options-popup" title="对话操作菜单"></div>
                   <div id="extensionsMenuButton" class="fa-solid fa-magic-wand-sparkles interactable" data-action="toggle-extensions-popup" title="扩展快捷菜单"></div>
                 </div>
-                <textarea id="send_textarea" rows="1" placeholder="输入消息或剧情行动..."></textarea>
+                <textarea id="send_textarea" rows="1" placeholder="输入消息或剧情行动...">${escapeHtmlSimple(activeCardDraft)}</textarea>
                 <div id="rightSendForm">
                   <div id="send_but" class="fa-solid fa-paper-plane interactable" data-action="send-message" title="发送"></div>
                 </div>
@@ -18922,6 +18932,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       if (info.reasoning !== undefined) msg.reasoning = info.reasoning;
       if (info.send_date !== undefined) msg.send_date = info.send_date;
       if (info.token_count !== undefined) msg.token_count = info.token_count;
+      msg.translation = info.translation !== undefined ? info.translation : '';
       if (info.var_snapshot && typeof info.var_snapshot === 'object') {
         const sess = getActiveChatSession();
         if (sess) {
@@ -18929,6 +18940,8 @@ function buildFallbackCodeFromItem(drinkObj) {
           sess.metadata.variables = JSON.parse(JSON.stringify(info.var_snapshot));
         }
       }
+    } else {
+      msg.translation = '';
     }
   }
 
@@ -18942,12 +18955,15 @@ function buildFallbackCodeFromItem(drinkObj) {
         varSnapshot = JSON.parse(JSON.stringify(curVars));
       }
     } catch (_) {}
+    const prevInfo = (msg.swipe_info[swipeIdx] && typeof msg.swipe_info[swipeIdx] === 'object') ? msg.swipe_info[swipeIdx] : {};
     msg.swipe_info[swipeIdx] = {
-      send_date: msg.send_date || Date.now(),
-      gen_time: msg.gen_time || '',
-      reasoning: msg.reasoning || '',
+      ...prevInfo,
+      send_date: msg.send_date || prevInfo.send_date || Date.now(),
+      gen_time: msg.gen_time !== undefined ? msg.gen_time : (prevInfo.gen_time || ''),
+      reasoning: msg.reasoning !== undefined ? msg.reasoning : (prevInfo.reasoning || ''),
       token_count: msg.token_count || estimateTokens(msg.mes || ''),
-      var_snapshot: varSnapshot
+      translation: msg.translation !== undefined ? msg.translation : (prevInfo.translation || ''),
+      var_snapshot: varSnapshot || prevInfo.var_snapshot || null
     };
   }
 
@@ -19065,12 +19081,20 @@ function buildFallbackCodeFromItem(drinkObj) {
                   <button type="button" class="tavern-mes-icon-btn" data-action="floor-tts" data-mesid="${idx}" title="朗读">
                     <svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>
                   </button>
+                  <button type="button" class="tavern-mes-icon-btn" data-action="floor-translate" data-mesid="${idx}" title="双语翻译本层">
+                    <svg viewBox="0 0 24 24"><path d="M5 8l6 6"></path><path d="M4 14l6-6 2-3"></path><path d="M2 5h12"></path><path d="M7 2h1"></path><path d="M22 22l-5-10-5 10"></path><path d="M14 18h6"></path></svg>
+                  </button>
                   <button type="button" class="tavern-mes-icon-btn" data-action="floor-copy" data-mesid="${idx}" title="复制原文">
                     <svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
                   </button>
                   <button type="button" class="tavern-mes-icon-btn" data-action="floor-regen" data-mesid="${idx}" title="${isUser ? '在此楼层后触发AI回复' : '重新生成本层'}">
                     <svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
                   </button>
+                  ${!isUser && isLast ? `
+                    <button type="button" class="tavern-mes-icon-btn" data-action="floor-continue" data-mesid="${idx}" title="在本层末尾继续续写">
+                      <svg viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"></polygon><line x1="19" y1="5" x2="19" y2="19"></line></svg>
+                    </button>
+                  ` : ''}
                   <button type="button" class="tavern-mes-icon-btn" data-action="floor-add-swipe" data-mesid="${idx}" title="新增空白回复页">
                     <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
                   </button>
@@ -21327,6 +21351,9 @@ function buildFallbackCodeFromItem(drinkObj) {
     }
 
     textarea.value = '';
+    if (uiRuntime.draftsByCardId && tavernState.activeCardId) {
+      delete uiRuntime.draftsByCardId[tavernState.activeCardId];
+    }
     autoResizeTavernSendTextarea(textarea);
     uiRuntime.pendingChatImages = [];
     refreshChatAttachPreviewOnly();
@@ -21720,6 +21747,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       const translated = await translateTextFreeWeb(cleanSource, targetLang);
       if (translated) {
         msg.translation = translated;
+        recordMessageToSwipeInfo(msg, Math.max(0, Number(msg.swipe_id || 0)));
         await saveTavernStore();
         appendOrUpdateSingleFloorDom(mesIndex);
         if (!silent) showTavernToast('第 #' + mesIndex + ' 层翻译完成');
@@ -21996,18 +22024,31 @@ function buildFallbackCodeFromItem(drinkObj) {
           lastMsg.swipes = [lastMsg.mes || ''];
         }
         const baseText = lastMsg.swipes[curSwipe] || '';
+        const baseReasoning = lastMsg.reasoning || '';
         const mergeContinuation = (base, addition) => {
+          const b = String(base || '');
           let addStr = String(addition || '');
-          if (base && addStr.startsWith(base)) {
-            addStr = addStr.slice(base.length);
+          if (!b || !addStr) return b + addStr;
+          if (addStr.startsWith(b)) {
+            return b + addStr.slice(b.length);
           }
-          return base + addStr;
+          const maxOverlap = Math.min(b.length, addStr.length, 160);
+          for (let len = maxOverlap; len >= 6; len--) {
+            if (b.slice(-len) === addStr.slice(0, len)) {
+              addStr = addStr.slice(len);
+              break;
+            }
+          }
+          return b + addStr;
         };
         startNonStreamFloorTimer(lastIdx);
         const result = await callTavernAiCompletion(apiMessages, isStreamOn ? (partial) => {
           const combined = mergeContinuation(baseText, partial.content);
           lastMsg.swipes[curSwipe] = combined;
           lastMsg.mes = combined;
+          if (partial.reasoning) {
+            lastMsg.reasoning = baseReasoning ? (baseReasoning + '\n' + partial.reasoning) : partial.reasoning;
+          }
           lastMsg.gen_time = partial.genTime;
           recordMessageToSwipeInfo(lastMsg, curSwipe);
           updateStreamingFloorDom(lastIdx);
@@ -22016,9 +22057,18 @@ function buildFallbackCodeFromItem(drinkObj) {
         const combined = mergeContinuation(baseText, result.content);
         lastMsg.swipes[curSwipe] = combined;
         lastMsg.mes = combined;
+        if (result.reasoning) {
+          lastMsg.reasoning = baseReasoning ? (baseReasoning + '\n' + result.reasoning) : result.reasoning;
+        }
         lastMsg.token_count = estimateTokens(combined);
         lastMsg.gen_time = result.genTime;
         recordMessageToSwipeInfo(lastMsg, curSwipe);
+        const contMvuStore = window.Mvu ? window.Mvu.getMvuData({ type: 'message', message_id: lastIdx }) : null;
+        if (contMvuStore && contMvuStore.stat_data) {
+          if (parseAndApplyMvuUpdateVariableText(result.rawContent || result.content || '', contMvuStore.stat_data)) {
+            await window.Mvu.replaceMvuData(contMvuStore, { type: 'message', message_id: lastIdx });
+          }
+        }
         recordTavernDebugConsoleLog({
           id: currentDbgLogId,
           chatId: sess?.chatId || sess?.id || '',
@@ -22029,9 +22079,15 @@ function buildFallbackCodeFromItem(drinkObj) {
         });
         syncTavernGeneratingUiState(false);
         await saveTavernStore();
-        appendOrUpdateSingleFloorDom(lastIdx);
+        appendOrUpdateSingleFloorDom(lastIdx, { skipMessageUpdatedEvent: true });
+        const mesBeforeContEvt = lastMsg.mes;
         await tavernEventSource.emit(TAVERN_EVENT_TYPES.MESSAGE_RECEIVED, lastIdx, 'continue');
         await tavernEventSource.emit(TAVERN_EVENT_TYPES.CHARACTER_MESSAGE_RENDERED, lastIdx, 'continue');
+        if (lastMsg.mes !== mesBeforeContEvt) {
+          lastMsg.swipes[curSwipe] = lastMsg.mes;
+          appendOrUpdateSingleFloorDom(lastIdx, { skipMessageUpdatedEvent: true });
+        }
+        maybeAutoGenerateNativeTagImageForFloor(lastIdx);
       } else if (isSwipeRegen && targetMesIndex !== null && sess.messages[targetMesIndex]) {
         const targetMsg = sess.messages[targetMesIndex];
         if (!Array.isArray(targetMsg.swipes)) targetMsg.swipes = [targetMsg.mes || ''];
@@ -23493,6 +23549,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         const msg = sess && sess.messages[idx];
         if (msg) {
           msg.translation = '';
+          recordMessageToSwipeInfo(msg, Math.max(0, Number(msg.swipe_id || 0)));
           await saveTavernStore();
           appendOrUpdateSingleFloorDom(idx);
         }
@@ -23508,8 +23565,38 @@ function buildFallbackCodeFromItem(drinkObj) {
         appendOrUpdateSingleFloorDom(idx);
         if (msg && typeof window.playTavernFloorTts === 'function') {
           await window.playTavernFloorTts(msg, card, idx);
+        } else if (msg && typeof window.speechSynthesis !== 'undefined' && typeof window.SpeechSynthesisUtterance === 'function') {
+          try {
+            if (window.speechSynthesis.speaking && uiRuntime.ttsSpeakingFloorIdx === idx) {
+              window.speechSynthesis.cancel();
+              uiRuntime.ttsSpeakingFloorIdx = null;
+              showTavernToast('已停止朗读');
+              return;
+            }
+            window.speechSynthesis.cancel();
+            const cleanSpeechText = String(msg.mes || '')
+              .replace(/```[\s\S]*?```/g, '')
+              .replace(/<style[\s\S]*?<\/style>/gi, '')
+              .replace(/<script[\s\S]*?<\/script>/gi, '')
+              .replace(/<[^>]+>/g, ' ')
+              .replace(/\s+/g, ' ')
+              .trim();
+            if (!cleanSpeechText) {
+              showTavernToast('本楼层暂无可朗读的文字内容');
+              return;
+            }
+            const utter = new window.SpeechSynthesisUtterance(cleanSpeechText);
+            utter.lang = 'zh-CN';
+            uiRuntime.ttsSpeakingFloorIdx = idx;
+            utter.onend = () => { uiRuntime.ttsSpeakingFloorIdx = null; };
+            utter.onerror = () => { uiRuntime.ttsSpeakingFloorIdx = null; };
+            window.speechSynthesis.speak(utter);
+            showTavernToast('正在朗读第 #' + idx + ' 层 再点一次可停止');
+          } catch (_) {
+            showTavernToast('当前设备暂不支持系统语音朗读');
+          }
         } else {
-          showTavernToast('未找到语音朗读模块');
+          showTavernToast('当前设备暂不支持系统语音朗读');
         }
         return;
       }
@@ -23527,11 +23614,53 @@ function buildFallbackCodeFromItem(drinkObj) {
         return;
       }
 
-      if (action === 'floor-regen') {
-        const idx = Number(actionEl.getAttribute('data-mesid'));
+      if (action === 'floor-continue') {
         uiRuntime.openExtraMenuMesId = null;
         uiRuntime.editingFloorMesId = null;
         uiRuntime.editingFloorReasoning = false;
+        await triggerCharacterReplyGeneration({ isContinue: true });
+        return;
+      }
+
+      if (action === 'floor-regen') {
+        const idx = Number(actionEl.getAttribute('data-mesid'));
+        const sess = getActiveChatSession();
+        uiRuntime.openExtraMenuMesId = null;
+        uiRuntime.editingFloorMesId = null;
+        uiRuntime.editingFloorReasoning = false;
+        if (!sess || !Array.isArray(sess.messages) || idx < 0 || idx >= sess.messages.length) return;
+        const targetCandidate = sess.messages[idx];
+        const effectiveTargetIdx = (targetCandidate && targetCandidate.is_user && idx + 1 < sess.messages.length && !sess.messages[idx + 1].is_user)
+          ? idx + 1
+          : idx;
+        if (effectiveTargetIdx < sess.messages.length - 1) {
+          const isUserTrigger = Boolean(targetCandidate && targetCandidate.is_user && effectiveTargetIdx === idx);
+          const trailingCount = sess.messages.length - 1 - effectiveTargetIdx;
+          const ok = await callGenericPopupShim(
+            `<div style="font-weight:700;font-size:15px;margin-bottom:8px;">回退并重新生成</div><div style="line-height:1.6;">第 #${effectiveTargetIdx} 层后面还有 ${trailingCount} 层后续对话。为了保证剧情上下文不串台，确定裁剪掉后面的 ${trailingCount} 层旧对话并从第 #${effectiveTargetIdx} 层重新生成吗？</div>`,
+            2
+          );
+          if (!ok) {
+            appendOrUpdateSingleFloorDom(idx);
+            return;
+          }
+          if (uiRuntime.abortController) {
+            try { uiRuntime.abortController.abort(); } catch (_) {}
+            uiRuntime.abortController = null;
+          }
+          uiRuntime.isGenerating = false;
+          sess.messages.splice(effectiveTargetIdx + 1);
+          sess.messages.forEach((m, i) => { m.mesid = i; });
+          await saveTavernStore();
+          renderTavernChatFloors(false);
+          await tavernEventSource.emit(TAVERN_EVENT_TYPES.MESSAGE_DELETED, sess.messages.length);
+          if (isUserTrigger) {
+            await triggerCharacterReplyGeneration({ isContinue: false, isSwipeRegen: false });
+          } else {
+            await triggerCharacterReplyGeneration({ isSwipeRegen: true, targetMesIndex: effectiveTargetIdx });
+          }
+          return;
+        }
         if (uiRuntime.abortController) {
           try { uiRuntime.abortController.abort(); } catch (_) {}
           uiRuntime.abortController = null;
@@ -23597,8 +23726,35 @@ function buildFallbackCodeFromItem(drinkObj) {
           showTavernToast('至少保留开场白楼层');
           return;
         }
-        const confirmed = await callGenericPopupShim('确定要删除该楼层消息吗？删除后无法恢复。', 2);
-        if (!confirmed) return;
+        let deleteBelowMode = action === 'floor-del-below';
+        if (action === 'floor-del-one' && idx < sess.messages.length - 1) {
+          const trailingCnt = sess.messages.length - 1 - idx;
+          let pickedMode = 'one';
+          window.__tavernPickDelFloorMode = (m) => {
+            pickedMode = m;
+            document.querySelectorAll('#tavern-del-mode-choices button').forEach(btn => {
+              const isSel = btn.getAttribute('data-del-mode') === m;
+              btn.style.background = isSel ? '#48484a' : '#f4f4f6';
+              btn.style.color = isSel ? '#ffffff' : '#3a3a3c';
+              btn.style.borderColor = isSel ? '#48484a' : '#ccc';
+            });
+          };
+          const confirmed = await callGenericPopupShim(
+            `<div style="font-weight:700;font-size:15px;margin-bottom:8px;">删除第 #${idx} 层消息</div>` +
+            `<div style="line-height:1.5;margin-bottom:10px;">请选择删除范围 删除后无法恢复：</div>` +
+            `<div id="tavern-del-mode-choices" style="display:flex;flex-direction:column;gap:8px;margin-bottom:4px;">` +
+              `<button type="button" data-del-mode="one" onclick="window.__tavernPickDelFloorMode('one')" style="padding:8px 12px;border-radius:10px;border:1px solid #48484a;background:#48484a;color:#ffffff;font-weight:600;font-size:13px;cursor:pointer;text-align:left;">仅删除第 #${idx} 层这一层</button>` +
+              `<button type="button" data-del-mode="below" onclick="window.__tavernPickDelFloorMode('below')" style="padding:8px 12px;border-radius:10px;border:1px solid #ccc;background:#f4f4f6;color:#3a3a3c;font-weight:600;font-size:13px;cursor:pointer;text-align:left;">删除第 #${idx} 层及下方后续全部 ${trailingCnt + 1} 层</button>` +
+            `</div>`,
+            2
+          );
+          delete window.__tavernPickDelFloorMode;
+          if (!confirmed) return;
+          deleteBelowMode = pickedMode === 'below';
+        } else {
+          const confirmed = await callGenericPopupShim('确定要删除该楼层消息吗？删除后无法恢复。', 2);
+          if (!confirmed) return;
+        }
         if (uiRuntime.abortController) {
           try { uiRuntime.abortController.abort(); } catch (_) {}
           uiRuntime.abortController = null;
@@ -23607,7 +23763,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         uiRuntime.editingFloorMesId = null;
         uiRuntime.editingFloorReasoning = false;
         if (sess && sess.messages.length > 1) {
-          if (action === 'floor-del-one') {
+          if (!deleteBelowMode) {
             sess.messages.splice(idx, 1);
           } else {
             sess.messages.splice(idx);
@@ -25828,6 +25984,10 @@ function buildFallbackCodeFromItem(drinkObj) {
 
     root.addEventListener('input', e => {
       if (e.target && e.target.id === 'send_textarea') {
+        if (!uiRuntime.draftsByCardId) uiRuntime.draftsByCardId = {};
+        if (tavernState.activeCardId) {
+          uiRuntime.draftsByCardId[tavernState.activeCardId] = e.target.value;
+        }
         autoResizeTavernSendTextarea(e.target);
         return;
       }
