@@ -8963,14 +8963,25 @@ code, pre {
         /if\s*\(\s*!target\s*\)\s*\{\s*if\s*\(\s*!audio\.paused\s*\)\s*audio\.pause\(\)\s*;\s*statusMusicUrl\s*=\s*['"]['"]\s*;\s*statusMusicMessageId\s*=\s*null\s*;\s*statusMusicInitialized\s*=\s*true\s*;\s*return\s*;\s*\}/g,
         'if (!target) { statusMusicInitialized = true; updateMusicSettingsUI(); return; }'
       )
-      // ST-BaiBai-Book safeguards: disable unsolicited auto-summary/retry defaults, stop batch immediately on error with toast, and refresh floor DOM immediately after summary
+      // ST-BaiBai-Book safeguards: disable unsolicited auto-summary/retry defaults, stop batch immediately on error with toast, remove auto-summary reply interception, and keep observers alive across #chat re-renders
       .replace(/autoSummaryEnabled:!0/g, 'autoSummaryEnabled:!1')
       .replace(/summaryMaxRetries:1/g, 'summaryMaxRetries:0')
-      .replace(/Number\.isFinite\(n\.summaryMaxRetries\)&&n\.summaryMaxRetries>=0\?Math\.floor\(n\.summaryMaxRetries\):1/g, 'Number.isFinite(n.summaryMaxRetries)&&n.summaryMaxRetries>=0?Math.floor(n.summaryMaxRetries):0')
-      .replace(/for\(const g of d\)if\(!\(!gt\(s\[g\]\)\|\|vt\(s\[g\]\)\)\)try\{await Zm\(s,g,t\)\}catch\(S\)\{Re\.lastError=S instanceof Error\?S\.message:String\(S\)\}/g, 'Re.lastError=f instanceof Error?f.message:String(f);if(typeof Oe==="function")Oe(Re.lastError,"error");break')
+      .replace(/Number\.isFinite\(n\.summaryMaxRetries\)&&n\.summaryMaxRetries>=0\?Math\.floor\(n\.summaryMaxRetries\):1/g, '0')
+      .replace(/async function Lr\(e,t,n\)\{const s=Math\.max\(0,k\.summaryMaxRetries\|0\);/g, 'async function Lr(e,t,n){const s=0;')
+      .replace(/try\{await jx\(s,d,t\)\}catch\(f\)\{[\s\S]*?Re\.lastError=S instanceof Error\?S\.message:String\(S\)\}\}/g, 'try{await jx(s,d,t)}catch(f){Re.lastError=f instanceof Error?f.message:String(f);if(typeof Oe==="function")Oe(Re.lastError,"error");break}')
+      .replace(/function \$t\(\)\{ke\.value=!1,!Re\.running&&Dx\(\{floors:\[\.\.\.Ze\.pendingFloors\]\.sort\(\(R,C\)=>R-C\)\}\)\}/g, 'async function $t(){if(ke.value=!1,Re.running)return;const res=await Dx({floors:[...Ze.pendingFloors].sort((R,C)=>R-C)});if(Re.lastError&&typeof Oe==="function")Oe(Re.lastError,"error");else if(res&&res.done>0&&typeof Oe==="function")Oe("批量补摘完成：已生成 "+res.done+" 层摘要","success")}')
+      .replace(/async function Ax\(e,t\)\{[\s\S]*?return!0\}(?=async function ss\(e\))/g, 'async function Ax(e,t){if(!Kt()||!k.autoSummaryEnabled||e==="continue"||e==="quiet"||e==="impersonate")return!1;const n=de();if(!n||!n.getCurrentChatId?.())return!1;const s=n.chat??[];tr(s);const o=Ym(s,e);nr(o);return!1}')
+      .replace(/const o=ec\(s\);if\(o\.length>1\)\{console\.log\("\[柏宝书\] 多个摘要缺口,停止自动补摘,交由用户手动处理:",o\);return\}const i=Ox\(s,e\);if\(i<0\)return;const a=ni\(s\)\.find\(c=>c<=i\);/g, 'const i=Ox(s,e);if(i<0)return;const pend=ni(s).filter(c=>c<=i);const a=pend.length?pend[pend.length-1]:void 0;')
+      .replace(/function cR\(\)\{if\(ji\)return;const e=document\.getElementById\("chat"\);/g, 'function cR(){if(ji)return;const e=document.body;')
+      .replace(/function uf\(\)\{if\(Li\)return;const e=document\.getElementById\("send_form"\);/g, 'function uf(){if(Li)return;const e=document.body;')
       .replace(/function Nn\(\)\{const e=de\(\);e\?\.saveChat&&\(Ks&&clearTimeout\(Ks\),Ks=setTimeout\(\(\)=>\{Ks=null,e\.saveChat\(\)\},1500\)\)\}/g, 'function Nn(){const e=de();e?.saveChat?.()}')
       .replace(/function ur\(e,t\)\{if\(!e\|\|\(e\.mes=t,!Array\.isArray\(e\.swipes\)\)\)return;const n=typeof e\.swipe_id=="number"\?e\.swipe_id:0;n>=0&&n<e\.swipes\.length&&\(e\.swipes\[n\]=t\)\}/g, 'function ur(e,t){if(!e)return;e.mes=t;if(Array.isArray(e.swipes)){const n=typeof e.swipe_id=="number"?e.swipe_id:0;n>=0&&n<e.swipes.length&&(e.swipes[n]=t)}try{const ctx=de();if(ctx&&Array.isArray(ctx.chat)){const idx=ctx.chat.indexOf(e);if(idx>=0&&typeof ctx.updateMessageBlock==="function")ctx.updateMessageBlock(idx)}}catch(_){}}')
-      .replace(/function Ue\(R\)\{Re\.running\|\|ye\.value!==null\|\|zm\(R\)\}/g, 'async function Ue(R){if(Re.running||ye.value!==null)return;await zm(R);if(Re.lastError&&typeof Oe==="function")Oe(Re.lastError,"error");else if(vt(de()?.chat?.[R])&&typeof Oe==="function")Oe("楼层 #"+R+" 摘要已生成","success")}');
+      .replace(/function Ue\(R\)\{Re\.running\|\|ye\.value!==null\|\|zm\(R\)\}/g, 'async function Ue(R){if(Re.running||ye.value!==null)return;await zm(R);if(Re.lastError&&typeof Oe==="function")Oe(Re.lastError,"error");else if(vt(de()?.chat?.[R])&&typeof Oe==="function")Oe("楼层 #"+R+" 摘要已生成","success")}')
+      // ST-BaiBai-Image floor palette button: keep observer alive across #chat re-renders, add icon button box class, always show confirmation popup, and force image generation on manual click
+      .replace(/function kh\(\)\{if\(nl\)return!0;const e=document\.getElementById\("chat"\);/g, 'function kh(){window.__bbiSyncFloorButtons=lf;window.__bbiClickFloorBtn=kM;if(nl)return!0;const e=document.body;')
+      .replace(/e\.className=`mes_button fa-solid \$\{\$h\} \$\{Sh\}`/g, 'e.className=`mes_button tavern-mes-icon-btn fa-solid ${$h} ${Sh}`')
+      .replace(/const i=jl\(s\.mes\?\?""\);if\(!\(i&&!await ai\(\{[\s\S]*?\}\)\)\)\{af\(e,!0\);try\{await wh\(t,\{replace:i\}\)\}finally\{af\(e,!1\)\}\}/g, 'e._bbiHandledTs=Date.now();const i=jl(s.mes??"");const ok=typeof n.callGenericPopup==="function"?(await n.callGenericPopup(i?"<div style=\\"font-weight:700;font-size:15px;margin-bottom:8px;\\">重新生成插图</div><div style=\\"line-height:1.6;\\">本楼已有柏宝绘生图内容，确定重新调用柏宝绘生成并覆盖当前插图吗？</div>":"<div style=\\"font-weight:700;font-size:15px;margin-bottom:8px;\\">调用柏宝绘生图</div><div style=\\"line-height:1.6;\\">确定调用柏宝绘为本层楼单独生成插图吗？</div>",2))===1:await ai(i?{title:"重新生成插图",text:"本楼已有生图内容，确定重新调用柏宝绘生成并覆盖当前插图吗？",confirmText:"确定覆盖"}:{title:"调用柏宝绘生图",text:"确定调用柏宝绘为本层楼单独生成插图吗？",confirmText:"确定调用"});if(ok){toastr.info("正在调用柏宝绘为本楼生成插图，请稍候...","柏宝绘");af(e,!0);try{await wh(t,{replace:i})}finally{af(e,!1)}}')
+      .replace(/const Ge=s\.swipe_id\?\?0,Ve=ye\.images\.length>0&&\(w\.autoTag\.autoGenerate\|\|!!r\);if\(Ve\)if\(r\)Jl\(u,e,Ge,r\.seq,"force"\);else for\(let z=0;z<ye\.images\.length;z\+\+\)Jl\(u,e,Ge,z\);/g, 'const Ge=s.swipe_id??0,Ve=ye.images.length>0&&(w.autoTag.autoGenerate||!!t.manual||!!r);if(Ve)if(r)Jl(u,e,Ge,r.seq,"force");else for(let z=0;z<ye.images.length;z++)Jl(u,e,Ge,z,t.manual?"force":"auto");');
     return relaxTopLevelConstLetDeclarations(transpiled);
   }
 
@@ -12708,6 +12719,16 @@ function buildFallbackCodeFromItem(drinkObj) {
       .replace(/<bbs_items\b[^>]*>[\s\S]*?<\/bbs_items>/gi, '')
       .replace(/<bbs_vars\b[^>]*>[\s\S]*?<\/bbs_vars>/gi, '')
       .replace(/<\/?bbs_(?:start|end)\b[^>]*>/gi, '')
+      .replace(/<(?:UpdateVariable|update_variable|JSONPatch|json_patch|Analysis)\b[^>]*>[\s\S]*?<\/(?:UpdateVariable|update_variable|JSONPatch|json_patch|Analysis)>/gi, '')
+      .replace(/<(?:UpdateVariable|update_variable|JSONPatch|json_patch|Analysis)\b[^>]*>[\s\S]*$/gi, '')
+      .replace(/<\/?(?:UpdateVariable|update_variable|JSONPatch|json_patch|Analysis)\b[^>]*>/gi, '')
+      .replace(/\[\s*\{\s*["'“”]?op["'“”]?\s*:\s*["'“”](?:replace|add|remove|delete|unset|move|copy|test|delta|insert)["'“”][\s\S]*?["'“”]?path["'“”]?\s*:\s*["'“”]\//gi, (match, offset, fullStr) => {
+        const tail = fullStr.slice(offset);
+        const closeBracketIdx = tail.search(/\}\s*\]/);
+        return closeBracketIdx !== -1 ? '___MVU_PATCH_START___' : match;
+      })
+      .replace(/___MVU_PATCH_START___[\s\S]*?\}\s*\]/g, '')
+      .replace(/^[ \t]*[-*•][ \t]*(?:Dramatic updates allowed:|Update world time\b)[^\r\n]*$/gim, '')
       .trim();
     if (!cleanedForDisplay) return '';
     cleanedForDisplay = applyStptRenderWorldbookEntries(cleanedForDisplay, options);
@@ -13101,11 +13122,18 @@ function buildFallbackCodeFromItem(drinkObj) {
           padding: 12px var(--tavernPageMargin, 10px) 92px var(--tavernPageMargin, 10px) !important;
         }
         #tavern-stage-root .mes {
-          padding: 16px 8px 0 8px !important;
-          margin-bottom: 22px !important;
+          padding: 18px 8px 10px 8px !important;
+          margin-bottom: 36px !important;
         }
         #tavern-stage-root .mes.last_mes {
-          margin-bottom: 12px !important;
+          margin-bottom: 18px !important;
+        }
+        #tavern-stage-root .bbs-fp-host {
+          display: block !important;
+          position: relative !important;
+          z-index: 20 !important;
+          margin-top: 10px !important;
+          margin-bottom: 6px !important;
         }
         /* Shrink character & user avatars to 68px so they never cover expanded .extraMesButtons */
         #tavern-stage-root .mesAvatarWrapper {
@@ -13136,7 +13164,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         #tavern-stage-root .mes_block {
           position: static !important;
           background: radial-gradient(circle at 34px 22px, transparent 41px, var(--msg-bg-color, #e6e6e6) 42px) !important;
-          padding: 64px 12px 14px 12px !important;
+          padding: 64px 12px 22px 12px !important;
         }
         #tavern-stage-root .mes[is_user="true"] .mes_block {
           position: static !important;
@@ -13346,7 +13374,9 @@ function buildFallbackCodeFromItem(drinkObj) {
           background: rgba(44, 48, 58, 0.95) !important;
           border: 1px solid #525768 !important;
         }
-        #tavern-stage-root .mes .tavern-mes-icon-btn {
+        #tavern-stage-root .mes .tavern-mes-icon-btn,
+        #tavern-stage-root .mes .extraMesButtons .bbi-tag-action,
+        #tavern-stage-root .mes .extraMesButtons .mes_button {
           background: #343844 !important;
           color: #dcd9d0 !important;
           border: 1px solid #525768 !important;
@@ -15150,7 +15180,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     }
 
     let requestTimedOut = false;
-    const timeoutMs = 600000;
+    const timeoutMs = isBackground ? 90000 : 600000;
     let timeoutTimer = null;
     const resetTavernTimeout = () => {
       if (timeoutTimer) clearTimeout(timeoutTimer);
@@ -16239,9 +16269,15 @@ function buildFallbackCodeFromItem(drinkObj) {
         align-items: flex-start;
         box-sizing: border-box;
         width: 100%;
-        padding: 10px;
-        padding-bottom: 24px;
-        margin-bottom: 14px;
+        padding: 12px 10px 26px 10px;
+        margin-bottom: 24px;
+      }
+      .bbs-fp-host {
+        display: block;
+        position: relative;
+        z-index: 20;
+        margin-top: 10px;
+        margin-bottom: 6px;
       }
       .mes .mesAvatarWrapper {
         position: relative;
@@ -16425,7 +16461,9 @@ function buildFallbackCodeFromItem(drinkObj) {
         right: auto !important;
         left: calc(100% + 6px) !important;
       }
-      .tavern-mes-icon-btn {
+      .tavern-mes-icon-btn,
+      .extraMesButtons .bbi-tag-action,
+      .extraMesButtons .mes_button {
         display: inline-flex !important;
         align-items: center !important;
         justify-content: center !important;
@@ -16437,6 +16475,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         border: 1px solid #b5b5bc !important;
         background: #f4f4f6 !important;
         color: #555558 !important;
+        font-size: 13px !important;
         cursor: pointer;
         padding: 0 !important;
         margin: 0 !important;
@@ -16444,7 +16483,9 @@ function buildFallbackCodeFromItem(drinkObj) {
         box-shadow: inset 0 1px 0 #ffffff !important;
         transition: transform 0.14s ease, background 0.14s ease;
       }
-      .tavern-mes-icon-btn:active {
+      .tavern-mes-icon-btn:active,
+      .extraMesButtons .bbi-tag-action:active,
+      .extraMesButtons .mes_button:active {
         transform: scale(0.93);
       }
       .tavern-mes-icon-btn svg {
@@ -18374,14 +18415,8 @@ function buildFallbackCodeFromItem(drinkObj) {
                 <button type="button" class="tavern-mes-icon-btn" data-action="floor-edit-save" data-mesid="${idx}" title="确认保存修改">
                   <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>
                 </button>
-                <button type="button" class="tavern-mes-icon-btn" data-action="floor-copy" data-mesid="${idx}" title="复制本层原文">
-                  <svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-                </button>
                 <button type="button" class="tavern-mes-icon-btn" data-action="floor-toggle-reasoning-edit" data-mesid="${idx}" title="编辑思维链">
                   <svg viewBox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg>
-                </button>
-                <button type="button" class="tavern-mes-icon-btn" data-action="floor-del-one" data-mesid="${idx}" title="删除本层">
-                  <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path></svg>
                 </button>
                 <button type="button" class="tavern-mes-icon-btn" data-action="floor-move-up" data-mesid="${idx}" title="上移本层">
                   <svg viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"></polyline></svg>
@@ -18598,6 +18633,9 @@ function buildFallbackCodeFromItem(drinkObj) {
       chatEl.appendChild(newFloorNode);
       executeInlineMessageScripts(newFloorNode);
     }
+    if (typeof window.__bbiSyncFloorButtons === 'function') {
+      try { window.__bbiSyncFloorButtons(); } catch (_) {}
+    }
 
     if (options && options.scrollToBottom && !uiRuntime.userScrolledUpDuringStream) {
       chatEl.scrollTop = chatEl.scrollHeight;
@@ -18654,6 +18692,9 @@ function buildFallbackCodeFromItem(drinkObj) {
     }
     chatEl.innerHTML = topLazyBarHtml + renderedFloors.join('');
     executeInlineMessageScripts(chatEl);
+    if (typeof window.__bbiSyncFloorButtons === 'function') {
+      try { window.__bbiSyncFloorButtons(); } catch (_) {}
+    }
     if (card && Array.isArray(card.helperScripts) && card.helperScripts.some(s => s && s.enabled !== false && String(s.content || '').includes("not('.last_mes').remove()"))) {
       chatEl.querySelectorAll('.mes:not(.last_mes)').forEach(el => el.remove());
     }
@@ -20743,7 +20784,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       return true;
     }
     if (oldNode.shadowRoot && newNode.hasAttribute && newNode.hasAttribute('data-bbi-slot')) {
-      return true;
+      return (oldNode.getAttribute('data-payload') || '') === (newNode.getAttribute('data-payload') || '');
     }
     if (oldNode.tagName !== newNode.tagName) return false;
     if (oldNode.tagName === 'IFRAME') {
@@ -20756,6 +20797,11 @@ function buildFallbackCodeFromItem(drinkObj) {
     const oldBbiSlots = oldNode.querySelectorAll ? oldNode.querySelectorAll('[data-bbi-slot]') : [];
     const newBbiSlots = newNode.querySelectorAll ? newNode.querySelectorAll('[data-bbi-slot]') : [];
     if (oldBbiSlots.length > 0 && oldBbiSlots.length === newBbiSlots.length) {
+      for (let i = 0; i < oldBbiSlots.length; i++) {
+        if ((oldBbiSlots[i].getAttribute('data-payload') || '') !== (newBbiSlots[i].getAttribute('data-payload') || '')) {
+          return false;
+        }
+      }
       return true;
     }
     const oldFrames = oldNode.querySelectorAll('iframe, img');
@@ -21183,27 +21229,25 @@ function buildFallbackCodeFromItem(drinkObj) {
     let currentApiMessages = [];
     let nonStreamWaitTimer = null;
     try {
-      let bbsAborted = false;
       if (typeof window.bbs_generateInterceptor === 'function') {
         try {
           await window.bbs_generateInterceptor(
             sess.messages || [],
             Number(preset.openai_max_context || 32000),
-            (shouldAbort) => {
-              if (shouldAbort !== false) {
-                bbsAborted = true;
-              }
-            },
+            () => {},
             genType
           );
+          if (Array.isArray(sess.messages)) {
+            for (let mIdx = sess.messages.length - 1; mIdx >= 0; mIdx--) {
+              const cand = sess.messages[mIdx];
+              if (cand && cand.is_system && String(cand.mes || '').includes('本次生成已拦截')) {
+                sess.messages.splice(mIdx, 1);
+              }
+            }
+          }
         } catch (bbsErr) {
           console.warn('bbs_generateInterceptor warning:', bbsErr);
         }
-      }
-      if (bbsAborted) {
-        await saveTavernStore();
-        renderTavernChatFloors(false, { scrollToBottom: true });
-        return;
       }
       let preAllocatedSwipeIdx = -1;
       if (isSwipeRegen && targetMesIndex !== null && sess && sess.messages[targetMesIndex]) {
@@ -21865,6 +21909,14 @@ function buildFallbackCodeFromItem(drinkObj) {
         uiRuntime.showOptionsPopup = false;
         refreshBottomPopupsOnly();
         syncBaiBaiShadowDomCss();
+      }
+
+      const bbiTagBtn = e.target.closest('.bbi-tag-action');
+      if (bbiTagBtn && typeof window.__bbiClickFloorBtn === 'function') {
+        if (!bbiTagBtn._bbiHandledTs || (Date.now() - bbiTagBtn._bbiHandledTs) > 400) {
+          window.__bbiClickFloorBtn(bbiTagBtn);
+        }
+        return;
       }
 
       const actionEl = e.target.closest('[data-action]');
