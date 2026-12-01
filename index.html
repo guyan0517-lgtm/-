@@ -2561,7 +2561,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v33.4</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v33.5</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -114726,48 +114726,61 @@ ${specificRules}`;
               window.__ephoneAppLocalReadText = appLocalReadText;
 
               const appLocalWriteBytes = async (relPath, uint8Bytes) => {
+                const cleanRel = String(relPath || "").replace(/^\/+/, "");
+                _appDeletedVaultRelPaths.delete(cleanRel);
                 const bytes = uint8Bytes instanceof Uint8Array ? uint8Bytes : new Uint8Array(uint8Bytes || 0);
                 if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.vaultWriteBase64 === "function") {
                   try {
-                    if (window.EPhoneNativeBridge.vaultWriteBase64(relPath, uint8ToB64(bytes))) return true;
+                    if (window.EPhoneNativeBridge.vaultWriteBase64(cleanRel, uint8ToB64(bytes))) return true;
                   } catch (_) {}
                 }
-                const { dir, name } = splitRelPath(relPath);
-                if (!name) return false;
-                const dHandle = await getOpfsSubDirHandle(dir, true);
-                if (!dHandle) return false;
-                const fHandle = await dHandle.getFileHandle(name, { create: true });
-                if (typeof fHandle.createWritable === "function") {
-                  const w = await fHandle.createWritable();
-                  await w.write(bytes);
-                  await w.close();
-                  return true;
-                }
-                return false;
+                try {
+                  const { dir, name } = splitRelPath(cleanRel);
+                  if (name) {
+                    const dHandle = await getOpfsSubDirHandle(dir, true);
+                    if (dHandle) {
+                      const fHandle = await dHandle.getFileHandle(name, { create: true });
+                      if (typeof fHandle.createWritable === "function") {
+                        const w = await fHandle.createWritable();
+                        await w.write(bytes);
+                        await w.close();
+                        return true;
+                      }
+                    }
+                  }
+                } catch (_) {}
+                return await appFallbackIdbSet(cleanRel, uint8ToB64(bytes));
               };
               window.__ephoneAppLocalWriteBytes = appLocalWriteBytes;
               window.__ephoneAppLocalWriteText = appLocalWriteText;
 
               const appLocalReadBytes = async (relPath) => {
+                const cleanRel = String(relPath || "").replace(/^\/+/, "");
                 if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.vaultReadBase64 === "function") {
                   try {
-                    const b64 = window.EPhoneNativeBridge.vaultReadBase64(relPath);
+                    const b64 = window.EPhoneNativeBridge.vaultReadBase64(cleanRel);
                     if (typeof b64 === "string" && b64.length > 0) return b64ToUint8(b64);
                   } catch (_) {}
                 }
                 try {
-                  const { dir, name } = splitRelPath(relPath);
-                  if (!name) return null;
-                  const dHandle = await getOpfsSubDirHandle(dir, false);
-                  if (!dHandle) return null;
-                  const fHandle = await dHandle.getFileHandle(name, { create: false });
-                  const file = await fHandle.getFile();
-                  const ab = await file.arrayBuffer();
-                  return new Uint8Array(ab);
-                } catch (_) {
-                  return null;
-                }
+                  const { dir, name } = splitRelPath(cleanRel);
+                  if (name) {
+                    const dHandle = await getOpfsSubDirHandle(dir, false);
+                    if (dHandle) {
+                      const fHandle = await dHandle.getFileHandle(name, { create: false });
+                      const file = await fHandle.getFile();
+                      const ab = await file.arrayBuffer();
+                      if (ab && ab.byteLength > 0) return new Uint8Array(ab);
+                    }
+                  }
+                } catch (_) {}
+                try {
+                  const idbB64 = await appFallbackIdbGet(cleanRel);
+                  if (typeof idbB64 === "string" && idbB64.length > 0) return b64ToUint8(idbB64);
+                } catch (_) {}
+                return null;
               };
+              window.__ephoneAppLocalReadBytes = appLocalReadBytes;
 
               const appLocalDeleteFile = async (relPath) => {
                 const cleanRel = String(relPath || "").replace(/^\/+/, "");
@@ -115191,8 +115204,27 @@ ${specificRules}`;
                 }
                 if (pathname === "/media-list") {
                   const mediaInfo = await appLocalListFiles("media");
+                  const fileSet = new Set(mediaInfo.files || []);
+                  const detailMap = new Map();
+                  for (const d of (mediaInfo.fileDetails || [])) {
+                    if (d && d.name) detailMap.set(d.name, d.size || 1024);
+                  }
+                  try {
+                    const tr = await origWindowFetch("http://127.0.0.1:8765/media-list", { method: "GET" });
+                    if (tr && tr.ok) {
+                      const tj = await tr.json();
+                      for (const fn of (tj && Array.isArray(tj.files) ? tj.files : [])) {
+                        if (fn && !fileSet.has(fn)) {
+                          fileSet.add(fn);
+                          detailMap.set(fn, 1024);
+                        }
+                      }
+                    }
+                  } catch (_) {}
+                  const mergedFiles = Array.from(fileSet);
+                  const mergedDetails = mergedFiles.map((name) => ({ name, size: detailMap.get(name) || 1024 }));
                   return new Response(
-                    JSON.stringify({ ok: true, files: mediaInfo.files, fileDetails: mediaInfo.fileDetails }),
+                    JSON.stringify({ ok: true, files: mergedFiles, fileDetails: mergedDetails }),
                     { status: 200, headers: { "Content-Type": "application/json" } }
                   );
                 }
@@ -115250,6 +115282,8 @@ ${specificRules}`;
                 let relPath = pathname.replace(/^\/+/, "");
                 if (relPath.startsWith("files/")) {
                   relPath = "media/" + relPath.slice("files/".length);
+                } else if (!relPath.startsWith("media/") && !relPath.startsWith("records/") && !relPath.startsWith("chats/") && !relPath.endsWith(".json") && /\.(epdat|png|jpe?g|webp|gif|mp3|wav|ogg|ttf|otf|woff2?)$/i.test(relPath)) {
+                  relPath = "media/" + relPath;
                 } else if (relPath === "full-backup") {
                   relPath = "backup.json";
                 } else if (relPath === "load" || relPath === "save") {
@@ -115258,7 +115292,6 @@ ${specificRules}`;
 
                 if (method === "DELETE") {
                   await appLocalDeleteFile(relPath);
-                  origWindowFetch(urlObj.toString(), init).catch(() => {});
                   return new Response(JSON.stringify({ ok: true }), {
                     status: 200,
                     headers: { "Content-Type": "application/json" }
@@ -115275,7 +115308,6 @@ ${specificRules}`;
                     const bytes = await extractRequestBodyBytes(init);
                     await appLocalWriteBytes(relPath, bytes);
                   }
-                  origWindowFetch(urlObj.toString(), init).catch(() => {});
                   return new Response(JSON.stringify({ ok: true }), {
                     status: 200,
                     headers: { "Content-Type": "application/json" }
@@ -115317,16 +115349,28 @@ ${specificRules}`;
                       }
                     }
                     if (!bytes && !_appDeletedVaultRelPaths.has(relPath)) {
-                      try {
-                        const tr = await origWindowFetch(urlObj.toString(), { method: "GET" });
-                        if (tr && tr.ok) {
-                          const ab = await tr.arrayBuffer();
-                          if (ab && ab.byteLength > 0) {
-                            bytes = new Uint8Array(ab);
-                            await appLocalWriteBytes(relPath, bytes);
+                      const bareName = relPath.replace(/^media\//, "");
+                      const bareStem = bareName.replace(/\.[a-zA-Z0-9]+$/, "");
+                      const termuxTryUrls = [
+                        urlObj.toString(),
+                        "http://127.0.0.1:8765/media/" + encodeURIComponent(bareName),
+                        "http://127.0.0.1:8765/media/" + encodeURIComponent(bareStem + ".epdat"),
+                        "http://127.0.0.1:8765/" + encodeURIComponent(bareName),
+                        "http://127.0.0.1:8765/files/" + encodeURIComponent(bareName)
+                      ];
+                      for (const tUrl of termuxTryUrls) {
+                        try {
+                          const tr = await origWindowFetch(tUrl, { method: "GET" });
+                          if (tr && tr.ok) {
+                            const ab = await tr.arrayBuffer();
+                            if (ab && ab.byteLength > 0) {
+                              bytes = new Uint8Array(ab);
+                              await appLocalWriteBytes(relPath, bytes);
+                              break;
+                            }
                           }
-                        }
-                      } catch (_) {}
+                        } catch (_) {}
+                      }
                     }
                     if (!bytes) {
                       return new Response("Not Found", { status: 404 });
@@ -115427,17 +115471,8 @@ ${specificRules}`;
                     (rawUrl.startsWith("http://127.0.0.1:8765") || rawUrl.startsWith("http://localhost:8765")) &&
                     !rawUrl.includes("/proxy")
                   ) {
-                    // 如果用户已经点击过 转存 或切换到了 本机存储 模式，APP直接从内置隐藏目录读取，不再请求 Termux
-                    if (isAppDirectLocalVaultEnabled()) {
-                      return await handleAppBuiltInLocalVaultFetch(new URL(rawUrl), init);
-                    }
-                    // 在点击 转存 之前，如果 Termux 正在运行则先读取 Termux 以免原有画师串和图片丢失；若 Termux 未开启则自动走本机隐藏目录
-                    try {
-                      const r = await origWindowFetch(input, init);
-                      if (r) return r;
-                    } catch (_) {
-                      return await handleAppBuiltInLocalVaultFetch(new URL(rawUrl), init);
-                    }
+                    // 优先读取 APP 本机目录 EPhoneVault；若本机目录尚未存有该图片或数据，handleAppBuiltInLocalVaultFetch 内部会自动向 Termux 拉取并自动转存进本机目录
+                    return await handleAppBuiltInLocalVaultFetch(new URL(rawUrl), init);
                   }
                   if (isRunningInsideApp()) {
                     let pathname = "";
@@ -135890,22 +135925,12 @@ ${specificRules}`;
             if (mode === "server" || mode === "folder" || mode === "apk") {
               const bytes = base64ToUint8Array(parts.b64);
               const wrappedBytes = wrapVaultBinary(bytes);
-              let storedAny = false;
-              let termuxSaved = false;
-              let externalFolderSaved = false;
               const baseUrl = String(cfg.url || "http://127.0.0.1:8765").replace(/\/+$/, "");
 
-              // 1. 优先写入 Termux 本地守护服务，成功后绝不写入浏览器 OPFS，以节省浏览器内存
-              if (cachedTermuxOk || await checkTermuxEndpointReachable(baseUrl)) {
-                termuxSaved = await uploadToTermuxWithRetry(baseUrl, stealthName, wrappedBytes);
-                if (termuxSaved) {
-                  storedAny = true;
-                  purgeBrowserOpfsMediaCacheIfExternalActive().catch(() => {});
-                }
-              }
+              // 单一路径写入：APP模式下 window.fetch 会直接拦截该地址并只写入 APP 本地目录 EPhoneVault/media；非APP模式则写入本地服务或本地目录，绝不一份图片四处重复存
+              let storedAny = await uploadToTermuxWithRetry(baseUrl, stealthName, wrappedBytes);
 
-              // 2. 若未存入 Termux 且用户授权了系统外部文件夹，则写入外部文件夹
-              if (!termuxSaved) {
+              if (!storedAny) {
                 try {
                   let mediaDir = sharedMediaDir;
                   if (!mediaDir) {
@@ -135928,39 +135953,11 @@ ${specificRules}`;
                     await writable.write(wrappedBytes);
                     await writable.close();
                     storedAny = true;
-                    externalFolderSaved = true;
                   }
                 } catch (_) {}
               }
 
-              // 3. 仅在存在内置后端服务时同步至后端磁盘目录
-              if (!termuxSaved && !isStaticPagesHost()) {
-                if (_builtInServerAvailable === null) {
-                  await checkBuiltInVaultServer();
-                }
-                if (_builtInServerAvailable === true) {
-                  for (let sAttempt = 0; sAttempt < 2; sAttempt++) {
-                    try {
-                      const sRes = await fetch("/api/local-vault/media", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({
-                          fileName,
-                          contentBase64: parts.b64,
-                          contentType: parts.mime,
-                        }),
-                      });
-                      if (sRes && sRes.ok) {
-                        storedAny = true;
-                        break;
-                      }
-                    } catch (_) {}
-                  }
-                }
-              }
-
-              // 4. 当 Termux 与外部文件夹均未命中时，回退至本地 OPFS 存储，待 Termux 连接后自动迁移并清理
-              if (!termuxSaved && !externalFolderSaved && !storedAny) {
+              if (!storedAny) {
                 try {
                   const opfsRoot = await getAutoOpfsDirectoryHandle();
                   if (opfsRoot) {
@@ -135974,7 +135971,7 @@ ${specificRules}`;
                 } catch (_) {}
               }
 
-              if (!storedAny) throw new Error("写入本地目录失败，请确认 Termux 服务已开启");
+              if (!storedAny) throw new Error("写入本地目录失败，请确认本地存储已开启");
               addStemAllVariantsToWrittenSet(fileName.replace(/\.[a-zA-Z0-9]+$/, ""), fileName);
               if (!skipBlobCache) {
                 const blob = new Blob([bytes], { type: parts.mime });
@@ -136033,8 +136030,8 @@ ${specificRules}`;
                 if (mode === "server" || mode === "folder" || mode === "apk") {
                   const baseUrl = String(cfg.url || "http://127.0.0.1:8765").replace(/\/+$/, "");
 
-                  // 1. 优先从 Termux 本地服务按并发队列稳健读取，防止并发过高打满 Python 监听队列，且绝不复制写入浏览器 OPFS
-                  const termuxReady = cachedTermuxOk || (await checkTermuxEndpointReachable(baseUrl));
+                  // 1. 直接读取本地存储端点（APP模式下自动从APP本机目录 EPhoneVault/media 读取，若本机尚未有该文件则自动从Termux拉取并转存到本机目录）
+                  const termuxReady = isCapacitorApkEnvironment() || cachedTermuxOk || (await checkTermuxEndpointReachable(baseUrl));
                   if (termuxReady) {
                     if (!isFontFile) {
                       await acquireTermuxFetchSlot();
@@ -136074,7 +136071,7 @@ ${specificRules}`;
                     }
                   }
 
-                  // 2. 从用户授权的外部本地文件夹直接读取
+                  // 2. 若用户在网页版授权了外部文件夹或 OPFS，按单一路径兜底读取
                   try {
                     const savedHandle = await getSavedDirectoryHandle();
                     if (savedHandle) {
@@ -136089,16 +136086,6 @@ ${specificRules}`;
                           if (mDir) searchDirs.push(mDir);
                         } catch (_) {}
                         searchDirs.push(savedHandle);
-                        try {
-                          const subVault = await savedHandle.getDirectoryHandle("EPhoneVault", { create: false });
-                          if (subVault) {
-                            try {
-                              const subMedia = await subVault.getDirectoryHandle("media", { create: false });
-                              if (subMedia) searchDirs.push(subMedia);
-                            } catch (_) {}
-                            searchDirs.push(subVault);
-                          }
-                        } catch (_) {}
                         for (const dHandle of searchDirs) {
                           for (const candidate of candidates) {
                             try {
@@ -136119,7 +136106,6 @@ ${specificRules}`;
                     }
                   } catch (_) {}
 
-                  // 3. 回退从浏览器 OPFS 读取（仅在真正连接外部独立 Termux 服务而非 APK 本地目录模式时才迁移并从 OPFS 删除）
                   try {
                     const opfsRoot = await getAutoOpfsDirectoryHandle();
                     if (opfsRoot) {
@@ -136129,10 +136115,6 @@ ${specificRules}`;
                         if (omDir) opfsDirs.push(omDir);
                       } catch (_) {}
                       opfsDirs.push(opfsRoot);
-                      const isDirectApkMode =
-                        isCapacitorApkEnvironment() ||
-                        mode === "apk" ||
-                        localStorage.getItem("ephone_app_use_direct_local_vault") === "1";
                       for (const dHandle of opfsDirs) {
                         for (const candidate of candidates) {
                           try {
@@ -136144,15 +136126,6 @@ ${specificRules}`;
                               const objUrl = URL.createObjectURL(new Blob([cleanBytes], { type: mime }));
                               setVaultBlobCache(fileName, objUrl);
                               failedVaultResolveTimestamps.delete(fileName);
-                              if (cachedTermuxOk && !isDirectApkMode) {
-                                uploadToTermuxWithRetry(baseUrl, stealthName, wrapVaultBinary(cleanBytes))
-                                  .then((ok) => {
-                                    if (ok && typeof dHandle.removeEntry === "function") {
-                                      dHandle.removeEntry(candidate).catch(() => {});
-                                    }
-                                  })
-                                  .catch(() => {});
-                              }
                               return objUrl;
                             }
                           } catch (_) {}
@@ -136160,33 +136133,6 @@ ${specificRules}`;
                       }
                     }
                   } catch (_) {}
-
-                  // 4. 仅在存在内置后端服务时从服务端本地目录读取，静态站点绝不请求
-                  if (!isStaticPagesHost() && _builtInServerAvailable === true) {
-                    for (const candidate of candidates) {
-                      try {
-                        const apiRes = await fetch("/api/local-vault/media/" + encodeURIComponent(candidate), {
-                          cache: "no-store",
-                        });
-                        if (apiRes && apiRes.ok) {
-                          const ab = await apiRes.arrayBuffer();
-                          const rawBytes = new Uint8Array(ab);
-                          if (!isHtmlFallbackResponse(rawBytes, apiRes)) {
-                            const cleanBytes = unwrapVaultBinary(rawBytes);
-                            if (cleanBytes && cleanBytes.byteLength > 0) {
-                              const objUrl = URL.createObjectURL(new Blob([cleanBytes], { type: mime }));
-                              setVaultBlobCache(fileName, objUrl);
-                              failedVaultResolveTimestamps.delete(fileName);
-                              if (cachedTermuxOk) {
-                                uploadToTermuxWithRetry(baseUrl, stealthName, wrapVaultBinary(cleanBytes)).catch(() => {});
-                              }
-                              return objUrl;
-                            }
-                          }
-                        }
-                      } catch (_) {}
-                    }
-                  }
 
                   failedVaultResolveTimestamps.set(fileName, Date.now());
                   return vaultRef;

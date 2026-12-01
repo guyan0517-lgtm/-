@@ -2707,7 +2707,7 @@ code, pre {
             mesid: sess.messages.length,
             name: senderName,
             is_user: false,
-            is_system: isSys,
+            is_system: isBbsBacklogNotice ? true : false,
             send_date: nowTs,
             mes: msg,
             swipes: [msg],
@@ -2716,7 +2716,7 @@ code, pre {
             reasoning: '',
             gen_time: '',
             token_count: estimateTokens(msg),
-            extra: isBbsBacklogNotice ? { bbs_internal_notice: 'backlog', bbs_omit: true } : {},
+            extra: isBbsBacklogNotice ? { bbs_internal_notice: 'backlog', bbs_omit: true } : (isSys ? { isSmallSys: true } : {}),
             data: { variables: clonedVars },
             variables: [clonedVars]
           });
@@ -11813,6 +11813,10 @@ code, pre {
     return deduped;
   }
 
+  function escapeRegexLiteralForMacro(str) {
+    return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
   function applyTavernRegexPipeline(rawText, options = {}) {
     if (!rawText) return '';
     const {
@@ -11822,20 +11826,26 @@ code, pre {
       isWorldInfo = false,
       isCharacterDef = false,
       isPresetPrompt = false,
+      isReasoning = false,
       isEdit = false,
       depth = undefined,
       card = getActiveCard()
     } = options;
 
-    const targetPlacement = isWorldInfo
-      ? 5
-      : (isCharacterDef ? 4 : (isPresetPrompt ? 3 : (isUser ? 1 : 2)));
+    // Native SillyTavern regex_placement enum:
+    // MD_DISPLAY = 0 (legacy), USER_INPUT = 1, AI_OUTPUT = 2, SLASH_COMMAND = 3, WORLD_INFO = 5, REASONING = 6
+    const targetPlacement = isReasoning
+      ? 6
+      : (isWorldInfo
+          ? 5
+          : (isCharacterDef ? 4 : (isPresetPrompt ? 3 : (isUser ? 1 : 2))));
     const scripts = getActiveRegexScriptsForCard(card);
-    let output = replaceTavernMacros(String(rawText), card);
+    // Native SillyTavern engine.js runs regexes on the raw string first, and only substitutes macros inside findRegex (if substituteRegex is 1 or 2) and on the replaced result.
+    let output = String(rawText);
 
-    const isSystemOrCharBlock = isPrompt && !isChatFloor && !isWorldInfo;
+    const isSystemOrCharBlock = isPrompt && !isChatFloor && !isWorldInfo && !isReasoning;
     if (isSystemOrCharBlock && !isCharacterDef && !isPresetPrompt) {
-      return output;
+      return replaceTavernMacros(output, card);
     }
 
     const hasDepthContext = depth !== undefined && depth !== null && !Number.isNaN(Number(depth));
@@ -11857,7 +11867,7 @@ code, pre {
           : (script.placement.includes(3) || script.placement.includes(0));
         if (!matchSysPlacement) continue;
       } else if (Array.isArray(script.placement) && script.placement.length > 0) {
-        const matchesTarget = script.placement.includes(targetPlacement) || (!isPrompt && script.placement.includes(0));
+        const matchesTarget = script.placement.includes(targetPlacement) || (!isPrompt && !isReasoning && script.placement.includes(0));
         if (!matchesTarget) continue;
       }
 
@@ -11874,8 +11884,14 @@ code, pre {
       }
 
       let patternStr = script.findRegex;
-      if (Number(script.substituteRegex) === 1) {
+      const subMode = Number(script.substituteRegex) || 0;
+      if (subMode === 1) {
         patternStr = replaceTavernMacros(patternStr, card);
+      } else if (subMode === 2) {
+        patternStr = String(patternStr || '').replace(/\{\{([^}]+)\}\}/g, (fullMacro) => {
+          const evaluated = replaceTavernMacros(fullMacro, card);
+          return evaluated === fullMacro ? fullMacro : escapeRegexLiteralForMacro(evaluated);
+        });
       }
       if (!isPrompt && !isUser && String(patternStr || '').includes('StatusPlaceHolderImpl') && !output.includes('<StatusPlaceHolderImpl/>')) {
         output = output + '\n<StatusPlaceHolderImpl/>';
@@ -11890,13 +11906,21 @@ code, pre {
           continue;
         }
         rx.lastIndex = 0;
-        if (!rx.test(output)) continue;
+        let targetText = output;
+        if (!rx.test(targetText)) {
+          const macroExpandedOutput = replaceTavernMacros(output, card);
+          rx.lastIndex = 0;
+          if (macroExpandedOutput !== output && rx.test(macroExpandedOutput)) {
+            targetText = macroExpandedOutput;
+          } else {
+            continue;
+          }
+        }
         rx.lastIndex = 0;
         const resolvedTrimStrings = (Array.isArray(script.trimStrings) && script.trimStrings.length > 0)
           ? script.trimStrings.map(t => t ? replaceTavernMacros(String(t), card) : '').filter(Boolean)
           : [];
-        const prevOutput = output;
-        const nextOutput = output.replace(rx, (...matchArgs) => {
+        const nextOutput = targetText.replace(rx, (...matchArgs) => {
           const fullMatchedStr = String(matchArgs[0] || '');
           const lastArg = matchArgs[matchArgs.length - 1];
           const hasNamedGroups = lastArg && typeof lastArg === 'object' && !Array.isArray(lastArg);
@@ -11955,6 +11979,7 @@ code, pre {
       }
     }
 
+    output = replaceTavernMacros(output, card);
     if (!isPrompt && output.includes('<StatusPlaceHolderImpl/>')) {
       output = output.replace(/\s*<StatusPlaceHolderImpl\s*\/>\s*/g, '');
     }
@@ -12335,6 +12360,14 @@ function buildFallbackCodeFromItem(drinkObj) {
       .replace(/@import\s+url\([^)]*fonts\.googleapis\.com[^)]*\)\s*;?/gi, '')
       .replace(/(<script\b[^>]*?\bsrc=['"])https?:\/\/cdn\.tailwindcss\.com[^'"]*(['"][^>]*>)/gi, '$1' + hostOrigin + '/public/vendor/tailwindcss.js$2')
       .replace(
+        /https?:\/\/github\.com\/([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)\/(?:blob|raw)\/(?:refs\/heads\/)?([a-zA-Z0-9_.-]+)\//gi,
+        (_, owner, repo, branch) => useTermuxDirect
+          ? ('http://127.0.0.1:8765/card-assets/' + owner + '/' + repo + '/')
+          : (isApkOrStatic
+              ? ('https://cdn.jsdelivr.net/gh/' + owner + '/' + repo + '@' + branch + '/')
+              : ((hostOrigin ? hostOrigin : '') + '/api/raw-gh/' + owner + '/' + repo + '/' + branch + '/'))
+      )
+      .replace(
         /https?:\/\/raw\.githubusercontent\.com\/([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)\/(?:refs\/heads\/)?([a-zA-Z0-9_.-]+)\//gi,
         (_, owner, repo, branch) => useTermuxDirect
           ? ('http://127.0.0.1:8765/card-assets/' + owner + '/' + repo + '/')
@@ -12354,8 +12387,8 @@ function buildFallbackCodeFromItem(drinkObj) {
 
     if (!isFullModal) {
       cleaned = cleaned
-        .replace(/min-height\s*:\s*100d?vh/gi, 'min-height:auto')
-        .replace(/height\s*:\s*100d?vh/gi, 'height:auto');
+        .replace(/min-height\s*:\s*100d?vh/gi, 'min-height:640px')
+        .replace(/height\s*:\s*100d?vh/gi, 'min-height:640px;height:auto');
     }
 
     if (shouldAdaptDarkHtml) {
@@ -12637,31 +12670,84 @@ function buildFallbackCodeFromItem(drinkObj) {
         document.documentElement.style.setProperty('--tavern-char-avatar-bg', 'url("' + cUrl.replace(/"/g, '%22') + '")');
       }
       var isApkEnv = Boolean(window.parent && (window.parent.Capacitor || window.parent.EPhoneNativeBridge || (window.parent.location && window.parent.location.hostname && window.parent.location.hostname.toLowerCase().indexOf('.github.io') !== -1)));
+      var pOrig = (window.parent && window.parent.location && window.parent.location.origin && window.parent.location.origin !== 'null') ? window.parent.location.origin : '';
+      function convertGhUrl(uStr) {
+        if (!uStr) return uStr;
+        var low = uStr.toLowerCase();
+        if (low.indexOf('https://raw.githubusercontent.com/') === 0 || low.indexOf('http://raw.githubusercontent.com/') === 0) {
+          var subPath = uStr.slice(uStr.indexOf('raw.githubusercontent.com/') + 26);
+          if (isApkEnv) {
+            var spParts = subPath.split('/');
+            var bIdx = (spParts[2] === 'refs' && spParts[3] === 'heads') ? 4 : 2;
+            if (spParts.length > bIdx + 1) {
+              return 'https://cdn.jsdelivr.net/gh/' + spParts[0] + '/' + spParts[1] + '@' + spParts[bIdx] + '/' + spParts.slice(bIdx + 1).join('/');
+            }
+          } else {
+            return pOrig + '/api/raw-gh/' + subPath;
+          }
+        }
+        var ghMatch = uStr.match(/^https?:\/\/github\.com\/([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)\/(?:blob|raw)\/(?:refs\/heads\/)?([a-zA-Z0-9_.-]+)\/(.+)$/i);
+        if (ghMatch) {
+          if (isApkEnv) {
+            return 'https://cdn.jsdelivr.net/gh/' + ghMatch[1] + '/' + ghMatch[2] + '@' + ghMatch[3] + '/' + ghMatch[4];
+          }
+          return pOrig + '/api/raw-gh/' + ghMatch[1] + '/' + ghMatch[2] + '/' + ghMatch[3] + '/' + ghMatch[4];
+        }
+        return uStr;
+      }
       var imgs = document.querySelectorAll('img');
       for (var i = 0; i < imgs.length; i++) {
         var im = imgs[i];
         var rawSrc = im.getAttribute('src') || '';
         var lowSrc = rawSrc.toLowerCase();
-        if (lowSrc.indexOf('https://raw.githubusercontent.com/') === 0 || lowSrc.indexOf('http://raw.githubusercontent.com/') === 0) {
-          var pOrig = (window.parent && window.parent.location && window.parent.location.origin && window.parent.location.origin !== 'null') ? window.parent.location.origin : '';
-          var subPath = rawSrc.slice(rawSrc.indexOf('raw.githubusercontent.com/') + 26);
-          if (isApkEnv) {
-            var spParts = subPath.split('/');
-            var bIdx = (spParts[2] === 'refs' && spParts[3] === 'heads') ? 4 : 2;
-            if (spParts.length > bIdx + 1) {
-              im.src = 'https://cdn.jsdelivr.net/gh/' + spParts[0] + '/' + spParts[1] + '@' + spParts[bIdx] + '/' + spParts.slice(bIdx + 1).join('/');
-            }
-          } else {
-            im.src = pOrig + '/api/raw-gh/' + subPath;
-          }
-        } else if (uUrl && (lowSrc.indexOf('user%20avatars') !== -1 || lowSrc.indexOf('user avatars') !== -1 || lowSrc.indexOf('user-avatar') !== -1 || lowSrc.indexOf('{{user}}') !== -1 || lowSrc.indexOf('%7b%7buser%7d%7d') !== -1)) {
+        if (lowSrc.indexOf('raw.githubusercontent.com/') !== -1 || lowSrc.indexOf('github.com/') !== -1) {
+          var converted = convertGhUrl(rawSrc);
+          if (converted && converted !== rawSrc) im.src = converted;
+        } else if (uUrl && (lowSrc.indexOf('user%20avatars') !== -1 || lowSrc.indexOf('user avatars') !== -1 || lowSrc.indexOf('user-avatar') !== -1 || lowSrc.indexOf('user_avatar') !== -1 || lowSrc.indexOf('{{user}}') !== -1 || lowSrc.indexOf('%7b%7buser%7d%7d') !== -1)) {
           im.src = uUrl;
+        } else if (cUrl && (lowSrc.indexOf('char-avatar') !== -1 || lowSrc.indexOf('char_avatar') !== -1 || lowSrc.indexOf('{{char}}') !== -1 || lowSrc.indexOf('%7b%7bchar%7d%7d') !== -1 || lowSrc.indexOf('/characters/') !== -1 || lowSrc.indexOf('thumbnail?type=avatar') !== -1)) {
+          im.src = cUrl;
         } else if (rawSrc.indexOf('vault://') === 0 && typeof window.parent.resolveVaultRefToUrl === 'function') {
-          (function(imgEl, vRef) {
-            window.parent.resolveVaultRefToUrl(vRef).then(function(bUrl) {
-              if (bUrl) imgEl.src = bUrl;
-            });
-          })(im, rawSrc);
+          if (im.getAttribute('data-vault-resolving') !== rawSrc) {
+            im.setAttribute('data-vault-resolving', rawSrc);
+            (function(imgEl, vRef) {
+              window.parent.resolveVaultRefToUrl(vRef).then(function(bUrl) {
+                if (bUrl) imgEl.src = bUrl;
+              });
+            })(im, rawSrc);
+          }
+        }
+      }
+      var bgNodes = document.querySelectorAll('[style*="background"]');
+      for (var j = 0; j < bgNodes.length; j++) {
+        var bEl = bgNodes[j];
+        var stAttr = bEl.getAttribute('style') || '';
+        if (!stAttr) continue;
+        if (stAttr.indexOf('vault://') !== -1 && typeof window.parent.resolveVaultRefToUrl === 'function') {
+          var vMatch = stAttr.match(/vault:\/\/media\/[a-zA-Z0-9_.-]+/);
+          if (vMatch && bEl.getAttribute('data-vault-bg-resolving') !== vMatch[0]) {
+            bEl.setAttribute('data-vault-bg-resolving', vMatch[0]);
+            (function(targetEl, vRef) {
+              window.parent.resolveVaultRefToUrl(vRef).then(function(bUrl) {
+                if (bUrl) {
+                  var curSt = targetEl.getAttribute('style') || '';
+                  targetEl.setAttribute('style', curSt.split(vRef).join(bUrl));
+                }
+              });
+            })(bEl, vMatch[0]);
+          }
+        }
+        if (uUrl && (stAttr.indexOf('{{user}}') !== -1 || stAttr.indexOf('%7B%7Buser%7D%7D') !== -1 || stAttr.indexOf('%7b%7buser%7d%7d') !== -1)) {
+          bEl.style.backgroundImage = 'url("' + uUrl.replace(/"/g, '%22') + '")';
+        }
+        if (cUrl && (stAttr.indexOf('{{char}}') !== -1 || stAttr.indexOf('%7B%7Bchar%7D%7D') !== -1 || stAttr.indexOf('%7b%7bchar%7d%7d') !== -1)) {
+          bEl.style.backgroundImage = 'url("' + cUrl.replace(/"/g, '%22') + '")';
+        }
+        if (stAttr.indexOf('raw.githubusercontent.com/') !== -1 || stAttr.indexOf('github.com/') !== -1) {
+          var nextSt = stAttr.replace(/https?:\/\/(?:raw\.githubusercontent\.com|github\.com)\/[^'")\s]+/gi, function(mUrl) {
+            return convertGhUrl(mUrl);
+          });
+          if (nextSt !== stAttr) bEl.setAttribute('style', nextSt);
         }
       }
     } catch (e) {}
@@ -12929,6 +13015,17 @@ function buildFallbackCodeFromItem(drinkObj) {
       }
       if (contentH < 24) {
         contentH = Math.max(b.scrollHeight || 0, b.offsetHeight || 0);
+      }
+      var overlays = b.querySelectorAll('.modal, .popup, .overlay, .dialog, [style*="fixed"], [style*="absolute"]');
+      for (var oi = 0; oi < overlays.length; oi++) {
+        var ov = overlays[oi];
+        var ovCs = window.getComputedStyle(ov);
+        if (ovCs.display === 'none' || ovCs.visibility === 'hidden' || parseFloat(ovCs.opacity) === 0) continue;
+        var ovRect = ov.getBoundingClientRect();
+        if (ovRect.height > 20 && ovRect.width > 20) {
+          var ovBot = Math.ceil(ovRect.bottom - bRect.top) + 12;
+          if (ovBot > contentH && ovBot < 2400) contentH = ovBot;
+        }
       }
       var availFrameW = frame.clientWidth || d.clientWidth || window.innerWidth || 0;
       if (!scaleContainer && availFrameW > 120) {
@@ -19298,6 +19395,19 @@ function buildFallbackCodeFromItem(drinkObj) {
       chatEl.scrollTop = prevScrollTop;
     }
     if (!uiRuntime.isGenerating && !(options && options.skipMessageUpdatedEvent)) {
+      if (idx === messages.length - 1 && idx > 0 && !(options && options.skipDepthNeighborRefresh)) {
+        const activeScripts = getActiveRegexScriptsForCard(card);
+        const hasDepthBoundedRegex = activeScripts.some(s =>
+          (s.maxDepth !== null && s.maxDepth !== undefined && s.maxDepth !== '') ||
+          (s.minDepth !== null && s.minDepth !== undefined && s.minDepth !== '' && Number(s.minDepth) > 0)
+        );
+        if (hasDepthBoundedRegex) {
+          appendOrUpdateSingleFloorDom(idx - 1, {
+            skipMessageUpdatedEvent: true,
+            skipDepthNeighborRefresh: true
+          });
+        }
+      }
       Promise.resolve().then(() => {
         try {
           tavernEventSource.emit(TAVERN_EVENT_TYPES.MESSAGE_UPDATED, idx);
@@ -21455,6 +21565,10 @@ function buildFallbackCodeFromItem(drinkObj) {
     };
   }
 
+  function normalizeSrcdocForCompare(s) {
+    return String(s || '').replace(/\s+/g, ' ').trim();
+  }
+
   function isSameMediaOrFrameNode(oldNode, newNode) {
     if (!oldNode || !newNode || oldNode.nodeType !== 1 || newNode.nodeType !== 1) return false;
     if (oldNode.hasAttribute && newNode.hasAttribute && oldNode.hasAttribute('data-bbi-slot') && newNode.hasAttribute('data-bbi-slot')) {
@@ -21465,7 +21579,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     }
     if (oldNode.tagName !== newNode.tagName) return false;
     if (oldNode.tagName === 'IFRAME') {
-      return (oldNode.getAttribute('srcdoc') || '') === (newNode.getAttribute('srcdoc') || '') &&
+      return normalizeSrcdocForCompare(oldNode.getAttribute('srcdoc')) === normalizeSrcdocForCompare(newNode.getAttribute('srcdoc')) &&
              (oldNode.getAttribute('src') || '') === (newNode.getAttribute('src') || '');
     }
     if (oldNode.tagName === 'IMG') {
@@ -21486,14 +21600,14 @@ function buildFallbackCodeFromItem(drinkObj) {
     if (oldFrames.length > 0 && oldFrames.length === newFrames.length) {
       for (let i = 0; i < oldFrames.length; i++) {
         if (oldFrames[i].tagName !== newFrames[i].tagName) return false;
-        if (oldFrames[i].tagName === 'IFRAME' && (oldFrames[i].getAttribute('srcdoc') || '') !== (newFrames[i].getAttribute('srcdoc') || '')) {
+        if (oldFrames[i].tagName === 'IFRAME' && normalizeSrcdocForCompare(oldFrames[i].getAttribute('srcdoc')) !== normalizeSrcdocForCompare(newFrames[i].getAttribute('srcdoc'))) {
           return false;
         }
         if (oldFrames[i].tagName === 'IMG' && (oldFrames[i].getAttribute('src') || '') !== (newFrames[i].getAttribute('src') || '')) {
           return false;
         }
       }
-      if (oldNode.outerHTML === newNode.outerHTML) return true;
+      return true;
     }
     return false;
   }
