@@ -53,7 +53,7 @@
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?v=33.1" defer></script>
+    <script src="game-hall.js?v=33.7" defer></script>
     <script src="forum.js" defer></script>
     <script src="lovers-space.js" defer></script>
     <script src="taobao.js" defer></script>
@@ -2561,7 +2561,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v33.6</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v33.7</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -115132,7 +115132,7 @@ ${specificRules}`;
                   } catch (_) {}
                 }
 
-                // 5. 同时将当前 APP 内存与本地中的画师串、词典、收藏夹与数据库写入 APP 本地隐藏目录，确保两边数据合并无遗漏
+                // 5. 同时将当前 APP 内存与本地中的画师串、词典、收藏夹、酒馆数据与数据库写入 APP 本地隐藏目录，确保两边数据合并无遗漏
                 try {
                   const localNaiTxt = await appLocalReadText("nai_collection_store.json");
                   const memNaiRaw = localStorage.getItem("nai_collection_v1");
@@ -115149,11 +115149,43 @@ ${specificRules}`;
                   }
                 } catch (_) {}
 
+                try {
+                  let localTavernTxt = await appLocalReadText("tavern_store.json");
+                  if (!localTavernTxt || localTavernTxt.trim().length <= 2) {
+                    const localBackupTxt = await appLocalReadText("backup.json");
+                    if (localBackupTxt && localBackupTxt.trim().startsWith("{")) {
+                      try {
+                        const bObj = JSON.parse(localBackupTxt);
+                        const tvBack = (bObj && bObj.tavernStateBackup) || (bObj && bObj.data && bObj.data.tavernStateBackup);
+                        if (tvBack && typeof tvBack === "object") {
+                          localTavernTxt = JSON.stringify(tvBack);
+                          await appLocalWriteText("tavern_store.json", localTavernTxt);
+                          copiedJson++;
+                        }
+                      } catch (_) {}
+                    }
+                  }
+                  if (localTavernTxt && localTavernTxt.trim().startsWith("{") && typeof window.restoreTavernStateFromFullBackup === "function") {
+                    try {
+                      const tvParsed = JSON.parse(localTavernTxt);
+                      if (tvParsed && typeof tvParsed === "object") {
+                        await window.restoreTavernStateFromFullBackup(tvParsed);
+                      }
+                    } catch (_) {}
+                  } else if (typeof window.getTavernStateForFullBackup === "function") {
+                    const memTv = await window.getTavernStateForFullBackup();
+                    if (memTv && typeof memTv === "object") {
+                      await appLocalWriteText("tavern_store.json", JSON.stringify(memTv));
+                      copiedJson++;
+                    }
+                  }
+                } catch (_) {}
+
                 const finalLocalMedia = await appLocalListFiles("media");
                 const totalLocalMediaCount = Array.isArray(finalLocalMedia && finalLocalMedia.files) ? finalLocalMedia.files.length : 0;
 
                 // 6. 仅当 Termux 在线完成复制、或本机隐藏目录已有媒体文件时才永久切换为本机存储模式
-                if (termuxReachable || totalLocalMediaCount > 0 || copiedMedia > 0) {
+                if (termuxReachable || totalLocalMediaCount > 0 || copiedMedia > 0 || copiedJson > 0) {
                   try {
                     localStorage.setItem("ephone_app_use_direct_local_vault", "1");
                     const rawCfg = localStorage.getItem("ephone_local_vault_config") || localStorage.getItem("ephone_local_vault_config_v1");
@@ -134907,6 +134939,75 @@ ${specificRules}`;
             return null;
           }
 
+          window.__ephoneReadTavernFromLocalVaultFolder = async function () {
+            const candidateHandles = [];
+            try {
+              const savedH = await getSavedDirectoryHandle();
+              if (savedH) candidateHandles.push(savedH);
+            } catch (_) {}
+            try {
+              const opfsH = await getAutoOpfsDirectoryHandle();
+              if (opfsH && !candidateHandles.includes(opfsH)) candidateHandles.push(opfsH);
+            } catch (_) {}
+
+            for (const dirH of candidateHandles) {
+              if (!dirH || typeof dirH.getFileHandle !== "function") continue;
+              try {
+                const fh = await dirH.getFileHandle("tavern_store.json", { create: false });
+                const file = await fh.getFile();
+                const txt = await file.text();
+                if (txt && txt.trim().startsWith("{")) {
+                  const parsed = JSON.parse(txt);
+                  if (parsed && typeof parsed === "object") {
+                    return parsed;
+                  }
+                }
+              } catch (_) {}
+              for (const bName of ["backup.json", "EPhoneBackup.json"]) {
+                try {
+                  const bfh = await dirH.getFileHandle(bName, { create: false });
+                  const bFile = await bfh.getFile();
+                  const bTxt = await bFile.text();
+                  if (bTxt && bTxt.trim().startsWith("{")) {
+                    const bParsed = JSON.parse(bTxt);
+                    const tvBack = (bParsed && bParsed.tavernStateBackup) || (bParsed && bParsed.data && bParsed.data.tavernStateBackup);
+                    if (tvBack && typeof tvBack === "object") {
+                      return tvBack;
+                    }
+                  }
+                } catch (_) {}
+              }
+            }
+            return null;
+          };
+
+          window.__ephoneWriteTavernToLocalVaultFolder = async function (serializedStr) {
+            if (!serializedStr || typeof serializedStr !== "string") return false;
+            const candidateHandles = [];
+            try {
+              const savedH = await getSavedDirectoryHandle();
+              if (savedH) candidateHandles.push(savedH);
+            } catch (_) {}
+            try {
+              const opfsH = await getAutoOpfsDirectoryHandle();
+              if (opfsH && !candidateHandles.includes(opfsH)) candidateHandles.push(opfsH);
+            } catch (_) {}
+            let wrote = false;
+            for (const dirH of candidateHandles) {
+              if (!dirH || typeof dirH.getFileHandle !== "function") continue;
+              try {
+                const fh = await dirH.getFileHandle("tavern_store.json", { create: true });
+                if (typeof fh.createWritable === "function") {
+                  const w = await fh.createWritable();
+                  await w.write(serializedStr);
+                  await w.close();
+                  wrote = true;
+                }
+              } catch (_) {}
+            }
+            return wrote;
+          };
+
           function isHtmlFallbackResponse(bytes, res) {
             if (res && res.headers && typeof res.headers.get === "function") {
               const ct = String(res.headers.get("content-type") || "").toLowerCase();
@@ -138449,6 +138550,26 @@ ${specificRules}`;
                   await renderThoughtChainPresets();
                 }
               } catch (_) {}
+
+              // 4. 恢复并合并酒馆数据 tavern_store.json 或 backup.json 内置酒馆备份
+              try {
+                if (!tavernStore && typeof window.__ephoneAppLocalReadText === "function") {
+                  const localTvTxt = await window.__ephoneAppLocalReadText("tavern_store.json");
+                  if (localTvTxt && String(localTvTxt).trim().startsWith("{")) {
+                    tavernStore = JSON.parse(localTvTxt);
+                  }
+                }
+                if (!tavernStore && typeof window.__ephoneReadTavernFromLocalVaultFolder === "function") {
+                  tavernStore = await window.__ephoneReadTavernFromLocalVaultFolder();
+                }
+                if (!tavernStore && preImportSnapshot && preImportSnapshot.tavernStateBackup && typeof preImportSnapshot.tavernStateBackup === "object") {
+                  tavernStore = preImportSnapshot.tavernStateBackup;
+                }
+                if (tavernStore && typeof tavernStore === "object" && typeof window.restoreTavernStateFromFullBackup === "function") {
+                  await window.restoreTavernStateFromFullBackup(tavernStore);
+                  restoredItemsCount++;
+                }
+              } catch (_) {}
             } finally {
               _suspendVaultAutoOffload = prevSuspend;
             }
@@ -139400,7 +139521,7 @@ ${specificRules}`;
                 }
               } catch (_) {}
 
-              // 3. 物理重写酒馆独立数据库 EPhoneTavernDB，消除其底层 LevelDB 历史膨胀碎片
+              // 3. 原地重写酒馆独立数据库 EPhoneTavernDB，消除冗余引用且避免 deleteDatabase 引发连接阻塞死锁
               if (
                 typeof window.getTavernStateForFullBackup === "function" &&
                 typeof window.restoreTavernStateFromFullBackup === "function" &&
@@ -139410,25 +139531,6 @@ ${specificRules}`;
                   const tvSnap = await window.getTavernStateForFullBackup();
                   if (tvSnap && typeof tvSnap === "object") {
                     restoreVaultRefsInObjectDeep(tvSnap);
-                    await new Promise((resolve) => {
-                      let done = false;
-                      const finish = () => {
-                        if (!done) {
-                          done = true;
-                          resolve();
-                        }
-                      };
-                      const timer = setTimeout(finish, 1500);
-                      try {
-                        const delReq = window.indexedDB.deleteDatabase("EPhoneTavernDB");
-                        delReq.onsuccess = () => { clearTimeout(timer); finish(); };
-                        delReq.onerror = () => { clearTimeout(timer); finish(); };
-                        delReq.onblocked = () => { clearTimeout(timer); finish(); };
-                      } catch (_) {
-                        clearTimeout(timer);
-                        finish();
-                      }
-                    });
                     await window.restoreTavernStateFromFullBackup(tvSnap);
                   }
                 } catch (_) {}
@@ -141263,8 +141365,15 @@ ${specificRules}`;
                         if (parsedSnap && typeof parsedSnap === "object") {
                           if (!hasExistingLocalChats) {
                             await applyFullDatabaseSnapshot(parsedSnap);
-                          } else if (parsedSnap.tables && typeof parsedSnap.tables === "object") {
-                            await mergeNewerSnapshotAndTermuxIntoDb(parsedSnap.tables);
+                          } else {
+                            if (parsedSnap.tavernStateBackup && typeof parsedSnap.tavernStateBackup === "object" && typeof window.restoreTavernStateFromFullBackup === "function") {
+                              try {
+                                await window.restoreTavernStateFromFullBackup(parsedSnap.tavernStateBackup);
+                              } catch (_) {}
+                            }
+                            if (parsedSnap.tables && typeof parsedSnap.tables === "object") {
+                              await mergeNewerSnapshotAndTermuxIntoDb(parsedSnap.tables);
+                            }
                           }
                         }
                       }
