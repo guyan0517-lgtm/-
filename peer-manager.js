@@ -2642,11 +2642,19 @@
                 only.myPeerCode = myCode;
                 itemChanged = true;
               }
-              if (only.inMessageList === undefined) {
+              const existingMem = window.state && window.state.chats && (window.state.chats[only.id] || window.state.chats[String(only.id)]);
+              if (
+                (existingMem && existingMem.inMessageList === false) ||
+                (typeof window.isChatHiddenFromMessageList === "function" && window.isChatHiddenFromMessageList(only))
+              ) {
+                if (only.inMessageList !== false) {
+                  only.inMessageList = false;
+                  itemChanged = true;
+                }
+              } else if (only.inMessageList === undefined) {
                 only.inMessageList = true;
                 itemChanged = true;
               }
-              const existingMem = window.state && window.state.chats && (window.state.chats[only.id] || window.state.chats[String(only.id)]);
               if (existingMem && Array.isArray(existingMem.history) && existingMem.history.length > 0) {
                 const merged = mergeChatHistories(existingMem.history, only.history, existingMem || only);
                 if (merged.length > (only.history || []).length) {
@@ -2741,7 +2749,13 @@
 
           const primary = list[0];
           primary.myPeerCode = myCode;
-          primary.inMessageList = true;
+          const anyHiddenInList = list.some(
+            (x) =>
+              x &&
+              (x.inMessageList === false ||
+                (typeof window.isChatHiddenFromMessageList === "function" && window.isChatHiddenFromMessageList(x)))
+          );
+          primary.inMessageList = anyHiddenInList ? false : true;
           const mergedHistory = [];
           const seenKeys = new Set();
 
@@ -2788,7 +2802,8 @@
               info.avatar || "",
               info.groupId || null,
               info.hasCustomRemark ? (info.remarkName || "") : "",
-              info.avatarFrame || ""
+              info.avatarFrame || "",
+              false
             );
             changed = true;
           }
@@ -2799,6 +2814,12 @@
             const onlyGrp = list[0];
             if (onlyGrp && window.state && window.state.chats) {
               const existingGrpMem = window.state.chats[onlyGrp.id] || window.state.chats[String(onlyGrp.id)];
+              if (
+                (existingGrpMem && existingGrpMem.inMessageList === false) ||
+                (typeof window.isChatHiddenFromMessageList === "function" && window.isChatHiddenFromMessageList(onlyGrp))
+              ) {
+                onlyGrp.inMessageList = false;
+              }
               if (existingGrpMem) {
                 const memReadTs = Math.max(Number(existingGrpMem.lastReadTimestamp) || 0, Number(existingGrpMem.settings && existingGrpMem.settings.lastReadTimestamp) || 0);
                 const dbReadTs = Math.max(Number(onlyGrp.lastReadTimestamp) || 0, Number(onlyGrp.settings && onlyGrp.settings.lastReadTimestamp) || 0);
@@ -2848,6 +2869,16 @@
           });
           const primary = list[0];
           primary.myPeerCode = myCode;
+          if (
+            list.some(
+              (x) =>
+                x &&
+                (x.inMessageList === false ||
+                  (typeof window.isChatHiddenFromMessageList === "function" && window.isChatHiddenFromMessageList(x)))
+            )
+          ) {
+            primary.inMessageList = false;
+          }
           const existingPrimaryMem = window.state && window.state.chats && (window.state.chats[primary.id] || window.state.chats[String(primary.id)]);
           const mergedHistory = [];
           const seenKeys = new Set();
@@ -3011,7 +3042,8 @@
       peerAvatar,
       groupId,
       remarkName,
-      peerAvatarFrame
+      peerAvatarFrame,
+      forceShowInMessageList = false
     ) {
       const myCode = this.getOrCreateMyPeerCode();
       const existing = await this.findPeerChatByCodeAsync(peerCode);
@@ -3054,7 +3086,19 @@
         }
         if (groupId) existing.groupId = groupId;
         existing.myPeerCode = myCode;
-        existing.inMessageList = true;
+        if (forceShowInMessageList) {
+          existing.inMessageList = true;
+          if (typeof window.unmarkChatHiddenFromMessageList === "function") {
+            window.unmarkChatHiddenFromMessageList(existing);
+          }
+        } else if (
+          existing.inMessageList === false ||
+          (typeof window.isChatHiddenFromMessageList === "function" && window.isChatHiddenFromMessageList(existing))
+        ) {
+          existing.inMessageList = false;
+        } else if (existing.inMessageList === undefined) {
+          existing.inMessageList = true;
+        }
         if (!window.state) window.state = {};
         if (!window.state.chats) window.state.chats = {};
         window.state.chats[existing.id] = existing;
@@ -3068,6 +3112,10 @@
 
       const safeTarget = peerCode.replace(/[^a-zA-Z0-9]/g, "");
       const newId = "chat_peer_" + safeTarget;
+      const shouldHideNewPeer =
+        !forceShowInMessageList &&
+        typeof window.isChatHiddenFromMessageList === "function" &&
+        window.isChatHiddenFromMessageList({ id: newId, peerCode: peerCode });
 
       const newPeerChat = {
         id: newId,
@@ -3076,7 +3124,7 @@
         isGroup: false,
         isPinned: false,
         groupId: finalGroupId,
-        inMessageList: true,
+        inMessageList: !shouldHideNewPeer,
         peerCode: peerCode,
         myPeerCode: myCode,
         unreadCount: 0,
@@ -3097,6 +3145,10 @@
           customCss: ""
         }
       };
+
+      if (forceShowInMessageList && typeof window.unmarkChatHiddenFromMessageList === "function") {
+        window.unmarkChatHiddenFromMessageList(newPeerChat);
+      }
 
       if (!window.state) window.state = {};
       if (!window.state.chats) window.state.chats = {};
@@ -3197,7 +3249,8 @@
         friendAvatar,
         selectedGroupId,
         customRemark,
-        friendFrame
+        friendFrame,
+        true
       );
 
       const myCode = this.getOrCreateMyPeerCode();
@@ -3262,7 +3315,8 @@
         data.fromAvatar,
         groupId,
         remarkName,
-        data.fromAvatarFrame || ""
+        data.fromAvatarFrame || "",
+        true
       );
 
       this.showPeerNotice(

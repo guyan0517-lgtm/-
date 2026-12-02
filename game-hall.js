@@ -533,27 +533,86 @@ code, pre {
     }
   }
 
+  function isUsingDirectAppLocalVault() {
+    try {
+      if (localStorage.getItem('ephone_app_use_direct_local_vault') === '1') return true;
+      const raw = localStorage.getItem('ephone_local_vault_config') || localStorage.getItem('ephone_local_vault_config_v1');
+      if (raw) {
+        const cfg = JSON.parse(raw);
+        if (cfg && cfg.mode === 'apk') return true;
+      }
+    } catch (_) {}
+    return Boolean(
+      window.EPhoneNativeBridge ||
+      (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) ||
+      /Capacitor/i.test(navigator.userAgent || '')
+    );
+  }
+
+  async function readSingleTavernStoreText() {
+    if (isUsingDirectAppLocalVault() && typeof window.__ephoneAppLocalReadText === 'function') {
+      try {
+        const txt = await window.__ephoneAppLocalReadText('tavern_store.json');
+        if (txt && String(txt).trim().startsWith('{')) return String(txt);
+      } catch (_) {}
+      return null;
+    }
+    const baseUrl = getTermuxBaseUrl();
+    let timerId = null;
+    try {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      timerId = ctrl ? setTimeout(() => ctrl.abort(), 3500) : null;
+      const res = await fetch(baseUrl + '/tavern_store.json', {
+        method: 'GET',
+        cache: 'no-store',
+        signal: ctrl ? ctrl.signal : undefined
+      });
+      if (timerId) {
+        clearTimeout(timerId);
+        timerId = null;
+      }
+      if (res && res.ok) {
+        const txt = await res.text();
+        if (txt && txt.trim().startsWith('{')) return txt;
+      }
+    } catch (_) {
+      if (timerId) clearTimeout(timerId);
+    }
+    return null;
+  }
+
+  async function writeSingleTavernStoreText(serialized) {
+    if (!serialized || typeof serialized !== 'string') return false;
+    if (isUsingDirectAppLocalVault() && typeof window.__ephoneAppLocalWriteText === 'function') {
+      try {
+        await window.__ephoneAppLocalWriteText('tavern_store.json', serialized);
+        return true;
+      } catch (_) {}
+      return false;
+    }
+    const baseUrl = getTermuxBaseUrl();
+    try {
+      const res = await fetch(baseUrl + '/tavern_store.json', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: serialized
+      });
+      return Boolean(res && res.ok);
+    } catch (_) {
+      return false;
+    }
+  }
+
   window.getTavernStateForFullBackup = async function () {
     try {
       if (typeof tavernState !== 'undefined' && tavernState && !isDefaultStarterOnlyState(tavernState)) {
         return tavernState;
       }
-      if (typeof window.__ephoneAppLocalReadText === 'function') {
-        try {
-          const localTxt = await window.__ephoneAppLocalReadText('tavern_store.json');
-          if (localTxt && String(localTxt).trim().startsWith('{')) {
-            const parsedLocal = JSON.parse(localTxt);
-            if (parsedLocal && typeof parsedLocal === 'object' && !isDefaultStarterOnlyState(parsedLocal)) {
-              return parsedLocal;
-            }
-          }
-        } catch (_) {}
+      const txt = await readSingleTavernStoreText();
+      if (txt) {
+        const parsed = JSON.parse(txt);
+        if (parsed && typeof parsed === 'object') return parsed;
       }
-      const fromIdb = await idbGet(TAVERN_STORE_KEY);
-      if (fromIdb && typeof fromIdb === 'string' && fromIdb.trim().startsWith('{')) {
-        return JSON.parse(fromIdb);
-      }
-      if (fromIdb && typeof fromIdb === 'object') return fromIdb;
       if (typeof tavernState !== 'undefined' && tavernState) return tavernState;
     } catch (_) {}
     return null;
@@ -563,18 +622,7 @@ code, pre {
     if (!backupObj || typeof backupObj !== 'object') return false;
     try {
       const serialized = JSON.stringify(backupObj);
-      await idbSet(TAVERN_STORE_KEY, serialized);
-      await idbSet('tavern_state_v1', '');
-      if (typeof window.__ephoneAppLocalWriteText === 'function') {
-        try {
-          await window.__ephoneAppLocalWriteText('tavern_store.json', serialized);
-        } catch (_) {}
-      }
-      if (typeof window.__ephoneWriteTavernToLocalVaultFolder === 'function') {
-        try {
-          await window.__ephoneWriteTavernToLocalVaultFolder(serialized);
-        } catch (_) {}
-      }
+      await writeSingleTavernStoreText(serialized);
       try {
         localStorage.setItem(TAVERN_STORE_KEY + '_meta', JSON.stringify({ updatedAt: Date.now() }));
       } catch (_) {}
@@ -999,21 +1047,17 @@ code, pre {
       }
       tavernState.updatedAt = nowStamp;
       syncAllCardSessionsAndArchives();
-      const baseUrl = getTermuxBaseUrl();
-      // Guard against overwriting an existing Termux tavern_store.json with a blank starter state or before initial load
+
       if (isDefaultStarterOnlyState(tavernState) || !hasLoadedFromExternalOrIdb) {
         try {
-          const checkRes = await fetch(baseUrl + '/tavern_store.json', { method: 'GET', cache: 'no-store' });
-          if (checkRes && checkRes.ok) {
-            const checkText = await checkRes.text();
-            if (checkText && checkText.trim().startsWith('{')) {
-              const existingDisk = JSON.parse(checkText);
-              if (existingDisk && !isDefaultStarterOnlyState(existingDisk)) {
-                if (isDefaultStarterOnlyState(tavernState)) {
-                  await loadTavernStore();
-                  if (isTavernActive()) renderTavernShell();
-                  return;
-                }
+          const checkText = await readSingleTavernStoreText();
+          if (checkText && checkText.trim().startsWith('{')) {
+            const existingDisk = JSON.parse(checkText);
+            if (existingDisk && !isDefaultStarterOnlyState(existingDisk)) {
+              if (isDefaultStarterOnlyState(tavernState)) {
+                await loadTavernStore();
+                if (isTavernActive()) renderTavernShell();
+                return;
               }
             }
           }
@@ -1024,26 +1068,10 @@ code, pre {
       delete copy.activeDrawerId;
       const serialized = JSON.stringify(copy);
 
-      await idbSet(TAVERN_STORE_KEY, serialized);
-      hasLoadedFromExternalOrIdb = true;
-
-      if (typeof window.__ephoneAppLocalWriteText === 'function') {
-        try {
-          await window.__ephoneAppLocalWriteText('tavern_store.json', serialized);
-          hasLoadedFromExternalOrIdb = true;
-        } catch (_) {}
+      const savedOk = await writeSingleTavernStoreText(serialized);
+      if (savedOk) {
+        hasLoadedFromExternalOrIdb = true;
       }
-
-      try {
-        const res = await fetch(baseUrl + '/tavern_store.json', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json; charset=utf-8' },
-          body: serialized
-        });
-        if (res && res.ok) {
-          hasLoadedFromExternalOrIdb = true;
-        }
-      } catch (_) {}
     } catch (err) {
       console.error('保存酒馆状态失败:', err);
     }
@@ -1065,11 +1093,6 @@ code, pre {
       clearTimeout(savePendingImmediateTimer);
       savePendingImmediateTimer = null;
     }
-    try {
-      const quickCopy = Object.assign({}, tavernState);
-      delete quickCopy.activeDrawerId;
-      idbSet(TAVERN_STORE_KEY, JSON.stringify(quickCopy)).catch(() => {});
-    } catch (_) {}
     if (immediate) {
       return await performTavernStoreSaveNow();
     }
@@ -1135,135 +1158,21 @@ code, pre {
           });
         }
 
-        const loadedCandidates = [];
-        if (injectedCandidate) {
-          loadedCandidates.push(injectedCandidate);
-          hasLoadedFromExternalOrIdb = true;
-        }
-
-        // 1. 优先直接读取 APP 本机手机目录中的 tavern_store.json 及 backup.json 内置酒馆备份
-        if (typeof window.__ephoneAppLocalReadText === 'function') {
-          try {
-            const appLocalTxt = await window.__ephoneAppLocalReadText('tavern_store.json');
-            if (appLocalTxt && String(appLocalTxt).trim().startsWith('{')) {
-              const parsedApp = JSON.parse(appLocalTxt);
-              if (parsedApp && typeof parsedApp === 'object') {
-                loadedCandidates.push(parsedApp);
-                hasLoadedFromExternalOrIdb = true;
-              }
-            }
-          } catch (_) {}
-        }
-
-        // 2. 读取网页版或 APP 端授权本地文件夹 EPhoneVault 中的 tavern_store.json 或 backup.json
-        if (typeof window.__ephoneReadTavernFromLocalVaultFolder === 'function') {
-          try {
-            const folderObj = await window.__ephoneReadTavernFromLocalVaultFolder();
-            if (folderObj && typeof folderObj === 'object') {
-              loadedCandidates.push(folderObj);
-              hasLoadedFromExternalOrIdb = true;
-            }
-          } catch (_) {}
-        }
-
-        // 3. 读取浏览器或 APP 的 IndexedDB 缓存
-        try {
-          let rawIdb = await idbGet(TAVERN_STORE_KEY);
-          if (!rawIdb) {
-            rawIdb = await idbGet('tavern_state_v1');
-          }
-          if (rawIdb && typeof rawIdb === 'string' && rawIdb.trim().startsWith('{')) {
-            const parsedIdb = JSON.parse(rawIdb);
-            if (parsedIdb && typeof parsedIdb === 'object') {
-              loadedCandidates.push(parsedIdb);
-              hasLoadedFromExternalOrIdb = true;
-            }
-          } else if (rawIdb && typeof rawIdb === 'object') {
-            loadedCandidates.push(rawIdb);
-            hasLoadedFromExternalOrIdb = true;
-          }
-        } catch (_) {}
-
-        // 4. 从本地 Termux 或拦截器地址读取 tavern_store.json（已有本地有效数据时缩短超时，避免未开 Termux 时卡顿等待）
-        const hasNonStarterLocal = loadedCandidates.some(c => c && typeof c === 'object' && !isDefaultStarterOnlyState(c));
-        const fetchTimeoutMs = hasNonStarterLocal ? 1800 : 3500;
-        const baseUrl = getTermuxBaseUrl();
-        const candidateUrls = Array.from(new Set([
-          baseUrl + '/tavern_store.json',
-          'http://127.0.0.1:8765/tavern_store.json'
-        ]));
-
-        for (const tUrl of candidateUrls) {
-          let timerId = null;
-          try {
-            const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-            timerId = ctrl ? setTimeout(() => ctrl.abort(), fetchTimeoutMs) : null;
-            const res = await fetch(tUrl, {
-              method: 'GET',
-              cache: 'no-store',
-              signal: ctrl ? ctrl.signal : undefined
-            });
-            if (res && res.ok) {
-              const text = await res.text();
-              if (timerId) {
-                clearTimeout(timerId);
-                timerId = null;
-              }
-              if (text && text.trim().startsWith('{')) {
-                const parsed = JSON.parse(text);
-                if (parsed && typeof parsed === 'object') {
-                  loadedCandidates.push(parsed);
-                  hasLoadedFromExternalOrIdb = true;
-                  break;
-                }
-              }
-            } else if (timerId) {
-              clearTimeout(timerId);
-              timerId = null;
-            }
-          } catch (_) {
-            if (timerId) clearTimeout(timerId);
-          }
-        }
-
-        // 5. 若以上均未读到非初始状态的酒馆数据，回退尝试从 APP 本机目录的 backup.json 中提取 tavernStateBackup
-        const hasAnyRealCandidate = loadedCandidates.some(c => c && typeof c === 'object' && !isDefaultStarterOnlyState(c));
-        if (!hasAnyRealCandidate && typeof window.__ephoneAppLocalReadText === 'function') {
-          try {
-            const bTxt = await window.__ephoneAppLocalReadText('backup.json');
-            if (bTxt && String(bTxt).trim().startsWith('{')) {
-              const bParsed = JSON.parse(bTxt);
-              const tvBackup = (bParsed && bParsed.tavernStateBackup) || (bParsed && bParsed.data && bParsed.data.tavernStateBackup);
-              if (tvBackup && typeof tvBackup === 'object') {
-                loadedCandidates.push(tvBackup);
-                hasLoadedFromExternalOrIdb = true;
-                try {
-                  await window.__ephoneAppLocalWriteText('tavern_store.json', JSON.stringify(tvBackup));
-                } catch (_) {}
-              }
-            }
-          } catch (_) {}
-        }
-
         let loaded = null;
-        for (const cand of loadedCandidates) {
-          if (!cand || typeof cand !== 'object') continue;
-          if (!loaded) {
-            loaded = cand;
-            continue;
-          }
-          const curScore = scoreWholeTavernState(loaded);
-          const candScore = scoreWholeTavernState(cand);
-          if (candScore.updatedAt > 0 || curScore.updatedAt > 0) {
-            if (candScore.updatedAt > curScore.updatedAt) {
-              loaded = cand;
-              continue;
-            } else if (candScore.updatedAt < curScore.updatedAt) {
-              continue;
-            }
-          }
-          if (candScore.msgScore > curScore.msgScore || (candScore.msgScore === curScore.msgScore && candScore.cardCount > curScore.cardCount)) {
-            loaded = cand;
+        if (injectedCandidate) {
+          loaded = injectedCandidate;
+          hasLoadedFromExternalOrIdb = true;
+        } else {
+          // 唯一单源读取：只从当前选定存储位置的 tavern_store.json 读取，不到处乱读
+          const singleText = await readSingleTavernStoreText();
+          if (singleText && singleText.trim().startsWith('{')) {
+            try {
+              const parsed = JSON.parse(singleText);
+              if (parsed && typeof parsed === 'object') {
+                loaded = parsed;
+                hasLoadedFromExternalOrIdb = true;
+              }
+            } catch (_) {}
           }
         }
 
