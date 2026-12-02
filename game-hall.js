@@ -511,12 +511,14 @@ code, pre {
           wroteLocal = Boolean(await window.__ephoneAppLocalWriteText('tavern_store.json', serialized));
         } catch (_) {}
       }
-      if (wroteLocal) {
+      if (wroteLocal && window.EPhoneNativeBridge) {
         idbSet(TAVERN_STORE_KEY, '').catch(() => {});
       } else {
         await idbSet(TAVERN_STORE_KEY, serialized);
       }
-      idbSet('tavern_state_v1', '').catch(() => {});
+      if (window.EPhoneNativeBridge) {
+        idbSet('tavern_state_v1', '').catch(() => {});
+      }
       try {
         localStorage.setItem(TAVERN_STORE_KEY + '_meta', JSON.stringify({ updatedAt: Date.now() }));
       } catch (_) {}
@@ -799,6 +801,104 @@ code, pre {
   let hasLoadedFromExternalOrIdb = false;
   let inflightTavernLoadPromise = null;
 
+  const TAVERN_DELETED_IDS_LS_KEY = 'ephone_tavern_deleted_ids_v1';
+  const TAVERN_DELETED_CATEGORIES = [
+    'cards',
+    'chats',
+    'worldBooks',
+    'worldEntries',
+    'presets',
+    'regexes',
+    'personas',
+    'plugins',
+    'quickReplies',
+    'apiPresets'
+  ];
+
+  function createEmptyTavernDeletedLedger() {
+    const ledger = {};
+    TAVERN_DELETED_CATEGORIES.forEach(cat => {
+      ledger[cat] = new Set();
+    });
+    return ledger;
+  }
+
+  function mergeRawDeletedObjIntoLedger(ledger, rawObj) {
+    if (!rawObj || typeof rawObj !== 'object') return;
+    TAVERN_DELETED_CATEGORIES.forEach(cat => {
+      const arr = rawObj[cat];
+      if (Array.isArray(arr)) {
+        arr.forEach(item => {
+          if (item !== undefined && item !== null && String(item) !== '') {
+            ledger[cat].add(String(item));
+          }
+        });
+      }
+    });
+  }
+
+  function serializeTavernDeletedIdsLedger(ledger) {
+    const out = {};
+    TAVERN_DELETED_CATEGORIES.forEach(cat => {
+      const setObj = ledger && ledger[cat];
+      out[cat] = setObj instanceof Set ? Array.from(setObj).slice(-1000) : (Array.isArray(setObj) ? setObj.slice(-1000) : []);
+    });
+    return out;
+  }
+
+  function getTavernDeletedIdsLedger(...candidateStates) {
+    const ledger = createEmptyTavernDeletedLedger();
+    try {
+      const rawLs = localStorage.getItem(TAVERN_DELETED_IDS_LS_KEY);
+      if (rawLs && rawLs.trim().startsWith('{')) {
+        mergeRawDeletedObjIntoLedger(ledger, JSON.parse(rawLs));
+      }
+    } catch (_) {}
+    if (typeof tavernState !== 'undefined' && tavernState && tavernState.deletedIds) {
+      mergeRawDeletedObjIntoLedger(ledger, tavernState.deletedIds);
+    }
+    candidateStates.forEach(st => {
+      if (st && typeof st === 'object' && st.deletedIds) {
+        mergeRawDeletedObjIntoLedger(ledger, st.deletedIds);
+      }
+    });
+    return ledger;
+  }
+
+  function persistTavernDeletedIdsLedger(ledger) {
+    const serializedObj = serializeTavernDeletedIdsLedger(ledger);
+    if (typeof tavernState !== 'undefined' && tavernState) {
+      tavernState.deletedIds = serializedObj;
+    }
+    try {
+      localStorage.setItem(TAVERN_DELETED_IDS_LS_KEY, JSON.stringify(serializedObj));
+    } catch (_) {}
+    return serializedObj;
+  }
+
+  function markTavernItemDeleted(category, rawKey) {
+    if (!category || rawKey === undefined || rawKey === null || String(rawKey) === '') return;
+    const ledger = getTavernDeletedIdsLedger();
+    if (!ledger[category]) ledger[category] = new Set();
+    ledger[category].add(String(rawKey));
+    persistTavernDeletedIdsLedger(ledger);
+  }
+
+  function unmarkTavernItemDeleted(category, rawKey) {
+    if (!category || rawKey === undefined || rawKey === null || String(rawKey) === '') return;
+    const ledger = getTavernDeletedIdsLedger();
+    if (ledger[category] && ledger[category].has(String(rawKey))) {
+      ledger[category].delete(String(rawKey));
+      persistTavernDeletedIdsLedger(ledger);
+    }
+  }
+
+  function isTavernItemDeleted(category, rawKey, ledger) {
+    if (!category || rawKey === undefined || rawKey === null || String(rawKey) === '') return false;
+    const activeLedger = ledger || getTavernDeletedIdsLedger();
+    return Boolean(activeLedger[category] && activeLedger[category].has(String(rawKey)));
+  }
+
   function isDefaultStarterOnlyState(st) {
     if (!st || typeof st !== 'object') return true;
     const cards = Array.isArray(st.cards) ? st.cards : [];
@@ -845,8 +945,9 @@ code, pre {
   }
 
   function getSessionScore(sess) {
-    if (!sess || !Array.isArray(sess.messages)) return { updatedAt: 0, count: 0, summaryScore: 0, lastLen: 0, totalLen: 0 };
+    if (!sess || !Array.isArray(sess.messages)) return { updatedAt: 0, lastUserModifiedAt: 0, count: 0, summaryScore: 0, lastLen: 0, totalLen: 0 };
     const updatedAt = Number(sess.updatedAt || 0);
+    const lastUserModifiedAt = Number(sess.lastUserModifiedAt || 0);
     const count = sess.messages.length;
     let totalLen = 0;
     let summaryScore = 0;
@@ -864,14 +965,21 @@ code, pre {
     });
     const lastM = count > 0 ? sess.messages[count - 1] : null;
     const lastLen = lastM ? String(lastM.mes || (Array.isArray(lastM.swipes) ? lastM.swipes[lastM.swipe_id || 0] : '') || '').length : 0;
-    return { updatedAt, count, summaryScore, lastLen, totalLen };
+    return { updatedAt, lastUserModifiedAt, count, summaryScore, lastLen, totalLen };
   }
 
   function isSessionRicher(candidateSess, baselineSess) {
     const a = getSessionScore(candidateSess);
     const b = getSessionScore(baselineSess);
     if ((a.count > 1) !== (b.count > 1)) {
-      return a.count > 1;
+      const singleSessMod = a.count <= 1 ? a.lastUserModifiedAt : b.lastUserModifiedAt;
+      const multiSessMod = a.count > 1 ? a.lastUserModifiedAt : b.lastUserModifiedAt;
+      if (!singleSessMod || singleSessMod <= multiSessMod) {
+        return a.count > 1;
+      }
+    }
+    if ((a.lastUserModifiedAt > 0 || b.lastUserModifiedAt > 0) && a.lastUserModifiedAt !== b.lastUserModifiedAt) {
+      return a.lastUserModifiedAt > b.lastUserModifiedAt;
     }
     if (a.count !== b.count) {
       return a.count > b.count;
@@ -885,18 +993,34 @@ code, pre {
   }
 
   function syncAllCardSessionsAndArchives() {
+    const delLedger = getTavernDeletedIdsLedger();
     if (!tavernState.chatsByCardId || typeof tavernState.chatsByCardId !== 'object') {
       tavernState.chatsByCardId = {};
     }
     if (!tavernState.chatArchivesByCardId || typeof tavernState.chatArchivesByCardId !== 'object') {
       tavernState.chatArchivesByCardId = {};
     }
+    Object.keys(tavernState.chatsByCardId).forEach(cid => {
+      if (isTavernItemDeleted('cards', cid, delLedger)) {
+        delete tavernState.chatsByCardId[cid];
+      }
+    });
+    Object.keys(tavernState.chatArchivesByCardId).forEach(cid => {
+      if (isTavernItemDeleted('cards', cid, delLedger)) {
+        delete tavernState.chatArchivesByCardId[cid];
+      } else if (Array.isArray(tavernState.chatArchivesByCardId[cid])) {
+        tavernState.chatArchivesByCardId[cid] = tavernState.chatArchivesByCardId[cid].filter(
+          arc => arc && !isTavernItemDeleted('chats', arc.chatId || arc.id, delLedger)
+        );
+      }
+    });
     const allCardIds = new Set([
       ...Object.keys(tavernState.chatsByCardId),
       ...Object.keys(tavernState.chatArchivesByCardId),
       ...((Array.isArray(tavernState.cards) ? tavernState.cards : []).map(c => c && c.id).filter(Boolean))
     ]);
     allCardIds.forEach(cid => {
+      if (isTavernItemDeleted('cards', cid, delLedger)) return;
       const activeSess = tavernState.chatsByCardId[cid];
       if (activeSess) syncSingleSessionMessages(activeSess);
       const archives = tavernState.chatArchivesByCardId[cid];
@@ -954,8 +1078,12 @@ code, pre {
       const nowStamp = Date.now();
       if (activeSessNow && typeof activeSessNow === 'object') {
         activeSessNow.updatedAt = nowStamp;
+        if (hasLoadedTavernStoreOnce) {
+          activeSessNow.lastUserModifiedAt = nowStamp;
+        }
       }
       tavernState.updatedAt = nowStamp;
+      tavernState.deletedIds = serializeTavernDeletedIdsLedger(getTavernDeletedIdsLedger());
       syncAllCardSessionsAndArchives();
       const baseUrl = getTermuxBaseUrl();
       // Never write a default starter-only state to disk if we only have the default starter state
@@ -986,8 +1114,12 @@ code, pre {
           wroteLocal = Boolean(await window.__ephoneAppLocalWriteText('tavern_store.json', serialized));
           if (wroteLocal) {
             hasLoadedFromExternalOrIdb = true;
-            // Free duplicate multi-MB copy from browser IndexedDB once local vault has saved it
-            idbSet(TAVERN_STORE_KEY, '').catch(() => {});
+            // Only clear duplicate IndexedDB copy inside the Android APP container; keep browser IndexedDB intact
+            if (window.EPhoneNativeBridge) {
+              idbSet(TAVERN_STORE_KEY, '').catch(() => {});
+            } else {
+              idbSet(TAVERN_STORE_KEY, serialized).catch(() => {});
+            }
           }
         } catch (_) {}
       }
@@ -1024,6 +1156,9 @@ code, pre {
     const nowStamp = Date.now();
     if (activeSessNow && typeof activeSessNow === 'object') {
       activeSessNow.updatedAt = nowStamp;
+      if (hasLoadedTavernStoreOnce) {
+        activeSessNow.lastUserModifiedAt = nowStamp;
+      }
     }
     tavernState.updatedAt = nowStamp;
     if (saveTimer) {
@@ -1094,7 +1229,8 @@ code, pre {
   function mergeTavernStoreCandidates(candidates) {
     const valid = (Array.isArray(candidates) ? candidates : []).filter(c => c && typeof c === 'object');
     if (valid.length === 0) return null;
-    if (valid.length === 1) return valid[0];
+
+    const delLedger = getTavernDeletedIdsLedger(...valid);
 
     const sorted = valid.slice().sort((a, b) => {
       const sa = scoreWholeTavernState(a);
@@ -1107,6 +1243,7 @@ code, pre {
     });
 
     const merged = Object.assign({}, sorted[0]);
+    merged.deletedIds = serializeTavernDeletedIdsLedger(delLedger);
     const cardMap = new Map();
     const chatsByCardId = {};
     const chatArchivesByCardId = {};
@@ -1125,12 +1262,14 @@ code, pre {
         merged.uiSettings = Object.assign({}, merged.uiSettings || {}, cand.uiSettings);
       }
       if (cand.apiConfig && typeof cand.apiConfig === 'object') {
-        const prevPresets = Array.isArray(merged.apiConfig?.savedPresets) ? merged.apiConfig.savedPresets : [];
-        const candPresets = Array.isArray(cand.apiConfig?.savedPresets) ? cand.apiConfig.savedPresets : [];
+        const prevPresets = (Array.isArray(merged.apiConfig?.savedPresets) ? merged.apiConfig.savedPresets : []).filter(
+          sp => sp && !isTavernItemDeleted('apiPresets', sp.id, delLedger)
+        );
+        const candPresets = (Array.isArray(cand.apiConfig?.savedPresets) ? cand.apiConfig.savedPresets : []).filter(
+          sp => sp && !isTavernItemDeleted('apiPresets', sp.id, delLedger)
+        );
         merged.apiConfig = Object.assign({}, merged.apiConfig || {}, cand.apiConfig);
-        if (candPresets.length < prevPresets.length) {
-          merged.apiConfig.savedPresets = prevPresets;
-        }
+        merged.apiConfig.savedPresets = candPresets.length < prevPresets.length ? prevPresets : candPresets;
       }
       if (cand.background && typeof cand.background === 'object') {
         const prevGal = Array.isArray(merged.background?.gallery) ? merged.background.gallery : [];
@@ -1147,20 +1286,28 @@ code, pre {
       if (Array.isArray(cand.cards)) {
         cand.cards.forEach(c => {
           if (!c || typeof c !== 'object' || !c.id) return;
+          if (isTavernItemDeleted('cards', c.id, delLedger)) return;
           if (!cardMap.has(c.id)) {
-            cardMap.set(c.id, Object.assign({}, c));
+            const cardCopy = Object.assign({}, c);
+            if (Array.isArray(cardCopy.regexScripts)) {
+              cardCopy.regexScripts = cardCopy.regexScripts.filter(r => r && !isTavernItemDeleted('regexes', r.id || r.scriptName, delLedger));
+            }
+            if (Array.isArray(cardCopy.helperScripts)) {
+              cardCopy.helperScripts = cardCopy.helperScripts.filter(s => s && !isTavernItemDeleted('plugins', s.id || s.name, delLedger));
+            }
+            cardMap.set(c.id, cardCopy);
           } else {
             const existing = cardMap.get(c.id);
             if ((!existing.avatar || existing.avatar === DEFAULT_AVATAR_SVG) && c.avatar && c.avatar !== DEFAULT_AVATAR_SVG) {
               existing.avatar = c.avatar;
             }
             if ((!Array.isArray(existing.regexScripts) || existing.regexScripts.length === 0) && Array.isArray(c.regexScripts) && c.regexScripts.length > 0) {
-              existing.regexScripts = c.regexScripts;
+              existing.regexScripts = c.regexScripts.filter(r => r && !isTavernItemDeleted('regexes', r.id || r.scriptName, delLedger));
             }
             if ((!Array.isArray(existing.helperScripts) || existing.helperScripts.length === 0) && Array.isArray(c.helperScripts) && c.helperScripts.length > 0) {
-              existing.helperScripts = c.helperScripts;
+              existing.helperScripts = c.helperScripts.filter(s => s && !isTavernItemDeleted('plugins', s.id || s.name, delLedger));
             }
-            if (!existing.worldBookId && c.worldBookId) {
+            if (!existing.worldBookId && c.worldBookId && !isTavernItemDeleted('worldBooks', c.worldBookId, delLedger)) {
               existing.worldBookId = c.worldBookId;
             }
           }
@@ -1170,6 +1317,8 @@ code, pre {
       if (cand.chatsByCardId && typeof cand.chatsByCardId === 'object') {
         Object.entries(cand.chatsByCardId).forEach(([cid, sess]) => {
           if (!sess || typeof sess !== 'object') return;
+          if (isTavernItemDeleted('cards', cid, delLedger)) return;
+          if (isTavernItemDeleted('chats', sess.chatId || sess.id, delLedger)) return;
           syncSingleSessionMessages(sess);
           if (!chatsByCardId[cid] || isSessionRicher(sess, chatsByCardId[cid])) {
             chatsByCardId[cid] = sess;
@@ -1180,11 +1329,13 @@ code, pre {
       if (cand.chatArchivesByCardId && typeof cand.chatArchivesByCardId === 'object') {
         Object.entries(cand.chatArchivesByCardId).forEach(([cid, arr]) => {
           if (!Array.isArray(arr)) return;
+          if (isTavernItemDeleted('cards', cid, delLedger)) return;
           if (!chatArchivesByCardId[cid]) chatArchivesByCardId[cid] = [];
           arr.forEach(arc => {
             if (!arc || typeof arc !== 'object') return;
-            syncSingleSessionMessages(arc);
             const arcId = arc.chatId || arc.id || '';
+            if (arcId && isTavernItemDeleted('chats', arcId, delLedger)) return;
+            syncSingleSessionMessages(arc);
             const existingIdx = arcId
               ? chatArchivesByCardId[cid].findIndex(x => x && (x.chatId === arcId || x.id === arcId))
               : -1;
@@ -1202,9 +1353,16 @@ code, pre {
           if (!wb || typeof wb !== 'object') return;
           const key = wb.id || wb.name;
           if (!key) return;
+          if (isTavernItemDeleted('worldBooks', wb.id, delLedger) || isTavernItemDeleted('worldBooks', wb.name, delLedger)) return;
+          const wbCopy = Object.assign({}, wb);
+          if (Array.isArray(wbCopy.entries)) {
+            wbCopy.entries = wbCopy.entries.filter(
+              e => e && !isTavernItemDeleted('worldEntries', `${wbCopy.id}::${e.uid}`, delLedger) && !isTavernItemDeleted('worldEntries', `${wbCopy.name}::${e.uid}`, delLedger)
+            );
+          }
           const prev = wbMap.get(key);
-          if (!prev || (Array.isArray(wb.entries) && wb.entries.length > (Array.isArray(prev.entries) ? prev.entries.length : 0))) {
-            wbMap.set(key, wb);
+          if (!prev || (Array.isArray(wbCopy.entries) && wbCopy.entries.length > (Array.isArray(prev.entries) ? prev.entries.length : 0))) {
+            wbMap.set(key, wbCopy);
           }
         });
       }
@@ -1214,6 +1372,7 @@ code, pre {
           if (!p || typeof p !== 'object') return;
           const key = p.id || p.name;
           if (!key) return;
+          if (isTavernItemDeleted('presets', p.id, delLedger) || isTavernItemDeleted('presets', p.name, delLedger)) return;
           if (!presetMap.has(key)) {
             presetMap.set(key, p);
           }
@@ -1224,14 +1383,16 @@ code, pre {
       candRx.forEach(rx => {
         if (!rx || typeof rx !== 'object') return;
         const key = rx.id || rx.scriptName || rx.findRegex;
-        if (key && !regexMap.has(key)) regexMap.set(key, rx);
+        if (!key || isTavernItemDeleted('regexes', rx.id, delLedger) || isTavernItemDeleted('regexes', rx.scriptName, delLedger)) return;
+        if (!regexMap.has(key)) regexMap.set(key, rx);
       });
 
       if (Array.isArray(cand.personas)) {
         cand.personas.forEach(p => {
           if (!p || typeof p !== 'object') return;
           const key = p.id || p.name;
-          if (key && !personaMap.has(key)) personaMap.set(key, p);
+          if (!key || isTavernItemDeleted('personas', p.id, delLedger)) return;
+          if (!personaMap.has(key)) personaMap.set(key, p);
         });
       }
 
@@ -1247,7 +1408,8 @@ code, pre {
         cand.plugins.forEach(pl => {
           if (!pl || typeof pl !== 'object') return;
           const key = pl.id || pl.name;
-          if (key && !pluginMap.has(key)) pluginMap.set(key, pl);
+          if (!key || isTavernItemDeleted('plugins', pl.id, delLedger) || isTavernItemDeleted('plugins', pl.name, delLedger)) return;
+          if (!pluginMap.has(key)) pluginMap.set(key, pl);
         });
       }
     }
@@ -1326,13 +1488,7 @@ code, pre {
           loadedCandidates.push(Object.assign({}, tavernState));
         }
 
-        const extractRawUpdatedAt = (str) => {
-          if (!str || typeof str !== 'string') return 0;
-          const m = /"updatedAt"\s*:\s*([0-9]+)/.exec(str);
-          return m ? Number(m[1]) : 0;
-        };
-
-        // 1. Read APP built-in EPhoneVault/tavern_store.json first (instant local read, no network delay)
+        // 1. Read APP built-in EPhoneVault/tavern_store.json and browser IndexedDB, merging both so no undeleted card or chat is ever skipped
         if (typeof window.__ephoneAppLocalReadText === 'function') {
           try {
             const txt = await window.__ephoneAppLocalReadText('tavern_store.json');
@@ -1346,19 +1502,16 @@ code, pre {
           } catch (_) {}
         }
 
-        // Only read browser IndexedDB if EPhoneVault/tavern_store.json had no non-starter data
-        if (!loadedCandidates.some(c => c && !isDefaultStarterOnlyState(c))) {
-          try {
-            const rawIdb = await idbGet(TAVERN_STORE_KEY);
-            if (rawIdb) {
-              const parsedIdb = typeof rawIdb === 'string' ? JSON.parse(rawIdb) : rawIdb;
-              if (parsedIdb && typeof parsedIdb === 'object') {
-                loadedCandidates.push(parsedIdb);
-                hasLoadedFromExternalOrIdb = true;
-              }
+        try {
+          const rawIdb = await idbGet(TAVERN_STORE_KEY);
+          if (rawIdb) {
+            const parsedIdb = typeof rawIdb === 'string' ? (rawIdb.trim().startsWith('{') ? JSON.parse(rawIdb) : null) : rawIdb;
+            if (parsedIdb && typeof parsedIdb === 'object') {
+              loadedCandidates.push(parsedIdb);
+              hasLoadedFromExternalOrIdb = true;
             }
-          } catch (_) {}
-        }
+          }
+        } catch (_) {}
 
         let recoveredFromFallback = false;
 
@@ -23416,11 +23569,14 @@ function buildFallbackCodeFromItem(drinkObj) {
           if (card && Array.isArray(card.helperScripts)) {
             card.helperScripts = card.helperScripts.filter(s => s && s.id !== sid);
           }
+          markTavernItemDeleted('plugins', sid);
         } else {
           const targetP = (tavernState.plugins || []).find(s => s && s.id === sid);
           if (isPinyinImePlugin(targetP)) {
             cleanupPinyinImeDom();
           }
+          markTavernItemDeleted('plugins', sid);
+          if (targetP && targetP.name) markTavernItemDeleted('plugins', targetP.name);
           tavernState.plugins = (tavernState.plugins || []).filter(s => s && s.id !== sid);
         }
         if (uiRuntime.editingJsrScriptId === sid) uiRuntime.editingJsrScriptId = null;
@@ -24201,8 +24357,10 @@ function buildFallbackCodeFromItem(drinkObj) {
             const activeSwipeIdx = Math.max(0, Number(newLastMsg.swipe_id || 0));
             syncSwipeInfoToMessage(newLastMsg, activeSwipeIdx);
           }
+          sess.updatedAt = Date.now();
+          sess.lastUserModifiedAt = sess.updatedAt;
           uiRuntime.openExtraMenuMesId = null;
-          await saveTavernStore();
+          await saveTavernStore(true);
           renderTavernChatFloors(sess.messages.length <= 1);
           await tavernEventSource.emit(TAVERN_EVENT_TYPES.MESSAGE_DELETED, sess.messages.length);
           showTavernToast('已删除楼层');
@@ -24391,7 +24549,11 @@ function buildFallbackCodeFromItem(drinkObj) {
         }
         const confirmed = await callGenericPopupShim('确定要删除当前选中的预设吗？删除后无法恢复。', 2);
         if (!confirmed) return;
-        tavernState.presets = tavernState.presets.filter(p => p.id !== tavernState.activePresetId);
+        const delPresetId = tavernState.activePresetId;
+        const delPresetObj = (tavernState.presets || []).find(p => p && p.id === delPresetId);
+        markTavernItemDeleted('presets', delPresetId);
+        if (delPresetObj && delPresetObj.name) markTavernItemDeleted('presets', delPresetObj.name);
+        tavernState.presets = tavernState.presets.filter(p => p.id !== delPresetId);
         tavernState.activePresetId = tavernState.presets[0].id;
         await saveTavernStore(true);
         refreshOpenDrawerOnly();
@@ -24640,6 +24802,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         }
         const confirmed = await callGenericPopupShim('确定要删除该内置API预设吗？', 2);
         if (!confirmed) return;
+        markTavernItemDeleted('apiPresets', curId);
         tavernState.apiConfig.savedPresets = (tavernState.apiConfig.savedPresets || []).filter(x => x.id !== curId);
         tavernState.apiConfig.activeSavedPresetId = '';
         await saveTavernStore(true);
@@ -24811,8 +24974,11 @@ function buildFallbackCodeFromItem(drinkObj) {
         const confirmed = await callGenericPopupShim('确定要删除该世界书吗？删除后无法恢复。', 2);
         if (!confirmed) return;
         const wbId = actionEl.getAttribute('data-wb-id');
+        const targetWb = (tavernState.worldBooks || []).find(b => b && b.id === wbId);
+        markTavernItemDeleted('worldBooks', wbId);
+        if (targetWb && targetWb.name) markTavernItemDeleted('worldBooks', targetWb.name);
         tavernState.worldBooks = (tavernState.worldBooks || []).filter(b => b.id !== wbId);
-        await saveTavernStore();
+        await saveTavernStore(true);
         refreshOpenDrawerOnly();
         return;
       }
@@ -24944,8 +25110,10 @@ function buildFallbackCodeFromItem(drinkObj) {
         const uid = actionEl.getAttribute('data-uid');
         const wb = (tavernState.worldBooks || []).find(b => b.id === wbId);
         if (wb && Array.isArray(wb.entries)) {
+          markTavernItemDeleted('worldEntries', `${wbId}::${uid}`);
+          if (wb.name) markTavernItemDeleted('worldEntries', `${wb.name}::${uid}`);
           wb.entries = wb.entries.filter(e => String(e.uid) !== String(uid));
-          await saveTavernStore();
+          await saveTavernStore(true);
           refreshOpenDrawerOnly();
         }
         return;
@@ -25018,8 +25186,9 @@ function buildFallbackCodeFromItem(drinkObj) {
       }
       if (action === 'del-qr-item') {
         const qid = actionEl.getAttribute('data-qr-id');
+        markTavernItemDeleted('quickReplies', qid);
         tavernState.quickReplies = (tavernState.quickReplies || []).filter(x => x.id !== qid);
-        await saveTavernStore();
+        await saveTavernStore(true);
         updateQuickReplyBarOnly();
         refreshOpenDrawerOnly();
         return;
@@ -25380,17 +25549,24 @@ function buildFallbackCodeFromItem(drinkObj) {
         const scope = actionEl.getAttribute('data-scope');
         const card = getActiveCard();
         const preset = getActivePreset();
+        markTavernItemDeleted('regexes', rxId);
         if (scope === 'card' && card) {
+          const targetRx = (card.regexScripts || []).find(r => r && r.id === rxId);
+          if (targetRx && targetRx.scriptName) markTavernItemDeleted('regexes', targetRx.scriptName);
           card.regexScripts = (card.regexScripts || []).filter(r => r.id !== rxId);
         } else if (scope === 'preset' && preset) {
+          const targetRx = (preset.regexScripts || []).find(r => r && r.id === rxId);
+          if (targetRx && targetRx.scriptName) markTavernItemDeleted('regexes', targetRx.scriptName);
           preset.regexScripts = (preset.regexScripts || []).filter(r => r.id !== rxId);
         } else {
+          const targetRx = (tavernState.globalRegexScripts || []).find(r => r && r.id === rxId);
+          if (targetRx && targetRx.scriptName) markTavernItemDeleted('regexes', targetRx.scriptName);
           tavernState.globalRegexScripts = (tavernState.globalRegexScripts || []).filter(r => r.id !== rxId);
         }
         if (uiRuntime.editingRegexId === rxId) {
           uiRuntime.editingRegexId = null;
         }
-        await saveTavernStore();
+        await saveTavernStore(true);
         refreshOpenDrawerOnly();
         renderTavernChatFloors(false);
         showTavernToast('已删除正则脚本');
@@ -25472,8 +25648,10 @@ function buildFallbackCodeFromItem(drinkObj) {
         if (isStPromptTemplatePlugin(targetP) && tavernState.extensionSettings) {
           tavernState.extensionSettings._uninstalledStPromptTemplate = true;
         }
+        markTavernItemDeleted('plugins', pid);
+        if (targetP && targetP.name) markTavernItemDeleted('plugins', targetP.name);
         tavernState.plugins = (tavernState.plugins || []).filter(x => x.id !== pid);
-        await saveTavernStore();
+        await saveTavernStore(true);
         refreshOpenDrawerOnly();
         return;
       }
@@ -25705,9 +25883,10 @@ function buildFallbackCodeFromItem(drinkObj) {
         const confirmed = await callGenericPopupShim('确定要删除当前玩家人设吗？删除后无法恢复。', 2);
         if (!confirmed) return;
         const activeP = getActivePersona();
+        if (activeP && activeP.id) markTavernItemDeleted('personas', activeP.id);
         tavernState.personas = tavernState.personas.filter(p => p.id !== activeP.id);
         tavernState.activePersonaId = tavernState.personas[0].id;
-        await saveTavernStore();
+        await saveTavernStore(true);
         refreshOpenDrawerOnly();
         return;
       }
@@ -25786,15 +25965,24 @@ function buildFallbackCodeFromItem(drinkObj) {
         const confirmed = await callGenericPopupShim('确定要删除该角色卡及关联会话吗？删除后无法恢复。', 2);
         if (!confirmed) return;
         const targetCard = (tavernState.cards || []).find(c => c && c.id === cid);
+        markTavernItemDeleted('cards', cid);
         const mediaRefsToClean = [];
         if (targetCard && typeof targetCard.avatar === 'string' && targetCard.avatar.startsWith('vault://')) {
           mediaRefsToClean.push(targetCard.avatar);
         }
         tavernState.cards = tavernState.cards.filter(c => c.id !== cid);
         if (tavernState.chatsByCardId && cid in tavernState.chatsByCardId) {
+          const delSess = tavernState.chatsByCardId[cid];
+          if (delSess && (delSess.chatId || delSess.id)) markTavernItemDeleted('chats', delSess.chatId || delSess.id);
           delete tavernState.chatsByCardId[cid];
         }
         if (tavernState.chatArchivesByCardId && cid in tavernState.chatArchivesByCardId) {
+          const delArcs = tavernState.chatArchivesByCardId[cid];
+          if (Array.isArray(delArcs)) {
+            delArcs.forEach(a => {
+              if (a && (a.chatId || a.id)) markTavernItemDeleted('chats', a.chatId || a.id);
+            });
+          }
           delete tavernState.chatArchivesByCardId[cid];
         }
         if (tavernState.activeCardId === cid) {
@@ -25970,12 +26158,13 @@ function buildFallbackCodeFromItem(drinkObj) {
         if (archives.length <= 1) return;
         const confirmed = await callGenericPopupShim('确定要删除该聊天分支存档吗？删除后无法恢复。', 2);
         if (!confirmed) return;
+        markTavernItemDeleted('chats', chatId);
         archives = archives.filter(a => a.chatId !== chatId);
         tavernState.chatArchivesByCardId[card.id] = archives;
         if (tavernState.chatsByCardId[card.id]?.chatId === chatId) {
           tavernState.chatsByCardId[card.id] = archives[0];
         }
-        await saveTavernStore();
+        await saveTavernStore(true);
         refreshOpenDrawerOnly();
         renderTavernChatFloors(false);
         const curSessAfterDel = getActiveChatSession();
@@ -27370,9 +27559,18 @@ function buildFallbackCodeFromItem(drinkObj) {
     injectTavernShellCss();
     setupSillyTavernGlobalBridge();
     setupTavernScreenVisibilityObserver();
-    await loadTavernStore();
     syncBuiltInD100Pool(false);
-    // Do NOT render Tavern floors, iframes, or card helper scripts until the user actually opens the Tavern screen
+    // In the Android APP container, defer loading the heavy tavern_store.json on cold boot unless Tavern is currently open,
+    // preventing Tavern JSON parsing from colliding with main phone Dexie database initialization
+    if (isTavernActive() || !window.EPhoneNativeBridge) {
+      await loadTavernStore();
+    } else {
+      setTimeout(() => {
+        if (!hasLoadedTavernStoreOnce && !inflightTavernLoadPromise) {
+          loadTavernStore().catch(() => {});
+        }
+      }, 3200);
+    }
     if (isTavernActive()) {
       hasRenderedTavernOnOpen = true;
       renderTavernShell();

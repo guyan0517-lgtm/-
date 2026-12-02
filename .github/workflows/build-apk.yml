@@ -844,7 +844,7 @@ jobs:
                           fos.flush();
                       }
                       return true;
-                  } catch (Exception e) {
+                  } catch (Throwable e) {
                       return false;
                   }
               }
@@ -861,12 +861,18 @@ jobs:
                       File outFile = new File(hotDir, cleanRel);
                       File parent = outFile.getParentFile();
                       if (parent != null && !parent.exists()) parent.mkdirs();
-                      try (FileOutputStream fos = new FileOutputStream(outFile)) {
-                          fos.write(content.getBytes(StandardCharsets.UTF_8));
-                          fos.flush();
+                      try (FileOutputStream fos = new FileOutputStream(outFile);
+                           java.io.OutputStreamWriter writer = new java.io.OutputStreamWriter(fos, StandardCharsets.UTF_8)) {
+                          int len = content.length();
+                          int chunkSize = 32768;
+                          for (int offset = 0; offset < len; offset += chunkSize) {
+                              int count = Math.min(chunkSize, len - offset);
+                              writer.write(content, offset, count);
+                          }
+                          writer.flush();
                       }
                       return true;
-                  } catch (Exception e) {
+                  } catch (Throwable e) {
                       return false;
                   }
               }
@@ -882,10 +888,10 @@ jobs:
                                   MainActivity.this.bridge.getWebView().clearCache(true);
                               }
                               MainActivity.this.bridge.setServerBasePath(hotDir.getAbsolutePath());
-                          } catch (Exception ignored) {}
+                          } catch (Throwable ignored) {}
                       });
                       return true;
-                  } catch (Exception e) {
+                  } catch (Throwable e) {
                       return false;
                   }
               }
@@ -1071,12 +1077,18 @@ jobs:
                           if (f == null || content == null) return false;
                           File parent = f.getParentFile();
                           if (parent != null && !parent.exists()) parent.mkdirs();
-                          try (FileOutputStream fos = new FileOutputStream(f)) {
-                              fos.write(content.getBytes(StandardCharsets.UTF_8));
-                              fos.flush();
+                          try (FileOutputStream fos = new FileOutputStream(f);
+                               java.io.OutputStreamWriter writer = new java.io.OutputStreamWriter(fos, StandardCharsets.UTF_8)) {
+                              int len = content.length();
+                              int chunkSize = 32768;
+                              for (int offset = 0; offset < len; offset += chunkSize) {
+                                  int count = Math.min(chunkSize, len - offset);
+                                  writer.write(content, offset, count);
+                              }
+                              writer.flush();
                           }
                           return true;
-                      } catch (Exception e) {
+                      } catch (Throwable e) {
                           return false;
                       }
                   }
