@@ -119,7 +119,8 @@ app.post('/api/merge-pdf', async (req, res) => {
   }
 });
 
-const MASHU_VAULT_DIR = path.join(__dirname, 'EPhoneVault');
+const RUNTIME_VAULT_BASE = __dirname === '/app/applet' ? os.tmpdir() : __dirname;
+const MASHU_VAULT_DIR = path.join(RUNTIME_VAULT_BASE, 'EPhoneVault');
 const MASHU_STICKERS_FILE = path.join(MASHU_VAULT_DIR, 'mashu-stickers.json');
 const MASHU_ROOT_STICKERS_FILE = path.join(__dirname, 'mashu-stickers.json');
 const MASHU_PUBLIC_DIR = path.join(__dirname, 'public');
@@ -131,9 +132,6 @@ const MASHU_GLOBAL_CLOUD_TOPIC = 'ephone_mashu_cloud_stickers_sync_prod_v1';
 try {
   if (!fs.existsSync(MASHU_STICKER_FILES_DIR)) {
     fs.mkdirSync(MASHU_STICKER_FILES_DIR, { recursive: true });
-  }
-  if (!fs.existsSync(MASHU_PUBLIC_ASSETS_DIR)) {
-    fs.mkdirSync(MASHU_PUBLIC_ASSETS_DIR, { recursive: true });
   }
 } catch (_) {}
 app.use('/api/mashu-sticker-files', express.static(MASHU_STICKER_FILES_DIR));
@@ -871,7 +869,7 @@ app.post('/api/webdav-proxy', async (req, res) => {
   }
 });
 
-const LOCAL_VAULT_ROOT = path.join(__dirname, 'EPhoneVault');
+const LOCAL_VAULT_ROOT = path.join(RUNTIME_VAULT_BASE, 'EPhoneVault');
 const LOCAL_VAULT_MEDIA_DIR = path.join(LOCAL_VAULT_ROOT, 'media');
 const VAULT_MAGIC_HEADER = Buffer.from('EPHVAULT', 'ascii');
 
@@ -2110,7 +2108,7 @@ app.post('/api/proxy', async (req, res) => {
 });
 
 // Peer communication hub and offline mailbox
-const MAILBOX_STORE_PATH = path.join(__dirname, '.peer-mailbox-store.json');
+const MAILBOX_STORE_PATH = path.join(RUNTIME_VAULT_BASE, '.peer-mailbox-store.json');
 const peerClients = new Map();
 const peerMailboxes = new Map();
 const peerProfiles = new Map();
@@ -2784,7 +2782,6 @@ function loadQqBotConfig() {
     }
   } catch (_) {}
   const def = getDefaultQqBotConfig();
-  saveQqBotConfig(def);
   return def;
 }
 

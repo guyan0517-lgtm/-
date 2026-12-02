@@ -2564,7 +2564,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v33.7</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v33.8</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -114683,16 +114683,19 @@ ${specificRules}`;
                     }
                   } catch (_) {}
                 }
-                const wroteIdb = await appFallbackIdbSet(cleanRel, str);
-                return wrotePrimary || wroteIdb;
+                if (wrotePrimary) {
+                  appFallbackIdbDelete(cleanRel).catch(() => {});
+                  return true;
+                }
+                return await appFallbackIdbSet(cleanRel, str);
               };
 
               const appLocalReadText = async (relPath) => {
-                const candidates = [];
+                const cleanRel = String(relPath || "").replace(/^\/+/, "");
                 if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.vaultReadText === "function") {
                   try {
                     const txt = window.EPhoneNativeBridge.vaultReadText(relPath);
-                    if (typeof txt === "string" && txt.length > 0) candidates.push(txt);
+                    if (typeof txt === "string" && txt.length > 0) return txt;
                   } catch (_) {}
                 }
                 try {
@@ -114703,27 +114706,15 @@ ${specificRules}`;
                       const fHandle = await dHandle.getFileHandle(name, { create: false });
                       const file = await fHandle.getFile();
                       const opfsTxt = await file.text();
-                      if (typeof opfsTxt === "string" && opfsTxt.length > 0) candidates.push(opfsTxt);
+                      if (typeof opfsTxt === "string" && opfsTxt.length > 0) return opfsTxt;
                     }
                   }
                 } catch (_) {}
                 try {
-                  const idbTxt = await appFallbackIdbGet(String(relPath || "").replace(/^\/+/, ""));
-                  if (typeof idbTxt === "string" && idbTxt.length > 0) candidates.push(idbTxt);
+                  const idbTxt = await appFallbackIdbGet(cleanRel);
+                  if (typeof idbTxt === "string" && idbTxt.length > 0) return idbTxt;
                 } catch (_) {}
-                if (candidates.length === 0) return null;
-                if (candidates.length === 1) return candidates[0];
-                let bestTxt = candidates[0];
-                let bestTs = 0;
-                for (const c of candidates) {
-                  const m = /"updatedAt"\s*:\s*([0-9]+)/.exec(c);
-                  const ts = m ? Number(m[1]) : 0;
-                  if (ts > bestTs) {
-                    bestTs = ts;
-                    bestTxt = c;
-                  }
-                }
-                return bestTxt;
+                return null;
               };
               window.__ephoneAppLocalWriteText = appLocalWriteText;
               window.__ephoneAppLocalReadText = appLocalReadText;
@@ -114734,7 +114725,10 @@ ${specificRules}`;
                 const bytes = uint8Bytes instanceof Uint8Array ? uint8Bytes : new Uint8Array(uint8Bytes || 0);
                 if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.vaultWriteBase64 === "function") {
                   try {
-                    if (window.EPhoneNativeBridge.vaultWriteBase64(cleanRel, uint8ToB64(bytes))) return true;
+                    if (window.EPhoneNativeBridge.vaultWriteBase64(cleanRel, uint8ToB64(bytes))) {
+                      appFallbackIdbDelete(cleanRel).catch(() => {});
+                      return true;
+                    }
                   } catch (_) {}
                 }
                 try {
@@ -114747,6 +114741,7 @@ ${specificRules}`;
                         const w = await fHandle.createWritable();
                         await w.write(bytes);
                         await w.close();
+                        appFallbackIdbDelete(cleanRel).catch(() => {});
                         return true;
                       }
                     }
@@ -141358,7 +141353,19 @@ ${specificRules}`;
                   const candidates = [];
                   let termuxFound = false;
 
+                  const hasRealUserTavernData = (st) => {
+                    if (!st || typeof st !== "object") return false;
+                    if (Array.isArray(st.cards) && st.cards.some(c => c && c.id && c.id !== "card_default_starter")) return true;
+                    if (st.chatsByCardId && typeof st.chatsByCardId === "object") {
+                      for (const s of Object.values(st.chatsByCardId)) {
+                        if (s && Array.isArray(s.messages) && s.messages.length > 1) return true;
+                      }
+                    }
+                    return false;
+                  };
+
                   // 1. 直接扫描 Termux 中的 tavern_store.json
+                  let termuxStoreHasRealData = false;
                   setVaultInfoText("正在连接并扫描 Termux 中的酒馆档案 tavern_store.json...");
                   for (const tUrl of [baseUrl + "/tavern_store.json", "http://127.0.0.1:8765/tavern_store.json"]) {
                     let timerId = null;
@@ -141374,6 +141381,9 @@ ${specificRules}`;
                           const parsed = JSON.parse(txt);
                           if (parsed && typeof parsed === "object") {
                             candidates.push(parsed);
+                            if (hasRealUserTavernData(parsed)) {
+                              termuxStoreHasRealData = true;
+                            }
                             break;
                           }
                         }
@@ -141383,34 +141393,41 @@ ${specificRules}`;
                     }
                   }
 
-                  // 2. 扫描 Termux 中的 backup.json 内嵌的 tavernStateBackup
-                  setVaultInfoText("正在扫描 Termux 备份包中的酒馆历史存档...");
-                  for (const bUrl of [baseUrl + "/backup.json", "http://127.0.0.1:8765/backup.json"]) {
-                    let timerId = null;
-                    try {
-                      const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-                      timerId = ctrl ? setTimeout(() => ctrl.abort(), 4500) : null;
-                      const bRes = await rawFetch(bUrl, { method: "GET", cache: "no-store", signal: ctrl ? ctrl.signal : undefined });
-                      if (timerId) clearTimeout(timerId);
-                      if (bRes && bRes.ok) {
-                        termuxFound = true;
-                        const bTxt = await bRes.text();
-                        if (bTxt && bTxt.includes('"tavernStateBackup"')) {
-                          const parsedBk = JSON.parse(bTxt);
-                          const tb = parsedBk && (parsedBk.tavernStateBackup || (parsedBk.data && parsedBk.data.tavernStateBackup));
-                          if (tb && typeof tb === "object") {
-                            candidates.push(tb);
-                            break;
+                  // 2. 仅当 Termux 的 tavern_store.json 未找到真实角色卡时，才扫描 Termux 的 backup.json，避免重复解析百兆总备份导致内存飙升
+                  if (!termuxStoreHasRealData) {
+                    setVaultInfoText("正在扫描 Termux 备份包中的酒馆历史存档...");
+                    for (const bUrl of [baseUrl + "/backup.json", "http://127.0.0.1:8765/backup.json"]) {
+                      let timerId = null;
+                      try {
+                        const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+                        timerId = ctrl ? setTimeout(() => ctrl.abort(), 4500) : null;
+                        const bRes = await rawFetch(bUrl, { method: "GET", cache: "no-store", signal: ctrl ? ctrl.signal : undefined });
+                        if (timerId) clearTimeout(timerId);
+                        if (bRes && bRes.ok) {
+                          termuxFound = true;
+                          const bTxt = await bRes.text();
+                          if (bTxt && bTxt.includes('"tavernStateBackup"')) {
+                            const parsedBk = JSON.parse(bTxt);
+                            const tb = parsedBk && (parsedBk.tavernStateBackup || (parsedBk.data && parsedBk.data.tavernStateBackup));
+                            if (parsedBk) {
+                              delete parsedBk.tables;
+                              delete parsedBk.data;
+                            }
+                            if (tb && typeof tb === "object") {
+                              candidates.push(tb);
+                              break;
+                            }
                           }
                         }
+                      } catch (_) {
+                        if (timerId) clearTimeout(timerId);
                       }
-                    } catch (_) {
-                      if (timerId) clearTimeout(timerId);
                     }
                   }
 
-                  // 3. 扫描 APP 本地 EPhoneVault/tavern_store.json 与 EPhoneVault/backup.json
+                  // 3. 扫描 APP 本地 EPhoneVault/tavern_store.json，仅在缺少真实角色卡时才扫描本地 backup.json
                   setVaultInfoText("正在扫描 APP 本地目录 EPhoneVault 中的酒馆数据...");
+                  let localStoreHasRealData = false;
                   if (typeof window.__ephoneAppLocalReadText === "function") {
                     try {
                       const localTavernTxt = await window.__ephoneAppLocalReadText("tavern_store.json");
@@ -141418,22 +141435,31 @@ ${specificRules}`;
                         const parsedLocal = JSON.parse(localTavernTxt);
                         if (parsedLocal && typeof parsedLocal === "object") {
                           candidates.push(parsedLocal);
+                          if (hasRealUserTavernData(parsedLocal)) {
+                            localStoreHasRealData = true;
+                          }
                         }
                       }
                     } catch (_) {}
-                    try {
-                      const localBkTxt = await window.__ephoneAppLocalReadText("backup.json");
-                      if (localBkTxt && String(localBkTxt).includes('"tavernStateBackup"')) {
-                        const parsedLocalBk = JSON.parse(localBkTxt);
-                        const tbLocal = parsedLocalBk && (parsedLocalBk.tavernStateBackup || (parsedLocalBk.data && parsedLocalBk.data.tavernStateBackup));
-                        if (tbLocal && typeof tbLocal === "object") {
-                          candidates.push(tbLocal);
+                    if (!localStoreHasRealData && !termuxStoreHasRealData) {
+                      try {
+                        const localBkTxt = await window.__ephoneAppLocalReadText("backup.json");
+                        if (localBkTxt && String(localBkTxt).includes('"tavernStateBackup"')) {
+                          const parsedLocalBk = JSON.parse(localBkTxt);
+                          const tbLocal = parsedLocalBk && (parsedLocalBk.tavernStateBackup || (parsedLocalBk.data && parsedLocalBk.data.tavernStateBackup));
+                          if (parsedLocalBk) {
+                            delete parsedLocalBk.tables;
+                            delete parsedLocalBk.data;
+                          }
+                          if (tbLocal && typeof tbLocal === "object") {
+                            candidates.push(tbLocal);
+                          }
                         }
-                      }
-                    } catch (_) {}
+                      } catch (_) {}
+                    }
                   }
 
-                  // 4. 扫描当前内存与 IndexedDB 中的酒馆状态
+                  // 4. 合并当前内存中的酒馆状态
                   if (typeof window.getTavernStateForFullBackup === "function") {
                     try {
                       const curTavern = await window.getTavernStateForFullBackup();
@@ -141446,6 +141472,7 @@ ${specificRules}`;
                   const mergedTavern = typeof window.mergeTavernStoreCandidates === "function"
                     ? window.mergeTavernStoreCandidates(candidates)
                     : (candidates[0] || null);
+                  candidates.length = 0;
 
                   if (!mergedTavern || typeof mergedTavern !== "object") {
                     const emptyMsg = termuxFound
@@ -141525,9 +141552,6 @@ ${specificRules}`;
                   setVaultInfoText("正在写入并刷新酒馆角色卡与对话楼层...");
                   if (typeof window.restoreTavernStateFromFullBackup === "function") {
                     await window.restoreTavernStateFromFullBackup(mergedTavern, true);
-                  }
-                  if (typeof window.reloadTavernStoreAndRender === "function") {
-                    await window.reloadTavernStoreAndRender();
                   }
                   refreshAllVaultImagesAfterTermuxConnected();
 
