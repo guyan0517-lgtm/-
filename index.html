@@ -53,7 +53,7 @@
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?v=33.7" defer></script>
+    <script src="game-hall.js?v=33.1" defer></script>
     <script src="forum.js" defer></script>
     <script src="lovers-space.js" defer></script>
     <script src="taobao.js" defer></script>
@@ -2292,10 +2292,12 @@
                   <button type="button" class="moe-btn-secondary" id="local-vault-connect-btn" style="font-size: 12px; padding: 6px 0;">连接</button>
                   <button type="button" class="moe-btn-secondary" id="local-vault-offload-btn" style="font-size: 12px; padding: 6px 0;">分离</button>
                   <button type="button" class="moe-btn-secondary" id="local-vault-transfer-btn" style="font-size: 12px; padding: 6px 0;">转存</button>
-                  <button type="button" class="moe-btn-secondary" id="local-vault-tavern-transfer-btn" style="font-size: 12px; padding: 6px 0;">酒馆</button>
                   <button type="button" class="moe-btn-secondary" id="local-vault-hide-btn" style="font-size: 12px; padding: 6px 0;">清理</button>
                   <button type="button" class="moe-btn-secondary" id="local-vault-backup-btn" style="font-size: 12px; padding: 6px 0;">备份</button>
                   <button type="button" class="moe-btn-secondary" id="local-vault-restore-btn" style="font-size: 12px; padding: 6px 0;">恢复</button>
+                </div>
+                <div class="moe-btn-group" style="margin-top: 6px;">
+                  <button type="button" class="moe-btn-secondary" id="local-vault-tavern-transfer-btn" style="font-size: 12px; padding: 6px 0; width: 100%;">酒馆</button>
                 </div>
                 <div id="local-vault-info-text" style="font-size: 11px; color: var(--text-secondary); text-align: center; line-height: 1.4;">可将头像与生图分离存储至手机本地，释放浏览器运行内存</div>
               </div>
@@ -2562,7 +2564,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v33.8</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v33.7</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -27188,33 +27190,11 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           const rawPresets = (await db.thoughtChainPresets.toArray()) || [];
           if (renderVersion !== currentTcRenderVersion) return;
 
-          let deletedIdsSet = new Set();
-          let deletedNamesSet = new Set();
-          try {
-            const dIdsRaw = localStorage.getItem("ephone_deleted_thought_chain_ids_v1");
-            if (dIdsRaw) {
-              const dIdsArr = JSON.parse(dIdsRaw);
-              if (Array.isArray(dIdsArr)) dIdsArr.forEach((x) => deletedIdsSet.add(String(x)));
-            }
-            const dNamesRaw = localStorage.getItem("ephone_deleted_thought_chain_names_v1");
-            if (dNamesRaw) {
-              const dNamesArr = JSON.parse(dNamesRaw);
-              if (Array.isArray(dNamesArr)) dNamesArr.forEach((x) => deletedNamesSet.add(String(x).trim()));
-            }
-          } catch (_) {}
-
           const seenKeys = new Set();
           const presets = [];
           const duplicateIdsToDelete = [];
 
           for (const p of rawPresets) {
-            if (!p) continue;
-            const pIdStr = p.id !== undefined ? String(p.id) : "";
-            const pNameStr = String(p.name || "").trim();
-            if ((pIdStr && deletedIdsSet.has(pIdStr)) || (pNameStr && deletedNamesSet.has(pNameStr))) {
-              if (p.id !== undefined) duplicateIdsToDelete.push(p.id);
-              continue;
-            }
             const key = `${p.name || ''}_${p.generalContent || ''}_${p.cocContent || ''}`;
             if (seenKeys.has(key)) {
               if (p.id) duplicateIdsToDelete.push(p.id);
@@ -29836,26 +29816,6 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           if (editorModalEl) {
             editorModalEl.classList.remove("visible");
           }
-          try {
-            const delNamesRaw = localStorage.getItem("ephone_deleted_thought_chain_names_v1");
-            if (delNamesRaw) {
-              const delNamesArr = JSON.parse(delNamesRaw);
-              if (Array.isArray(delNamesArr)) {
-                const filtered = delNamesArr.filter((x) => String(x).trim() !== name);
-                localStorage.setItem("ephone_deleted_thought_chain_names_v1", JSON.stringify(filtered));
-              }
-            }
-            if (editingThoughtChainId) {
-              const delIdsRaw = localStorage.getItem("ephone_deleted_thought_chain_ids_v1");
-              if (delIdsRaw) {
-                const delIdsArr = JSON.parse(delIdsRaw);
-                if (Array.isArray(delIdsArr)) {
-                  const filteredIds = delIdsArr.filter((x) => String(x) !== String(editingThoughtChainId));
-                  localStorage.setItem("ephone_deleted_thought_chain_ids_v1", JSON.stringify(filteredIds));
-                }
-              }
-            }
-          } catch (_) {}
 
           if (editingThoughtChainId) {
             const preset = await db.thoughtChainPresets.get(editingThoughtChainId);
@@ -30001,27 +29961,6 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           if (confirmed) {
             const targetIdStr = String(presetId);
             const targetName = String(preset.name || "").trim();
-            try {
-              const delIdsRaw = localStorage.getItem("ephone_deleted_thought_chain_ids_v1");
-              const delIdsArr = delIdsRaw ? JSON.parse(delIdsRaw) : [];
-              const delIdsSet = new Set(Array.isArray(delIdsArr) ? delIdsArr.map((x) => String(x)) : []);
-              delIdsSet.add(targetIdStr);
-              localStorage.setItem("ephone_deleted_thought_chain_ids_v1", JSON.stringify(Array.from(delIdsSet).slice(-500)));
-              if (targetName) {
-                const delNamesRaw = localStorage.getItem("ephone_deleted_thought_chain_names_v1");
-                const delNamesArr = delNamesRaw ? JSON.parse(delNamesRaw) : [];
-                const delNamesSet = new Set(Array.isArray(delNamesArr) ? delNamesArr.map((x) => String(x).trim()) : []);
-                delNamesSet.add(targetName);
-                localStorage.setItem("ephone_deleted_thought_chain_names_v1", JSON.stringify(Array.from(delNamesSet).slice(-500)));
-              }
-            } catch (_) {}
-            try {
-              const safeId = targetIdStr.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80);
-              if (typeof window.__ephoneAppLocalDeleteFile === "function") {
-                await window.__ephoneAppLocalDeleteFile("records/thoughtChainPresets_" + safeId + ".json");
-                await window.__ephoneAppLocalDeleteFile("records/thoughtChainPresets/" + safeId + ".json");
-              }
-            } catch (_) {}
             await db.thoughtChainPresets.delete(presetId);
             if (state.globalSettings && String(state.globalSettings.defaultThoughtChainId || "") === targetIdStr) {
               state.globalSettings.defaultThoughtChainId = null;
@@ -39172,76 +39111,10 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           openContactModal("group-card-modal");
         };
 
-        window.isChatHiddenFromMessageList = function(chat) {
-          if (!chat || typeof chat !== "object") return false;
-          try {
-            const hRaw = localStorage.getItem("ephone_hidden_message_list_chat_ids_v1");
-            if (!hRaw) return false;
-            const hArr = JSON.parse(hRaw);
-            if (!Array.isArray(hArr) || hArr.length === 0) return false;
-            const hSet = new Set(hArr.map((x) => String(x)));
-            if (chat.id !== undefined && hSet.has(String(chat.id))) return true;
-            if (chat.peerCode) {
-              const pCode = String(chat.peerCode).trim().toUpperCase();
-              if (pCode && hSet.has("peer:" + pCode)) return true;
-            }
-            if (chat.peerGroupId) {
-              const pgId = String(chat.peerGroupId).trim();
-              if (pgId && hSet.has("peergroup:" + pgId)) return true;
-            }
-          } catch (_) {}
-          return false;
-        };
-
-        window.markChatHiddenFromMessageList = function(chat) {
-          if (!chat || typeof chat !== "object") return;
-          try {
-            const hRaw = localStorage.getItem("ephone_hidden_message_list_chat_ids_v1");
-            const hArr = hRaw ? JSON.parse(hRaw) : [];
-            const hSet = new Set(Array.isArray(hArr) ? hArr.map((x) => String(x)) : []);
-            if (chat.id !== undefined) hSet.add(String(chat.id));
-            if (chat.peerCode) {
-              const pCode = String(chat.peerCode).trim().toUpperCase();
-              if (pCode) hSet.add("peer:" + pCode);
-            }
-            if (chat.peerGroupId) {
-              const pgId = String(chat.peerGroupId).trim();
-              if (pgId) hSet.add("peergroup:" + pgId);
-            }
-            localStorage.setItem("ephone_hidden_message_list_chat_ids_v1", JSON.stringify(Array.from(hSet).slice(-500)));
-          } catch (_) {}
-        };
-
-        window.unmarkChatHiddenFromMessageList = function(chat) {
-          if (!chat || typeof chat !== "object") return;
-          try {
-            const hRaw = localStorage.getItem("ephone_hidden_message_list_chat_ids_v1");
-            if (!hRaw) return;
-            const hArr = JSON.parse(hRaw);
-            if (!Array.isArray(hArr)) return;
-            const removeSet = new Set();
-            if (chat.id !== undefined) removeSet.add(String(chat.id));
-            if (chat.peerCode) {
-              const pCode = String(chat.peerCode).trim().toUpperCase();
-              if (pCode) removeSet.add("peer:" + pCode);
-            }
-            if (chat.peerGroupId) {
-              const pgId = String(chat.peerGroupId).trim();
-              if (pgId) removeSet.add("peergroup:" + pgId);
-            }
-            localStorage.setItem(
-              "ephone_hidden_message_list_chat_ids_v1",
-              JSON.stringify(hArr.filter((x) => !removeSet.has(String(x))))
-            );
-          } catch (_) {}
-        };
-
         window.startChatFromGroupCard = async function() {
           if (activeCardGroupId && state.chats[activeCardGroupId]) {
             const grp = state.chats[activeCardGroupId];
             grp.inMessageList = true;
-            grp.updatedAt = Date.now();
-            window.unmarkChatHiddenFromMessageList(grp);
             await db.chats.put(grp);
             closeContactModal("group-card-modal");
             switchToChatListView("messages-view");
@@ -39282,8 +39155,6 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           }
           if (chat) {
             chat.inMessageList = true;
-            chat.updatedAt = Date.now();
-            window.unmarkChatHiddenFromMessageList(chat);
             await db.chats.put(chat);
             closeContactModal("contact-card-modal");
             switchToChatListView("messages-view");
@@ -42070,9 +41941,6 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 db.chats.delete(loser.id).catch(() => {});
               }
               chat = winner;
-            }
-            if (typeof window.isChatHiddenFromMessageList === "function" && window.isChatHiddenFromMessageList(chat)) {
-              chat.inMessageList = false;
             }
             if (typeof window.reconcileChatUnreadWithReadState === "function") {
               window.reconcileChatUnreadWithReadState(chat);
@@ -57345,11 +57213,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           const seenListPeerGroupIds = new Set();
           const allChats = [];
           for (const chat of Object.values(state.chats || {})) {
-            if (!chat || typeof chat !== "object") continue;
-            if (typeof window.isChatHiddenFromMessageList === "function" && window.isChatHiddenFromMessageList(chat)) {
-              chat.inMessageList = false;
-            }
-            if (chat.inMessageList === false) continue;
+            if (!chat || typeof chat !== "object" || chat.inMessageList === false) continue;
             const idKey = String(chat.id);
             if (seenListChatIds.has(idKey)) continue;
             if (chat.isGroup && chat.peerGroupId) {
@@ -114999,42 +114863,13 @@ ${specificRules}`;
 
               // 一键把 Termux 中的所有图片、画师串、词典、收藏夹、酒馆数据与当前 APP 数据完整复制到 APP 本地隐藏目录 EPhoneVault，不删除 Termux 原文件以保留给网页版使用
               window.__ephoneCopyTermuxToAppLocalVault = async (onProgress) => {
-                const reportProgress = (msg) => {
-                  if (typeof onProgress === "function") {
-                    try {
-                      onProgress(msg);
-                    } catch (_) {}
-                  }
-                };
                 const termuxBase = "http://127.0.0.1:8765";
                 let copiedMedia = 0;
                 let copiedJson = 0;
                 let termuxReachable = false;
 
-                let deletedTcIdsSet = new Set();
-                let deletedTcNamesSet = new Set();
                 try {
-                  const dIdsRaw = localStorage.getItem("ephone_deleted_thought_chain_ids_v1");
-                  if (dIdsRaw) {
-                    const dIdsArr = JSON.parse(dIdsRaw);
-                    if (Array.isArray(dIdsArr)) dIdsArr.forEach((x) => deletedTcIdsSet.add(String(x)));
-                  }
-                  const dNamesRaw = localStorage.getItem("ephone_deleted_thought_chain_names_v1");
-                  if (dNamesRaw) {
-                    const dNamesArr = JSON.parse(dNamesRaw);
-                    if (Array.isArray(dNamesArr)) dNamesArr.forEach((x) => deletedTcNamesSet.add(String(x).trim()));
-                  }
-                } catch (_) {}
-
-                reportProgress("正在检测 Termux 本地服务连接...");
-                try {
-                  const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-                  const tid = ctrl ? setTimeout(() => ctrl.abort(), 2500) : null;
-                  const pingRes = await origWindowFetch(termuxBase + "/ping", {
-                    method: "GET",
-                    signal: ctrl ? ctrl.signal : undefined,
-                  });
-                  if (tid) clearTimeout(tid);
+                  const pingRes = await origWindowFetch(termuxBase + "/ping", { method: "GET" });
                   if (pingRes && pingRes.ok) termuxReachable = true;
                 } catch (_) {}
 
@@ -115048,18 +114883,16 @@ ${specificRules}`;
                   "load"
                 ];
                 if (termuxReachable) {
-                  for (let jIdx = 0; jIdx < jsonStoreFiles.length; jIdx++) {
-                    const jf = jsonStoreFiles[jIdx];
+                  for (const jf of jsonStoreFiles) {
                     try {
                       const targetName = jf === "load" ? "qqbot_store.json" : jf;
-                      reportProgress("正在检查核心数据文件 " + (jIdx + 1) + "/" + jsonStoreFiles.length + "：" + targetName);
                       const r = await origWindowFetch(termuxBase + "/" + jf, { method: "GET" });
                       if (r && r.ok) {
                         const txt = await r.text();
                         if (txt && txt.trim().length > 2) {
                           const existingTxt = await appLocalReadText(targetName);
                           if (existingTxt !== txt) {
-                            reportProgress("正在写入核心数据文件 " + targetName);
+                            if (typeof onProgress === "function") onProgress("正在同步数据 " + targetName);
                             await appLocalWriteText(targetName, txt);
                             copiedJson++;
                           }
@@ -115072,7 +114905,6 @@ ${specificRules}`;
                   const albumFolders = ["tuhua-album", "watermark-album"];
                   for (const folder of albumFolders) {
                     try {
-                      reportProgress("正在同步相册目录 " + folder + "...");
                       const lr = await origWindowFetch(termuxBase + "/" + folder + "/list", { method: "GET" });
                       if (lr && lr.ok) {
                         const lj = await lr.json();
@@ -115089,7 +114921,7 @@ ${specificRules}`;
                     } catch (_) {}
                   }
 
-                  // 3. 复制分离存储的数据库表记录与 _index.json 增量聊天分片
+                  // 3. 复制分离存储的数据库表记录与 _index.json 增量聊天分片，并主动探测所有已知聊天室与思维链增量文件
                   const copiedFoldersSet = new Set();
                   const copiedRecordsSet = new Set();
                   const copyIncrementalChatFolderFromTermux = async (folderPathRaw) => {
@@ -115139,29 +114971,11 @@ ${specificRules}`;
                   const copyIncrementalRecordFromTermux = async (recPathRaw) => {
                     const cleanRecPath = String(recPathRaw || "").replace(/^\/+/, "");
                     if (!cleanRecPath || copiedRecordsSet.has(cleanRecPath)) return;
-                    if (cleanRecPath.startsWith("thoughtChainPresets_")) {
-                      const tcIdFromPath = cleanRecPath.replace(/^thoughtChainPresets_/, "").replace(/\.json$/i, "");
-                      if (tcIdFromPath && deletedTcIdsSet.has(tcIdFromPath)) {
-                        copiedRecordsSet.add(cleanRecPath);
-                        return;
-                      }
-                    }
                     try {
                       const recRes = await origWindowFetch(termuxBase + "/records/" + encodeURIComponent(cleanRecPath), { method: "GET", cache: "no-store" });
                       if (recRes && recRes.ok) {
                         const recTxt = await recRes.text();
                         if (recTxt && recTxt.trim().startsWith("{")) {
-                          if (cleanRecPath.startsWith("thoughtChainPresets_")) {
-                            try {
-                              const parsedTc = JSON.parse(recTxt);
-                              const pId = parsedTc && parsedTc.id !== undefined ? String(parsedTc.id) : "";
-                              const pName = parsedTc && parsedTc.name ? String(parsedTc.name).trim() : "";
-                              if ((pId && deletedTcIdsSet.has(pId)) || (pName && deletedTcNamesSet.has(pName))) {
-                                copiedRecordsSet.add(cleanRecPath);
-                                return;
-                              }
-                            } catch (_) {}
-                          }
                           copiedRecordsSet.add(cleanRecPath);
                           await appLocalWriteText("records/" + cleanRecPath, recTxt);
                           copiedJson++;
@@ -115171,7 +114985,6 @@ ${specificRules}`;
                   };
 
                   try {
-                    reportProgress("正在同步增量索引 records/_index.json...");
                     const idxRes = await origWindowFetch(termuxBase + "/records/_index.json", { method: "GET", cache: "no-store" });
                     if (idxRes && idxRes.ok) {
                       const idxTxt = await idxRes.text();
@@ -115182,12 +114995,7 @@ ${specificRules}`;
                         const idxFiles = (idxData && typeof idxData === "object" && idxData.files && typeof idxData.files === "object")
                           ? Object.entries(idxData.files)
                           : [];
-                        for (let fIdx = 0; fIdx < idxFiles.length; fIdx++) {
-                          const [recPath, meta] = idxFiles[fIdx];
-                          if (meta && meta.deleted) continue;
-                          if (fIdx % 5 === 0) {
-                            reportProgress("正在同步增量分片 " + (fIdx + 1) + " / " + idxFiles.length + "...");
-                          }
+                        for (const [recPath, meta] of idxFiles) {
                           if (meta && meta.chatFolder) {
                             await copyIncrementalChatFolderFromTermux(meta.chatFolder);
                           } else if (recPath) {
@@ -115198,17 +115006,13 @@ ${specificRules}`;
                     }
                   } catch (_) {}
 
-                  // 主动根据当前数据库中的聊天室、未删除思维链、世界书、人设 ID 探测 Termux 增量文件夹与记录
+                  // 主动根据当前数据库中的聊天室、思维链、世界书、人设 ID 探测 Termux 增量文件夹与记录，防止 _index.json 漏记导致最新两天数据未被复制
                   try {
                     if (typeof db !== "undefined") {
                       if (db.chats) {
                         const allDbChats = await db.chats.toArray();
-                        for (let cIdx = 0; cIdx < allDbChats.length; cIdx++) {
-                          const c = allDbChats[cIdx];
+                        for (const c of allDbChats) {
                           if (!c || c.id === undefined) continue;
-                          if (cIdx % 5 === 0) {
-                            reportProgress("正在核对聊天记录文件夹 " + (cIdx + 1) + " / " + allDbChats.length + "...");
-                          }
                           const safeId = String(c.id).replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80);
                           await copyIncrementalChatFolderFromTermux("chats/" + safeId);
                         }
@@ -115228,20 +115032,47 @@ ${specificRules}`;
                           } catch (_) {}
                         }
                         for (const sId of idSet) {
-                          if (tName === "thoughtChainPresets" && deletedTcIdsSet.has(String(sId))) continue;
                           await copyIncrementalRecordFromTermux(tName + "_" + sId + ".json");
                         }
                       };
-                      reportProgress("正在核对思维链、世界书与人设增量文件...");
-                      await probeIdsForTable("thoughtChainPresets", 0);
+                      await probeIdsForTable("thoughtChainPresets", 60);
                       await probeIdsForTable("worldBooks", 40);
                       await probeIdsForTable("personaPresets", 40);
                     }
                   } catch (_) {}
 
+                  const recordTables = [
+                    "chats", "apiConfigs", "globalSettings", "userStickers", "charStickers",
+                    "worldBooks", "musicLibrary", "personaPresets", "qzoneSettings",
+                    "qzonePosts", "qzoneAlbums", "qzonePhotos", "qzoneFavorites",
+                    "qzoneGroups", "favorites", "memories", "callRecords",
+                    " C2C_Stickers", "customAvatarFrames", "thoughtChainPresets", "readingBooks"
+                  ];
+                  for (const tb of recordTables) {
+                    const cleanTb = tb.trim();
+                    try {
+                      const lr = await origWindowFetch(termuxBase + "/records/" + cleanTb + "/list", { method: "GET" });
+                      if (lr && lr.ok) {
+                        const lj = await lr.json();
+                        const files = Array.isArray(lj && lj.files) ? lj.files : [];
+                        for (const fn of files) {
+                          try {
+                            const fr = await origWindowFetch(termuxBase + "/records/" + cleanTb + "/" + encodeURIComponent(fn), { method: "GET" });
+                            if (fr && fr.ok) {
+                              const ftxt = await fr.text();
+                              if (ftxt) {
+                                await appLocalWriteText("records/" + cleanTb + "/" + fn, ftxt);
+                                copiedJson++;
+                              }
+                            }
+                          } catch (_) {}
+                        }
+                      }
+                    } catch (_) {}
+                  }
+
                   // 4. 复制 Termux 中的所有本地图片与媒体文件到 APP 本地隐藏目录 EPhoneVault/media，已存在的文件直接跳过绝不重复复制
                   try {
-                    reportProgress("正在获取 Termux 媒体图片列表...");
                     const mr = await origWindowFetch(termuxBase + "/media-list", { method: "GET" });
                     if (mr && mr.ok) {
                       const mj = await mr.json();
@@ -115263,9 +115094,6 @@ ${specificRules}`;
                         return !(existingSet.has(fn) || (stem && existingSet.has(stem)));
                       });
                       const totalMissing = missingFiles.length;
-                      if (totalMissing === 0) {
-                        reportProgress("本机已有全部 " + (existingLocal.files ? existingLocal.files.length : 0) + " 张图片，无需重复复制");
-                      }
                       const BATCH = 6;
                       for (let i = 0; i < missingFiles.length; i += BATCH) {
                         const slice = missingFiles.slice(i, i + BATCH);
@@ -115291,8 +115119,8 @@ ${specificRules}`;
                             }
                           })
                         );
-                        if (totalMissing > 0) {
-                          reportProgress("正在增量复制图片 " + Math.min(i + BATCH, totalMissing) + " / " + totalMissing);
+                        if (typeof onProgress === "function" && totalMissing > 0) {
+                          onProgress("正在增量复制新文件 " + Math.min(i + BATCH, totalMissing) + " / " + totalMissing);
                         }
                       }
                     }
@@ -115302,13 +115130,12 @@ ${specificRules}`;
                 // 4b. 将当前会话内存中已加载的所有图片缓存同步写入 APP 本地隐藏目录 EPhoneVault/media，即使未开启 Termux 也能保存已加载图片
                 if (typeof window.__ephoneDumpActiveBlobCacheToAppLocalVault === "function") {
                   try {
-                    reportProgress("正在保存当前内存中的图片缓存...");
                     const dumped = await window.__ephoneDumpActiveBlobCacheToAppLocalVault(appLocalWriteBytes, appLocalListFiles);
                     copiedMedia += dumped;
                   } catch (_) {}
                 }
 
-                // 5. 同时将当前 APP 内存与本地中的画师串写入 APP 本地隐藏目录
+                // 5. 同时将当前 APP 内存与本地中的画师串、词典、收藏夹与数据库写入 APP 本地隐藏目录，确保两边数据合并无遗漏
                 try {
                   const localNaiTxt = await appLocalReadText("nai_collection_store.json");
                   const memNaiRaw = localStorage.getItem("nai_collection_v1");
@@ -115329,7 +115156,7 @@ ${specificRules}`;
                 const totalLocalMediaCount = Array.isArray(finalLocalMedia && finalLocalMedia.files) ? finalLocalMedia.files.length : 0;
 
                 // 6. 仅当 Termux 在线完成复制、或本机隐藏目录已有媒体文件时才永久切换为本机存储模式
-                if (termuxReachable || totalLocalMediaCount > 0 || copiedMedia > 0 || copiedJson > 0) {
+                if (termuxReachable || totalLocalMediaCount > 0 || copiedMedia > 0) {
                   try {
                     localStorage.setItem("ephone_app_use_direct_local_vault", "1");
                     const rawCfg = localStorage.getItem("ephone_local_vault_config") || localStorage.getItem("ephone_local_vault_config_v1");
@@ -115348,220 +115175,6 @@ ${specificRules}`;
                   copiedMedia,
                   copiedJson,
                   totalLocalMediaCount
-                };
-              };
-
-              // 独立酒馆专用转存：仅转存酒馆数据 tavern_store.json 与酒馆引用的角色卡封面、背景及聊天图片，完全不触碰小手机数据
-              window.__ephoneTransferTavernOnlyToLocalVault = async (onProgress) => {
-                const report = (msg) => {
-                  if (typeof onProgress === "function") {
-                    try {
-                      onProgress(msg);
-                    } catch (_) {}
-                  }
-                };
-                const termuxBase = "http://127.0.0.1:8765";
-                let termuxReachable = false;
-                let copiedMedia = 0;
-                let tavernTxt = "";
-                let sourceLabel = "";
-
-                report("第 1/4 步：正在检测 Termux 服务与酒馆数据源...");
-                try {
-                  const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-                  const tid = ctrl ? setTimeout(() => ctrl.abort(), 2500) : null;
-                  const pingRes = await origWindowFetch(termuxBase + "/ping", {
-                    method: "GET",
-                    signal: ctrl ? ctrl.signal : undefined,
-                  });
-                  if (tid) clearTimeout(tid);
-                  if (pingRes && pingRes.ok) termuxReachable = true;
-                } catch (_) {}
-
-                report("第 2/4 步：正在读取酒馆数据文件 tavern_store.json...");
-                if (termuxReachable) {
-                  try {
-                    const r = await origWindowFetch(termuxBase + "/tavern_store.json", { method: "GET", cache: "no-store" });
-                    if (r && r.ok) {
-                      const txt = await r.text();
-                      if (txt && txt.trim().startsWith("{") && txt.trim().length > 20) {
-                        tavernTxt = txt;
-                        sourceLabel = "Termux 酒馆文件";
-                      }
-                    }
-                  } catch (_) {}
-                }
-
-                if (!tavernTxt) {
-                  try {
-                    const localTxt = await appLocalReadText("tavern_store.json");
-                    if (localTxt && localTxt.trim().startsWith("{") && localTxt.trim().length > 20) {
-                      tavernTxt = localTxt;
-                      sourceLabel = "本机 EPhoneVault 酒馆文件";
-                    }
-                  } catch (_) {}
-                }
-
-                if (!tavernTxt && termuxReachable) {
-                  try {
-                    report("第 2/4 步：正在从 Termux 全量备份中提取酒馆数据...");
-                    const bRes = await origWindowFetch(termuxBase + "/backup.json", { method: "GET", cache: "no-store" });
-                    if (bRes && bRes.ok) {
-                      const bTxt = await bRes.text();
-                      if (bTxt && bTxt.trim().startsWith("{")) {
-                        const bObj = JSON.parse(bTxt);
-                        const tvBack = (bObj && bObj.tavernStateBackup) || (bObj && bObj.data && bObj.data.tavernStateBackup);
-                        if (tvBack && typeof tvBack === "object") {
-                          tavernTxt = JSON.stringify(tvBack);
-                          sourceLabel = "Termux 备份内置酒馆数据";
-                        }
-                      }
-                    }
-                  } catch (_) {}
-                }
-
-                if (!tavernTxt) {
-                  try {
-                    const localBackupTxt = await appLocalReadText("backup.json");
-                    if (localBackupTxt && localBackupTxt.trim().startsWith("{")) {
-                      const bObj = JSON.parse(localBackupTxt);
-                      const tvBack = (bObj && bObj.tavernStateBackup) || (bObj && bObj.data && bObj.data.tavernStateBackup);
-                      if (tvBack && typeof tvBack === "object") {
-                        tavernTxt = JSON.stringify(tvBack);
-                        sourceLabel = "本机备份内置酒馆数据";
-                      }
-                    }
-                  } catch (_) {}
-                }
-
-                if (!tavernTxt || !tavernTxt.trim().startsWith("{")) {
-                  return {
-                    ok: false,
-                    termuxReachable,
-                    reason: termuxReachable
-                      ? "在 Termux 与本机目录中均未找到 tavern_store.json 酒馆数据"
-                      : "未检测到开启的 Termux 服务，且本机 EPhoneVault 目录中尚无 tavern_store.json，请先开启一次 Termux 后再点酒馆转存"
-                  };
-                }
-
-                let tavernObj = null;
-                try {
-                  tavernObj = JSON.parse(tavernTxt);
-                } catch (_) {
-                  return {
-                    ok: false,
-                    termuxReachable,
-                    reason: "酒馆数据文件格式损坏，无法解析"
-                  };
-                }
-
-                report("第 2/4 步：正在将酒馆数据写入本机唯一文件 tavern_store.json...");
-                await appLocalWriteText("tavern_store.json", tavernTxt);
-
-                // 提取酒馆数据中引用的所有媒体图片文件名 (vault://xxx 或 /media/xxx)
-                const referencedFiles = new Set();
-                const refRegex = /(?:vault:\/\/|https?:\/\/127\.0\.0\.1:\d+\/(?:media\/|files\/)?)([a-zA-Z0-9._-]+\.(?:png|jpg|jpeg|webp|gif|epdat|mp3|wav|ogg))/gi;
-                let match;
-                while ((match = refRegex.exec(tavernTxt)) !== null) {
-                  if (match[1]) referencedFiles.add(match[1]);
-                }
-
-                const totalReferenced = referencedFiles.size;
-                report("第 3/4 步：共扫描到 " + totalReferenced + " 张酒馆角色卡与背景图片，正在核对本机文件...");
-                const existingLocal = await appLocalListFiles("media");
-                const existingSet = new Set();
-                for (const ef of (existingLocal.files || [])) {
-                  if (!ef) continue;
-                  existingSet.add(ef);
-                  const eStem = String(ef).replace(/\.[a-zA-Z0-9]+$/, "");
-                  if (eStem) {
-                    existingSet.add(eStem);
-                    existingSet.add(eStem + ".epdat");
-                  }
-                }
-
-                const missingTavernMedia = Array.from(referencedFiles).filter((fn) => {
-                  const stem = String(fn).replace(/\.[a-zA-Z0-9]+$/, "");
-                  return !(existingSet.has(fn) || (stem && existingSet.has(stem)));
-                });
-
-                if (termuxReachable && missingTavernMedia.length > 0) {
-                  const totalMissing = missingTavernMedia.length;
-                  const BATCH = 6;
-                  for (let i = 0; i < totalMissing; i += BATCH) {
-                    const slice = missingTavernMedia.slice(i, i + BATCH);
-                    await Promise.all(
-                      slice.map(async (fn) => {
-                        const stem = String(fn).replace(/\.[a-zA-Z0-9]+$/, "");
-                        const candidates = [
-                          termuxBase + "/media/" + encodeURIComponent(fn),
-                          termuxBase + "/" + encodeURIComponent(fn),
-                          termuxBase + "/files/" + encodeURIComponent(fn),
-                          termuxBase + "/media/" + encodeURIComponent(stem + ".epdat"),
-                          termuxBase + "/" + encodeURIComponent(stem + ".epdat")
-                        ];
-                        for (const cUrl of candidates) {
-                          try {
-                            const fr = await origWindowFetch(cUrl, { method: "GET" });
-                            if (fr && fr.ok) {
-                              const ab = await fr.arrayBuffer();
-                              if (ab && ab.byteLength > 0) {
-                                await appLocalWriteBytes("media/" + fn, new Uint8Array(ab));
-                                copiedMedia++;
-                                break;
-                              }
-                            }
-                          } catch (_) {}
-                        }
-                      })
-                    );
-                    report("第 3/4 步：正在转存酒馆图片 " + Math.min(i + BATCH, totalMissing) + " / " + totalMissing + "...");
-                  }
-                }
-
-                report("第 4/4 步：正在切换为本机单一路径并加载酒馆角色卡与记录...");
-                try {
-                  localStorage.setItem("ephone_app_use_direct_local_vault", "1");
-                  const rawCfg = localStorage.getItem("ephone_local_vault_config") || localStorage.getItem("ephone_local_vault_config_v1");
-                  const parsedCfg = rawCfg ? JSON.parse(rawCfg) : {};
-                  parsedCfg.mode = "apk";
-                  parsedCfg.auto = true;
-                  parsedCfg.folderName = "EPhoneVault";
-                  const cfgStr = JSON.stringify(parsedCfg);
-                  localStorage.setItem("ephone_local_vault_config", cfgStr);
-                  localStorage.setItem("ephone_local_vault_config_v1", cfgStr);
-                } catch (_) {}
-
-                if (typeof window.restoreTavernStateFromFullBackup === "function") {
-                  await window.restoreTavernStateFromFullBackup(tavernObj);
-                }
-
-                const cardsCount = Array.isArray(tavernObj.characters) ? tavernObj.characters.length : 0;
-                const worldbooksCount = Array.isArray(tavernObj.worldbooks) ? tavernObj.worldbooks.length : 0;
-                const presetsCount = Array.isArray(tavernObj.presets) ? tavernObj.presets.length : 0;
-                let chatsCount = 0;
-                let messagesCount = 0;
-                if (tavernObj.chats && typeof tavernObj.chats === "object") {
-                  for (const k of Object.keys(tavernObj.chats)) {
-                    const arr = tavernObj.chats[k];
-                    if (Array.isArray(arr) && arr.length > 0) {
-                      chatsCount++;
-                      messagesCount += arr.length;
-                    }
-                  }
-                }
-
-                return {
-                  ok: true,
-                  termuxReachable,
-                  sourceLabel,
-                  cardsCount,
-                  chatsCount,
-                  messagesCount,
-                  worldbooksCount,
-                  presetsCount,
-                  copiedMedia,
-                  totalReferenced
                 };
               };
 
@@ -115711,12 +115324,18 @@ ${specificRules}`;
                   const isJsonPath = relPath.endsWith(".json");
                   if (isJsonPath) {
                     let txt = await appLocalReadText(relPath);
-                    if (txt === null && !_appDeletedVaultRelPaths.has(relPath)) {
+                    const isLocalTavernStarterOnly = (relPath === "tavern_store.json" && txt && txt.includes('"card_default_starter"') && !txt.includes('"worldBooks":[{') && (txt.match(/"id"\s*:\s*"card_/g) || []).length <= 1);
+                    if ((txt === null || isLocalTavernStarterOnly) && !_appDeletedVaultRelPaths.has(relPath)) {
                       try {
                         const tr = await origWindowFetch(urlObj.toString(), { method: "GET" });
                         if (tr && tr.ok) {
-                          txt = await tr.text();
-                          if (txt) await appLocalWriteText(relPath, txt);
+                          const termuxTxt = await tr.text();
+                          if (termuxTxt && termuxTxt.trim().startsWith("{")) {
+                            if (txt === null || termuxTxt.length > txt.length || !termuxTxt.includes('"card_default_starter"') || (termuxTxt.match(/"id"\s*:\s*"card_/g) || []).length > 1) {
+                              txt = termuxTxt;
+                              await appLocalWriteText(relPath, txt);
+                            }
+                          }
                         }
                       } catch (_) {}
                     }
@@ -126440,26 +126059,6 @@ ${specificRules}`;
               } else if (target.classList.contains("delete")) {
                 // 仅删除消息栏中的对话框条目，保留联系人与历史记录
                 chat.inMessageList = false;
-                chat.updatedAt = Date.now();
-                if (typeof window.markChatHiddenFromMessageList === "function") {
-                  window.markChatHiddenFromMessageList(chat);
-                }
-                const normPCode = chat.peerCode ? String(chat.peerCode).trim().toUpperCase() : "";
-                const normPgId = chat.peerGroupId ? String(chat.peerGroupId).trim() : "";
-                for (const otherChat of Object.values(state.chats || {})) {
-                  if (!otherChat || otherChat === chat) continue;
-                  const sameId = String(otherChat.id) === String(chat.id);
-                  const samePeer = normPCode && otherChat.peerCode && !otherChat.isGroup && String(otherChat.peerCode).trim().toUpperCase() === normPCode;
-                  const samePg = normPgId && otherChat.peerGroupId && otherChat.isGroup && String(otherChat.peerGroupId).trim() === normPgId;
-                  if (sameId || samePeer || samePg) {
-                    otherChat.inMessageList = false;
-                    otherChat.updatedAt = Date.now();
-                    if (typeof window.markChatHiddenFromMessageList === "function") {
-                      window.markChatHiddenFromMessageList(otherChat);
-                    }
-                    db.chats.put(otherChat).catch(() => {});
-                  }
-                }
                 await db.chats.put(chat);
                 await renderChatList();
               }
@@ -135317,75 +134916,6 @@ ${specificRules}`;
             return null;
           }
 
-          window.__ephoneReadTavernFromLocalVaultFolder = async function () {
-            const candidateHandles = [];
-            try {
-              const savedH = await getSavedDirectoryHandle();
-              if (savedH) candidateHandles.push(savedH);
-            } catch (_) {}
-            try {
-              const opfsH = await getAutoOpfsDirectoryHandle();
-              if (opfsH && !candidateHandles.includes(opfsH)) candidateHandles.push(opfsH);
-            } catch (_) {}
-
-            for (const dirH of candidateHandles) {
-              if (!dirH || typeof dirH.getFileHandle !== "function") continue;
-              try {
-                const fh = await dirH.getFileHandle("tavern_store.json", { create: false });
-                const file = await fh.getFile();
-                const txt = await file.text();
-                if (txt && txt.trim().startsWith("{")) {
-                  const parsed = JSON.parse(txt);
-                  if (parsed && typeof parsed === "object") {
-                    return parsed;
-                  }
-                }
-              } catch (_) {}
-              for (const bName of ["backup.json", "EPhoneBackup.json"]) {
-                try {
-                  const bfh = await dirH.getFileHandle(bName, { create: false });
-                  const bFile = await bfh.getFile();
-                  const bTxt = await bFile.text();
-                  if (bTxt && bTxt.trim().startsWith("{")) {
-                    const bParsed = JSON.parse(bTxt);
-                    const tvBack = (bParsed && bParsed.tavernStateBackup) || (bParsed && bParsed.data && bParsed.data.tavernStateBackup);
-                    if (tvBack && typeof tvBack === "object") {
-                      return tvBack;
-                    }
-                  }
-                } catch (_) {}
-              }
-            }
-            return null;
-          };
-
-          window.__ephoneWriteTavernToLocalVaultFolder = async function (serializedStr) {
-            if (!serializedStr || typeof serializedStr !== "string") return false;
-            const candidateHandles = [];
-            try {
-              const savedH = await getSavedDirectoryHandle();
-              if (savedH) candidateHandles.push(savedH);
-            } catch (_) {}
-            try {
-              const opfsH = await getAutoOpfsDirectoryHandle();
-              if (opfsH && !candidateHandles.includes(opfsH)) candidateHandles.push(opfsH);
-            } catch (_) {}
-            let wrote = false;
-            for (const dirH of candidateHandles) {
-              if (!dirH || typeof dirH.getFileHandle !== "function") continue;
-              try {
-                const fh = await dirH.getFileHandle("tavern_store.json", { create: true });
-                if (typeof fh.createWritable === "function") {
-                  const w = await fh.createWritable();
-                  await w.write(serializedStr);
-                  await w.close();
-                  wrote = true;
-                }
-              } catch (_) {}
-            }
-            return wrote;
-          };
-
           function isHtmlFallbackResponse(bytes, res) {
             if (res && res.headers && typeof res.headers.get === "function") {
               const ct = String(res.headers.get("content-type") || "").toLowerCase();
@@ -138260,12 +137790,6 @@ ${specificRules}`;
                 out.unreadCount = 0;
               }
             }
-            if (
-              newerChat.inMessageList === false ||
-              (typeof window.isChatHiddenFromMessageList === "function" && window.isChatHiddenFromMessageList(out))
-            ) {
-              out.inMessageList = false;
-            }
             if (typeof window.reconcileChatUnreadWithReadState === "function") {
               window.reconcileChatUnreadWithReadState(out);
             }
@@ -138334,26 +137858,6 @@ ${specificRules}`;
             const prevSuspend = _suspendVaultAutoOffload;
             _suspendVaultAutoOffload = true;
             try {
-              const deletedTcIdsSet = new Set();
-              const deletedTcNamesSet = new Set();
-              try {
-                const dIdsRaw = localStorage.getItem("ephone_deleted_thought_chain_ids_v1");
-                if (dIdsRaw) {
-                  const dIdsArr = JSON.parse(dIdsRaw);
-                  if (Array.isArray(dIdsArr)) dIdsArr.forEach((x) => deletedTcIdsSet.add(String(x)));
-                }
-                const dNamesRaw = localStorage.getItem("ephone_deleted_thought_chain_names_v1");
-                if (dNamesRaw) {
-                  const dNamesArr = JSON.parse(dNamesRaw);
-                  if (Array.isArray(dNamesArr)) dNamesArr.forEach((x) => deletedTcNamesSet.add(String(x).trim()));
-                }
-              } catch (_) {}
-              const isThoughtChainDeleted = (idVal, nameVal) => {
-                if (idVal !== undefined && idVal !== null && deletedTcIdsSet.has(String(idVal))) return true;
-                if (nameVal && deletedTcNamesSet.has(String(nameVal).trim())) return true;
-                return false;
-              };
-
               const cfg = loadVaultConfig();
               const baseUrl = String(cfg.url || "http://127.0.0.1:8765").replace(/\/+$/, "");
               const rawFetch = window.__ephoneOrigWindowFetch || window.fetch.bind(window);
@@ -138404,9 +137908,6 @@ ${specificRules}`;
                         await db.chats.put(mergedChat);
                         restoredItemsCount++;
                       } else {
-                        if (typeof window.isChatHiddenFromMessageList === "function" && window.isChatHiddenFromMessageList(newerChat)) {
-                          newerChat.inMessageList = false;
-                        }
                         await db.chats.put(newerChat);
                         restoredItemsCount++;
                       }
@@ -138417,9 +137918,6 @@ ${specificRules}`;
                     const existing = await db[tableName].toArray();
                     for (const item of rows) {
                       if (!item || typeof item !== "object") continue;
-                      if (tableName === "thoughtChainPresets" && isThoughtChainDeleted(item.id, item.name)) {
-                        continue;
-                      }
                       const match = existing.find(
                         (e) =>
                           e &&
@@ -138464,6 +137962,7 @@ ${specificRules}`;
 
               // 2. 从 Termux 本地服务与 APP 本地目录逆向提取并合并最新增量数据
               let qqStore = null;
+              let tavernStore = null;
               const termuxReachable = rawTermuxReachable || (await checkTermuxEndpointReachable(baseUrl, true));
               if (termuxReachable) {
                 try {
@@ -138475,8 +137974,22 @@ ${specificRules}`;
                     }
                   }
                 } catch (_) {}
+                try {
+                  const tRes = await fetchTermuxFirstThenLocal(baseUrl + "/tavern_store.json", { cache: "no-store" });
+                  if (tRes && tRes.ok) {
+                    const tTxt = await tRes.text();
+                    if (tTxt && tTxt.trim().startsWith("{")) {
+                      tavernStore = JSON.parse(tTxt);
+                    }
+                  }
+                } catch (_) {}
+                if (tavernStore && typeof tavernStore === "object" && typeof window.restoreTavernStateFromFullBackup === "function") {
+                  try {
+                    await window.restoreTavernStateFromFullBackup(tavernStore, true);
+                  } catch (_) {}
+                }
 
-                // 1.9 仅在 APP 端优先读取并合并 ephone_core_store.json，手机网页版完全保持原有逻辑不启用此机制
+                // 1.9 仅在 APP 端优先读取并合并照抄酒馆 tavern_store.json 机制的 ephone_core_store.json，手机网页版完全保持原有逻辑不启用此机制
                 const isNativeAppEnv = Boolean(
                   window.EPhoneNativeBridge ||
                   (window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform()) ||
@@ -138508,12 +138021,6 @@ ${specificRules}`;
 
                     for (const coreStore of coreStoresToMerge) {
                       if (!coreStore || typeof coreStore.tables !== "object" || !coreStore.tables) continue;
-                      if (Array.isArray(coreStore.deletedThoughtChainIds)) {
-                        coreStore.deletedThoughtChainIds.forEach((x) => deletedTcIdsSet.add(String(x)));
-                      }
-                      if (Array.isArray(coreStore.deletedThoughtChainNames)) {
-                        coreStore.deletedThoughtChainNames.forEach((x) => deletedTcNamesSet.add(String(x).trim()));
-                      }
                       const deletedChatsSet = new Set(
                         Array.isArray(coreStore.deletedChatIds) ? coreStore.deletedChatIds.map((x) => String(x)) : []
                       );
@@ -138536,9 +138043,6 @@ ${specificRules}`;
                             const mergedC = mergeChatObjectsKeepNewest(matched, diskChat);
                             await db.chats.put(mergedC);
                           } else {
-                            if (typeof window.isChatHiddenFromMessageList === "function" && window.isChatHiddenFromMessageList(diskChat)) {
-                              diskChat.inMessageList = false;
-                            }
                             await db.chats.put(diskChat);
                           }
                           restoredItemsCount++;
@@ -138567,9 +138071,6 @@ ${specificRules}`;
                         const existingRows = await db[tName].toArray();
                         for (const row of rows) {
                           if (!row || typeof row !== "object") continue;
-                          if (tName === "thoughtChainPresets" && isThoughtChainDeleted(row.id, row.name)) {
-                            continue;
-                          }
                           const matchedRow = existingRows.find(
                             (e) =>
                               e &&
@@ -138598,7 +138099,7 @@ ${specificRules}`;
                   } catch (_) {}
                 }
 
-                // 2.0 读取并合并增量同步到 Termux 和 APP 本地的 /records/_index.json，并主动探测所有已知聊天室与未删除思维链增量文件
+                // 2.0 读取并合并增量同步到 Termux 和 APP 本地的 /records/_index.json，并主动探测所有已知聊天室与思维链增量文件
                 if (typeof db !== "undefined") {
                   try {
                     const combinedFileMap = {};
@@ -138627,7 +138128,7 @@ ${specificRules}`;
                       }
                     } catch (_) {}
 
-                    // 主动将当前 db.chats 中的所有聊天室加入增量文件夹探测列表
+                    // 主动将当前 db.chats 中的所有聊天室加入增量文件夹探测列表，哪怕 _index.json 曾被重置也能直接找回 28-29 号的所有聊天消息
                     if (db.chats) {
                       try {
                         const existingDbChats = await db.chats.toArray();
@@ -138648,15 +138149,14 @@ ${specificRules}`;
                       } catch (_) {}
                     }
 
-                    // 仅对当前数据库里已存在的未删除思维链 ID 探测增量文件，绝不盲目探测 1..40 避免已删思维链死灰复燃
+                    // 主动探测思维链预设表 thoughtChainPresets_1..60 及现有思维链 ID
                     if (db.thoughtChainPresets) {
                       try {
                         const existingTcs = await db.thoughtChainPresets.toArray();
                         const tcIds = new Set();
+                        for (let n = 1; n <= 40; n++) tcIds.add(n);
                         for (const tc of existingTcs) {
-                          if (tc && tc.id !== undefined && !isThoughtChainDeleted(tc.id, tc.name)) {
-                            tcIds.add(tc.id);
-                          }
+                          if (tc && tc.id !== undefined) tcIds.add(tc.id);
                         }
                         for (const tid of tcIds) {
                           const safeId = String(tid).replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80);
@@ -138679,7 +138179,6 @@ ${specificRules}`;
                       if (!recPath || !meta || meta.deleted) continue;
                       const tName = meta.table;
                       if (!tName || !db[tName]) continue;
-                      if (tName === "thoughtChainPresets" && isThoughtChainDeleted(meta.id, undefined)) continue;
                       try {
                         let recObj = null;
                         if (rawTermuxReachable) {
@@ -138701,14 +138200,10 @@ ${specificRules}`;
                             const mergedC = mergeChatObjectsKeepNewest(existingChat, recObj);
                             await db.chats.put(mergedC);
                           } else {
-                            if (typeof window.isChatHiddenFromMessageList === "function" && window.isChatHiddenFromMessageList(recObj)) {
-                              recObj.inMessageList = false;
-                            }
                             await db.chats.put(recObj);
                           }
                           restoredItemsCount++;
                         } else if (tName === "thoughtChainPresets" && db.thoughtChainPresets) {
-                          if (isThoughtChainDeleted(recObj.id, recObj.name)) continue;
                           const allTcs = await db.thoughtChainPresets.toArray();
                           const matchedTc = allTcs.find(
                             (t) =>
@@ -138733,18 +138228,17 @@ ${specificRules}`;
                 }
               }
 
-              // 2.1 仅对当前未被删除且已存在于思维链表中的预设同步更新内容，绝不凭空把聊天室里残留的旧绑定恢复成新预设
+              // 2.1 从已合并的所有聊天室的 settings.boundThoughtChainPreset 与 settings.sharedThoughtChains 中逆向恢复最新的思维链修改
               if (typeof db !== "undefined" && db.chats && db.thoughtChainPresets) {
                 try {
                   const allChatsNow = await db.chats.toArray();
                   const allTcsNow = await db.thoughtChainPresets.toArray();
                   const upsertThoughtChainFromChatBinding = async (candidateTc) => {
                     if (!candidateTc || typeof candidateTc !== "object") return;
-                    const targetId = candidateTc.presetId !== undefined ? candidateTc.presetId : candidateTc.id;
-                    if (isThoughtChainDeleted(targetId, candidateTc.name)) return;
                     const hasEntries = Array.isArray(candidateTc.entries) && candidateTc.entries.length > 0;
                     const hasContent = Boolean(candidateTc.content || candidateTc.headerContent || candidateTc.generalContent);
                     if (!hasEntries && !hasContent) return;
+                    const targetId = candidateTc.presetId !== undefined ? candidateTc.presetId : candidateTc.id;
                     const matched = allTcsNow.find(
                       (t) =>
                         t &&
@@ -138772,6 +138266,23 @@ ${specificRules}`;
                         if (idx !== -1) allTcsNow[idx] = updatedTc;
                         restoredItemsCount++;
                       }
+                    } else {
+                      const newTc = {
+                        name: candidateTc.name || "恢复的思维链",
+                        headerContent: candidateTc.headerContent || "",
+                        generalContent: candidateTc.generalContent || "",
+                        cocContent: candidateTc.cocContent || "",
+                        groups: Array.isArray(candidateTc.groups) ? candidateTc.groups : [],
+                        entries: Array.isArray(candidateTc.entries) ? candidateTc.entries : [],
+                        content: candidateTc.content || "",
+                        updatedAt: Number(candidateTc.updatedAt) || Date.now(),
+                      };
+                      if (targetId !== undefined && !isNaN(Number(targetId))) {
+                        newTc.id = Number(targetId);
+                      }
+                      await db.thoughtChainPresets.put(newTc);
+                      allTcsNow.push(newTc);
+                      restoredItemsCount++;
                     }
                   };
                   for (const c of allChatsNow) {
@@ -138788,7 +138299,7 @@ ${specificRules}`;
                 } catch (_) {}
               }
 
-              // 2A. 恢复并合并 qqbot_store.json 中的群控配置、人设、未删除思维链、表情包、API
+              // 2A. 恢复并合并 qqbot_store.json 中的群控配置、人设、思维链、表情包、API 与同名群聊记录
               if (qqStore && typeof qqStore === "object") {
                 const qCfg = qqStore.config || {};
                 const qLogs = qqStore.logs || {};
@@ -138851,58 +138362,69 @@ ${specificRules}`;
                     } catch (_) {}
                   }
 
-                  // 遍历所有群聊：仅在对应思维链未被用户删除时提取
+                  // 遍历所有群聊：提取思维链预设、玩家与AI人设、以及群聊消息并合并到 db.chats
                   const candidateGids = Array.from(new Set([...gIds, "2163069348"]));
                   const existingThoughts = db.thoughtChainPresets ? await db.thoughtChainPresets.toArray() : [];
 
                   for (const gid of candidateGids) {
                     const g = gMap[gid];
-                    if (!g) continue;
+                    const safeGid = String(gid).replace(/[^a-zA-Z0-9_-]/g, "_");
+                    let diskThoughts = [];
+                    if (termuxReachable) {
+                      try {
+                        const thRes = await fetchTermuxFirstThenLocal(baseUrl + `/qqbot_thoughts_${safeGid}.json`, { cache: "no-store" });
+                        if (thRes && thRes.ok) {
+                          const thJson = await thRes.json();
+                          if (Array.isArray(thJson)) diskThoughts = thJson;
+                        }
+                      } catch (_) {}
+                    }
+
+                    if (!g && diskThoughts.length === 0) continue;
                     if (gid === "88482026" && gIds.length > 1 && (!qLogs[gid] || qLogs[gid].length === 0)) {
                       continue;
                     }
 
                     const gName = (g && g.groupName) || "群聊 " + gid;
 
+                    // A. 提取群控中的思维链条目写入 db.thoughtChainPresets
                     if (g && Array.isArray(g.thoughtItems) && g.thoughtItems.length > 0 && db.thoughtChainPresets) {
                       const tcName = gName + " 思维链";
-                      if (
-                        !isThoughtChainDeleted(g.thoughtChainId, tcName) &&
-                        !isThoughtChainDeleted(g.thoughtChainId, gName)
-                      ) {
-                        const matchedTc = existingThoughts.find(
-                          (t) =>
-                            t &&
-                            ((g.thoughtChainId && String(t.id) === String(g.thoughtChainId)) ||
-                              t.name === tcName ||
-                              t.name === gName),
-                        );
-                        if (matchedTc && !isThoughtChainDeleted(matchedTc.id, matchedTc.name)) {
-                          const tcEntries = g.thoughtItems.map((it, idx) => ({
-                            id: String(it.id || "tc_ent_" + idx),
-                            key: it.key || it.title || "条目" + (idx + 1),
-                            title: it.title || it.key || "条目" + (idx + 1),
-                            groupId: it.groupId ? String(it.groupId) : "",
-                            content: String(it.content || ""),
-                            enabled: it.enabled !== false,
-                          }));
-                          const tcObj = {
-                            ...matchedTc,
-                            name: matchedTc.name || tcName,
-                            headerContent: g.thoughtHeaderContent || matchedTc.headerContent || "",
-                            generalContent: g.thoughtGeneralContent || matchedTc.generalContent || "",
-                            cocContent: g.thoughtCocContent || matchedTc.cocContent || "",
-                            groups: Array.isArray(g.thoughtGroups) ? g.thoughtGroups : matchedTc.groups || [],
-                            entries: tcEntries,
-                            content: tcEntries.map((e) => `${e.title}：${e.content}`).join("\n"),
-                            id: matchedTc.id,
-                          };
-                          await db.thoughtChainPresets.put(tcObj);
-                          restoredItemsCount++;
-                        }
+                      const matchedTc = existingThoughts.find(
+                        (t) =>
+                          t &&
+                          ((g.thoughtChainId && String(t.id) === String(g.thoughtChainId)) ||
+                            t.name === tcName ||
+                            t.name === gName),
+                      );
+                      const tcEntries = g.thoughtItems.map((it, idx) => ({
+                        id: String(it.id || "tc_ent_" + idx),
+                        key: it.key || it.title || "条目" + (idx + 1),
+                        title: it.title || it.key || "条目" + (idx + 1),
+                        groupId: it.groupId ? String(it.groupId) : "",
+                        content: String(it.content || ""),
+                        enabled: it.enabled !== false,
+                      }));
+                      const tcObj = {
+                        ...(matchedTc || {}),
+                        name: (matchedTc && matchedTc.name) || tcName,
+                        headerContent: g.thoughtHeaderContent || (matchedTc && matchedTc.headerContent) || "",
+                        generalContent: g.thoughtGeneralContent || (matchedTc && matchedTc.generalContent) || "",
+                        cocContent: g.thoughtCocContent || (matchedTc && matchedTc.cocContent) || "",
+                        groups: Array.isArray(g.thoughtGroups) ? g.thoughtGroups : (matchedTc && matchedTc.groups) || [],
+                        entries: tcEntries,
+                        content: tcEntries.map((e) => `${e.title}：${e.content}`).join("\n"),
+                      };
+                      if (matchedTc && matchedTc.id !== undefined) {
+                        tcObj.id = matchedTc.id;
+                      } else if (g.thoughtChainId && !isNaN(Number(g.thoughtChainId))) {
+                        tcObj.id = Number(g.thoughtChainId);
                       }
+                      await db.thoughtChainPresets.put(tcObj);
+                      restoredItemsCount++;
                     }
 
+                    // C. 清理之前误插入到小手机聊天列表里的外部QQ机器人控制台群聊条目，只允许合并原本就属于小手机的同名群聊
                     if (db.chats) {
                       try {
                         await db.chats.delete("qqgroup_" + gid);
@@ -138912,28 +138434,13 @@ ${specificRules}`;
                 }
               }
 
-              // 3. 清理任何在合并中误入的已删思维链，将合并后的 db.chats 与 db.thoughtChainPresets 立即同步到内存 state 并刷新界面
+              // 3. 将合并后的 db.chats 与 db.thoughtChainPresets 立即同步到内存 state 并刷新界面
               try {
-                if (typeof db !== "undefined" && db.thoughtChainPresets && (deletedTcIdsSet.size > 0 || deletedTcNamesSet.size > 0)) {
-                  const allNow = await db.thoughtChainPresets.toArray();
-                  const toDel = [];
-                  for (const row of allNow) {
-                    if (row && isThoughtChainDeleted(row.id, row.name) && row.id !== undefined) {
-                      toDel.push(row.id);
-                    }
-                  }
-                  if (toDel.length > 0) {
-                    await db.thoughtChainPresets.bulkDelete(toDel);
-                  }
-                }
                 if (typeof db !== "undefined" && db.chats && typeof state !== "undefined" && state) {
                   const latestChats = await db.chats.toArray();
                   if (!state.chats) state.chats = {};
                   for (const c of latestChats) {
                     if (c && c.id !== undefined) {
-                      if (typeof window.isChatHiddenFromMessageList === "function" && window.isChatHiddenFromMessageList(c)) {
-                        c.inMessageList = false;
-                      }
                       state.chats[c.id] = c;
                     }
                   }
@@ -139907,7 +139414,7 @@ ${specificRules}`;
                 }
               } catch (_) {}
 
-              // 3. 原地重写酒馆独立数据库 EPhoneTavernDB，消除冗余引用且避免 deleteDatabase 引发连接阻塞死锁
+              // 3. 物理重写酒馆独立数据库 EPhoneTavernDB，消除其底层 LevelDB 历史膨胀碎片
               if (
                 typeof window.getTavernStateForFullBackup === "function" &&
                 typeof window.restoreTavernStateFromFullBackup === "function" &&
@@ -139917,6 +139424,25 @@ ${specificRules}`;
                   const tvSnap = await window.getTavernStateForFullBackup();
                   if (tvSnap && typeof tvSnap === "object") {
                     restoreVaultRefsInObjectDeep(tvSnap);
+                    await new Promise((resolve) => {
+                      let done = false;
+                      const finish = () => {
+                        if (!done) {
+                          done = true;
+                          resolve();
+                        }
+                      };
+                      const timer = setTimeout(finish, 1500);
+                      try {
+                        const delReq = window.indexedDB.deleteDatabase("EPhoneTavernDB");
+                        delReq.onsuccess = () => { clearTimeout(timer); finish(); };
+                        delReq.onerror = () => { clearTimeout(timer); finish(); };
+                        delReq.onblocked = () => { clearTimeout(timer); finish(); };
+                      } catch (_) {
+                        clearTimeout(timer);
+                        finish();
+                      }
+                    });
                     await window.restoreTavernStateFromFullBackup(tvSnap);
                   }
                 } catch (_) {}
@@ -141016,20 +140542,6 @@ ${specificRules}`;
                   delSet.add(String(rawId));
                   localStorage.setItem("ephone_deleted_chat_ids_v1", JSON.stringify(Array.from(delSet).slice(-500)));
                 } catch (_) {}
-              } else if (tableName === "thoughtChainPresets" && rawId !== undefined) {
-                try {
-                  const delRaw = localStorage.getItem("ephone_deleted_thought_chain_ids_v1");
-                  const delArr = delRaw ? JSON.parse(delRaw) : [];
-                  const delSet = new Set(Array.isArray(delArr) ? delArr.map((x) => String(x)) : []);
-                  delSet.add(String(rawId));
-                  localStorage.setItem("ephone_deleted_thought_chain_ids_v1", JSON.stringify(Array.from(delSet).slice(-500)));
-                } catch (_) {}
-              }
-              if (tableName && rawId !== undefined) {
-                const safeDelId = String(rawId).replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80) || "record";
-                if (typeof window.__ephoneAppLocalDeleteFile === "function") {
-                  window.__ephoneAppLocalDeleteFile(`records/${tableName}_${safeDelId}.json`).catch(() => {});
-                }
               }
               scheduleAutoTermuxBackupSave(false);
               const cfg = loadVaultConfig();
@@ -141268,23 +140780,11 @@ ${specificRules}`;
                 } catch (_) {}
               }
               let deletedChatIds = [];
-              let deletedThoughtChainIds = [];
-              let deletedThoughtChainNames = [];
               try {
                 const delRaw = localStorage.getItem("ephone_deleted_chat_ids_v1");
                 if (delRaw) {
                   const parsedDel = JSON.parse(delRaw);
                   if (Array.isArray(parsedDel)) deletedChatIds = parsedDel;
-                }
-                const delTcIdsRaw = localStorage.getItem("ephone_deleted_thought_chain_ids_v1");
-                if (delTcIdsRaw) {
-                  const parsedTcIds = JSON.parse(delTcIdsRaw);
-                  if (Array.isArray(parsedTcIds)) deletedThoughtChainIds = parsedTcIds;
-                }
-                const delTcNamesRaw = localStorage.getItem("ephone_deleted_thought_chain_names_v1");
-                if (delTcNamesRaw) {
-                  const parsedTcNames = JSON.parse(delTcNamesRaw);
-                  if (Array.isArray(parsedTcNames)) deletedThoughtChainNames = parsedTcNames;
                 }
               } catch (_) {}
 
@@ -141292,8 +140792,6 @@ ${specificRules}`;
                 version: "32.2",
                 updatedAt: Date.now(),
                 deletedChatIds,
-                deletedThoughtChainIds,
-                deletedThoughtChainNames,
                 tables: tablesPayload
               });
               await fetch(`${baseUrl}/ephone_core_store.json`, {
@@ -141766,44 +141264,47 @@ ${specificRules}`;
                 const origTxt = transferBtn.textContent;
                 transferBtn.textContent = "转存中";
                 updateVaultStatusBadge("转存中", false);
-                setVaultInfoText("正在准备转存：正在读取当前小手机最新数据快照...");
+                setVaultInfoText("已开始转存：正在读取本地数据库与 Termux 快照，请稍候...");
                 await new Promise((r) => setTimeout(r, 20));
                 try {
-                  // 1. 先完整保存当前 APP 数据库中的最新聊天记录、修改过的思维链与世界书快照
+                  // 1. 先完整保存当前 APP 数据库中的最新聊天记录、修改过的思维链与世界书快照，严禁调用 table.clear 全表清空覆盖
                   const preTransferSnapshot = await captureCurrentDatabaseSnapshotForMerge();
                   const hasExistingLocalChats = Array.isArray(preTransferSnapshot.chats) && preTransferSnapshot.chats.length > 0;
-                  if (!hasExistingLocalChats) {
-                    try {
-                      setVaultInfoText("检测到当前本地会话为空，正在从 Termux 读取全量备份...");
-                      const rawFetch = window.__ephoneOrigWindowFetch || window.fetch.bind(window);
-                      const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-                      const tid = ctrl ? setTimeout(() => ctrl.abort(), 4500) : null;
-                      const bRes = await rawFetch("http://127.0.0.1:8765/backup.json", {
-                        method: "GET",
-                        cache: "no-store",
-                        signal: ctrl ? ctrl.signal : undefined,
-                      });
-                      if (tid) clearTimeout(tid);
-                      if (bRes && bRes.ok) {
-                        const bBlob = await bRes.blob();
-                        if (bBlob && bBlob.size > 2) {
-                          setVaultInfoText("正在解析全量备份数据...");
-                          const parsedSnap = await parseBackupBlobOrFileLowMemory(bBlob);
-                          if (parsedSnap && typeof parsedSnap === "object") {
+                  try {
+                    setVaultInfoText("正在检查 Termux 备份包与历史会话...");
+                    const rawFetch = window.__ephoneOrigWindowFetch || window.fetch.bind(window);
+                    const bRes = await rawFetch("http://127.0.0.1:8765/backup.json", { method: "GET", cache: "no-store" });
+                    if (bRes && bRes.ok) {
+                      const bBlob = await bRes.blob();
+                      if (bBlob && bBlob.size > 2) {
+                        setVaultInfoText("正在解析 Termux 备份数据并合并到本地...");
+                        const parsedSnap = await parseBackupBlobOrFileLowMemory(bBlob);
+                        if (parsedSnap && typeof parsedSnap === "object") {
+                          if (!hasExistingLocalChats) {
                             await applyFullDatabaseSnapshot(parsedSnap);
+                          } else if (parsedSnap.tables && typeof parsedSnap.tables === "object") {
+                            await mergeNewerSnapshotAndTermuxIntoDb(parsedSnap.tables);
+                          }
+                          if (parsedSnap.tavernStateBackup && typeof window.restoreTavernStateFromFullBackup === "function") {
+                            await window.restoreTavernStateFromFullBackup(parsedSnap.tavernStateBackup, true);
                           }
                         }
                       }
-                    } catch (_) {}
-                  }
+                    }
+                  } catch (_) {}
                   // 2. 将 Termux 中尚未复制的增量记录、画师串及媒体图片增量复制到 APP 本地隐藏目录 EPhoneVault，已存在的文件直接跳过不重复复制
                   const res = await window.__ephoneCopyTermuxToAppLocalVault((msg) => {
                     setVaultInfoText(msg);
                   });
-                  // 3. 将转存前快照与最新增量分片合入数据库并刷新界面
+                  // 3. 将转存前快照与 Termux 及本机目录中的最新增量聊天分片和思维链预设合入数据库并刷新界面，且绝不反向覆盖 Termux 的 backup.json
                   try {
-                    setVaultInfoText("正在校验并合并最新会话记录...");
+                    setVaultInfoText("正在合并最新会话分片与酒馆数据...");
                     await mergeNewerSnapshotAndTermuxIntoDb(preTransferSnapshot);
+                  } catch (_) {}
+                  try {
+                    if (typeof window.reloadTavernStoreAndRender === "function") {
+                      await window.reloadTavernStoreAndRender();
+                    }
                   } catch (_) {}
                   try {
                     if (typeof window.retryNaiTermuxHydrationAndImages === "function") {
@@ -141844,47 +141345,232 @@ ${specificRules}`;
             }
             if (tavernTransferBtn) {
               tavernTransferBtn.addEventListener("click", async () => {
-                if (typeof window.__ephoneTransferTavernOnlyToLocalVault !== "function") return;
                 tavernTransferBtn.disabled = true;
                 const origTxt = tavernTransferBtn.textContent;
                 tavernTransferBtn.textContent = "转存中";
-                updateVaultStatusBadge("酒馆转存中", false);
-                setVaultInfoText("正在启动酒馆独立转存，不会改动任何小手机聊天与思维链...");
+                updateVaultStatusBadge("转存中", false);
+                setVaultInfoText("已开始酒馆专项转存：正在扫描 Termux 与本地酒馆数据，不会重复复制小手机内容...");
                 await new Promise((r) => setTimeout(r, 20));
                 try {
-                  const res = await window.__ephoneTransferTavernOnlyToLocalVault((msg) => {
-                    setVaultInfoText(msg);
-                  });
-                  if (!res || !res.ok) {
-                    const failMsg = (res && res.reason) || "未找到可转存的酒馆数据";
-                    setVaultInfoText("酒馆转存未完成：" + failMsg);
+                  const curCfg = getCurrentFormVaultConfig();
+                  const baseUrl = (curCfg.url || "http://127.0.0.1:8765").replace(/\/+$/, "");
+                  const rawFetch = window.__ephoneOrigWindowFetch || window.fetch.bind(window);
+                  const candidates = [];
+                  let termuxFound = false;
+
+                  // 1. 直接扫描 Termux 中的 tavern_store.json
+                  setVaultInfoText("正在连接并扫描 Termux 中的酒馆档案 tavern_store.json...");
+                  for (const tUrl of [baseUrl + "/tavern_store.json", "http://127.0.0.1:8765/tavern_store.json"]) {
+                    let timerId = null;
+                    try {
+                      const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+                      timerId = ctrl ? setTimeout(() => ctrl.abort(), 4000) : null;
+                      const res = await rawFetch(tUrl, { method: "GET", cache: "no-store", signal: ctrl ? ctrl.signal : undefined });
+                      if (timerId) clearTimeout(timerId);
+                      if (res && res.ok) {
+                        termuxFound = true;
+                        const txt = await res.text();
+                        if (txt && txt.trim().startsWith("{")) {
+                          const parsed = JSON.parse(txt);
+                          if (parsed && typeof parsed === "object") {
+                            candidates.push(parsed);
+                            break;
+                          }
+                        }
+                      }
+                    } catch (_) {
+                      if (timerId) clearTimeout(timerId);
+                    }
+                  }
+
+                  // 2. 扫描 Termux 中的 backup.json 内嵌的 tavernStateBackup
+                  setVaultInfoText("正在扫描 Termux 备份包中的酒馆历史存档...");
+                  for (const bUrl of [baseUrl + "/backup.json", "http://127.0.0.1:8765/backup.json"]) {
+                    let timerId = null;
+                    try {
+                      const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+                      timerId = ctrl ? setTimeout(() => ctrl.abort(), 4500) : null;
+                      const bRes = await rawFetch(bUrl, { method: "GET", cache: "no-store", signal: ctrl ? ctrl.signal : undefined });
+                      if (timerId) clearTimeout(timerId);
+                      if (bRes && bRes.ok) {
+                        termuxFound = true;
+                        const bTxt = await bRes.text();
+                        if (bTxt && bTxt.includes('"tavernStateBackup"')) {
+                          const parsedBk = JSON.parse(bTxt);
+                          const tb = parsedBk && (parsedBk.tavernStateBackup || (parsedBk.data && parsedBk.data.tavernStateBackup));
+                          if (tb && typeof tb === "object") {
+                            candidates.push(tb);
+                            break;
+                          }
+                        }
+                      }
+                    } catch (_) {
+                      if (timerId) clearTimeout(timerId);
+                    }
+                  }
+
+                  // 3. 扫描 APP 本地 EPhoneVault/tavern_store.json 与 EPhoneVault/backup.json
+                  setVaultInfoText("正在扫描 APP 本地目录 EPhoneVault 中的酒馆数据...");
+                  if (typeof window.__ephoneAppLocalReadText === "function") {
+                    try {
+                      const localTavernTxt = await window.__ephoneAppLocalReadText("tavern_store.json");
+                      if (localTavernTxt && String(localTavernTxt).trim().startsWith("{")) {
+                        const parsedLocal = JSON.parse(localTavernTxt);
+                        if (parsedLocal && typeof parsedLocal === "object") {
+                          candidates.push(parsedLocal);
+                        }
+                      }
+                    } catch (_) {}
+                    try {
+                      const localBkTxt = await window.__ephoneAppLocalReadText("backup.json");
+                      if (localBkTxt && String(localBkTxt).includes('"tavernStateBackup"')) {
+                        const parsedLocalBk = JSON.parse(localBkTxt);
+                        const tbLocal = parsedLocalBk && (parsedLocalBk.tavernStateBackup || (parsedLocalBk.data && parsedLocalBk.data.tavernStateBackup));
+                        if (tbLocal && typeof tbLocal === "object") {
+                          candidates.push(tbLocal);
+                        }
+                      }
+                    } catch (_) {}
+                  }
+
+                  // 4. 扫描当前内存与 IndexedDB 中的酒馆状态
+                  if (typeof window.getTavernStateForFullBackup === "function") {
+                    try {
+                      const curTavern = await window.getTavernStateForFullBackup();
+                      if (curTavern && typeof curTavern === "object") {
+                        candidates.push(curTavern);
+                      }
+                    } catch (_) {}
+                  }
+
+                  const mergedTavern = typeof window.mergeTavernStoreCandidates === "function"
+                    ? window.mergeTavernStoreCandidates(candidates)
+                    : (candidates[0] || null);
+
+                  if (!mergedTavern || typeof mergedTavern !== "object") {
+                    const emptyMsg = termuxFound
+                      ? "未在 Termux 或本地目录中找到酒馆角色卡与对话存档"
+                      : "未检测到开启的 Termux 服务，且本地尚无酒馆存档，请先开启 Termux 后再点酒馆转存";
+                    setVaultInfoText(emptyMsg);
                     if (typeof window.showCustomAlert === "function") {
-                      window.showCustomAlert("酒馆转存提示", failMsg);
+                      window.showCustomAlert("酒馆转存提示", emptyMsg);
                     }
-                  } else {
-                    if (modeSel) {
-                      modeSel.value = "apk";
-                      syncVaultModeRows();
+                    return;
+                  }
+
+                  // 5. 提取酒馆引用的全部 vault:// 媒体文件名，仅增量复制酒馆用到的图片到 EPhoneVault/media
+                  const serializedTavern = JSON.stringify(mergedTavern);
+                  const vaultRefs = new Set();
+                  const rx = /vault:\/\/([a-zA-Z0-9_.\-%]+)/g;
+                  let m;
+                  while ((m = rx.exec(serializedTavern)) !== null) {
+                    if (m[1]) {
+                      try {
+                        vaultRefs.add(decodeURIComponent(m[1]));
+                      } catch (_) {
+                        vaultRefs.add(m[1]);
+                      }
                     }
-                    await testVaultConnection(true);
-                    const doneMsg =
-                      "酒馆独立转存成功：已从 " +
-                      (res.sourceLabel || "本地") +
-                      " 锁定至本机唯一文件 tavern_store.json，共载入 " +
-                      (res.cardsCount || 0) +
-                      " 张角色卡、" +
-                      (res.chatsCount || 0) +
-                      " 段酒馆对话、" +
-                      (res.worldbooksCount || 0) +
-                      " 本世界书、" +
-                      (res.presetsCount || 0) +
-                      " 个预设，同步酒馆图片 " +
-                      (res.copiedMedia || 0) +
-                      " 张";
-                    setVaultInfoText(doneMsg);
-                    if (typeof window.showCustomAlert === "function") {
-                      window.showCustomAlert("酒馆转存完成", doneMsg);
+                  }
+
+                  let copiedTavernMedia = 0;
+                  let existingTavernMedia = 0;
+                  const refList = Array.from(vaultRefs);
+                  if (refList.length > 0 && typeof window.__ephoneAppLocalReadBytes === "function" && typeof window.__ephoneAppLocalWriteBytes === "function") {
+                    for (let i = 0; i < refList.length; i++) {
+                      const fileName = refList[i];
+                      const relPath = fileName.startsWith("media/") ? fileName : ("media/" + fileName);
+                      setVaultInfoText("正在转存酒馆专属图片: " + (i + 1) + " / " + refList.length + " 张...");
+                      let localBytes = await window.__ephoneAppLocalReadBytes(relPath);
+                      if (!localBytes) {
+                        const stem = relPath.replace(/\.[a-zA-Z0-9]+$/, "");
+                        for (const ext of [".epdat", ".png", ".jpg", ".jpeg", ".webp", ".gif"]) {
+                          localBytes = await window.__ephoneAppLocalReadBytes(stem + ext);
+                          if (localBytes) break;
+                        }
+                      }
+                      if (localBytes && localBytes.byteLength > 0) {
+                        existingTavernMedia++;
+                        continue;
+                      }
+                      const bareName = fileName.replace(/^media\//, "");
+                      const bareStem = bareName.replace(/\.[a-zA-Z0-9]+$/, "");
+                      const tryUrls = [
+                        baseUrl + "/media/" + encodeURIComponent(bareName),
+                        baseUrl + "/media/" + encodeURIComponent(bareStem + ".epdat"),
+                        "http://127.0.0.1:8765/media/" + encodeURIComponent(bareName),
+                        "http://127.0.0.1:8765/media/" + encodeURIComponent(bareStem + ".epdat"),
+                        baseUrl + "/" + encodeURIComponent(bareName)
+                      ];
+                      for (const u of tryUrls) {
+                        try {
+                          const r = await rawFetch(u, { method: "GET" });
+                          if (r && r.ok) {
+                            const ab = await r.arrayBuffer();
+                            if (ab && ab.byteLength > 0) {
+                              const bytes = new Uint8Array(ab);
+                              if (bytes[0] !== 123 && bytes[0] !== 60) {
+                                await window.__ephoneAppLocalWriteBytes(relPath, bytes);
+                                copiedTavernMedia++;
+                                break;
+                              }
+                            }
+                          }
+                        } catch (_) {}
+                      }
                     }
+                  }
+
+                  // 6. 写入并立即刷新酒馆界面
+                  setVaultInfoText("正在写入并刷新酒馆角色卡与对话楼层...");
+                  if (typeof window.restoreTavernStateFromFullBackup === "function") {
+                    await window.restoreTavernStateFromFullBackup(mergedTavern, true);
+                  }
+                  if (typeof window.reloadTavernStoreAndRender === "function") {
+                    await window.reloadTavernStoreAndRender();
+                  }
+                  refreshAllVaultImagesAfterTermuxConnected();
+
+                  // 统计恢复并转存的角色卡与对话楼层数
+                  const userCards = (Array.isArray(mergedTavern.cards) ? mergedTavern.cards : []).filter(c => c && c.id !== "card_default_starter");
+                  const cardCount = userCards.length;
+                  let sessionCount = 0;
+                  let totalFloors = 0;
+                  const seenSessionIds = new Set();
+                  if (mergedTavern.chatsByCardId && typeof mergedTavern.chatsByCardId === "object") {
+                    Object.entries(mergedTavern.chatsByCardId).forEach(([cid, s]) => {
+                      if (!s || !Array.isArray(s.messages)) return;
+                      if (cid === "card_default_starter" && s.messages.length <= 1) return;
+                      sessionCount++;
+                      totalFloors += s.messages.length;
+                      if (s.chatId || s.id) seenSessionIds.add(s.chatId || s.id);
+                    });
+                  }
+                  if (mergedTavern.chatArchivesByCardId && typeof mergedTavern.chatArchivesByCardId === "object") {
+                    Object.entries(mergedTavern.chatArchivesByCardId).forEach(([cid, arr]) => {
+                      if (!Array.isArray(arr)) return;
+                      arr.forEach(s => {
+                        if (!s || !Array.isArray(s.messages)) return;
+                        if (cid === "card_default_starter" && s.messages.length <= 1) return;
+                        const sid = s.chatId || s.id || "";
+                        if (sid && seenSessionIds.has(sid)) return;
+                        if (sid) seenSessionIds.add(sid);
+                        sessionCount++;
+                        totalFloors += s.messages.length;
+                      });
+                    });
+                  }
+                  const wbCount = Array.isArray(mergedTavern.worldBooks) ? mergedTavern.worldBooks.length : 0;
+
+                  updateVaultStatusBadge("已就绪", true);
+                  const doneMsg = cardCount > 0 || totalFloors > 0
+                    ? "酒馆专项转存完成：已合入 " + cardCount + " 张角色卡、" + sessionCount + " 段酒馆对话共 " + totalFloors + " 层楼、" + wbCount + " 本世界书，新增转存 " + copiedTavernMedia + " 张酒馆图片，本地已有 " + existingTavernMedia + " 张酒馆图片"
+                    : (termuxFound
+                      ? "已扫描 Termux 与本地目录，当前仅发现默认初始角色卡，未发现其他酒馆角色卡或历史对话"
+                      : "当前未检测到开启的 Termux 服务，且本地仅有一张初始卡，请先打开 Termux 再点击酒馆按钮");
+                  setVaultInfoText(doneMsg);
+                  if (typeof window.showCustomAlert === "function") {
+                    window.showCustomAlert("酒馆转存结果", doneMsg);
                   }
                 } catch (e) {
                   setVaultInfoText("酒馆转存失败: " + (e && e.message ? e.message : "请重试"));

@@ -424,183 +424,42 @@ code, pre {
   // ===================================================================
   function openTavernIdb() {
     return new Promise((resolve, reject) => {
-      let settled = false;
-      const finish = (fn, arg) => {
-        if (!settled) {
-          settled = true;
-          clearTimeout(timer);
-          fn(arg);
+      const req = indexedDB.open(TAVERN_DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const dbInstance = req.result;
+        if (!dbInstance.objectStoreNames.contains(TAVERN_DB_STORE)) {
+          dbInstance.createObjectStore(TAVERN_DB_STORE);
         }
       };
-      const timer = setTimeout(() => {
-        finish(reject, new Error('openTavernIdb timeout'));
-      }, 1500);
-      try {
-        const req = indexedDB.open(TAVERN_DB_NAME, 1);
-        req.onupgradeneeded = () => {
-          try {
-            const dbInstance = req.result;
-            if (!dbInstance.objectStoreNames.contains(TAVERN_DB_STORE)) {
-              dbInstance.createObjectStore(TAVERN_DB_STORE);
-            }
-          } catch (_) {}
-        };
-        req.onsuccess = () => {
-          const dbInstance = req.result;
-          try {
-            dbInstance.onversionchange = () => {
-              try {
-                dbInstance.close();
-              } catch (_) {}
-            };
-          } catch (_) {}
-          finish(resolve, dbInstance);
-        };
-        req.onerror = () => finish(reject, req.error || new Error('openTavernIdb error'));
-        req.onblocked = () => finish(reject, new Error('openTavernIdb blocked'));
-      } catch (err) {
-        finish(reject, err);
-      }
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
     });
   }
 
   async function idbGet(key) {
-    let dbInstance = null;
     try {
-      dbInstance = await openTavernIdb();
+      const dbInstance = await openTavernIdb();
       return await new Promise((resolve, reject) => {
-        let settled = false;
-        const done = (fn, val) => {
-          if (!settled) {
-            settled = true;
-            clearTimeout(timer);
-            try {
-              if (dbInstance) dbInstance.close();
-            } catch (_) {}
-            fn(val);
-          }
-        };
-        const timer = setTimeout(() => done(resolve, null), 1500);
-        try {
-          const tx = dbInstance.transaction(TAVERN_DB_STORE, 'readonly');
-          const req = tx.objectStore(TAVERN_DB_STORE).get(key);
-          req.onsuccess = () => done(resolve, req.result);
-          req.onerror = () => done(reject, req.error);
-          tx.onabort = () => done(resolve, null);
-        } catch (e) {
-          done(reject, e);
-        }
+        const tx = dbInstance.transaction(TAVERN_DB_STORE, 'readonly');
+        const req = tx.objectStore(TAVERN_DB_STORE).get(key);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
       });
     } catch (_) {
-      try {
-        if (dbInstance) dbInstance.close();
-      } catch (__) {}
       return null;
     }
   }
 
   async function idbSet(key, val) {
-    let dbInstance = null;
     try {
-      dbInstance = await openTavernIdb();
+      const dbInstance = await openTavernIdb();
       await new Promise((resolve, reject) => {
-        let settled = false;
-        const done = (fn, res) => {
-          if (!settled) {
-            settled = true;
-            clearTimeout(timer);
-            try {
-              if (dbInstance) dbInstance.close();
-            } catch (_) {}
-            fn(res);
-          }
-        };
-        const timer = setTimeout(() => done(resolve, false), 1500);
-        try {
-          const tx = dbInstance.transaction(TAVERN_DB_STORE, 'readwrite');
-          tx.objectStore(TAVERN_DB_STORE).put(val, key);
-          tx.oncomplete = () => done(resolve, true);
-          tx.onerror = () => done(reject, tx.error);
-          tx.onabort = () => done(resolve, false);
-        } catch (e) {
-          done(reject, e);
-        }
+        const tx = dbInstance.transaction(TAVERN_DB_STORE, 'readwrite');
+        tx.objectStore(TAVERN_DB_STORE).put(val, key);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => reject(tx.error);
       });
-    } catch (_) {
-      try {
-        if (dbInstance) dbInstance.close();
-      } catch (__) {}
-    }
-  }
-
-  function isUsingDirectAppLocalVault() {
-    try {
-      if (localStorage.getItem('ephone_app_use_direct_local_vault') === '1') return true;
-      const raw = localStorage.getItem('ephone_local_vault_config') || localStorage.getItem('ephone_local_vault_config_v1');
-      if (raw) {
-        const cfg = JSON.parse(raw);
-        if (cfg && cfg.mode === 'apk') return true;
-      }
     } catch (_) {}
-    return Boolean(
-      window.EPhoneNativeBridge ||
-      (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) ||
-      /Capacitor/i.test(navigator.userAgent || '')
-    );
-  }
-
-  async function readSingleTavernStoreText() {
-    if (isUsingDirectAppLocalVault() && typeof window.__ephoneAppLocalReadText === 'function') {
-      try {
-        const txt = await window.__ephoneAppLocalReadText('tavern_store.json');
-        if (txt && String(txt).trim().startsWith('{')) return String(txt);
-      } catch (_) {}
-      return null;
-    }
-    const baseUrl = getTermuxBaseUrl();
-    let timerId = null;
-    try {
-      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      timerId = ctrl ? setTimeout(() => ctrl.abort(), 3500) : null;
-      const res = await fetch(baseUrl + '/tavern_store.json', {
-        method: 'GET',
-        cache: 'no-store',
-        signal: ctrl ? ctrl.signal : undefined
-      });
-      if (timerId) {
-        clearTimeout(timerId);
-        timerId = null;
-      }
-      if (res && res.ok) {
-        const txt = await res.text();
-        if (txt && txt.trim().startsWith('{')) return txt;
-      }
-    } catch (_) {
-      if (timerId) clearTimeout(timerId);
-    }
-    return null;
-  }
-
-  async function writeSingleTavernStoreText(serialized) {
-    if (!serialized || typeof serialized !== 'string') return false;
-    if (isUsingDirectAppLocalVault() && typeof window.__ephoneAppLocalWriteText === 'function') {
-      try {
-        await window.__ephoneAppLocalWriteText('tavern_store.json', serialized);
-        return true;
-      } catch (_) {}
-      return false;
-    }
-    const baseUrl = getTermuxBaseUrl();
-    try {
-      const res = await fetch(baseUrl + '/tavern_store.json', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json; charset=utf-8' },
-        body: serialized
-      });
-      return Boolean(res && res.ok);
-    } catch (_) {
-      return false;
-    }
   }
 
   window.getTavernStateForFullBackup = async function () {
@@ -608,28 +467,50 @@ code, pre {
       if (typeof tavernState !== 'undefined' && tavernState && !isDefaultStarterOnlyState(tavernState)) {
         return tavernState;
       }
-      const txt = await readSingleTavernStoreText();
-      if (txt) {
-        const parsed = JSON.parse(txt);
-        if (parsed && typeof parsed === 'object') return parsed;
+      const fromIdb = await idbGet(TAVERN_STORE_KEY);
+      if (fromIdb && typeof fromIdb === 'string' && fromIdb.trim().startsWith('{')) {
+        const parsed = JSON.parse(fromIdb);
+        if (parsed && !isDefaultStarterOnlyState(parsed)) return parsed;
+      }
+      if (fromIdb && typeof fromIdb === 'object' && !isDefaultStarterOnlyState(fromIdb)) return fromIdb;
+      if (typeof window.__ephoneAppLocalReadText === 'function') {
+        const localTxt = await window.__ephoneAppLocalReadText('tavern_store.json');
+        if (localTxt && String(localTxt).trim().startsWith('{')) {
+          const parsedLocal = JSON.parse(localTxt);
+          if (parsedLocal && !isDefaultStarterOnlyState(parsedLocal)) return parsedLocal;
+        }
       }
       if (typeof tavernState !== 'undefined' && tavernState) return tavernState;
     } catch (_) {}
     return null;
   };
 
-  window.restoreTavernStateFromFullBackup = async function (backupObj) {
+  window.restoreTavernStateFromFullBackup = async function (backupObj, shouldRender = true) {
     if (!backupObj || typeof backupObj !== 'object') return false;
     try {
-      const serialized = JSON.stringify(backupObj);
-      await writeSingleTavernStoreText(serialized);
+      const merged = (typeof tavernState !== 'undefined' && tavernState && !isDefaultStarterOnlyState(tavernState))
+        ? mergeTavernStoreCandidates([backupObj, tavernState])
+        : mergeTavernStoreCandidates([backupObj]);
+      const targetState = merged || backupObj;
+      const copy = Object.assign({}, targetState);
+      delete copy.activeDrawerId;
+      const serialized = JSON.stringify(copy);
+      await idbSet(TAVERN_STORE_KEY, serialized);
+      await idbSet('tavern_state_v1', '');
+      if (typeof window.__ephoneAppLocalWriteText === 'function') {
+        try {
+          await window.__ephoneAppLocalWriteText('tavern_store.json', serialized);
+        } catch (_) {}
+      }
+      hasLoadedFromExternalOrIdb = true;
+      await loadTavernStore(true);
       try {
         localStorage.setItem(TAVERN_STORE_KEY + '_meta', JSON.stringify({ updatedAt: Date.now() }));
       } catch (_) {}
-      hasLoadedFromExternalOrIdb = true;
-      await loadTavernStore({ forceReload: true, injectedCandidate: backupObj });
-      if (typeof isTavernActive === 'function' && isTavernActive() && typeof renderTavernShell === 'function') {
-        renderTavernShell({ deferHeavyWork: true });
+      if (shouldRender && typeof renderTavernShell === 'function') {
+        if (isTavernActive() || document.getElementById('tavern-stage-root')) {
+          renderTavernShell();
+        }
       }
       return true;
     } catch (_) {
@@ -793,10 +674,16 @@ code, pre {
     sr._bbiVaultObserved = true;
     hydrateSingleBaiBaiShadowRoot(sr);
     try {
+      let pendingHydrate = false;
       const obs = new MutationObserver(() => {
-        hydrateSingleBaiBaiShadowRoot(sr);
+        if (pendingHydrate) return;
+        pendingHydrate = true;
+        Promise.resolve().then(() => {
+          pendingHydrate = false;
+          hydrateSingleBaiBaiShadowRoot(sr);
+        });
       });
-      obs.observe(sr, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
+      obs.observe(sr, { childList: true, subtree: true });
     } catch (_) {}
   }
 
@@ -965,13 +852,18 @@ code, pre {
   function isSessionRicher(candidateSess, baselineSess) {
     const a = getSessionScore(candidateSess);
     const b = getSessionScore(baselineSess);
+    if ((a.count > 1) !== (b.count > 1)) {
+      return a.count > 1;
+    }
+    if (a.count !== b.count) {
+      return a.count > b.count;
+    }
+    if (a.summaryScore !== b.summaryScore) return a.summaryScore > b.summaryScore;
+    if (a.totalLen !== b.totalLen) return a.totalLen > b.totalLen;
     if (a.updatedAt > 0 || b.updatedAt > 0) {
       if (a.updatedAt !== b.updatedAt) return a.updatedAt > b.updatedAt;
     }
-    if (a.count !== b.count) return a.count > b.count;
-    if (a.summaryScore !== b.summaryScore) return a.summaryScore > b.summaryScore;
-    if (a.lastLen !== b.lastLen) return a.lastLen > b.lastLen;
-    return a.totalLen > b.totalLen;
+    return a.lastLen > b.lastLen;
   }
 
   function syncAllCardSessionsAndArchives() {
@@ -1047,31 +939,69 @@ code, pre {
       }
       tavernState.updatedAt = nowStamp;
       syncAllCardSessionsAndArchives();
-
+      const baseUrl = getTermuxBaseUrl();
+      // Guard against overwriting an existing Termux or EPhoneVault tavern_store.json with a blank starter state
       if (isDefaultStarterOnlyState(tavernState) || !hasLoadedFromExternalOrIdb) {
         try {
-          const checkText = await readSingleTavernStoreText();
-          if (checkText && checkText.trim().startsWith('{')) {
-            const existingDisk = JSON.parse(checkText);
-            if (existingDisk && !isDefaultStarterOnlyState(existingDisk)) {
-              if (isDefaultStarterOnlyState(tavernState)) {
-                await loadTavernStore();
+          if (typeof window.__ephoneAppLocalReadText === 'function') {
+            const localTxt = await window.__ephoneAppLocalReadText('tavern_store.json');
+            if (localTxt && String(localTxt).trim().startsWith('{')) {
+              const existingLocal = JSON.parse(localTxt);
+              if (existingLocal && !isDefaultStarterOnlyState(existingLocal) && isDefaultStarterOnlyState(tavernState)) {
+                await loadTavernStore(true);
                 if (isTavernActive()) renderTavernShell();
                 return;
               }
             }
           }
         } catch (_) {}
+        try {
+          const rawFetch = window.__ephoneOrigWindowFetch || window.fetch.bind(window);
+          const checkRes = await rawFetch(baseUrl + '/tavern_store.json', { method: 'GET', cache: 'no-store' });
+          if (checkRes && checkRes.ok) {
+            const checkText = await checkRes.text();
+            if (checkText && checkText.trim().startsWith('{')) {
+              const existingDisk = JSON.parse(checkText);
+              if (existingDisk && !isDefaultStarterOnlyState(existingDisk)) {
+                if (isDefaultStarterOnlyState(tavernState)) {
+                  await loadTavernStore(true);
+                  if (isTavernActive()) renderTavernShell();
+                  return;
+                }
+              }
+            }
+          }
+        } catch (_) {}
+        // Never write a default starter-only state to disk if we still only have the default starter state
+        if (isDefaultStarterOnlyState(tavernState)) {
+          return;
+        }
       }
 
       const copy = Object.assign({}, tavernState);
       delete copy.activeDrawerId;
       const serialized = JSON.stringify(copy);
 
-      const savedOk = await writeSingleTavernStoreText(serialized);
-      if (savedOk) {
-        hasLoadedFromExternalOrIdb = true;
+      await idbSet(TAVERN_STORE_KEY, serialized);
+      hasLoadedFromExternalOrIdb = true;
+
+      if (typeof window.__ephoneAppLocalWriteText === 'function') {
+        try {
+          await window.__ephoneAppLocalWriteText('tavern_store.json', serialized);
+          hasLoadedFromExternalOrIdb = true;
+        } catch (_) {}
       }
+
+      try {
+        const res = await fetch(baseUrl + '/tavern_store.json', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: serialized
+        });
+        if (res && res.ok) {
+          hasLoadedFromExternalOrIdb = true;
+        }
+      } catch (_) {}
     } catch (err) {
       console.error('保存酒馆状态失败:', err);
     }
@@ -1092,6 +1022,13 @@ code, pre {
     if (savePendingImmediateTimer) {
       clearTimeout(savePendingImmediateTimer);
       savePendingImmediateTimer = null;
+    }
+    if (!isDefaultStarterOnlyState(tavernState)) {
+      try {
+        const quickCopy = Object.assign({}, tavernState);
+        delete quickCopy.activeDrawerId;
+        idbSet(TAVERN_STORE_KEY, JSON.stringify(quickCopy)).catch(() => {});
+      } catch (_) {}
     }
     if (immediate) {
       return await performTavernStoreSaveNow();
@@ -1123,29 +1060,251 @@ code, pre {
   }
 
   function scoreWholeTavernState(st) {
-    if (!st || typeof st !== 'object') return { updatedAt: 0, cardCount: 0, msgScore: 0 };
+    if (!st || typeof st !== 'object') return { isStarter: true, updatedAt: 0, cardCount: 0, msgScore: 0, floorCount: 0 };
+    const isStarter = isDefaultStarterOnlyState(st);
     const updatedAt = Number(st.updatedAt || 0);
-    const cardCount = Array.isArray(st.cards) ? st.cards.length : 0;
+    const cardCount = Array.isArray(st.cards) ? st.cards.filter(c => c && c.id !== 'card_default_starter').length : 0;
     let msgScore = 0;
+    let floorCount = 0;
     if (st.chatsByCardId && typeof st.chatsByCardId === 'object') {
-      Object.values(st.chatsByCardId).forEach(s => {
+      Object.entries(st.chatsByCardId).forEach(([cid, s]) => {
         const sc = getSessionScore(s);
+        if (cid !== 'card_default_starter' || sc.count > 1) {
+          floorCount += sc.count;
+        }
         msgScore += sc.count * 1000 + sc.summaryScore + sc.totalLen;
       });
     }
-    return { updatedAt, cardCount, msgScore };
+    if (st.chatArchivesByCardId && typeof st.chatArchivesByCardId === 'object') {
+      Object.entries(st.chatArchivesByCardId).forEach(([cid, arr]) => {
+        if (!Array.isArray(arr)) return;
+        arr.forEach(s => {
+          const sc = getSessionScore(s);
+          msgScore += sc.count * 200 + sc.summaryScore;
+        });
+      });
+    }
+    return { isStarter, updatedAt, cardCount, msgScore, floorCount };
   }
 
-  async function loadTavernStore(options = {}) {
-    const forceReload = Boolean(options && options.forceReload);
-    const injectedCandidate = options && options.injectedCandidate && typeof options.injectedCandidate === 'object' ? options.injectedCandidate : null;
-    if (inflightTavernLoadPromise && !forceReload && !injectedCandidate) {
-      return inflightTavernLoadPromise;
+  function mergeTavernStoreCandidates(candidates) {
+    const valid = (Array.isArray(candidates) ? candidates : []).filter(c => c && typeof c === 'object');
+    if (valid.length === 0) return null;
+    if (valid.length === 1) return valid[0];
+
+    const sorted = valid.slice().sort((a, b) => {
+      const sa = scoreWholeTavernState(a);
+      const sb = scoreWholeTavernState(b);
+      if (sa.isStarter !== sb.isStarter) return sa.isStarter ? 1 : -1;
+      if (sa.cardCount !== sb.cardCount) return sb.cardCount - sa.cardCount;
+      if (sa.floorCount !== sb.floorCount) return sb.floorCount - sa.floorCount;
+      if (sa.msgScore !== sb.msgScore) return sb.msgScore - sa.msgScore;
+      return sb.updatedAt - sa.updatedAt;
+    });
+
+    const merged = Object.assign({}, sorted[0]);
+    const cardMap = new Map();
+    const chatsByCardId = {};
+    const chatArchivesByCardId = {};
+    const wbMap = new Map();
+    const presetMap = new Map();
+    const regexMap = new Map();
+    const personaMap = new Map();
+    const themeMap = new Map();
+    const pluginMap = new Map();
+
+    // Process from lowest priority to highest priority for top-level settings,
+    // while using richness checks for cards, chat sessions, archives, worldbooks, and presets
+    for (let i = sorted.length - 1; i >= 0; i--) {
+      const cand = sorted[i];
+      if (cand.uiSettings && typeof cand.uiSettings === 'object') {
+        merged.uiSettings = Object.assign({}, merged.uiSettings || {}, cand.uiSettings);
+      }
+      if (cand.apiConfig && typeof cand.apiConfig === 'object') {
+        const prevPresets = Array.isArray(merged.apiConfig?.savedPresets) ? merged.apiConfig.savedPresets : [];
+        const candPresets = Array.isArray(cand.apiConfig?.savedPresets) ? cand.apiConfig.savedPresets : [];
+        merged.apiConfig = Object.assign({}, merged.apiConfig || {}, cand.apiConfig);
+        if (candPresets.length < prevPresets.length) {
+          merged.apiConfig.savedPresets = prevPresets;
+        }
+      }
+      if (cand.background && typeof cand.background === 'object') {
+        const prevGal = Array.isArray(merged.background?.gallery) ? merged.background.gallery : [];
+        const candGal = Array.isArray(cand.background?.gallery) ? cand.background.gallery : [];
+        merged.background = Object.assign({}, merged.background || {}, cand.background);
+        merged.background.gallery = Array.from(new Set([...candGal, ...prevGal]));
+      }
+      if (cand.extensionSettings && typeof cand.extensionSettings === 'object') {
+        merged.extensionSettings = Object.assign({}, merged.extensionSettings || {}, cand.extensionSettings);
+      }
     }
-    if (inflightTavernLoadPromise && (forceReload || injectedCandidate)) {
-      try {
-        await inflightTavernLoadPromise;
-      } catch (_) {}
+
+    for (const cand of sorted) {
+      if (Array.isArray(cand.cards)) {
+        cand.cards.forEach(c => {
+          if (!c || typeof c !== 'object' || !c.id) return;
+          if (!cardMap.has(c.id)) {
+            cardMap.set(c.id, Object.assign({}, c));
+          } else {
+            const existing = cardMap.get(c.id);
+            if ((!existing.avatar || existing.avatar === DEFAULT_AVATAR_SVG) && c.avatar && c.avatar !== DEFAULT_AVATAR_SVG) {
+              existing.avatar = c.avatar;
+            }
+            if ((!Array.isArray(existing.regexScripts) || existing.regexScripts.length === 0) && Array.isArray(c.regexScripts) && c.regexScripts.length > 0) {
+              existing.regexScripts = c.regexScripts;
+            }
+            if ((!Array.isArray(existing.helperScripts) || existing.helperScripts.length === 0) && Array.isArray(c.helperScripts) && c.helperScripts.length > 0) {
+              existing.helperScripts = c.helperScripts;
+            }
+            if (!existing.worldBookId && c.worldBookId) {
+              existing.worldBookId = c.worldBookId;
+            }
+          }
+        });
+      }
+
+      if (cand.chatsByCardId && typeof cand.chatsByCardId === 'object') {
+        Object.entries(cand.chatsByCardId).forEach(([cid, sess]) => {
+          if (!sess || typeof sess !== 'object') return;
+          syncSingleSessionMessages(sess);
+          if (!chatsByCardId[cid] || isSessionRicher(sess, chatsByCardId[cid])) {
+            chatsByCardId[cid] = sess;
+          }
+        });
+      }
+
+      if (cand.chatArchivesByCardId && typeof cand.chatArchivesByCardId === 'object') {
+        Object.entries(cand.chatArchivesByCardId).forEach(([cid, arr]) => {
+          if (!Array.isArray(arr)) return;
+          if (!chatArchivesByCardId[cid]) chatArchivesByCardId[cid] = [];
+          arr.forEach(arc => {
+            if (!arc || typeof arc !== 'object') return;
+            syncSingleSessionMessages(arc);
+            const arcId = arc.chatId || arc.id || '';
+            const existingIdx = arcId
+              ? chatArchivesByCardId[cid].findIndex(x => x && (x.chatId === arcId || x.id === arcId))
+              : -1;
+            if (existingIdx === -1) {
+              chatArchivesByCardId[cid].push(arc);
+            } else if (isSessionRicher(arc, chatArchivesByCardId[cid][existingIdx])) {
+              chatArchivesByCardId[cid][existingIdx] = arc;
+            }
+          });
+        });
+      }
+
+      if (Array.isArray(cand.worldBooks)) {
+        cand.worldBooks.forEach(wb => {
+          if (!wb || typeof wb !== 'object') return;
+          const key = wb.id || wb.name;
+          if (!key) return;
+          const prev = wbMap.get(key);
+          if (!prev || (Array.isArray(wb.entries) && wb.entries.length > (Array.isArray(prev.entries) ? prev.entries.length : 0))) {
+            wbMap.set(key, wb);
+          }
+        });
+      }
+
+      if (Array.isArray(cand.presets)) {
+        cand.presets.forEach(p => {
+          if (!p || typeof p !== 'object') return;
+          const key = p.id || p.name;
+          if (!key) return;
+          if (!presetMap.has(key)) {
+            presetMap.set(key, p);
+          }
+        });
+      }
+
+      const candRx = Array.isArray(cand.globalRegexScripts) ? cand.globalRegexScripts : (Array.isArray(cand.regexScripts) ? cand.regexScripts : []);
+      candRx.forEach(rx => {
+        if (!rx || typeof rx !== 'object') return;
+        const key = rx.id || rx.scriptName || rx.findRegex;
+        if (key && !regexMap.has(key)) regexMap.set(key, rx);
+      });
+
+      if (Array.isArray(cand.personas)) {
+        cand.personas.forEach(p => {
+          if (!p || typeof p !== 'object') return;
+          const key = p.id || p.name;
+          if (key && !personaMap.has(key)) personaMap.set(key, p);
+        });
+      }
+
+      if (Array.isArray(cand.themes)) {
+        cand.themes.forEach(t => {
+          if (!t || typeof t !== 'object') return;
+          const key = t.id || t.name;
+          if (key && !themeMap.has(key)) themeMap.set(key, t);
+        });
+      }
+
+      if (Array.isArray(cand.plugins)) {
+        cand.plugins.forEach(pl => {
+          if (!pl || typeof pl !== 'object') return;
+          const key = pl.id || pl.name;
+          if (key && !pluginMap.has(key)) pluginMap.set(key, pl);
+        });
+      }
+    }
+
+    // Also make sure every card's richest archive is compared with its active chat session
+    Object.keys(chatArchivesByCardId).forEach(cid => {
+      const archives = chatArchivesByCardId[cid];
+      if (!Array.isArray(archives) || archives.length === 0) return;
+      let richestArc = archives[0];
+      for (let i = 1; i < archives.length; i++) {
+        if (isSessionRicher(archives[i], richestArc)) {
+          richestArc = archives[i];
+        }
+      }
+      if (!chatsByCardId[cid] || (getSessionScore(chatsByCardId[cid]).count <= 1 && getSessionScore(richestArc).count > 1)) {
+        chatsByCardId[cid] = richestArc;
+      }
+    });
+
+    if (cardMap.size > 0) {
+      merged.cards = Array.from(cardMap.values());
+    }
+    merged.chatsByCardId = chatsByCardId;
+    merged.chatArchivesByCardId = chatArchivesByCardId;
+    if (wbMap.size > 0) merged.worldBooks = Array.from(wbMap.values());
+    if (presetMap.size > 0) merged.presets = Array.from(presetMap.values());
+    if (regexMap.size > 0) merged.globalRegexScripts = Array.from(regexMap.values());
+    if (personaMap.size > 0) merged.personas = Array.from(personaMap.values());
+    if (themeMap.size > 0) merged.themes = Array.from(themeMap.values());
+    if (pluginMap.size > 0) merged.plugins = Array.from(pluginMap.values());
+
+    // Ensure activeCardId points to a real non-starter card if available
+    const nonStarterCards = (merged.cards || []).filter(c => c && c.id && c.id !== 'card_default_starter');
+    if (nonStarterCards.length > 0) {
+      const hasValidNonStarterActive = merged.activeCardId &&
+        merged.activeCardId !== 'card_default_starter' &&
+        nonStarterCards.some(c => c.id === merged.activeCardId);
+      if (!hasValidNonStarterActive) {
+        const candidateActive = sorted.find(s => s && s.activeCardId && s.activeCardId !== 'card_default_starter' && nonStarterCards.some(c => c.id === s.activeCardId));
+        if (candidateActive) {
+          merged.activeCardId = candidateActive.activeCardId;
+        } else {
+          // Pick the non-starter card with the richest chat session
+          let bestCard = nonStarterCards[0];
+          for (const c of nonStarterCards) {
+            if (isSessionRicher(chatsByCardId[c.id], chatsByCardId[bestCard.id])) {
+              bestCard = c;
+            }
+          }
+          merged.activeCardId = bestCard.id;
+        }
+      }
+    }
+
+    return merged;
+  }
+  window.mergeTavernStoreCandidates = mergeTavernStoreCandidates;
+
+  async function loadTavernStore(forceReload = false) {
+    if (inflightTavernLoadPromise && !forceReload) {
+      return inflightTavernLoadPromise;
     }
     inflightTavernLoadPromise = (async () => {
       try {
@@ -1158,23 +1317,131 @@ code, pre {
           });
         }
 
-        let loaded = null;
-        if (injectedCandidate) {
-          loaded = injectedCandidate;
-          hasLoadedFromExternalOrIdb = true;
-        } else {
-          // 唯一单源读取：只从当前选定存储位置的 tavern_store.json 读取，不到处乱读
-          const singleText = await readSingleTavernStoreText();
-          if (singleText && singleText.trim().startsWith('{')) {
-            try {
-              const parsed = JSON.parse(singleText);
-              if (parsed && typeof parsed === 'object') {
-                loaded = parsed;
+        const loadedCandidates = [];
+        if (hasLoadedTavernStoreOnce && !isDefaultStarterOnlyState(tavernState)) {
+          loadedCandidates.push(Object.assign({}, tavernState));
+        }
+
+        const baseUrl = getTermuxBaseUrl();
+        const rawFetch = window.__ephoneOrigWindowFetch || window.fetch.bind(window);
+        const candidateUrls = Array.from(new Set([
+          baseUrl + '/tavern_store.json',
+          'http://127.0.0.1:8765/tavern_store.json'
+        ]));
+
+        // 1. Always query raw Termux directly so a blank local EPhoneVault/tavern_store.json never shadows Termux data
+        for (const tUrl of candidateUrls) {
+          let timerId = null;
+          try {
+            const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            timerId = ctrl ? setTimeout(() => ctrl.abort(), 3500) : null;
+            const res = await rawFetch(tUrl, {
+              method: 'GET',
+              cache: 'no-store',
+              signal: ctrl ? ctrl.signal : undefined
+            });
+            if (res && res.ok) {
+              const text = await res.text();
+              if (timerId) {
+                clearTimeout(timerId);
+                timerId = null;
+              }
+              if (text && text.trim().startsWith('{')) {
+                const parsed = JSON.parse(text);
+                if (parsed && typeof parsed === 'object') {
+                  loadedCandidates.push(parsed);
+                  hasLoadedFromExternalOrIdb = true;
+                  break;
+                }
+              }
+            } else if (timerId) {
+              clearTimeout(timerId);
+              timerId = null;
+            }
+          } catch (_) {
+            if (timerId) clearTimeout(timerId);
+          }
+        }
+
+        // 2. Query APP built-in EPhoneVault/tavern_store.json
+        if (typeof window.__ephoneAppLocalReadText === 'function') {
+          try {
+            const appLocalTxt = await window.__ephoneAppLocalReadText('tavern_store.json');
+            if (appLocalTxt && String(appLocalTxt).trim().startsWith('{')) {
+              const parsedApp = JSON.parse(appLocalTxt);
+              if (parsedApp && typeof parsedApp === 'object') {
+                loadedCandidates.push(parsedApp);
                 hasLoadedFromExternalOrIdb = true;
+              }
+            }
+          } catch (_) {}
+        }
+
+        // 3. Query IndexedDB keys
+        for (const idbKey of [TAVERN_STORE_KEY, 'ephone_tavern_store_v2', 'tavern_state_v1']) {
+          try {
+            const rawIdb = await idbGet(idbKey);
+            if (rawIdb && typeof rawIdb === 'string' && rawIdb.trim().startsWith('{')) {
+              const parsedIdb = JSON.parse(rawIdb);
+              if (parsedIdb && typeof parsedIdb === 'object') {
+                loadedCandidates.push(parsedIdb);
+                hasLoadedFromExternalOrIdb = true;
+              }
+            } else if (rawIdb && typeof rawIdb === 'object') {
+              loadedCandidates.push(rawIdb);
+              hasLoadedFromExternalOrIdb = true;
+            }
+          } catch (_) {}
+        }
+
+        // 4. If all candidates so far are starter-only, also check backup.json (tavernStateBackup) in EPhoneVault and Termux
+        const hasAnyNonStarter = loadedCandidates.some(c => c && !isDefaultStarterOnlyState(c));
+        if (!hasAnyNonStarter) {
+          if (typeof window.__ephoneAppLocalReadText === 'function') {
+            try {
+              const localBackupTxt = await window.__ephoneAppLocalReadText('backup.json');
+              if (localBackupTxt && String(localBackupTxt).includes('"tavernStateBackup"')) {
+                const parsedBk = JSON.parse(localBackupTxt);
+                const tb = parsedBk && (parsedBk.tavernStateBackup || (parsedBk.data && parsedBk.data.tavernStateBackup));
+                if (tb && typeof tb === 'object' && !isDefaultStarterOnlyState(tb)) {
+                  loadedCandidates.push(tb);
+                  hasLoadedFromExternalOrIdb = true;
+                }
               }
             } catch (_) {}
           }
+          for (const bUrl of [baseUrl + '/backup.json', 'http://127.0.0.1:8765/backup.json']) {
+            let timerId = null;
+            try {
+              const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+              timerId = ctrl ? setTimeout(() => ctrl.abort(), 4000) : null;
+              const bRes = await rawFetch(bUrl, { method: 'GET', cache: 'no-store', signal: ctrl ? ctrl.signal : undefined });
+              if (bRes && bRes.ok) {
+                const bTxt = await bRes.text();
+                if (timerId) {
+                  clearTimeout(timerId);
+                  timerId = null;
+                }
+                if (bTxt && bTxt.includes('"tavernStateBackup"')) {
+                  const parsedBk = JSON.parse(bTxt);
+                  const tb = parsedBk && (parsedBk.tavernStateBackup || (parsedBk.data && parsedBk.data.tavernStateBackup));
+                  if (tb && typeof tb === 'object' && !isDefaultStarterOnlyState(tb)) {
+                    loadedCandidates.push(tb);
+                    hasLoadedFromExternalOrIdb = true;
+                    break;
+                  }
+                }
+              } else if (timerId) {
+                clearTimeout(timerId);
+                timerId = null;
+              }
+            } catch (_) {
+              if (timerId) clearTimeout(timerId);
+            }
+          }
         }
+
+        const loaded = mergeTavernStoreCandidates(loadedCandidates);
 
         if (loaded && typeof loaded === 'object') {
           tavernState = Object.assign({}, tavernState, loaded);
@@ -1378,19 +1645,12 @@ code, pre {
             tavernState.chatArchivesByCardId = {};
           }
 
-          // Never allow a stale storage snapshot to overwrite a newer in-memory state or chat session
+          // Never allow a stale or 1-message starter session to overwrite a richer chat session
           if (hasLoadedTavernStoreOnce) {
-            const loadedStamp = Number(loaded.updatedAt || 0);
             Object.keys(prevChatsByCardId).forEach(cid => {
               const memSess = prevChatsByCardId[cid];
               const diskSess = tavernState.chatsByCardId[cid];
-              const memStamp = Number(memSess && memSess.updatedAt || 0);
-              const diskStamp = Number(diskSess && diskSess.updatedAt || loadedStamp || 0);
-              if (memStamp > 0 && diskStamp > 0) {
-                if (memStamp >= diskStamp) {
-                  tavernState.chatsByCardId[cid] = memSess;
-                }
-              } else if (isSessionRicher(memSess, diskSess)) {
+              if (memSess && (!diskSess || isSessionRicher(memSess, diskSess))) {
                 tavernState.chatsByCardId[cid] = memSess;
               }
             });
@@ -1404,6 +1664,18 @@ code, pre {
           }
 
           syncAllCardSessionsAndArchives();
+
+          if (!isDefaultStarterOnlyState(tavernState)) {
+            try {
+              const copyToPersist = Object.assign({}, tavernState);
+              delete copyToPersist.activeDrawerId;
+              const serializedMerged = JSON.stringify(copyToPersist);
+              idbSet(TAVERN_STORE_KEY, serializedMerged).catch(() => {});
+              if (typeof window.__ephoneAppLocalWriteText === 'function') {
+                window.__ephoneAppLocalWriteText('tavern_store.json', serializedMerged).catch(() => {});
+              }
+            } catch (_) {}
+          }
         }
         ensureCoreCompatibilityPluginsRegistered();
 
@@ -1425,6 +1697,13 @@ code, pre {
     return inflightTavernLoadPromise;
   }
   const loadTavernState = loadTavernStore;
+  window.reloadTavernStoreAndRender = async function () {
+    await loadTavernStore(true);
+    if (isTavernActive() || document.getElementById('tavern-stage-root')) {
+      renderTavernShell();
+    }
+    return tavernState;
+  };
 
   function getActiveCard() {
     let card = tavernState.cards.find(c => c.id === tavernState.activeCardId);
@@ -11735,8 +12014,8 @@ code, pre {
 
     if (hasEnabledBbs) {
       const timeRxStr = '/<bbs_start\\b[^>\\r\\n]*>[^<\\r\\n]*<\\/bbs_start>|<bbs_end\\b[^>\\r\\n]*>[^<\\r\\n]*<\\/bbs_end>/gi';
-      const itemRxStr = '/(?:^|\\r?\\n)?[ \\t]*<bbs_items\\b[^>]*>[ \\t]*\\r?\\n?(?:[ \\t]*[-*•]?\\s*(?:获得|消耗|失去|新增|移除|变更)[\\s:：]+(?:(?!<\\/?bbs_items\\b)[^\\r\\n])*(?:\\r?\\n|(?=[ \\t]*<\\/bbs_items>))|[ \\t]*\\r?\\n)+[ \\t]*<\\/bbs_items>[ \\t]*(?=\\r?\\n|<|$)/gi';
-      const varRxStr = '/(?:^|\\r?\\n)?[ \\t]*<bbs_vars\\b[^>]*>[ \\t]*\\r?\\n?(?:[ \\t]*[-*•]?\\s*(?:设定|变更|新增|删除)[\\s:：]+(?:(?!<\\/?bbs_vars\\b)[^\\r\\n])*(?:\\r?\\n|(?=[ \\t]*<\\/bbs_vars>))|[ \\t]*\\r?\\n)+[ \\t]*<\\/bbs_vars>[ \\t]*(?=\\r?\\n|<|$)/gi';
+      const itemRxStr = '/<bbs_items\\b[^>]*>[\\s\\S]*?<\\/bbs_items>/gi';
+      const varRxStr = '/<bbs_vars\\b[^>]*>[\\s\\S]*?<\\/bbs_vars>/gi';
       const bbsDefs = [
         {
           id: 'bbs-hide-time-tags',
@@ -13532,8 +13811,8 @@ function buildFallbackCodeFromItem(drinkObj) {
     // Strip residual XML wrapper tags like <content>...</content> and single-line <bbs_start>/<bbs_end> if ST-BaiBai-Book plugin is disabled
     working = working
       .replace(/<bbs_start\b[^>\r\n]*>[^<\r\n]*<\/bbs_start>|<bbs_end\b[^>\r\n]*>[^<\r\n]*<\/bbs_end>/gi, '')
-      .replace(/(?:^|\r?\n)?[ \t]*<bbs_items\b[^>]*>[ \t]*\r?\n?(?:[ \t]*[-*•]?\s*(?:获得|消耗|失去|新增|移除|变更)[\s:：]+(?:(?!<\/?bbs_items\b)[^\r\n])*(?:\r?\n|(?=[ \t]*<\/bbs_items>))|[ \t]*\r?\n)+[ \t]*<\/bbs_items>[ \t]*(?=\r?\n|<|$)/gi, '')
-      .replace(/(?:^|\r?\n)?[ \t]*<bbs_vars\b[^>]*>[ \t]*\r?\n?(?:[ \t]*[-*•]?\s*(?:设定|变更|新增|删除)[\s:：]+(?:(?!<\/?bbs_vars\b)[^\r\n])*(?:\r?\n|(?=[ \t]*<\/bbs_vars>))|[ \t]*\r?\n)+[ \t]*<\/bbs_vars>[ \t]*(?=\r?\n|<|$)/gi, '')
+      .replace(/<bbs_items\b[^>]*>[\s\S]*?<\/bbs_items>/gi, '')
+      .replace(/<bbs_vars\b[^>]*>[\s\S]*?<\/bbs_vars>/gi, '')
       .replace(/<\/?(?:content|正文|bbs_start|bbs_end|bbs_items|bbs_vars)\b[^>]*>/gi, '');
 
     // 3. Protect standalone <style>...</style> + <script>...</script> + <pre>...</pre> blocks (scope inline <style> strictly to this floor's .mes_text so it never styles #chat or .mes outer containers)
@@ -17987,16 +18266,7 @@ function buildFallbackCodeFromItem(drinkObj) {
 
   let pendingTavernHeavyRenderTimer = null;
 
-  function runTavernFloorsAndPluginsNow() {
-    (tavernState.plugins || []).forEach(p => {
-      if (p && p.enabled && !p.builtInType && (p.code || isBaiBaiPlugin(p))) {
-        try {
-          executeUserPluginScript(p);
-        } catch (err) {
-          console.error('executeUserPluginScript error:', err);
-        }
-      }
-    });
+  function runTavernPluginsAsync() {
     const activeCard = getActiveCard();
     if (activeCard) {
       try {
@@ -18010,16 +18280,17 @@ function buildFallbackCodeFromItem(drinkObj) {
         console.error('ensureCardEmbeddedScriptsLoaded error:', err);
       }
     }
-    try {
-      renderTavernChatFloors(true);
-    } catch (err) {
-      console.error('renderTavernChatFloors error:', err);
-      showTavernErrorBanner('角色卡楼层渲染异常', err && err.message ? err.message : String(err));
-    }
-    try {
-      bindTavernStageEvents();
-    } catch (_) {}
-    Promise.resolve().then(() => {
+    const enabledPlugins = (tavernState.plugins || []).filter(p => p && p.enabled && !p.builtInType && (p.code || isBaiBaiPlugin(p)));
+    enabledPlugins.forEach((p, idx) => {
+      setTimeout(() => {
+        try {
+          executeUserPluginScript(p);
+        } catch (err) {
+          console.error('executeUserPluginScript error:', err);
+        }
+      }, idx * 10);
+    });
+    setTimeout(() => {
       try {
         const sess = getActiveChatSession();
         const chatId = sess ? (sess.chatId || sess.id || 'chat_default') : 'chat_default';
@@ -18035,7 +18306,20 @@ function buildFallbackCodeFromItem(drinkObj) {
           }
         }
       } catch (_) {}
-    });
+    }, enabledPlugins.length * 10 + 15);
+  }
+
+  function runTavernFloorsAndPluginsNow() {
+    try {
+      renderTavernChatFloors(true);
+    } catch (err) {
+      console.error('renderTavernChatFloors error:', err);
+      showTavernErrorBanner('角色卡楼层渲染异常', err && err.message ? err.message : String(err));
+    }
+    try {
+      bindTavernStageEvents();
+    } catch (_) {}
+    runTavernPluginsAsync();
   }
 
   function rescueLivePluginDomNodes() {
@@ -18260,15 +18544,22 @@ function buildFallbackCodeFromItem(drinkObj) {
     }
 
     if (isTavernActive() || !document.querySelector('#chat .mes')) {
+      try {
+        renderTavernChatFloors(true);
+      } catch (err) {
+        console.error('renderTavernChatFloors error:', err);
+        showTavernErrorBanner('角色卡楼层渲染异常', err && err.message ? err.message : String(err));
+      }
+      try {
+        bindTavernStageEvents();
+      } catch (_) {}
       if (options && options.deferHeavyWork) {
-        requestAnimationFrame(() => {
-          pendingTavernHeavyRenderTimer = setTimeout(() => {
-            pendingTavernHeavyRenderTimer = null;
-            runTavernFloorsAndPluginsNow();
-          }, 0);
-        });
+        pendingTavernHeavyRenderTimer = setTimeout(() => {
+          pendingTavernHeavyRenderTimer = null;
+          runTavernPluginsAsync();
+        }, 16);
       } else {
-        runTavernFloorsAndPluginsNow();
+        runTavernPluginsAsync();
       }
     }
   }
@@ -26868,7 +27159,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       try {
         applyActiveTavernTheme();
       } catch (_) {}
-      if (!hasRenderedTavernOnOpen || !document.getElementById('tavern-stage-root')) {
+      if (!hasRenderedTavernOnOpen || !document.getElementById('tavern-stage-root') || !document.querySelector('#chat .mes')) {
         hasRenderedTavernOnOpen = true;
         injectTavernShellCss();
         renderTavernShell({ deferHeavyWork: true });
@@ -27133,14 +27424,10 @@ function buildFallbackCodeFromItem(drinkObj) {
     try {
       injectTavernShellCss();
       if (typeof window.showScreen === 'function') {
-        try {
-          window.showScreen('game-hall-screen');
-        } catch (_) {}
-      }
-      const gameHallEl = document.getElementById('game-hall-screen');
-      if (gameHallEl && !gameHallEl.classList.contains('active')) {
+        window.showScreen('game-hall-screen');
+      } else {
         document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
-        gameHallEl.classList.add('active');
+        document.getElementById('game-hall-screen')?.classList.add('active');
       }
       renderTavernShell({ deferHeavyWork: true });
     } finally {
@@ -27150,7 +27437,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     }
 
     if (!hasLoadedTavernStoreOnce || inflightTavernLoadPromise || isDefaultStarterOnlyState(tavernState)) {
-      loadTavernStore({ forceReload: true }).then(() => {
+      loadTavernStore(isDefaultStarterOnlyState(tavernState)).then(() => {
         if (isTavernActive()) {
           renderTavernShell({ deferHeavyWork: true });
         }
@@ -27244,19 +27531,11 @@ function buildFallbackCodeFromItem(drinkObj) {
     };
   };
 
-  let _tavernBootScheduled = false;
-  function scheduleInitTavernApp() {
-    if (_tavernBootScheduled) return;
-    _tavernBootScheduled = true;
-    setTimeout(() => {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => {
       initTavernApp();
-    }, 30);
-  }
-
-  if (document.readyState !== 'complete' && typeof window.__ephoneAppLocalReadText !== 'function') {
-    document.addEventListener('DOMContentLoaded', scheduleInitTavernApp, { once: true });
-    window.addEventListener('load', scheduleInitTavernApp, { once: true });
+    });
   } else {
-    scheduleInitTavernApp();
+    initTavernApp();
   }
 })();
