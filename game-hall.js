@@ -14992,17 +14992,9 @@ function buildFallbackCodeFromItem(drinkObj) {
 
   function cleanPresetPromptContent(rawText) {
     if (!rawText) return '';
-    // Strip HTML comments (<!-- ... -->) used by preset authors as notes or decorative section dividers
-    let cleaned = String(rawText).replace(/<!--[\s\S]*?-->/g, '').trim();
+    // Only strip pure HTML comments that do not contain XML/CoT tags inside them
+    let cleaned = String(rawText).replace(/<!--(?![\s\S]*?<[a-zA-Z_/])[\s\S]*?-->/g, '').trim();
     if (!cleaned) return '';
-    // Skip pure decorative divider lines such as "=== 思维链 ===" or "─── 预设条目 ───" that contain no actual instruction
-    if (/^[=\-*~—─━╔╗╚╝║═┏┓┗┛┃★☆◆◇■□▲△▼▽✦✧※•·\s【】\[\]「」『』《》〈〉()（）]{1,48}$/.test(cleaned)) {
-      return '';
-    }
-    const singleLine = !cleaned.includes('\n');
-    if (singleLine && cleaned.length <= 28 && /^[=\-*~—─━★☆◆◇✦✧【\[\(（]+\s*(?:思维链|CoT|思考|推理|破限|前置|后置|开始|结束|分割线|分隔线)[^=\-*~—─━】\]\)）]*[=\-*~—─━★☆◆◇✦✧】\]\)）]*$/i.test(cleaned)) {
-      return '';
-    }
     return cleaned;
   }
 
@@ -15214,12 +15206,13 @@ function buildFallbackCodeFromItem(drinkObj) {
         card
       });
       const floorNo = m.mesid !== undefined ? m.mesid : idx;
+      const isSmallSysMsg = Boolean(m.extra && m.extra.isSmallSys);
       const chatLabel = m.is_user
         ? (idx === lastUserSliceIdx ? `用户输入 · 本次发送 #${floorNo}` : `历史对话 · 用户 #${floorNo}`)
-        : (m.is_system ? `历史对话 · 系统 #${floorNo}` : `历史对话 · 角色回复 #${floorNo}`);
+        : ((m.is_system || isSmallSysMsg) ? `历史对话 · 系统 #${floorNo}` : `历史对话 · 角色回复 #${floorNo}`);
       const attachedImages = (m.extra && Array.isArray(m.extra.images)) ? m.extra.images.filter(Boolean) : [];
       return {
-        role: m.is_user ? 'user' : (m.is_system ? 'system' : 'assistant'),
+        role: m.is_user ? 'user' : ((m.is_system || isSmallSysMsg) ? 'system' : 'assistant'),
         content: cleanedContent || (attachedImages.length > 0 ? '请结合附图进行回复' : ''),
         _images: attachedImages.length > 0 ? attachedImages : undefined,
         _debugLabel: chatLabel + (attachedImages.length > 0 ? ` · 含${attachedImages.length}张图片` : ''),
@@ -15235,8 +15228,8 @@ function buildFallbackCodeFromItem(drinkObj) {
       });
     }
 
-    // Official SillyTavern populationInjectionPrompts logic:
-    // Group @D depth injections by depth, sort by injection_order descending (higher order injected first, same order + role joined by \n)
+    // Official SillyTavern populateInjectionPrompts logic:
+    // Group @D depth injections by depth, sort by injection_order ascending (smaller order injected first, same order + role joined by \n)
     const originalChatLen = chatHistoryMessages.length;
     const depthGroupsMap = new Map();
     depthInjections.forEach(inj => {
@@ -15251,7 +15244,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     sortedDepthsAsc.forEach(d => {
       const group = depthGroupsMap.get(d);
       group.sort((a, b) => {
-        const ordDiff = (b.order ?? 100) - (a.order ?? 100);
+        const ordDiff = (a.order ?? 100) - (b.order ?? 100);
         if (ordDiff !== 0) return ordDiff;
         return (a.seqIdx ?? 0) - (b.seqIdx ?? 0);
       });
@@ -15433,7 +15426,9 @@ function buildFallbackCodeFromItem(drinkObj) {
         const defaultMain = item.content || tavernState.formatting.systemPrompt || '';
         let content = defaultMain;
         if (card && card.system_prompt && card.system_prompt.trim() && !item.forbid_overrides) {
-          content = card.system_prompt.replace(/\{\{original\}\}/gi, defaultMain);
+          if (/\{\{original\}\}/i.test(card.system_prompt) || !String(defaultMain).trim()) {
+            content = card.system_prompt.replace(/\{\{original\}\}/gi, defaultMain);
+          }
         }
         const cleanedMain = cleanPresetPromptContent(
           applyTavernRegexPipeline(content, { isPrompt: true, isPresetPrompt: true, card })
@@ -15449,7 +15444,9 @@ function buildFallbackCodeFromItem(drinkObj) {
         const defaultJb = item.content || tavernState.formatting.postHistoryPrompt || '';
         let content = defaultJb;
         if (card && card.post_history_instructions && card.post_history_instructions.trim() && !item.forbid_overrides) {
-          content = card.post_history_instructions.replace(/\{\{original\}\}/gi, defaultJb);
+          if (/\{\{original\}\}/i.test(card.post_history_instructions) || !String(defaultJb).trim()) {
+            content = card.post_history_instructions.replace(/\{\{original\}\}/gi, defaultJb);
+          }
         }
         const cleanedJb = cleanPresetPromptContent(
           applyTavernRegexPipeline(content, { isPrompt: true, isPresetPrompt: true, card })
@@ -15507,14 +15504,15 @@ function buildFallbackCodeFromItem(drinkObj) {
 
     const filtered = finalMessages.filter(m => m && ((m.content && String(m.content).trim().length > 0) || (Array.isArray(m._images) && m._images.length > 0)));
 
-    // Official SillyTavern mergeMessages behavior: squash consecutive same-role messages so the wire payload is clean and never contains mid-conversation system role conflicts
+    // Keep each prompt entry at its exact hierarchy unless squash_system_messages is explicitly enabled on the preset
+    const shouldSquashSys = Boolean(preset && preset.squash_system_messages);
     const mergedList = [];
     for (let i = 0; i < filtered.length; i++) {
       const msg = filtered[i];
       const prev = mergedList[mergedList.length - 1];
       const hasImgs = Array.isArray(msg._images) && msg._images.length > 0;
       const prevHasImgs = prev && Array.isArray(prev._images) && prev._images.length > 0;
-      if (prev && prev.role === msg.role && !hasImgs && !prevHasImgs) {
+      if (shouldSquashSys && prev && prev.role === 'system' && msg.role === 'system' && !hasImgs && !prevHasImgs) {
         prev.content += '\n\n' + msg.content;
         if (msg._isChatContext) prev._isChatContext = true;
       } else {
@@ -15766,7 +15764,7 @@ function buildFallbackCodeFromItem(drinkObj) {
           .filter(m => (typeof m.content === 'string' ? m.content.trim().length > 0 : m.content.length > 0) || m._images.length > 0)
       : [];
 
-    // Resolve vault:// image attachments if present
+    // Resolve vault:// and blob: image attachments into base64 data: URLs so external AI vision APIs can read them
     const resolvedItems = [];
     for (const msg of items) {
       const hasImgs = msg._images && msg._images.length > 0;
@@ -15783,6 +15781,23 @@ function buildFallbackCodeFromItem(drinkObj) {
               if (unlocked) finalUrl = unlocked;
             } catch (_) {}
           }
+          if (finalUrl && (finalUrl.startsWith('blob:') || finalUrl.startsWith('http://127.0.0.1:'))) {
+            try {
+              const imgResp = await fetch(finalUrl);
+              if (imgResp.ok) {
+                const imgBlob = await imgResp.blob();
+                const b64Url = await new Promise((resolve) => {
+                  const reader = new FileReader();
+                  reader.onloadend = () => resolve(String(reader.result || ''));
+                  reader.onerror = () => resolve('');
+                  reader.readAsDataURL(imgBlob);
+                });
+                if (b64Url && b64Url.startsWith('data:')) {
+                  finalUrl = b64Url;
+                }
+              }
+            } catch (_) {}
+          }
           if (finalUrl) {
             multimodalParts.push({ type: 'image_url', image_url: { url: finalUrl } });
           }
@@ -15793,47 +15808,22 @@ function buildFallbackCodeFromItem(drinkObj) {
       }
     }
 
-    // Official SillyTavern prompt-converters.js mergeMessages(messages, names, { strict, placeholders }):
-    // 1. First squash consecutive messages of the same role so leading system prompts merge into index 0
-    const initialSquashed = [];
-    for (const msg of resolvedItems) {
-      const prev = initialSquashed[initialSquashed.length - 1];
-      if (prev && prev.role === msg.role && typeof prev.content === 'string' && typeof msg.content === 'string') {
-        prev.content += '\n\n' + msg.content;
-      } else {
-        initialSquashed.push({ role: msg.role, content: msg.content });
-      }
-    }
-
-    // 2. In strict mode, convert any non-leading system messages (after user/assistant) to 'user' role
-    if (strict) {
-      for (let i = 1; i < initialSquashed.length; i++) {
-        if (initialSquashed[i].role === 'system') {
-          initialSquashed[i].role = 'user';
-        }
-      }
-    }
-
-    // 3. Squash consecutive messages of the same role again after strict conversion
+    // Preserve distinct prompt hierarchy and system roles matching native SillyTavern OpenAI Chat Completion payload:
+    // Only squash consecutive system messages if preset.squash_system_messages is enabled
+    const preset = getActivePreset();
+    const shouldSquashSys = Boolean(options.squashSystemMessages ?? (preset && preset.squash_system_messages));
     const squashed = [];
-    for (const msg of initialSquashed) {
+    for (const msg of resolvedItems) {
       const prev = squashed[squashed.length - 1];
-      if (prev && prev.role === msg.role && typeof prev.content === 'string' && typeof msg.content === 'string') {
+      if (shouldSquashSys && prev && prev.role === 'system' && msg.role === 'system' && typeof prev.content === 'string' && typeof msg.content === 'string') {
         prev.content += '\n\n' + msg.content;
       } else {
         squashed.push({ role: msg.role, content: msg.content });
       }
     }
 
-    // 3. Ensure valid starting message when placeholders are enabled
-    if (placeholders) {
-      if (squashed.length === 0) {
-        squashed.push({ role: 'user', content: '[Start a new chat]' });
-      } else if (strict && squashed[0].role === 'system' && (squashed.length === 1 || squashed[1].role === 'assistant')) {
-        squashed.splice(1, 0, { role: 'user', content: '[Start a new chat]' });
-      } else if (strict && squashed[0].role === 'assistant') {
-        squashed.unshift({ role: 'user', content: '[Start a new chat]' });
-      }
+    if (placeholders && squashed.length === 0) {
+      squashed.push({ role: 'user', content: '[Start a new chat]' });
     }
 
     return squashed;
@@ -16518,10 +16508,12 @@ function buildFallbackCodeFromItem(drinkObj) {
     if (blocks.length === 0) return '';
     const textBlocks = [];
     blocks.forEach((msg, idx) => {
-      const role = (idx > 0 && msg?.role === 'system') ? 'user' : (msg?.role || 'system');
-      let baseRoleTitle = '系统提示与设定注入';
-      if (role === 'user') baseRoleTitle = '用户消息与上下文';
-      else if (role === 'assistant') baseRoleTitle = '助手回复与预填充';
+      const role = msg?.role || 'system';
+      let baseRoleTitle = msg?._debugLabel || '系统提示与设定注入';
+      if (!msg?._debugLabel) {
+        if (role === 'user') baseRoleTitle = '用户消息与上下文';
+        else if (role === 'assistant') baseRoleTitle = '助手回复与预填充';
+      }
       const rawContent = String(msg?.content || '');
       const itemTokens = estimateTokens(rawContent);
       textBlocks.push(`【消息 #${idx + 1} · ${baseRoleTitle} · ${role} · ${itemTokens} Tokens】\n${rawContent}`);
@@ -19138,7 +19130,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     })();
 
     return `
-      <div class="mes ${isLast ? 'last_mes' : ''} ${hasReasoning ? 'reasoning' : ''}" mesid="${idx}" is_user="${isUser ? 'true' : 'false'}" is_system="${(m.is_system && !(m.extra && m.extra.bbs_hidden)) ? 'true' : 'false'}" data-reasoning-state="${reasoningStateVal}">
+      <div class="mes ${isLast ? 'last_mes' : ''} ${hasReasoning ? 'reasoning' : ''}" mesid="${idx}" is_user="${isUser ? 'true' : 'false'}" is_system="${((m.is_system || (m.extra && m.extra.isSmallSys)) && !(m.extra && m.extra.bbs_hidden)) ? 'true' : 'false'}" data-reasoning-state="${reasoningStateVal}">
         <div class="mesAvatarWrapper">
           <div class="avatar">
             <img src="${avatarSrc}" ${String(isUser ? userRawAvatar : (card ? card.avatar : '')).startsWith('vault://') ? `data-vault-ref="${escapeHtmlSimple(isUser ? userRawAvatar : card.avatar)}"` : ''} alt="avatar" onerror="this.onerror=null;this.src='${fallbackSrc}';" />
@@ -21471,8 +21463,18 @@ function buildFallbackCodeFromItem(drinkObj) {
     const tokenCnt = estimateTokens(rawInput);
     const nowTs = Date.now();
     const attachedRefs = pendingImgs.map(x => x.vaultUrl || x.apiDataUrl || x.previewUrl).filter(Boolean);
+    const chatElBeforeSend = document.getElementById('chat');
+    const wasNearBottomBeforeSend = isTavernChatNearBottom(chatElBeforeSend, 85);
+    const hadStaleBbsNotice = removeStaleBaiBaiBacklogNotices(sess);
+    const newUserFloorIdx = sess.messages.length;
+    const prevFloorMvu = newUserFloorIdx > 0 && window.Mvu
+      ? window.Mvu.getMvuData({ type: 'message', message_id: newUserFloorIdx - 1 })
+      : null;
+    const inheritedUserVars = (prevFloorMvu && typeof prevFloorMvu === 'object')
+      ? JSON.parse(JSON.stringify(prevFloorMvu))
+      : {};
     const userMsg = {
-      mesid: sess.messages.length,
+      mesid: newUserFloorIdx,
       name: getUserDisplayName(),
       is_user: true,
       is_system: false,
@@ -21481,15 +21483,13 @@ function buildFallbackCodeFromItem(drinkObj) {
       swipes: [rawInput],
       swipe_id: 0,
       swipe_info: [{ send_date: nowTs, gen_time: '', reasoning: '', token_count: tokenCnt }],
+      data: { variables: inheritedUserVars },
+      variables: [inheritedUserVars],
       reasoning: '',
       gen_time: '',
       token_count: tokenCnt,
       extra: attachedRefs.length > 0 ? { images: attachedRefs } : {}
     };
-    const chatElBeforeSend = document.getElementById('chat');
-    const wasNearBottomBeforeSend = isTavernChatNearBottom(chatElBeforeSend, 85);
-    const hadStaleBbsNotice = removeStaleBaiBaiBacklogNotices(sess);
-    userMsg.mesid = sess.messages.length;
     sess.messages.push(userMsg);
     uiRuntime.userScrolledUpDuringStream = !wasNearBottomBeforeSend;
     await saveTavernStore();
@@ -21498,8 +21498,13 @@ function buildFallbackCodeFromItem(drinkObj) {
     } else {
       appendOrUpdateSingleFloorDom(sess.messages.length - 1, { scrollToBottom: wasNearBottomBeforeSend });
     }
+    const mesBeforeUserSentEvt = userMsg.mes;
     await tavernEventSource.emit(TAVERN_EVENT_TYPES.MESSAGE_SENT, sess.messages.length - 1);
     await tavernEventSource.emit(TAVERN_EVENT_TYPES.USER_MESSAGE_RENDERED, sess.messages.length - 1);
+    if (userMsg.mes !== mesBeforeUserSentEvt) {
+      userMsg.swipes[0] = userMsg.mes;
+      appendOrUpdateSingleFloorDom(sess.messages.length - 1, { scrollToBottom: wasNearBottomBeforeSend, skipMessageUpdatedEvent: true });
+    }
 
     await triggerCharacterReplyGeneration({ isContinue: false, isSwipeRegen: false });
   }
@@ -26667,8 +26672,12 @@ function buildFallbackCodeFromItem(drinkObj) {
                 mes: obj.mes,
                 swipes: Array.isArray(obj.swipes) && obj.swipes.length > 0 ? obj.swipes : [obj.mes],
                 swipe_id: Number(obj.swipe_id || 0),
-                reasoning: obj.extra?.reasoning || '',
-                gen_time: '',
+                swipe_info: Array.isArray(obj.swipe_info) ? obj.swipe_info : [],
+                extra: (obj.extra && typeof obj.extra === 'object') ? obj.extra : {},
+                data: (obj.data && typeof obj.data === 'object') ? obj.data : {},
+                variables: Array.isArray(obj.variables) ? obj.variables : [],
+                reasoning: obj.reasoning || obj.extra?.reasoning || '',
+                gen_time: obj.gen_time || '',
                 token_count: estimateTokens(obj.mes)
               });
             }
@@ -26685,7 +26694,11 @@ function buildFallbackCodeFromItem(drinkObj) {
             mes: m.mes || m.content || '',
             swipes: Array.isArray(m.swipes) && m.swipes.length > 0 ? m.swipes : [m.mes || m.content || ''],
             swipe_id: Number(m.swipe_id || 0),
-            reasoning: m.reasoning || '',
+            swipe_info: Array.isArray(m.swipe_info) ? m.swipe_info : [],
+            extra: (m.extra && typeof m.extra === 'object') ? m.extra : {},
+            data: (m.data && typeof m.data === 'object') ? m.data : {},
+            variables: Array.isArray(m.variables) ? m.variables : [],
+            reasoning: m.reasoning || m.extra?.reasoning || '',
             gen_time: m.gen_time || '',
             token_count: estimateTokens(m.mes || m.content || '')
           }));
