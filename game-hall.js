@@ -828,10 +828,8 @@ code, pre {
     const count = sess.messages.length;
     let totalLen = 0;
     let summaryScore = 0;
-    if (sess.metadata && sess.metadata.baibai_book) {
-      try {
-        summaryScore += JSON.stringify(sess.metadata.baibai_book).length;
-      } catch (_) {}
+    if (sess.metadata && sess.metadata.baibai_book && typeof sess.metadata.baibai_book === 'object') {
+      summaryScore += 5000 + Object.keys(sess.metadata.baibai_book).length * 200;
     }
     sess.messages.forEach(m => {
       if (!m) return;
@@ -839,9 +837,7 @@ code, pre {
       const txt = (m.mes && String(m.mes).trim()) ? String(m.mes) : ((Array.isArray(m.swipes) && m.swipes[sIdx]) ? String(m.swipes[sIdx]) : '');
       totalLen += txt.length;
       if (m.extra && m.extra.bbs_leaf) {
-        try {
-          summaryScore += JSON.stringify(m.extra.bbs_leaf).length;
-        } catch (_) {}
+        summaryScore += 200;
       }
     });
     const lastM = count > 0 ? sess.messages[count - 1] : null;
@@ -982,26 +978,39 @@ code, pre {
       delete copy.activeDrawerId;
       const serialized = JSON.stringify(copy);
 
-      await idbSet(TAVERN_STORE_KEY, serialized);
-      hasLoadedFromExternalOrIdb = true;
-
+      let wroteLocal = false;
       if (typeof window.__ephoneAppLocalWriteText === 'function') {
         try {
-          await window.__ephoneAppLocalWriteText('tavern_store.json', serialized);
-          hasLoadedFromExternalOrIdb = true;
+          wroteLocal = Boolean(await window.__ephoneAppLocalWriteText('tavern_store.json', serialized));
+          if (wroteLocal) {
+            hasLoadedFromExternalOrIdb = true;
+            // Free duplicate multi-MB copy from browser IndexedDB once local vault has saved it
+            idbSet(TAVERN_STORE_KEY, '').catch(() => {});
+          }
         } catch (_) {}
       }
 
-      try {
-        const res = await fetch(baseUrl + '/tavern_store.json', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json; charset=utf-8' },
-          body: serialized
-        });
-        if (res && res.ok) {
-          hasLoadedFromExternalOrIdb = true;
-        }
-      } catch (_) {}
+      if (!wroteLocal) {
+        await idbSet(TAVERN_STORE_KEY, serialized);
+        hasLoadedFromExternalOrIdb = true;
+      }
+
+      if (localStorage.getItem('ephone_local_vault_enabled') === '1' && window.__ephoneOrigWindowFetch) {
+        try {
+          const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          const tId = ctrl ? setTimeout(() => ctrl.abort(), 1500) : null;
+          const res = await window.__ephoneOrigWindowFetch(baseUrl + '/tavern_store.json', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json; charset=utf-8' },
+            body: serialized,
+            signal: ctrl ? ctrl.signal : undefined
+          });
+          if (tId) clearTimeout(tId);
+          if (res && res.ok) {
+            hasLoadedFromExternalOrIdb = true;
+          }
+        } catch (_) {}
+      }
     } catch (err) {
       console.error('保存酒馆状态失败:', err);
     }
@@ -1322,81 +1331,112 @@ code, pre {
           loadedCandidates.push(Object.assign({}, tavernState));
         }
 
-        const baseUrl = getTermuxBaseUrl();
-        const rawFetch = window.__ephoneOrigWindowFetch || window.fetch.bind(window);
-        const candidateUrls = Array.from(new Set([
-          baseUrl + '/tavern_store.json',
-          'http://127.0.0.1:8765/tavern_store.json'
-        ]));
+        const extractRawUpdatedAt = (str) => {
+          if (!str || typeof str !== 'string') return 0;
+          const m = /"updatedAt"\s*:\s*([0-9]+)/.exec(str);
+          return m ? Number(m[1]) : 0;
+        };
 
-        // 1. Always query raw Termux directly so a blank local EPhoneVault/tavern_store.json never shadows Termux data
-        for (const tUrl of candidateUrls) {
-          let timerId = null;
-          try {
-            const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-            timerId = ctrl ? setTimeout(() => ctrl.abort(), 3500) : null;
-            const res = await rawFetch(tUrl, {
-              method: 'GET',
-              cache: 'no-store',
-              signal: ctrl ? ctrl.signal : undefined
-            });
-            if (res && res.ok) {
-              const text = await res.text();
-              if (timerId) {
-                clearTimeout(timerId);
-                timerId = null;
-              }
-              if (text && text.trim().startsWith('{')) {
-                const parsed = JSON.parse(text);
-                if (parsed && typeof parsed === 'object') {
-                  loadedCandidates.push(parsed);
-                  hasLoadedFromExternalOrIdb = true;
-                  break;
-                }
-              }
-            } else if (timerId) {
-              clearTimeout(timerId);
-              timerId = null;
-            }
-          } catch (_) {
-            if (timerId) clearTimeout(timerId);
-          }
-        }
-
-        // 2. Query APP built-in EPhoneVault/tavern_store.json
+        // 1. Read APP built-in EPhoneVault/tavern_store.json and primary IndexedDB key first (instant local read, no network delay)
+        let appLocalTxt = null;
         if (typeof window.__ephoneAppLocalReadText === 'function') {
           try {
-            const appLocalTxt = await window.__ephoneAppLocalReadText('tavern_store.json');
-            if (appLocalTxt && String(appLocalTxt).trim().startsWith('{')) {
+            const txt = await window.__ephoneAppLocalReadText('tavern_store.json');
+            if (txt && typeof txt === 'string' && txt.trim().startsWith('{')) {
+              appLocalTxt = txt;
+            }
+          } catch (_) {}
+        }
+
+        let primaryIdbRaw = null;
+        try {
+          const rawIdb = await idbGet(TAVERN_STORE_KEY);
+          if (rawIdb) primaryIdbRaw = rawIdb;
+        } catch (_) {}
+
+        // Avoid parsing two identical multi-megabyte JSON strings into memory at once
+        if (appLocalTxt && primaryIdbRaw && typeof primaryIdbRaw === 'string') {
+          if (appLocalTxt === primaryIdbRaw || appLocalTxt.length === primaryIdbRaw.length) {
+            try {
+              const parsed = JSON.parse(appLocalTxt);
+              if (parsed && typeof parsed === 'object') {
+                loadedCandidates.push(parsed);
+                hasLoadedFromExternalOrIdb = true;
+              }
+            } catch (_) {}
+          } else {
+            const appTs = extractRawUpdatedAt(appLocalTxt);
+            const idbTs = extractRawUpdatedAt(primaryIdbRaw);
+            const primaryStr = appTs >= idbTs ? appLocalTxt : primaryIdbRaw;
+            const secondaryStr = appTs >= idbTs ? primaryIdbRaw : appLocalTxt;
+            try {
+              const parsedPrimary = JSON.parse(primaryStr);
+              if (parsedPrimary && typeof parsedPrimary === 'object') {
+                loadedCandidates.push(parsedPrimary);
+                hasLoadedFromExternalOrIdb = true;
+              }
+            } catch (_) {}
+            if (!loadedCandidates.some(c => c && !isDefaultStarterOnlyState(c))) {
+              try {
+                const parsedSecondary = JSON.parse(secondaryStr);
+                if (parsedSecondary && typeof parsedSecondary === 'object') {
+                  loadedCandidates.push(parsedSecondary);
+                  hasLoadedFromExternalOrIdb = true;
+                }
+              } catch (_) {}
+            }
+          }
+          appLocalTxt = null;
+          primaryIdbRaw = null;
+        } else {
+          if (appLocalTxt) {
+            try {
               const parsedApp = JSON.parse(appLocalTxt);
               if (parsedApp && typeof parsedApp === 'object') {
                 loadedCandidates.push(parsedApp);
                 hasLoadedFromExternalOrIdb = true;
               }
-            }
-          } catch (_) {}
-        }
-
-        // 3. Query IndexedDB keys
-        for (const idbKey of [TAVERN_STORE_KEY, 'ephone_tavern_store_v2', 'tavern_state_v1']) {
-          try {
-            const rawIdb = await idbGet(idbKey);
-            if (rawIdb && typeof rawIdb === 'string' && rawIdb.trim().startsWith('{')) {
-              const parsedIdb = JSON.parse(rawIdb);
+            } catch (_) {}
+            appLocalTxt = null;
+          }
+          if (primaryIdbRaw) {
+            try {
+              const parsedIdb = typeof primaryIdbRaw === 'string' ? JSON.parse(primaryIdbRaw) : primaryIdbRaw;
               if (parsedIdb && typeof parsedIdb === 'object') {
                 loadedCandidates.push(parsedIdb);
                 hasLoadedFromExternalOrIdb = true;
               }
-            } else if (rawIdb && typeof rawIdb === 'object') {
-              loadedCandidates.push(rawIdb);
-              hasLoadedFromExternalOrIdb = true;
-            }
-          } catch (_) {}
+            } catch (_) {}
+            primaryIdbRaw = null;
+          }
         }
 
-        // 4. If all candidates so far are starter-only, also check backup.json (tavernStateBackup) in EPhoneVault and Termux
-        const hasAnyNonStarter = loadedCandidates.some(c => c && !isDefaultStarterOnlyState(c));
-        if (!hasAnyNonStarter) {
+        let recoveredFromFallback = false;
+
+        // 2. Only if primary local store has no non-starter data, check legacy IndexedDB keys, local backup.json, and Termux
+        if (!loadedCandidates.some(c => c && !isDefaultStarterOnlyState(c))) {
+          for (const idbKey of ['ephone_tavern_store_v2', 'tavern_state_v1']) {
+            try {
+              const rawIdb = await idbGet(idbKey);
+              if (rawIdb && typeof rawIdb === 'string' && rawIdb.trim().startsWith('{')) {
+                const parsedIdb = JSON.parse(rawIdb);
+                if (parsedIdb && typeof parsedIdb === 'object' && !isDefaultStarterOnlyState(parsedIdb)) {
+                  loadedCandidates.push(parsedIdb);
+                  hasLoadedFromExternalOrIdb = true;
+                  recoveredFromFallback = true;
+                  break;
+                }
+              } else if (rawIdb && typeof rawIdb === 'object' && !isDefaultStarterOnlyState(rawIdb)) {
+                loadedCandidates.push(rawIdb);
+                hasLoadedFromExternalOrIdb = true;
+                recoveredFromFallback = true;
+                break;
+              }
+            } catch (_) {}
+          }
+        }
+
+        if (!loadedCandidates.some(c => c && !isDefaultStarterOnlyState(c))) {
           if (typeof window.__ephoneAppLocalReadText === 'function') {
             try {
               const localBackupTxt = await window.__ephoneAppLocalReadText('backup.json');
@@ -1406,28 +1446,42 @@ code, pre {
                 if (tb && typeof tb === 'object' && !isDefaultStarterOnlyState(tb)) {
                   loadedCandidates.push(tb);
                   hasLoadedFromExternalOrIdb = true;
+                  recoveredFromFallback = true;
                 }
               }
             } catch (_) {}
           }
-          for (const bUrl of [baseUrl + '/backup.json', 'http://127.0.0.1:8765/backup.json']) {
+        }
+
+        if (!loadedCandidates.some(c => c && !isDefaultStarterOnlyState(c))) {
+          const baseUrl = getTermuxBaseUrl();
+          const rawFetch = window.__ephoneOrigWindowFetch || window.fetch.bind(window);
+          const candidateUrls = Array.from(new Set([
+            baseUrl + '/tavern_store.json',
+            'http://127.0.0.1:8765/tavern_store.json'
+          ]));
+          for (const tUrl of candidateUrls) {
             let timerId = null;
             try {
               const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-              timerId = ctrl ? setTimeout(() => ctrl.abort(), 4000) : null;
-              const bRes = await rawFetch(bUrl, { method: 'GET', cache: 'no-store', signal: ctrl ? ctrl.signal : undefined });
-              if (bRes && bRes.ok) {
-                const bTxt = await bRes.text();
+              timerId = ctrl ? setTimeout(() => ctrl.abort(), 1200) : null;
+              const res = await rawFetch(tUrl, {
+                method: 'GET',
+                cache: 'no-store',
+                signal: ctrl ? ctrl.signal : undefined
+              });
+              if (res && res.ok) {
+                const text = await res.text();
                 if (timerId) {
                   clearTimeout(timerId);
                   timerId = null;
                 }
-                if (bTxt && bTxt.includes('"tavernStateBackup"')) {
-                  const parsedBk = JSON.parse(bTxt);
-                  const tb = parsedBk && (parsedBk.tavernStateBackup || (parsedBk.data && parsedBk.data.tavernStateBackup));
-                  if (tb && typeof tb === 'object' && !isDefaultStarterOnlyState(tb)) {
-                    loadedCandidates.push(tb);
+                if (text && text.trim().startsWith('{')) {
+                  const parsed = JSON.parse(text);
+                  if (parsed && typeof parsed === 'object' && !isDefaultStarterOnlyState(parsed)) {
+                    loadedCandidates.push(parsed);
                     hasLoadedFromExternalOrIdb = true;
+                    recoveredFromFallback = true;
                     break;
                   }
                 }
@@ -1441,7 +1495,9 @@ code, pre {
           }
         }
 
-        const loaded = mergeTavernStoreCandidates(loadedCandidates);
+        const loaded = loadedCandidates.length === 1
+          ? loadedCandidates[0]
+          : mergeTavernStoreCandidates(loadedCandidates);
 
         if (loaded && typeof loaded === 'object') {
           tavernState = Object.assign({}, tavernState, loaded);
@@ -1665,14 +1721,16 @@ code, pre {
 
           syncAllCardSessionsAndArchives();
 
-          if (!isDefaultStarterOnlyState(tavernState)) {
+          // Only persist back on load if we recovered data from a fallback store
+          if (recoveredFromFallback && !isDefaultStarterOnlyState(tavernState)) {
             try {
               const copyToPersist = Object.assign({}, tavernState);
               delete copyToPersist.activeDrawerId;
               const serializedMerged = JSON.stringify(copyToPersist);
-              idbSet(TAVERN_STORE_KEY, serializedMerged).catch(() => {});
               if (typeof window.__ephoneAppLocalWriteText === 'function') {
                 window.__ephoneAppLocalWriteText('tavern_store.json', serializedMerged).catch(() => {});
+              } else {
+                idbSet(TAVERN_STORE_KEY, serializedMerged).catch(() => {});
               }
             } catch (_) {}
           }
@@ -1682,13 +1740,12 @@ code, pre {
         hasLoadedTavernStoreOnce = true;
         ensureActiveCardChatInitialized();
         syncWorldBooksAndPresetOnCardSwitch(getActiveCard(), { silent: true });
-        // Backfill any missing embedded regexes or helper scripts from PNG avatars in Vault
+        // Only check embedded PNG assets for the currently active card (never loop across all cards on startup)
         setTimeout(() => {
-          (tavernState.cards || []).forEach(c => {
-            if (c && c.id !== 'card_default_starter') {
-              ensureCardEmbeddedScriptsLoaded(c);
-            }
-          });
+          const activeCard = getActiveCard();
+          if (activeCard && activeCard.id !== 'card_default_starter') {
+            ensureCardEmbeddedScriptsLoaded(activeCard);
+          }
         }, 120);
       } finally {
         inflightTavernLoadPromise = null;
@@ -1775,6 +1832,10 @@ code, pre {
 
   function getActiveChatSession() {
     const card = getActiveCard();
+    const existing = card && tavernState.chatsByCardId ? tavernState.chatsByCardId[card.id] : null;
+    if (existing && Array.isArray(existing.messages) && existing.messages.length > 0) {
+      return existing;
+    }
     ensureActiveCardChatInitialized(card);
     return tavernState.chatsByCardId[card.id];
   }
@@ -9131,43 +9192,40 @@ code, pre {
       /1ear\.png|92232j\.png|--text4/i.test(customCssRaw)
     );
 
-    const mainText = activeTheme.main_text_color || (isNight ? '#e2e0da' : '#262626');
-    const subText = activeTheme.italics_text_color || (isNight ? '#9ea3b0' : '#737373');
-    const quoteAccent = activeTheme.quote_text_color || (isGousuStyle ? (isNight ? '#434858' : '#555555') : '#8f3d4c');
+    const mainText = isGousuStyle
+      ? (isNight ? '#e4e2dc' : '#3a3836')
+      : (activeTheme.main_text_color || (isNight ? '#e2e0da' : '#38332e'));
+    const subText = isGousuStyle
+      ? (isNight ? '#a3a09a' : '#787470')
+      : (activeTheme.italics_text_color || (isNight ? '#9ea3b0' : '#6e655c'));
+    const mutedText = isGousuStyle
+      ? (isNight ? '#7c7a76' : '#9e9a95')
+      : (isNight ? '#7a7570' : '#9c9288');
 
     const bgBase = isGousuStyle
-      ? (isNight ? '#1e2028' : '#e6e6e6')
+      ? (isNight ? '#22252e' : '#f4f3f1')
       : (activeTheme.chat_tint_color || activeTheme.blur_tint_color || (isNight ? '#232226' : '#f2efe9'));
     const bgPanel = isGousuStyle
-      ? (isNight ? '#262932' : '#f7f7f7')
+      ? (isNight ? '#2a2e39' : '#fcfbfa')
       : (activeTheme.bot_mes_blur_tint_color || activeTheme.blur_tint_color || (isNight ? '#2b292e' : '#fbf9f5'));
     const bgSubtle = isGousuStyle
-      ? (isNight ? '#2c303a' : '#ededed')
+      ? (isNight ? '#333846' : '#eceae6')
       : (activeTheme.user_mes_blur_tint_color || (isNight ? '#343238' : '#eae4dc'));
+
     const borderSoft = isGousuStyle
-      ? (isNight ? '#454a5a' : '#d5d5d5')
-      : (activeTheme.border_color || (isNight ? 'rgba(255, 255, 255, 0.14)' : 'rgba(138, 128, 120, 0.24)'));
+      ? (isNight ? 'rgba(255, 255, 255, 0.10)' : 'rgba(110, 106, 102, 0.16)')
+      : (activeTheme.border_color || (isNight ? 'rgba(255, 255, 255, 0.12)' : 'rgba(138, 128, 120, 0.18)'));
     const borderStrong = isGousuStyle
-      ? (isNight ? '#5a6075' : '#888888')
-      : (activeTheme.border_color || (isNight ? 'rgba(255, 255, 255, 0.24)' : 'rgba(138, 128, 120, 0.38)'));
+      ? (isNight ? 'rgba(255, 255, 255, 0.20)' : 'rgba(110, 106, 102, 0.28)')
+      : (activeTheme.border_color || (isNight ? 'rgba(255, 255, 255, 0.22)' : 'rgba(138, 128, 120, 0.30)'));
+
     const accentBg = isGousuStyle
-      ? (isNight ? '#434858' : '#555555')
-      : quoteAccent;
+      ? (isNight ? '#6e758a' : '#6e6b68')
+      : (activeTheme.quote_text_color || '#b8948e');
     const accentSoft = isGousuStyle
-      ? (isNight ? 'rgba(67, 72, 88, 0.35)' : 'rgba(85, 85, 85, 0.12)')
-      : (isNight ? 'rgba(184, 148, 142, 0.22)' : 'rgba(184, 148, 142, 0.15)');
-    const overlayColor = isNight ? 'rgba(15, 14, 18, 0.62)' : 'rgba(45, 40, 36, 0.32)';
-    const insetHighlight = isNight ? 'inset 0 0 0 1px rgba(255, 255, 255, 0.08)' : 'inset 0 0 0 1.5px #ffffff';
-    const cardTextureBg = isGousuStyle
-      ? (isNight
-          ? `linear-gradient(rgba(38, 41, 50, 0.88), rgba(38, 41, 50, 0.88)), url("https://files.catbox.moe/f6224l.png")`
-          : `linear-gradient(rgba(247, 247, 247, 0.82), rgba(247, 247, 247, 0.82)), url("https://files.catbox.moe/f6224l.png")`)
-      : 'none';
-    const headerPlaidBg = isGousuStyle
-      ? (isNight
-          ? `repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.03) 0px, rgba(255, 255, 255, 0.03) 6px, transparent 6px, transparent 12px), repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.16) 0px, rgba(0, 0, 0, 0.16) 6px, transparent 6px, transparent 12px)`
-          : `repeating-linear-gradient(45deg, rgba(120, 120, 120, 0.07) 0px, rgba(120, 120, 120, 0.07) 6px, transparent 6px, transparent 12px), repeating-linear-gradient(-45deg, rgba(120, 120, 120, 0.07) 0px, rgba(120, 120, 120, 0.07) 6px, transparent 6px, transparent 12px)`)
-      : 'none';
+      ? (isNight ? 'rgba(110, 117, 138, 0.22)' : 'rgba(110, 107, 104, 0.11)')
+      : (isNight ? 'rgba(184, 148, 142, 0.20)' : 'rgba(184, 148, 142, 0.14)');
+    const overlayColor = isNight ? 'rgba(15, 14, 18, 0.62)' : 'rgba(45, 40, 36, 0.28)';
 
     return `
       .bbs-root,
@@ -9182,336 +9240,55 @@ code, pre {
         --bbs-surface-2: ${bgSubtle} !important;
         --bbs-ink: ${mainText} !important;
         --bbs-ink-soft: ${subText} !important;
-        --bbs-ink-muted: ${subText} !important;
+        --bbs-ink-muted: ${mutedText} !important;
         --bbs-accent: ${accentBg} !important;
         --bbs-accent-soft: ${accentSoft} !important;
         --bbs-accent-ink: #ffffff !important;
         --bbs-line: ${borderSoft} !important;
         --bbs-line-strong: ${borderStrong} !important;
         --bbs-overlay: ${overlayColor} !important;
-        --bbs-shadow: 0 14px 36px -14px rgba(0, 0, 0, 0.22), 0 4px 12px -4px rgba(0, 0, 0, 0.08) !important;
-        --bbs-bg-primary: ${bgBase} !important;
-        --bbs-bg-secondary: ${bgSubtle} !important;
-        --bbs-bg-tertiary: ${bgSubtle} !important;
-        --bbs-bg-panel: ${bgPanel} !important;
-        --bbs-bg-elevated: ${bgPanel} !important;
-        --bbs-bg-hover: ${bgSubtle} !important;
-        --bbs-text-primary: ${mainText} !important;
-        --bbs-text-secondary: ${subText} !important;
-        --bbs-text-muted: ${subText} !important;
-        --bbs-border: ${borderSoft} !important;
-        --bbs-border-strong: ${borderStrong} !important;
-        --bbs-accent-hover: ${accentBg} !important;
-        --bbs-radius: 14px !important;
-        --bbs-radius-sm: 10px !important;
-        --bbs-radius-md: 14px !important;
-        --bbs-radius-lg: 18px !important;
-        --bbs-radius-win: 22px !important;
-        --bbs-font-sans: "寒蝉全圆体", var(--app-font-family, inherit) !important;
-        --bbs-font-serif: "寒蝉全圆体", var(--app-font-family, inherit) !important;
-        font-family: "寒蝉全圆体", var(--app-font-family, inherit) !important;
+        --bbs-shadow: 0 12px 30px -12px rgba(0, 0, 0, ${isNight ? '0.45' : '0.12'}), 0 4px 12px -4px rgba(0, 0, 0, ${isNight ? '0.25' : '0.06'}) !important;
+        --bbs-font-sans: "寒蝉全圆体", var(--app-font-family, "Inter", "Noto Sans SC", -apple-system, sans-serif) !important;
+        --bbs-font-serif: "寒蝉全圆体", var(--app-font-family, "Noto Serif SC", serif) !important;
+        font-family: var(--bbs-font-sans) !important;
       }
-      .bbs-root *,
-      .bbs-fp,
-      .bbs-fp *,
-      .bbs-fp-card,
-      .bbs-fp-card * {
-        font-family: "寒蝉全圆体", var(--app-font-family, inherit) !important;
-        box-sizing: border-box !important;
+      .bbs-root,
+      .bbs-root * {
+        font-family: var(--bbs-font-sans) !important;
       }
-      /* 楼层底部柏宝书摘要卡片 (.bbs-fp-host) */
-      .bbs-fp,
-      .bbs-root .bbs-fp {
-        margin-top: 10px !important;
+      .bbs-fp-card {
+        border-radius: 14px !important;
+        background: var(--bbs-surface) !important;
+        border: 1px solid var(--bbs-line-strong) !important;
+        box-shadow: 0 2px 10px -4px rgba(0, 0, 0, ${isNight ? '0.32' : '0.06'}) !important;
       }
-      .bbs-fp-card,
-      .bbs-root .bbs-fp-card {
-        background-color: ${bgPanel} !important;
-        background-image: none !important;
-        border: 1.5px solid ${borderStrong} !important;
+      .bbs-fp-floor {
+        background: var(--bbs-accent-soft) !important;
+        color: var(--bbs-ink) !important;
+        border-radius: 999px !important;
+        padding: 2px 9px !important;
+        font-weight: 600 !important;
+      }
+      .bbs-window {
         border-radius: 18px !important;
-        box-shadow: ${insetHighlight}, 0 3px 10px rgba(0, 0, 0, ${isNight ? '0.26' : '0.06'}) !important;
-        color: ${mainText} !important;
-        padding: 8px 10px !important;
-        margin: 6px 0 !important;
-        overflow: hidden !important;
-        transition: none !important;
-      }
-      .bbs-fp-head,
-      .bbs-root .bbs-fp-head {
-        display: flex !important;
-        align-items: center !important;
-        gap: 8px !important;
-        padding: 4px 6px !important;
-      }
-      .bbs-fp-head-main,
-      .bbs-root .bbs-fp-head-main {
-        display: flex !important;
-        align-items: center !important;
-        flex-wrap: wrap !important;
-        gap: 8px !important;
-        padding: 2px 4px !important;
-        border-radius: 12px !important;
-      }
-      .bbs-fp-head-main:hover,
-      .bbs-root .bbs-fp-head-main:hover {
-        background: ${accentSoft} !important;
-      }
-      .bbs-fp-head-top,
-      .bbs-root .bbs-fp-head-top {
-        display: inline-flex !important;
-        align-items: center !important;
-        gap: 6px !important;
-      }
-      .bbs-fp-floor,
-      .bbs-root .bbs-fp-floor {
-        background: ${accentBg} !important;
-        color: #ffffff !important;
-        border: 1.5px solid ${borderStrong} !important;
-        box-shadow: ${isNight ? 'none' : 'inset 0 0 0 1px rgba(255, 255, 255, 0.35)'} !important;
-        border-radius: 999px !important;
-        padding: 2px 11px !important;
-        font-size: 12px !important;
-        font-weight: 700 !important;
-        letter-spacing: 0.02em !important;
-        line-height: 1.4 !important;
-      }
-      .bbs-fp-head-time,
-      .bbs-root .bbs-fp-head-time {
-        background: ${isNight ? '#1e2028' : '#ffffff'} !important;
-        color: ${subText} !important;
-        border: 1px solid ${borderSoft} !important;
-        border-radius: 999px !important;
-        padding: 1px 9px !important;
-        font-size: 11px !important;
-      }
-      .bbs-fp-preview,
-      .bbs-root .bbs-fp-preview {
-        color: ${mainText} !important;
-        font-size: 13px !important;
-        font-style: normal !important;
-        line-height: 1.55 !important;
-        margin: 0 !important;
-        padding: 2px 8px !important;
-        background: ${isNight ? 'rgba(0, 0, 0, 0.18)' : 'rgba(255, 255, 255, 0.72)'} !important;
-        border: 1px solid ${borderSoft} !important;
-        border-radius: 999px !important;
-      }
-      .bbs-fp-card.empty .bbs-fp-preview,
-      .bbs-root .bbs-fp-card.empty .bbs-fp-preview {
-        color: ${subText} !important;
-        font-style: normal !important;
-      }
-      .bbs-fp-omitbtn,
-      .bbs-fp-summarybtn,
-      .bbs-root .bbs-fp-omitbtn,
-      .bbs-root .bbs-fp-summarybtn {
-        width: 30px !important;
-        height: 30px !important;
-        min-width: 30px !important;
-        min-height: 30px !important;
-        border-radius: 9px !important;
-        background: ${isNight ? '#2c303a' : '#f5f5f5'} !important;
-        border: 1.5px solid ${borderStrong} !important;
-        box-shadow: ${insetHighlight}, 0 2px 4px rgba(0, 0, 0, ${isNight ? '0.22' : '0.06'}) !important;
-        color: ${mainText} !important;
-        display: inline-flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        transition: none !important;
-      }
-      .bbs-fp-omitbtn:hover,
-      .bbs-fp-summarybtn:hover,
-      .bbs-root .bbs-fp-omitbtn:hover,
-      .bbs-root .bbs-fp-summarybtn:hover {
-        background: ${accentBg} !important;
-        color: #ffffff !important;
-      }
-      .bbs-fp-drawer,
-      .bbs-root .bbs-fp-drawer {
-        border-top: 1.5px dashed ${borderStrong} !important;
-        margin-top: 6px !important;
-        padding: 10px 8px 6px !important;
-        background: ${isNight ? 'rgba(0, 0, 0, 0.14)' : 'rgba(255, 255, 255, 0.55)'} !important;
-        border-radius: 0 0 12px 12px !important;
-      }
-      .bbs-fp-chip,
-      .bbs-fp-tagline,
-      .bbs-fp-op,
-      .bbs-tag,
-      .bbs-badge,
-      .bbs-root .bbs-fp-chip,
-      .bbs-root .bbs-fp-tagline,
-      .bbs-root .bbs-fp-op,
-      .bbs-root .bbs-tag,
-      .bbs-root .bbs-badge {
-        background: ${isNight ? '#1e2028' : '#ffffff'} !important;
-        color: ${mainText} !important;
-        border: 1px solid ${borderStrong} !important;
-        border-radius: 999px !important;
-        padding: 2px 10px !important;
-        font-weight: 600 !important;
-      }
-      .bbs-fp-group,
-      .bbs-fp-text,
-      .bbs-fp-note,
-      .bbs-root .bbs-fp-group,
-      .bbs-root .bbs-fp-text,
-      .bbs-root .bbs-fp-note {
-        background: ${isNight ? '#1e2028' : '#ffffff'} !important;
-        border: 1px solid ${borderSoft} !important;
-        border-radius: 12px !important;
-        padding: 8px 10px !important;
-        color: ${mainText} !important;
-      }
-      /* 柏宝书主窗口 (#bbs-app-host) */
-      .bbs-window,
-      .bbs-root .bbs-window {
-        background-color: ${bgBase} !important;
-        border: 2px solid ${borderStrong} !important;
-        border-radius: 22px !important;
-        box-shadow: ${insetHighlight}, 0 18px 44px rgba(0, 0, 0, 0.28) !important;
-        color: ${mainText} !important;
-        overflow: hidden !important;
-        transition: none !important;
-      }
-      .bbs-head,
-      .bbs-root .bbs-head {
-        background-color: ${bgPanel} !important;
-        ${headerPlaidBg !== 'none' ? `background-image: ${headerPlaidBg} !important;` : ''}
-        border-bottom: 1.5px solid ${borderStrong} !important;
-        padding: 12px 16px !important;
-      }
-      .bbs-title,
-      .bbs-root .bbs-title {
-        background: ${accentBg} !important;
-        color: #ffffff !important;
-        border: 1.5px solid ${borderStrong} !important;
-        box-shadow: ${isNight ? 'none' : 'inset 0 0 0 1px rgba(255, 255, 255, 0.35)'} !important;
-        border-radius: 999px !important;
-        padding: 4px 14px !important;
-      }
-      .bbs-title,
-      .bbs-title *,
-      .bbs-root .bbs-title,
-      .bbs-root .bbs-title * {
-        color: #ffffff !important;
-      }
-      .bbs-nav,
-      .bbs-root .bbs-nav {
-        background: ${bgPanel} !important;
-        border-bottom: 1.5px solid ${borderSoft} !important;
-        padding: 6px 10px !important;
-        gap: 6px !important;
-      }
-      .bbs-nav-item,
-      .bbs-root .bbs-nav-item {
-        border-radius: 999px !important;
-        padding: 6px 12px !important;
-        color: ${subText} !important;
-        border: 1px solid transparent !important;
-        transition: none !important;
-      }
-      .bbs-nav-item.active,
-      .bbs-root .bbs-nav-item.active {
-        background: ${accentBg} !important;
-        color: #ffffff !important;
-        border-color: ${borderStrong} !important;
-        font-weight: 700 !important;
-      }
-      .bbs-nav-item.active::after,
-      .bbs-root .bbs-nav-item.active::after {
-        display: none !important;
-      }
-      .bbs-body,
-      .bbs-root .bbs-body {
-        background: ${bgBase} !important;
-      }
-      .bbs-collapsible,
-      .bbs-summary-card,
-      .bbs-item,
-      .bbs-npc,
-      .bbs-npc-group,
-      .bbs-scene-card,
-      .bbs-plan,
-      .bbs-pending,
-      .bbs-card,
-      .bbs-panel,
-      .bbs-modal-window,
-      .bbs-modal,
-      .bbs-root .bbs-collapsible,
-      .bbs-root .bbs-summary-card,
-      .bbs-root .bbs-item,
-      .bbs-root .bbs-npc,
-      .bbs-root .bbs-npc-group,
-      .bbs-root .bbs-scene-card,
-      .bbs-root .bbs-plan,
-      .bbs-root .bbs-pending,
-      .bbs-root .bbs-card,
-      .bbs-root .bbs-panel,
-      .bbs-root .bbs-modal-window,
-      .bbs-root .bbs-modal {
-        background-color: ${bgPanel} !important;
-        background-image: none !important;
-        border: 1.5px solid ${borderSoft} !important;
-        box-shadow: ${insetHighlight}, 0 2px 6px rgba(0, 0, 0, 0.04) !important;
-        color: ${mainText} !important;
-        border-radius: 16px !important;
-        transition: none !important;
-      }
-      .bbs-collapsible-head,
-      .bbs-root .bbs-collapsible-head {
-        background: transparent !important;
-        border-bottom: 1px dashed ${borderSoft} !important;
-      }
-      .bbs-btn,
-      .bbs-fp-btn,
-      .bbs-root .bbs-btn,
-      .bbs-root .bbs-fp-btn,
-      .bbs-root button:not(.bbs-btn-primary):not(.primary):not(.bbs-icon-btn):not(.bbs-nav-item):not(.bbs-fp-omitbtn):not(.bbs-fp-summarybtn):not(.bbs-fp-head-main) {
-        border-radius: 999px !important;
-        border: 1.5px solid ${borderStrong} !important;
-        background: ${isNight ? '#2c303a' : '#ffffff'} !important;
-        color: ${mainText} !important;
-        box-shadow: ${insetHighlight} !important;
-        font-weight: 600 !important;
-        transition: none !important;
-      }
-      .bbs-btn-primary,
-      .bbs-root .bbs-btn-primary,
-      .bbs-root button.primary,
-      .bbs-seg.active,
-      .bbs-root .bbs-seg.active {
-        background: ${accentBg} !important;
-        color: #ffffff !important;
-        border: 1.5px solid ${borderStrong} !important;
-        border-radius: 999px !important;
-        font-weight: 700 !important;
-      }
-      .bbs-root select,
-      .bbs-root .bbs-select-trigger,
-      .bbs-root input[type="text"],
-      .bbs-root input[type="number"],
-      .bbs-root input[type="password"],
-      .bbs-root textarea,
-      .bbs-fp-textarea,
-      .bbs-root .bbs-fp-textarea {
-        background: ${isNight ? '#1e2028' : '#ffffff'} !important;
-        color: ${mainText} !important;
-        border: 1.5px solid ${borderSoft} !important;
-        border-radius: 12px !important;
-        min-height: 36px !important;
-        line-height: 1.4 !important;
-      }
-      .bbs-orb,
-      .bbs-root .bbs-orb {
-        border-radius: 16px !important;
-        border: 1.5px solid ${borderStrong} !important;
-        background: ${bgPanel} !important;
-        box-shadow: ${insetHighlight}, 0 4px 14px rgba(0, 0, 0, 0.14) !important;
-        color: ${mainText} !important;
+        border: 1px solid var(--bbs-line-strong) !important;
       }
     `;
+  }
+
+  function observeBbsShadowRootForWipe(hostEl, sr) {
+    if (!hostEl || !sr || sr._bbsObservedForWipe) return;
+    sr._bbsObservedForWipe = true;
+    const obs = new MutationObserver(() => {
+      const isBbsMain = hostEl.id === 'bbs-app-host';
+      const inlineCssId = isBbsMain ? 'bbs-inline-shadow-css' : 'bbs-fp-inline-shadow-css';
+      if (cachedBaiBaiBookShadowCss && !sr.getElementById(inlineCssId)) {
+        const enableBbsBeautify = Boolean(tavernState.uiSettings && tavernState.uiSettings.enableBaiBaiBookBeautify);
+        const bbsBeautifyCss = enableBbsBeautify ? buildBaiBaiBookBeautifyCss() : '';
+        applyBaiBaiCssToSingleHost(hostEl, sr, enableBbsBeautify, bbsBeautifyCss);
+      }
+    });
+    obs.observe(sr, { childList: true });
   }
 
   function applyBaiBaiCssToSingleHost(hostEl, sr, enableBbsBeautify, bbsBeautifyCss) {
@@ -9542,25 +9319,40 @@ code, pre {
         const styleEl = document.createElement('style');
         styleEl.id = 'bbi-inline-shadow-css';
         styleEl.textContent = cachedBaiBaiShadowCss;
-        sr.appendChild(styleEl);
+        sr.insertBefore(styleEl, sr.firstChild);
       }
       return;
     }
     const isBbsMain = hostEl.id === 'bbs-app-host';
     const isBbsFp = Boolean(hostEl.classList && hostEl.classList.contains('bbs-fp-host'));
     if (!isBbsMain && !isBbsFp) return;
+
+    observeBbsShadowRootForWipe(hostEl, sr);
+
     const inlineCssId = isBbsMain ? 'bbs-inline-shadow-css' : 'bbs-fp-inline-shadow-css';
-    if (cachedBaiBaiBookShadowCss && !sr.getElementById(inlineCssId)) {
-      const styleEl = document.createElement('style');
-      styleEl.id = inlineCssId;
-      styleEl.textContent = cachedBaiBaiBookShadowCss;
-      sr.appendChild(styleEl);
+    let baseStyleEl = sr.getElementById(inlineCssId);
+    if (cachedBaiBaiBookShadowCss) {
+      if (!baseStyleEl) {
+        baseStyleEl = document.createElement('style');
+        baseStyleEl.id = inlineCssId;
+        baseStyleEl.textContent = cachedBaiBaiBookShadowCss;
+        sr.insertBefore(baseStyleEl, sr.firstChild);
+      }
+      // Remove broken external raw.githubusercontent.com stylesheet link so browser doesn't stall on MIME error
+      sr.querySelectorAll('link[rel="stylesheet"][href*="ST-BaiBai-Book"]').forEach(linkEl => {
+        try { linkEl.remove(); } catch (_) {}
+      });
     }
+
     const existingBeauty = sr.getElementById('bbs-custom-theme-beautify');
     if (enableBbsBeautify) {
       if (existingBeauty) {
         if (existingBeauty.textContent !== bbsBeautifyCss) {
           existingBeauty.textContent = bbsBeautifyCss;
+        }
+        // Ensure beautify override style is always after baseStyleEl
+        if (baseStyleEl && baseStyleEl.nextSibling !== existingBeauty) {
+          sr.appendChild(existingBeauty);
         }
       } else {
         const bEl = document.createElement('style');
@@ -9612,12 +9404,29 @@ code, pre {
     Element.prototype.attachShadow = function (init) {
       const sr = origAttachShadow.call(this, init);
       try {
-        if (this.id === 'bbs-app-host' || this.id === 'bbi-app-host' || (this.classList && this.classList.contains('bbs-fp-host'))) {
-          const enableBbsBeautify = Boolean(tavernState.uiSettings && tavernState.uiSettings.enableBaiBaiBookBeautify);
-          const bbsBeautifyCss = enableBbsBeautify ? buildBaiBaiBookBeautifyCss() : '';
-          applyBaiBaiCssToSingleHost(this, sr, enableBbsBeautify, bbsBeautifyCss);
+        const hostEl = this;
+        const isTargetBbsOrBbi = (
+          hostEl.id === 'bbs-app-host' ||
+          hostEl.id === 'bbi-app-host' ||
+          (hostEl.classList && hostEl.classList.contains('bbs-fp-host'))
+        );
+        if (isTargetBbsOrBbi) {
+          const syncHostNow = () => {
+            try {
+              const enableBbsBeautify = Boolean(tavernState.uiSettings && tavernState.uiSettings.enableBaiBaiBookBeautify);
+              const bbsBeautifyCss = enableBbsBeautify ? buildBaiBaiBookBeautifyCss() : '';
+              applyBaiBaiCssToSingleHost(hostEl, sr, enableBbsBeautify, bbsBeautifyCss);
+            } catch (_) {}
+          };
+          syncHostNow();
+          // ST-BaiBai-Book executes `sr.textContent = ""` right after attachShadow returns; restore CSS immediately in microtask and next tick
+          if (typeof queueMicrotask === 'function') {
+            queueMicrotask(syncHostNow);
+          }
+          setTimeout(syncHostNow, 0);
+          setTimeout(syncHostNow, 50);
         }
-        if (this.id === 'bbi-app-host' || (this.hasAttribute && this.hasAttribute('data-bbi-slot'))) {
+        if (hostEl.id === 'bbi-app-host' || (hostEl.hasAttribute && hostEl.hasAttribute('data-bbi-slot'))) {
           observeBaiBaiShadowRoot(sr);
         }
       } catch (_) {}
@@ -9681,21 +9490,74 @@ code, pre {
     } catch (_) {}
   }
 
+  let inflightBbsCssFetchPromise = null;
+  let inflightBbiCssFetchPromise = null;
+
+  async function ensureBaiBaiBookCssLoaded() {
+    if (cachedBaiBaiBookShadowCss) return cachedBaiBaiBookShadowCss;
+    if (inflightBbsCssFetchPromise) return inflightBbsCssFetchPromise;
+    inflightBbsCssFetchPromise = (async () => {
+      const urls = [
+        'vendor/baibai-book.css',
+        '/vendor/baibai-book.css',
+        'https://fastly.jsdelivr.net/gh/baibai-git/ST-BaiBai-Book@main/dist/index.css',
+        'https://raw.githubusercontent.com/baibai-git/ST-BaiBai-Book/main/dist/index.css'
+      ];
+      for (const u of urls) {
+        try {
+          const res = await fetch(u);
+          if (res && res.ok) {
+            const txt = await res.text();
+            if (txt && txt.includes('--bbs-bg')) {
+              cachedBaiBaiBookShadowCss = txt;
+              break;
+            }
+          }
+        } catch (_) {}
+      }
+      inflightBbsCssFetchPromise = null;
+      return cachedBaiBaiBookShadowCss;
+    })();
+    return inflightBbsCssFetchPromise;
+  }
+
+  async function ensureBaiBaiImageCssLoaded() {
+    if (cachedBaiBaiShadowCss) return cachedBaiBaiShadowCss;
+    if (inflightBbiCssFetchPromise) return inflightBbiCssFetchPromise;
+    inflightBbiCssFetchPromise = (async () => {
+      const urls = [
+        'vendor/baibai-image.css',
+        '/vendor/baibai-image.css',
+        'https://fastly.jsdelivr.net/gh/baibai-git/ST-BaiBai-Image@main/dist/index.css',
+        'https://raw.githubusercontent.com/baibai-git/ST-BaiBai-Image/main/dist/index.css'
+      ];
+      for (const u of urls) {
+        try {
+          const res = await fetch(u);
+          if (res && res.ok) {
+            const txt = await res.text();
+            if (txt && txt.includes('.bbi-')) {
+              cachedBaiBaiShadowCss = txt;
+              break;
+            }
+          }
+        } catch (_) {}
+      }
+      inflightBbiCssFetchPromise = null;
+      return cachedBaiBaiShadowCss;
+    })();
+    return inflightBbiCssFetchPromise;
+  }
+
   async function syncBaiBaiShadowDomCss() {
     try {
       const bbiHost = document.getElementById('bbi-app-host');
       if (bbiHost && !cachedBaiBaiShadowCss) {
-        const res = await fetch('https://raw.githubusercontent.com/baibai-git/ST-BaiBai-Image/main/dist/index.css');
-        if (res.ok) {
-          cachedBaiBaiShadowCss = await res.text();
-        }
+        await ensureBaiBaiImageCssLoaded();
       }
       const bbsHost = document.getElementById('bbs-app-host') || document.querySelector('.bbs-fp-host');
       if ((bbsHost || (tavernState.plugins || []).some(p => p && p.enabled && isBaiBaiBookPlugin(p))) && !cachedBaiBaiBookShadowCss) {
-        const res = await fetch('https://raw.githubusercontent.com/baibai-git/ST-BaiBai-Book/main/dist/index.css');
-        if (res.ok) {
-          cachedBaiBaiBookShadowCss = await res.text();
-        }
+        await ensureBaiBaiBookCssLoaded();
       }
       applyCachedBaiBaiCssToShadowRoots();
     } catch (_) {}
