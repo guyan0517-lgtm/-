@@ -2564,7 +2564,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v34.4</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v34.5</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -48354,65 +48354,107 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   settingsExportBtn.textContent = "导出中";
                   try {
                     await loadNaiStoreFromTermux();
-                    const cloneAndHydrateList = async (rawArr) => {
-                      const out = [];
-                      for (const it of (Array.isArray(rawArr) ? rawArr : [])) {
-                        if (!it || typeof it !== "object") continue;
-                        const copy = Object.assign({}, it);
-                        const rawImgs = getBookmarkImagesArray(copy);
-                        const hydratedImgs = [];
-                        for (const u of rawImgs) {
-                          if (typeof u === "string" && u.startsWith("vault://") && typeof window.resolveVaultRefToDataUrl === "function") {
-                            const dUrl = await window.resolveVaultRefToDataUrl(u);
-                            hydratedImgs.push(dUrl || u);
-                          } else {
-                            hydratedImgs.push(u);
+                    const yieldToUi = () => new Promise((r) => setTimeout(r, 0));
+                    const bmRaw = loadLocalBookmarksForCategory("bookmark");
+                    const lexRaw = loadLocalBookmarksForCategory("lexicon");
+                    const foldersRaw = loadLexiconFolders();
+
+                    const writer = typeof window.createLowMemoryJsonBlobWriter === "function"
+                      ? window.createLowMemoryJsonBlobWriter(false)
+                      : null;
+
+                    if (writer) {
+                      writer.appendRaw('{\n"type":"ephone_nai_collection_full_export",\n"version":1,\n"exportedAt":' + Date.now());
+
+                      const writeHydratedListChunked = async (fieldKey, rawArr) => {
+                        writer.appendRaw(',\n' + JSON.stringify(fieldKey) + ':[');
+                        const list = Array.isArray(rawArr) ? rawArr : [];
+                        let wroteCount = 0;
+                        for (let i = 0; i < list.length; i++) {
+                          const it = list[i];
+                          if (!it || typeof it !== "object") continue;
+                          const copy = Object.assign({}, it);
+                          const rawImgs = getBookmarkImagesArray(copy);
+                          const hydratedImgs = [];
+                          for (const u of rawImgs) {
+                            if (typeof u === "string" && u.startsWith("vault://") && typeof window.resolveVaultRefToDataUrl === "function") {
+                              const dUrl = await window.resolveVaultRefToDataUrl(u);
+                              hydratedImgs.push(dUrl || u);
+                            } else {
+                              hydratedImgs.push(u);
+                            }
+                          }
+                          copy.images = hydratedImgs;
+                          copy.image = hydratedImgs[0] || "";
+                          if (wroteCount > 0) writer.appendRaw(",");
+                          writer.appendValue(copy, 1);
+                          wroteCount++;
+                          if (wroteCount % 8 === 0) {
+                            writer.flush();
+                            await yieldToUi();
                           }
                         }
-                        copy.images = hydratedImgs;
-                        copy.image = hydratedImgs[0] || "";
-                        out.push(copy);
-                      }
-                      return out;
-                    };
-                    const cloneAndHydrateFolders = async (rawFolders) => {
-                      const out = [];
-                      for (const f of (Array.isArray(rawFolders) ? rawFolders : [])) {
+                        writer.appendRaw("]");
+                        writer.flush();
+                        await yieldToUi();
+                      };
+
+                      await writeHydratedListChunked("bookmarks", bmRaw);
+                      await writeHydratedListChunked("lexicon", lexRaw);
+
+                      writer.appendRaw(',\n"lexiconFolders":[');
+                      const fList = Array.isArray(foldersRaw) ? foldersRaw : [];
+                      let wroteF = 0;
+                      for (let i = 0; i < fList.length; i++) {
+                        const f = fList[i];
                         if (!f || typeof f !== "object" || !f.name) continue;
                         const copy = Object.assign({}, f);
                         if (typeof copy.coverImage === "string" && copy.coverImage.startsWith("vault://") && typeof window.resolveVaultRefToDataUrl === "function") {
                           const dUrl = await window.resolveVaultRefToDataUrl(copy.coverImage);
                           copy.coverImage = dUrl || copy.coverImage;
                         }
-                        out.push(copy);
+                        if (wroteF > 0) writer.appendRaw(",");
+                        writer.appendValue(copy, 1);
+                        wroteF++;
                       }
-                      return out;
-                    };
+                      writer.appendRaw("]");
+                      writer.flush();
 
-                    const bmRaw = loadLocalBookmarksForCategory("bookmark");
-                    const lexRaw = loadLocalBookmarksForCategory("lexicon");
-                    const foldersRaw = loadLexiconFolders();
-
-                    const exportPayload = {
-                      type: "ephone_nai_collection_full_export",
-                      version: 1,
-                      exportedAt: Date.now(),
-                      bookmarks: await cloneAndHydrateList(bmRaw),
-                      lexicon: await cloneAndHydrateList(lexRaw),
-                      lexiconFolders: await cloneAndHydrateFolders(foldersRaw),
-                      presets: loadPresetsStore(),
-                      panelState: loadPanelState()
-                    };
-
-                    const blob = new Blob([JSON.stringify(exportPayload, null, 2)], { type: "application/json;charset=utf-8" });
-                    const dlUrl = URL.createObjectURL(blob);
-                    const a = document.createElement("a");
-                    a.href = dlUrl;
-                    a.download = `NAI_收藏与词典_${new Date().toISOString().slice(0, 10)}.json`;
-                    document.body.appendChild(a);
-                    a.click();
-                    document.body.removeChild(a);
-                    setTimeout(() => URL.revokeObjectURL(dlUrl), 3000);
+                      writer.appendRaw(',\n"presets":');
+                      writer.appendValue(loadPresetsStore(), 1);
+                      writer.appendRaw(',\n"panelState":');
+                      writer.appendValue(loadPanelState(), 1);
+                      writer.appendRaw("\n}");
+                      const blob = writer.finish("application/json;charset=utf-8");
+                      const dlUrl = URL.createObjectURL(blob);
+                      const a = document.createElement("a");
+                      a.href = dlUrl;
+                      a.download = `NAI_收藏与词典_${new Date().toISOString().slice(0, 10)}.json`;
+                      document.body.appendChild(a);
+                      a.click();
+                      document.body.removeChild(a);
+                      setTimeout(() => URL.revokeObjectURL(dlUrl), 5000);
+                    } else {
+                      const exportPayload = {
+                        type: "ephone_nai_collection_full_export",
+                        version: 1,
+                        exportedAt: Date.now(),
+                        bookmarks: bmRaw,
+                        lexicon: lexRaw,
+                        lexiconFolders: foldersRaw,
+                        presets: loadPresetsStore(),
+                        panelState: loadPanelState()
+                      };
+                      const blob = new Blob([JSON.stringify(exportPayload)], { type: "application/json;charset=utf-8" });
+                      const dlUrl = URL.createObjectURL(blob);
+                      const a = document.createElement("a");
+                      a.href = dlUrl;
+                      a.download = `NAI_收藏与词典_${new Date().toISOString().slice(0, 10)}.json`;
+                      document.body.appendChild(a);
+                      a.click();
+                      document.body.removeChild(a);
+                      setTimeout(() => URL.revokeObjectURL(dlUrl), 3000);
+                    }
                     if (typeof window.showDownloadToast === "function") {
                       window.showDownloadToast("已原封不动导出收藏夹与词典", "success");
                     }
@@ -78770,12 +78812,18 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           let message = (chat?.history || []).find((m) => String(m.timestamp) === String(timestamp));
           const rerollNaiBtn = document.getElementById("reroll-nai-btn");
 
-          // 检查消息类型是否为 naiimag
-          if (
+          // 检查消息类型是否为生图消息（包括已清理成占位符的生图消息）
+          const isNaiRerollableMsg = Boolean(
             message &&
             (message.type === "naiimag" ||
-              (message.type === "qzone_post" && message.postType === "naiimag"))
-          ) {
+              message.type === "nov" ||
+              message.type === "novelai" ||
+              message.type === "nai_image" ||
+              message.type === "realimag" ||
+              (message.type === "qzone_post" && message.postType === "naiimag") ||
+              Boolean(message.prompt || message.fullPrompt))
+          );
+          if (isNaiRerollableMsg) {
             rerollNaiBtn.style.display = "block";
           } else {
             rerollNaiBtn.style.display = "none";
@@ -79060,8 +79108,13 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
             if (imageDataUrl) {
               const prevRerollImageUrl = message.imageUrl || "";
-              // 更新原来的消息并保留参数
+              // 更新原来的消息并保留参数，同时彻底清除「[图片已清理]」标记，使重新生成的图片立即替换占位符显示
               message.imageUrl = imageDataUrl;
+              delete message.url;
+              delete message.image;
+              if (message.content === "[图片已清理]") {
+                delete message.content;
+              }
               message.fullPrompt = finalPositivePrompt;
               message.negativePrompt = finalNegativePrompt;
               message.model = model;
@@ -79082,13 +79135,18 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 try { await window.LocalVaultManager.maybeAutoOffloadSingleMessage(message); } catch (_) {}
               }
 
-              // 同步更新 mainLineHistory 与单线分流中的同一条消息，避免旧图 vault:// 引用残留导致无法被清理
+              // 同步更新 mainLineHistory 与单线分流中的同一条消息，避免旧图 vault:// 引用或「[图片已清理]」标记残留
               const syncUpdatedMsgInList = (arr) => {
                 if (!Array.isArray(arr)) return;
                 for (let i = 0; i < arr.length; i++) {
                   const m = arr[i];
                   if (m && String(m.timestamp) === String(message.timestamp)) {
                     m.imageUrl = message.imageUrl;
+                    delete m.url;
+                    delete m.image;
+                    if (m.content === "[图片已清理]") {
+                      delete m.content;
+                    }
                     m.fullPrompt = message.fullPrompt;
                     m.negativePrompt = message.negativePrompt;
                     m.model = message.model;
@@ -79592,7 +79650,14 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           // 绑定重新渲染按钮
           const rerenderNaiBtn = document.getElementById("rerender-nai-from-editor-btn");
           if (rerenderNaiBtn) {
-            if (message.type === "naiimag") {
+            if (
+              message.type === "naiimag" ||
+              message.type === "nov" ||
+              message.type === "novelai" ||
+              message.type === "nai_image" ||
+              message.type === "realimag" ||
+              Boolean(message.prompt || message.fullPrompt)
+            ) {
               rerenderNaiBtn.style.display = "inline-block";
               const newRerenderBtn = rerenderNaiBtn.cloneNode(true);
               rerenderNaiBtn.parentNode.replaceChild(newRerenderBtn, rerenderNaiBtn);
