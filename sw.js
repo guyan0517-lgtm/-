@@ -1,7 +1,6 @@
-// Service Worker v35.2 - Push Notifications & Version-Safe Hot Update Cache
-const CACHE_NAME = "ephone-tuk-cache-v35.2";
+// Service Worker v32.7 - Push Notifications & Version-Safe Hot Update Cache
+const CACHE_NAME = "ephone-tuk-cache-v32.7";
 const HOT_UPDATE_CACHE = "ephone-hot-update-bundle-v1";
-let verifiedHotCacheState = 0; // 0 = unknown, 1 = valid, -1 = invalidated
 
 function extractHtmlVersion(htmlText) {
   if (!htmlText || typeof htmlText !== "string") return 0;
@@ -41,30 +40,25 @@ if (typeof window === "undefined" && typeof self !== "undefined" && typeof self.
     const normPath = (urlObj.pathname === "/" || urlObj.pathname === "") ? "/index.html" : urlObj.pathname;
     event.respondWith(
       caches.open(HOT_UPDATE_CACHE).then(async cache => {
-        if (verifiedHotCacheState === -1) {
-          return fetch(req);
-        }
-        const cachedRes = await cache.match(normPath, { ignoreSearch: true });
+        const cachedRes = await cache.match(normPath);
         if (!cachedRes) {
           return fetch(req);
         }
-        if (normPath === "/index.html" || verifiedHotCacheState === 0) {
+        if (normPath === "/index.html") {
           try {
-            const cachedIdx = normPath === "/index.html" ? cachedRes : await cache.match("/index.html", { ignoreSearch: true });
-            const freshIdxRes = await fetch("/index.html", { cache: "no-store" });
-            if (freshIdxRes && freshIdxRes.ok && cachedIdx) {
+            const freshRes = await fetch(req, { cache: "no-store" });
+            if (freshRes && freshRes.ok) {
+              const freshClone = freshRes.clone();
+              const cachedClone = cachedRes.clone();
               const [freshHtml, cachedHtml] = await Promise.all([
-                freshIdxRes.clone().text(),
-                cachedIdx.clone().text()
+                freshClone.text(),
+                cachedClone.text()
               ]);
               const freshVer = extractHtmlVersion(freshHtml);
               const cachedVer = extractHtmlVersion(cachedHtml);
               if (freshVer > 0 && freshVer >= cachedVer) {
-                verifiedHotCacheState = -1;
                 await caches.delete(HOT_UPDATE_CACHE);
-                return normPath === "/index.html" ? freshIdxRes : fetch(req, { cache: "no-store" });
-              } else if (cachedVer > freshVer) {
-                verifiedHotCacheState = 1;
+                return freshRes;
               }
             }
           } catch (_) {}
