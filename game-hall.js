@@ -511,14 +511,7 @@ code, pre {
           wroteLocal = Boolean(await window.__ephoneAppLocalWriteText('tavern_store.json', serialized));
         } catch (_) {}
       }
-      if (wroteLocal && window.EPhoneNativeBridge) {
-        idbSet(TAVERN_STORE_KEY, '').catch(() => {});
-      } else {
-        await idbSet(TAVERN_STORE_KEY, serialized);
-      }
-      if (window.EPhoneNativeBridge) {
-        idbSet('tavern_state_v1', '').catch(() => {});
-      }
+      await idbSet(TAVERN_STORE_KEY, serialized);
       try {
         localStorage.setItem(TAVERN_STORE_KEY + '_meta', JSON.stringify({ updatedAt: Date.now() }));
       } catch (_) {}
@@ -1483,65 +1476,64 @@ code, pre {
           loadedCandidates.push(Object.assign({}, tavernState));
         }
 
-        // 1. Read APP built-in EPhoneVault/tavern_store.json first; only parse IndexedDB fallback if needed or forceReload
+        // 1. Read APP built-in EPhoneVault/tavern_store.json (via helper or direct native bridge)
         let hasValidPrimaryStore = false;
-        if (typeof window.__ephoneAppLocalReadText === 'function') {
-          try {
-            const txt = await window.__ephoneAppLocalReadText('tavern_store.json');
-            if (txt && typeof txt === 'string' && txt.trim().startsWith('{')) {
-              const parsedApp = JSON.parse(txt);
-              if (parsedApp && typeof parsedApp === 'object') {
-                loadedCandidates.push(parsedApp);
-                hasLoadedFromExternalOrIdb = true;
-                if (!isDefaultStarterOnlyState(parsedApp)) {
-                  hasValidPrimaryStore = true;
-                }
+        try {
+          let txt = null;
+          if (typeof window.__ephoneAppLocalReadText === 'function') {
+            txt = await window.__ephoneAppLocalReadText('tavern_store.json');
+          } else if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.vaultReadText === 'function') {
+            txt = window.EPhoneNativeBridge.vaultReadText('tavern_store.json');
+          }
+          if (txt && typeof txt === 'string' && txt.trim().startsWith('{')) {
+            const parsedApp = JSON.parse(txt);
+            if (parsedApp && typeof parsedApp === 'object') {
+              loadedCandidates.push(parsedApp);
+              hasLoadedFromExternalOrIdb = true;
+              if (!isDefaultStarterOnlyState(parsedApp)) {
+                hasValidPrimaryStore = true;
               }
             }
-          } catch (_) {}
-        }
+          }
+        } catch (_) {}
 
-        if (!hasValidPrimaryStore || forceReload) {
-          try {
-            const rawIdb = await idbGet(TAVERN_STORE_KEY);
-            if (rawIdb) {
-              const parsedIdb = typeof rawIdb === 'string' ? (rawIdb.trim().startsWith('{') ? JSON.parse(rawIdb) : null) : rawIdb;
-              if (parsedIdb && typeof parsedIdb === 'object') {
-                loadedCandidates.push(parsedIdb);
-                hasLoadedFromExternalOrIdb = true;
-                if (!isDefaultStarterOnlyState(parsedIdb)) {
-                  hasValidPrimaryStore = true;
-                }
+        try {
+          const rawIdb = await idbGet(TAVERN_STORE_KEY);
+          if (rawIdb) {
+            const parsedIdb = typeof rawIdb === 'string' ? (rawIdb.trim().startsWith('{') ? JSON.parse(rawIdb) : null) : rawIdb;
+            if (parsedIdb && typeof parsedIdb === 'object') {
+              loadedCandidates.push(parsedIdb);
+              hasLoadedFromExternalOrIdb = true;
+              if (!isDefaultStarterOnlyState(parsedIdb)) {
+                hasValidPrimaryStore = true;
               }
             }
-          } catch (_) {}
-        }
+          }
+        } catch (_) {}
 
         let recoveredFromFallback = false;
 
-        // 2. Only scan legacy IndexedDB fallback keys when primary store is empty/starter-only or on explicit forceReload
-        if (!hasValidPrimaryStore || forceReload) {
-          for (const idbKey of ['ephone_tavern_store_v2', 'tavern_state_v1']) {
-            try {
-              const rawIdb = await idbGet(idbKey);
-              if (rawIdb && typeof rawIdb === 'string' && rawIdb.trim().startsWith('{')) {
-                const parsedIdb = JSON.parse(rawIdb);
-                if (parsedIdb && typeof parsedIdb === 'object' && !isDefaultStarterOnlyState(parsedIdb)) {
-                  loadedCandidates.push(parsedIdb);
-                  hasLoadedFromExternalOrIdb = true;
-                  if (!hasValidPrimaryStore) recoveredFromFallback = true;
-                }
-              } else if (rawIdb && typeof rawIdb === 'object' && !isDefaultStarterOnlyState(rawIdb)) {
-                loadedCandidates.push(rawIdb);
+        // 2. Also scan legacy IndexedDB fallback keys and merge
+        for (const idbKey of ['ephone_tavern_store_v2', 'tavern_state_v1']) {
+          try {
+            const rawIdb = await idbGet(idbKey);
+            if (rawIdb && typeof rawIdb === 'string' && rawIdb.trim().startsWith('{')) {
+              const parsedIdb = JSON.parse(rawIdb);
+              if (parsedIdb && typeof parsedIdb === 'object' && !isDefaultStarterOnlyState(parsedIdb)) {
+                loadedCandidates.push(parsedIdb);
                 hasLoadedFromExternalOrIdb = true;
                 if (!hasValidPrimaryStore) recoveredFromFallback = true;
               }
-            } catch (_) {}
-          }
+            } else if (rawIdb && typeof rawIdb === 'object' && !isDefaultStarterOnlyState(rawIdb)) {
+              loadedCandidates.push(rawIdb);
+              hasLoadedFromExternalOrIdb = true;
+              if (!hasValidPrimaryStore) recoveredFromFallback = true;
+            }
+          } catch (_) {}
         }
 
-        // 3. Only probe Termux tavern_store.json when local data is empty/starter-only or on explicit forceReload
-        if (!hasValidPrimaryStore || forceReload) {
+        // 3. Probe Termux tavern_store.json and merge
+        {
           const baseUrl = getTermuxBaseUrl();
           const rawFetch = window.__ephoneOrigWindowFetch || window.fetch.bind(window);
           const candidateUrls = Array.from(new Set([
@@ -27617,8 +27609,23 @@ function buildFallbackCodeFromItem(drinkObj) {
     setupSillyTavernGlobalBridge();
     setupTavernScreenVisibilityObserver();
     syncBuiltInD100Pool(false);
-    // In the Android APP container, defer loading the heavy tavern_store.json on cold boot unless Tavern is currently open,
-    // preventing Tavern JSON parsing from colliding with main phone Dexie database initialization
+    const bindDesktopTavernIcon = () => {
+      const iconEl = document.getElementById('desktop-app-tavern');
+      if (iconEl && !iconEl._tavernDirectBound) {
+        iconEl._tavernDirectBound = true;
+        iconEl.addEventListener('click', (e) => {
+          const homeEl = document.getElementById('home-screen');
+          if (homeEl && homeEl.classList.contains('editing-mode')) return;
+          e.stopPropagation();
+          if (typeof window.openTavernApp === 'function') {
+            window.openTavernApp();
+          }
+        });
+      }
+    };
+    bindDesktopTavernIcon();
+    setTimeout(bindDesktopTavernIcon, 600);
+
     if (isTavernActive() || !window.EPhoneNativeBridge) {
       await loadTavernStore();
     } else {
@@ -27626,7 +27633,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         if (!hasLoadedTavernStoreOnce && !inflightTavernLoadPromise) {
           loadTavernStore().catch(() => {});
         }
-      }, 3200);
+      }, 1800);
     }
     if (isTavernActive()) {
       hasRenderedTavernOnOpen = true;
@@ -27635,16 +27642,24 @@ function buildFallbackCodeFromItem(drinkObj) {
     }
   }
 
+  let lastOpenTavernCallTs = 0;
   window.openTavernApp = async function () {
+    const now = Date.now();
+    if (now - lastOpenTavernCallTs < 120 && isTavernActive()) return;
+    lastOpenTavernCallTs = now;
     hasRenderedTavernOnOpen = true;
     isOpeningTavernViaDirectCall = true;
     try {
       injectTavernShellCss();
-      if (typeof window.showScreen === 'function') {
-        window.showScreen('game-hall-screen');
-      } else {
+      try {
+        if (typeof window.showScreen === 'function') {
+          window.showScreen('game-hall-screen');
+        }
+      } catch (_) {}
+      const targetScreen = document.getElementById('game-hall-screen');
+      if (targetScreen && !targetScreen.classList.contains('active')) {
         document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
-        document.getElementById('game-hall-screen')?.classList.add('active');
+        targetScreen.classList.add('active');
       }
       renderTavernShell({ deferHeavyWork: true });
     } finally {
@@ -27757,7 +27772,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     };
   };
 
-  if (document.readyState === 'loading') {
+  if (document.readyState === 'loading' || document.readyState === 'interactive') {
     document.addEventListener('DOMContentLoaded', () => {
       initTavernApp();
     });

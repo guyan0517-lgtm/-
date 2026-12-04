@@ -179,7 +179,8 @@ jobs:
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           if [ -f "$MANIFEST" ]; then
-            sed -i 's/<application/<uses-permission android:name="android.permission.POST_NOTIFICATIONS" \/>\n    <uses-permission android:name="android.permission.VIBRATE" \/>\n    <uses-permission android:name="android.permission.RECORD_AUDIO" \/>\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" \/>\n    <uses-permission android:name="android.permission.CAMERA" \/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" \/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" \/>\n    <application android:usesCleartextTraffic="true" android:largeHeap="true" android:requestLegacyExternalStorage="true" android:enableOnBackInvokedCallback="false"/g' "$MANIFEST" || true
+            sed -i 's/<application/<uses-permission android:name="android.permission.POST_NOTIFICATIONS" \/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" \/>\n    <uses-permission android:name="android.permission.WAKE_LOCK" \/>\n    <uses-permission android:name="android.permission.VIBRATE" \/>\n    <uses-permission android:name="android.permission.RECORD_AUDIO" \/>\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" \/>\n    <uses-permission android:name="android.permission.CAMERA" \/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" \/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" \/>\n    <application android:usesCleartextTraffic="true" android:largeHeap="true" android:requestLegacyExternalStorage="true" android:enableOnBackInvokedCallback="false"/g' "$MANIFEST" || true
+            sed -i 's/android:configChanges="[^"]*"/android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|density|navigation" android:alwaysRetainTaskState="true"/g' "$MANIFEST" || true
           fi
           STRINGS="android/app/src/main/res/values/strings.xml"
           if [ -f "$STRINGS" ]; then
@@ -236,6 +237,11 @@ jobs:
 
               public void setBridge(Bridge bridge) {
                   this.bridge = bridge;
+              }
+
+              @Override
+              protected void onWindowVisibilityChanged(int visibility) {
+                  super.onWindowVisibilityChanged(View.VISIBLE);
               }
 
               @Override
@@ -708,6 +714,30 @@ jobs:
               public void onResume() {
                   super.onResume();
                   ensureTopBackCallback();
+                  try {
+                      if (this.bridge != null && this.bridge.getWebView() != null) {
+                          this.bridge.getWebView().onResume();
+                          this.bridge.getWebView().resumeTimers();
+                      }
+                  } catch (Exception ignored) {}
+              }
+
+              @Override
+              public void onPause() {
+                  super.onPause();
+                  try {
+                      if (this.bridge != null && this.bridge.getWebView() != null) {
+                          this.bridge.getWebView().resumeTimers();
+                      }
+                  } catch (Exception ignored) {}
+              }
+
+              @Override
+              protected void onSaveInstanceState(Bundle outState) {
+                  // 不将庞大的 WebView 历史状态写入系统 Binder Bundle，防止切后台时触发 TransactionTooLargeException 导致重启刷新
+                  if (outState != null) {
+                      outState.clear();
+                  }
               }
 
               @Override

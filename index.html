@@ -2564,7 +2564,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v35.0</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v35.1</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -100641,10 +100641,16 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           const getImgRealBytes = (v) => resolveRealImageBytesWithSizeMap(v, vaultSizeMap);
 
           const seenImageFingerprints = new Map();
+          const seenVaultStems = new Set();
           const recordImageForDedup = (urlVal) => {
             if (!isAnyImgUrl(urlVal)) return;
+            if (urlVal.startsWith("vault://")) {
+              const fn = urlVal.slice("vault://".length).split("?")[0].trim();
+              const stem = fn.replace(/\.[a-zA-Z0-9]+$/, "");
+              if (stem) seenVaultStems.add(stem);
+            }
             const normKey = urlVal.startsWith("vault://")
-              ? urlVal.split("?")[0].trim()
+              ? "vault://" + urlVal.slice("vault://".length).split("?")[0].trim().replace(/\.[a-zA-Z0-9]+$/, "")
               : (urlVal.length + "_" + urlVal.slice(0, 64) + "_" + urlVal.slice(-64));
             const b = getImgRealBytes(urlVal);
             if (seenImageFingerprints.has(normKey)) {
@@ -101140,6 +101146,43 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             }
           } catch(e) {}
 
+          // 12. 扫描画师串收藏夹、词典及本地 EPhoneVault/media 中尚未计入上方分类的所有真实图片文件，确保图片增减或压缩转码后外层总内存与图片分类数字实时同步变化
+          try {
+            if (typeof window.getNaiVaultMediaReferences === "function") {
+              const naiRefs = await window.getNaiVaultMediaReferences();
+              if (Array.isArray(naiRefs)) {
+                for (const ref of naiRefs) {
+                  if (typeof ref !== "string" || !ref.startsWith("vault://")) continue;
+                  const fn = ref.slice("vault://".length).split("?")[0].trim();
+                  const stem = fn.replace(/\.[a-zA-Z0-9]+$/, "");
+                  if (!stem || seenVaultStems.has(stem)) continue;
+                  seenVaultStems.add(stem);
+                  const b = getImgRealBytes(ref);
+                  categories.images.count++;
+                  categories.images.bytes += b;
+                  seenImageFingerprints.set("vault://" + stem, b);
+                }
+              }
+            }
+            const stemEntryMap = vaultSizeMap && vaultSizeMap.__stemEntryMap;
+            if (stemEntryMap && typeof stemEntryMap.entries === "function") {
+              for (const [stem, info] of stemEntryMap.entries()) {
+                if (!stem || seenVaultStems.has(stem)) continue;
+                if (stem.startsWith("aud_") || stem.startsWith("font_")) continue;
+                const fnLower = String(info && info.fileName || "").toLowerCase();
+                const isImgFile = stem.startsWith("img_") || fnLower.endsWith(".png") || fnLower.endsWith(".jpg") || fnLower.endsWith(".jpeg") || fnLower.endsWith(".webp") || fnLower.endsWith(".bmp") || fnLower.endsWith(".epdat");
+                if (!isImgFile) continue;
+                seenVaultStems.add(stem);
+                const b = Number(info && info.size) || 0;
+                if (b > 0) {
+                  categories.images.count++;
+                  categories.images.bytes += b;
+                  seenImageFingerprints.set("vault://" + stem, b);
+                }
+              }
+            }
+          } catch (_) {}
+
           const catList = Object.values(categories);
           const totalBytes = catList.filter(c => c.key !== "dedup").reduce((acc, c) => acc + c.bytes, 0) || 1;
 
@@ -101156,17 +101199,35 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           };
 
           const totalFormatted = formatSize(totalBytes);
+          const transcodeState = window.__lastStorageWebpTranscodeStatus || null;
+          const showTranscodeBox = !!(transcodeState && transcodeState.text);
+          const transcodePct = transcodeState && typeof transcodeState.pct === "number" ? Math.max(0, Math.min(100, transcodeState.pct)) : 0;
 
           let html = `
             <div style="background: var(--secondary-bg); border-radius: 14px; padding: 14px 16px; border: 1px solid var(--border-color); display: flex; flex-direction: column; gap: 8px;">
-              <div style="display: flex; justify-content: space-between; align-items: baseline;">
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
                 <span style="font-size: 12px; color: var(--text-secondary); font-weight: 500;">总去皮内存占用</span>
-                <span style="font-size: 18px; font-weight: 700; color: var(--accent-color);">${totalFormatted}</span>
+                <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                  <span style="font-size: 18px; font-weight: 700; color: var(--accent-color);">${totalFormatted}</span>
+                  <button type="button" id="storage-batch-webp-btn" class="moe-btn" onclick="window.batchConvertAllOldImagesToWebp && window.batchConvertAllOldImagesToWebp()" style="height: 26px; font-size: 11px; font-weight: 600; padding: 0 10px; width: auto; min-width: 52px; border-radius: 8px; border: 1px solid var(--accent-color); background: var(--accent-color); color: var(--card-bg); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; flex-shrink: 0; line-height: 1;">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                    <span>转码</span>
+                  </button>
+                </div>
               </div>
               <div style="height: 10px; border-radius: 5px; background: var(--card-bg); display: flex; overflow: hidden; gap: 1px;">
                 ${catList.filter(c => c.bytes > 0 && c.key !== "dedup").map(c => `
                   <div style="width: ${Math.max(1, (c.bytes / totalBytes * 100)).toFixed(1)}%; background: ${c.color};" title="${c.name}: ${formatSize(c.bytes)}"></div>
                 `).join('')}
+              </div>
+              <div id="storage-webp-progress-box" style="display: ${showTranscodeBox ? 'flex' : 'none'}; flex-direction: column; gap: 5px; padding-top: 4px; border-top: 1px dashed var(--border-color);">
+                <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--text-primary); font-weight: 500;">
+                  <span id="storage-webp-progress-text" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${showTranscodeBox ? transcodeState.text : '正在准备转码...'}</span>
+                  <span id="storage-webp-progress-pct" style="color: var(--accent-color); font-weight: 700; flex-shrink: 0; margin-left: 6px;">${transcodePct}%</span>
+                </div>
+                <div style="height: 6px; border-radius: 3px; background: var(--card-bg); overflow: hidden;">
+                  <div id="storage-webp-progress-bar" style="width: ${transcodePct}%; height: 100%; background: var(--accent-color); border-radius: 3px; transition: width 0.15s ease;"></div>
+                </div>
               </div>
             </div>
 
@@ -101205,6 +101266,358 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           container.innerHTML = html;
         }
         window.calculateAndRenderStorageBreakdown = calculateAndRenderStorageBreakdown;
+
+        let _isBatchConvertingWebp = false;
+        window.batchConvertAllOldImagesToWebp = async function () {
+          if (_isBatchConvertingWebp) return;
+          _isBatchConvertingWebp = true;
+
+          const formatBytesShort = (bytes) => {
+            if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+            if (bytes >= 1024) return (bytes / 1024).toFixed(1) + " KB";
+            return Math.max(0, Math.round(bytes)) + " B";
+          };
+
+          const updateProgressUI = (text, pct) => {
+            const cleanPct = Math.max(0, Math.min(100, Math.round(pct || 0)));
+            window.__lastStorageWebpTranscodeStatus = { text, pct: cleanPct };
+            const box = document.getElementById("storage-webp-progress-box");
+            const txtEl = document.getElementById("storage-webp-progress-text");
+            const pctEl = document.getElementById("storage-webp-progress-pct");
+            const barEl = document.getElementById("storage-webp-progress-bar");
+            if (box) box.style.display = "flex";
+            if (txtEl) txtEl.textContent = text;
+            if (pctEl) pctEl.textContent = cleanPct + "%";
+            if (barEl) barEl.style.width = cleanPct + "%";
+          };
+
+          const convertNonWebpDataUrlToWebp = (rawDataUrl) => {
+            return new Promise((resolve) => {
+              if (!rawDataUrl || typeof rawDataUrl !== "string" || !rawDataUrl.startsWith("data:image/")) {
+                resolve(null);
+                return;
+              }
+              const header = rawDataUrl.slice(0, 32).toLowerCase();
+              if (header.startsWith("data:image/webp") || header.startsWith("data:image/gif") || header.startsWith("data:image/svg")) {
+                resolve(null);
+                return;
+              }
+              let done = false;
+              const finish = (val) => {
+                if (done) return;
+                done = true;
+                resolve(val);
+              };
+              const timer = setTimeout(() => finish(null), 5000);
+              const img = new Image();
+              img.onload = () => {
+                clearTimeout(timer);
+                try {
+                  let w = img.width || 0;
+                  let h = img.height || 0;
+                  if (!w || !h) {
+                    finish(null);
+                    return;
+                  }
+                  const maxDim = 2048;
+                  if (w > maxDim || h > maxDim) {
+                    if (w > h) {
+                      h = Math.max(1, Math.round((h * maxDim) / w));
+                      w = maxDim;
+                    } else {
+                      w = Math.max(1, Math.round((w * maxDim) / h));
+                      h = maxDim;
+                    }
+                  }
+                  const canvas = document.createElement("canvas");
+                  canvas.width = w;
+                  canvas.height = h;
+                  const ctx = canvas.getContext("2d");
+                  if (!ctx) {
+                    finish(null);
+                    return;
+                  }
+                  ctx.drawImage(img, 0, 0, w, h);
+                  let webpUrl = canvas.toDataURL("image/webp", 0.82);
+                  if (webpUrl && webpUrl.startsWith("data:image/webp") && webpUrl.length >= rawDataUrl.length) {
+                    const retryUrl = canvas.toDataURL("image/webp", 0.62);
+                    if (retryUrl && retryUrl.startsWith("data:image/webp") && retryUrl.length < webpUrl.length) {
+                      webpUrl = retryUrl;
+                    }
+                  }
+                  canvas.width = 0;
+                  canvas.height = 0;
+                  if (webpUrl && webpUrl.startsWith("data:image/webp")) {
+                    finish(webpUrl);
+                  } else {
+                    finish(null);
+                  }
+                } catch (_) {
+                  finish(null);
+                }
+              };
+              img.onerror = () => {
+                clearTimeout(timer);
+                finish(null);
+              };
+              img.src = rawDataUrl;
+            });
+          };
+
+          try {
+            updateProgressUI("正在扫描所有老图片...", 2);
+            await new Promise((r) => setTimeout(r, 20));
+
+            const dbInstance = typeof db !== "undefined" ? db : (window.database || null);
+            const vaultSizeMap = typeof window.fetchVaultMediaSizeMap === "function"
+              ? await window.fetchVaultMediaSizeMap()
+              : new Map();
+
+            // 1. 收集所有本地 vault:// 媒体图片文件按唯一 stem 去重
+            const vaultStemToRefMap = new Map();
+            const addVaultRefCandidate = (rawRefOrName) => {
+              if (!rawRefOrName || typeof rawRefOrName !== "string") return;
+              const cleanName = rawRefOrName.replace(/^vault:\/\//, "").split("?")[0].split("/").pop().trim();
+              if (!cleanName || cleanName === ".nomedia") return;
+              const stem = cleanName.replace(/\.[a-zA-Z0-9]+$/, "");
+              if (!stem || stem.startsWith("aud_") || stem.startsWith("font_")) return;
+              const lower = cleanName.toLowerCase();
+              const isImg = stem.startsWith("img_") || lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".webp") || lower.endsWith(".bmp") || lower.endsWith(".epdat");
+              if (!isImg) return;
+              if (!vaultStemToRefMap.has(stem)) {
+                vaultStemToRefMap.set(stem, "vault://" + cleanName);
+              }
+            };
+
+            const stemEntryMap = vaultSizeMap && vaultSizeMap.__stemEntryMap;
+            if (stemEntryMap && typeof stemEntryMap.entries === "function") {
+              for (const [stem, info] of stemEntryMap.entries()) {
+                addVaultRefCandidate((info && info.fileName) || stem);
+              }
+            }
+            if (typeof window.getNaiVaultMediaReferences === "function") {
+              try {
+                const naiRefs = await window.getNaiVaultMediaReferences();
+                if (Array.isArray(naiRefs)) {
+                  naiRefs.forEach((r) => addVaultRefCandidate(r));
+                }
+              } catch (_) {}
+            }
+
+            // 2. 扫描数据库所有表中的内联非 WebP 图片与 vault:// 引用
+            const inlineTableRowsToScan = [];
+            const walkObjectForRefsAndNonWebp = (obj, visited = new WeakSet()) => {
+              let hasNonWebpInline = false;
+              const walk = (node) => {
+                if (!node) return;
+                if (typeof node === "string") {
+                  if (node.startsWith("vault://")) {
+                    addVaultRefCandidate(node);
+                  } else if (node.startsWith("data:image/")) {
+                    const h = node.slice(0, 32).toLowerCase();
+                    if (!h.startsWith("data:image/webp") && !h.startsWith("data:image/gif") && !h.startsWith("data:image/svg")) {
+                      hasNonWebpInline = true;
+                    }
+                  }
+                  return;
+                }
+                if (typeof node !== "object" || visited.has(node)) return;
+                visited.add(node);
+                if (Array.isArray(node)) {
+                  for (let i = 0; i < node.length; i++) walk(node[i]);
+                  return;
+                }
+                for (const k of Object.keys(node)) {
+                  walk(node[k]);
+                }
+              };
+              walk(obj);
+              return hasNonWebpInline;
+            };
+
+            if (dbInstance && Array.isArray(dbInstance.tables)) {
+              for (const table of dbInstance.tables) {
+                try {
+                  const rows = await table.toArray();
+                  for (const row of rows) {
+                    if (walkObjectForRefsAndNonWebp(row)) {
+                      inlineTableRowsToScan.push({ table, row });
+                    }
+                  }
+                } catch (_) {}
+              }
+            }
+
+            let tavernStateToConvert = null;
+            if (typeof window.getTavernStateForFullBackup === "function") {
+              try {
+                const tv = await window.getTavernStateForFullBackup();
+                if (tv && walkObjectForRefsAndNonWebp(tv)) {
+                  tavernStateToConvert = tv;
+                }
+              } catch (_) {}
+            }
+
+            const vaultCandidates = Array.from(vaultStemToRefMap.values());
+            const totalUnits = vaultCandidates.length + inlineTableRowsToScan.length + (tavernStateToConvert ? 1 : 0);
+
+            if (totalUnits === 0) {
+              updateProgressUI("未发现需要转码的图片", 100);
+              if (typeof window.showCustomAlert === "function") {
+                await window.showCustomAlert("转码完成", "当前没有发现需要转码的图片");
+              }
+              _isBatchConvertingWebp = false;
+              return;
+            }
+
+            let processedUnits = 0;
+            let convertedCount = 0;
+            let alreadyWebpCount = 0;
+            let totalSavedBytes = 0;
+
+            // 3. 逐张检查并转换本地 vault:// 媒体文件
+            for (let i = 0; i < vaultCandidates.length; i++) {
+              const vRef = vaultCandidates[i];
+              processedUnits++;
+              const pct = Math.max(3, Math.round((processedUnits / totalUnits) * 100));
+              updateProgressUI(
+                "正在转码 " + processedUnits + " / " + totalUnits + " 已转 " + convertedCount + " 张",
+                pct
+              );
+              if (i % 3 === 0) {
+                await new Promise((r) => setTimeout(r, 0));
+              }
+              try {
+                if (typeof window.resolveVaultRefToDataUrl !== "function" || typeof window.overwriteVaultMediaWithDataUrl !== "function") {
+                  continue;
+                }
+                const rawDataUrl = await window.resolveVaultRefToDataUrl(vRef);
+                if (!rawDataUrl || typeof rawDataUrl !== "string" || !rawDataUrl.startsWith("data:image/")) {
+                  continue;
+                }
+                const header = rawDataUrl.slice(0, 32).toLowerCase();
+                if (header.startsWith("data:image/webp") || header.startsWith("data:image/gif") || header.startsWith("data:image/svg")) {
+                  alreadyWebpCount++;
+                  continue;
+                }
+                const origBytes = getBase64Size(rawDataUrl);
+                const webpDataUrl = await convertNonWebpDataUrlToWebp(rawDataUrl);
+                if (webpDataUrl && webpDataUrl.startsWith("data:image/webp")) {
+                  const savedBytes = await window.overwriteVaultMediaWithDataUrl(vRef, webpDataUrl);
+                  if (savedBytes > 0) {
+                    convertedCount++;
+                    if (origBytes > savedBytes) {
+                      totalSavedBytes += (origBytes - savedBytes);
+                    }
+                  }
+                }
+              } catch (_) {}
+            }
+
+            // 4. 逐条转换数据库表中的内联非 WebP base64 图片
+            const convertObjectInlineImagesDeep = async (rootObj) => {
+              let rowChanged = false;
+              const visited = new WeakSet();
+              const walkMutate = async (node) => {
+                if (!node || typeof node !== "object" || visited.has(node)) return;
+                visited.add(node);
+                if (Array.isArray(node)) {
+                  for (let idx = 0; idx < node.length; idx++) {
+                    const val = node[idx];
+                    if (typeof val === "string" && val.startsWith("data:image/")) {
+                      const h = val.slice(0, 32).toLowerCase();
+                      if (!h.startsWith("data:image/webp") && !h.startsWith("data:image/gif") && !h.startsWith("data:image/svg")) {
+                        const origB = getBase64Size(val);
+                        const webpUrl = await convertNonWebpDataUrlToWebp(val);
+                        if (webpUrl && webpUrl.startsWith("data:image/webp")) {
+                          const newB = getBase64Size(webpUrl);
+                          node[idx] = webpUrl;
+                          rowChanged = true;
+                          convertedCount++;
+                          if (origB > newB) totalSavedBytes += (origB - newB);
+                        }
+                      }
+                    } else if (val && typeof val === "object") {
+                      await walkMutate(val);
+                    }
+                  }
+                  return;
+                }
+                for (const key of Object.keys(node)) {
+                  const val = node[key];
+                  if (typeof val === "string" && val.startsWith("data:image/")) {
+                    const h = val.slice(0, 32).toLowerCase();
+                    if (!h.startsWith("data:image/webp") && !h.startsWith("data:image/gif") && !h.startsWith("data:image/svg")) {
+                      const origB = getBase64Size(val);
+                      const webpUrl = await convertNonWebpDataUrlToWebp(val);
+                      if (webpUrl && webpUrl.startsWith("data:image/webp")) {
+                        const newB = getBase64Size(webpUrl);
+                        node[key] = webpUrl;
+                        rowChanged = true;
+                        convertedCount++;
+                        if (origB > newB) totalSavedBytes += (origB - newB);
+                      }
+                    }
+                  } else if (val && typeof val === "object") {
+                    await walkMutate(val);
+                  }
+                }
+              };
+              await walkMutate(rootObj);
+              return rowChanged;
+            };
+
+            for (let j = 0; j < inlineTableRowsToScan.length; j++) {
+              const { table, row } = inlineTableRowsToScan[j];
+              processedUnits++;
+              const pct = Math.max(5, Math.round((processedUnits / totalUnits) * 100));
+              updateProgressUI(
+                "正在转码 " + processedUnits + " / " + totalUnits + " 已转 " + convertedCount + " 张",
+                pct
+              );
+              await new Promise((r) => setTimeout(r, 0));
+              try {
+                const changed = await convertObjectInlineImagesDeep(row);
+                if (changed) {
+                  await table.put(row);
+                  if (table.name === "chats" && row && row.id && typeof state !== "undefined" && state?.chats && state.chats[row.id]) {
+                    state.chats[row.id] = row;
+                  }
+                }
+              } catch (_) {}
+            }
+
+            if (tavernStateToConvert && typeof window.restoreTavernStateFromFullBackup === "function") {
+              processedUnits++;
+              updateProgressUI(
+                "正在转码 " + processedUnits + " / " + totalUnits + " 已转 " + convertedCount + " 张",
+                99
+              );
+              try {
+                const tvChanged = await convertObjectInlineImagesDeep(tavernStateToConvert);
+                if (tvChanged) {
+                  await window.restoreTavernStateFromFullBackup(tavernStateToConvert);
+                }
+              } catch (_) {}
+            }
+
+            const finalText = "转码完成 共转 " + convertedCount + " 张 已是WebP " + alreadyWebpCount + " 张 省 " + formatBytesShort(totalSavedBytes);
+            updateProgressUI(finalText, 100);
+            await calculateAndRenderStorageBreakdown();
+            updateProgressUI(finalText, 100);
+
+            if (typeof window.showCustomAlert === "function") {
+              await window.showCustomAlert(
+                "转码完成",
+                "本次共将 " + convertedCount + " 张老图片转为WebP格式，另有 " + alreadyWebpCount + " 张原本已是WebP格式，共节省空间 " + formatBytesShort(totalSavedBytes)
+              );
+            }
+          } catch (err) {
+            updateProgressUI("转码中断 已转码图片均已保存", 100);
+          } finally {
+            _isBatchConvertingWebp = false;
+          }
+        };
 
         let loadedStorageImagesList = [];
         let currentStorageCategory = "all";
@@ -101310,10 +101723,6 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 const otherItems = [];
 
                 for (const item of selectedItems) {
-                  if (!includeCompressed && item.isCompressed) {
-                    optimalCount++;
-                    continue;
-                  }
                   if (item.type === "chat" && item.recordId && dbInstance?.chats) {
                     otherItems.push(item);
                   } else if (item.table === "chats" && item.recordId && dbInstance?.chats) {
@@ -101340,9 +101749,6 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 const compressSingleDataOrVaultUrl = async (urlVal, maxDim) => {
                   if (!urlVal || typeof urlVal !== "string") return { changed: false, url: urlVal };
                   if (urlVal.startsWith("vault://")) {
-                    if (!includeCompressed && compressedVaultSet.has(urlVal)) {
-                      return { changed: false, skippedOptimal: true, url: urlVal };
-                    }
                     if (typeof window.resolveVaultRefToDataUrl !== "function" || typeof window.overwriteVaultMediaWithDataUrl !== "function") {
                       return { changed: false, url: urlVal };
                     }
@@ -101355,23 +101761,28 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                       return { changed: false, skippedOptimal: true, url: urlVal };
                     }
                     const origBytes = getBase64Size(rawDataUrl);
-                    const compDataUrl = await compressImage(rawDataUrl, quality, maxDim, true, includeCompressed);
-                    if (compDataUrl && compDataUrl.startsWith("data:image")) {
-                      const newBytes = getBase64Size(compDataUrl);
-                      if (newBytes > 0 && (includeCompressed || newBytes < origBytes)) {
-                        const savedBytes = await window.overwriteVaultMediaWithDataUrl(urlVal, compDataUrl);
-                        if (savedBytes > 0) {
-                          compressedVaultSet.add(urlVal);
-                          return { changed: true, url: urlVal, newSize: savedBytes };
-                        }
+                    let compDataUrl = await compressImage(rawDataUrl, quality, maxDim, true, includeCompressed);
+                    let newBytes = (compDataUrl && compDataUrl.startsWith("data:image")) ? getBase64Size(compDataUrl) : 0;
+                    if (!compDataUrl || newBytes >= origBytes) {
+                      compDataUrl = await compressImage(rawDataUrl, quality, maxDim, true, true);
+                      newBytes = (compDataUrl && compDataUrl.startsWith("data:image")) ? getBase64Size(compDataUrl) : 0;
+                    }
+                    if (compDataUrl && compDataUrl.startsWith("data:image") && newBytes > 0 && newBytes < origBytes) {
+                      const savedBytes = await window.overwriteVaultMediaWithDataUrl(urlVal, compDataUrl);
+                      if (savedBytes > 0) {
+                        compressedVaultSet.add(urlVal);
+                        return { changed: true, url: urlVal, newSize: savedBytes };
                       }
                     }
                     compressedVaultSet.add(urlVal);
                     return { changed: false, skippedOptimal: true, url: urlVal };
                   }
                   if (urlVal.startsWith("data:image")) {
-                    const comp = await compressImage(urlVal, quality, maxDim, true, includeCompressed);
-                    if (comp && comp.startsWith("data:image") && (includeCompressed || comp.length < urlVal.length)) {
+                    let comp = await compressImage(urlVal, quality, maxDim, true, includeCompressed);
+                    if (!comp || comp.length >= urlVal.length) {
+                      comp = await compressImage(urlVal, quality, maxDim, true, true);
+                    }
+                    if (comp && comp.startsWith("data:image") && comp.length < urlVal.length) {
                       return { changed: true, url: comp, newSize: new Blob([comp]).size };
                     }
                     return { changed: false, skippedOptimal: true, url: urlVal };
@@ -102220,6 +102631,65 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     });
                   }
                 });
+              }
+              const listedVaultStems = new Set();
+              loadedStorageImagesList.forEach((it) => {
+                if (it && typeof it.dataUrl === "string" && it.dataUrl.startsWith("vault://")) {
+                  const fn = it.dataUrl.slice("vault://".length).split("?")[0].trim();
+                  const st = fn.replace(/\.[a-zA-Z0-9]+$/, "");
+                  if (st) listedVaultStems.add(st);
+                }
+              });
+              if (typeof window.getNaiVaultMediaReferences === "function") {
+                try {
+                  const naiRefs = await window.getNaiVaultMediaReferences();
+                  if (Array.isArray(naiRefs)) {
+                    naiRefs.forEach((ref, nIdx) => {
+                      if (typeof ref !== "string" || !ref.startsWith("vault://")) return;
+                      const fn = ref.slice("vault://".length).split("?")[0].trim();
+                      const st = fn.replace(/\.[a-zA-Z0-9]+$/, "");
+                      if (!st || listedVaultStems.has(st)) return;
+                      listedVaultStems.add(st);
+                      loadedStorageImagesList.push({
+                        id: "nai_vault_img_" + st + "_" + nIdx,
+                        type: "image",
+                        table: "vault_media",
+                        recordId: st,
+                        name: "画师串与收藏夹图片",
+                        origin: "生图收藏夹与词典配图: " + fn,
+                        size: calcScanImageBytes(ref),
+                        dataUrl: ref,
+                        isCompressed: isScanUrlCompressed(ref, false),
+                        selected: false
+                      });
+                    });
+                  }
+                } catch (_) {}
+              }
+              const stemMapForList = vaultSizeMapForList && vaultSizeMapForList.__stemEntryMap;
+              if (stemMapForList && typeof stemMapForList.entries === "function") {
+                for (const [st, info] of stemMapForList.entries()) {
+                  if (!st || listedVaultStems.has(st)) continue;
+                  if (st.startsWith("aud_") || st.startsWith("font_")) continue;
+                  const fn = String((info && info.fileName) || st);
+                  const fnLower = fn.toLowerCase();
+                  const isImg = st.startsWith("img_") || fnLower.endsWith(".png") || fnLower.endsWith(".jpg") || fnLower.endsWith(".jpeg") || fnLower.endsWith(".webp") || fnLower.endsWith(".bmp") || fnLower.endsWith(".epdat");
+                  if (!isImg) continue;
+                  listedVaultStems.add(st);
+                  const vRef = "vault://" + fn;
+                  loadedStorageImagesList.push({
+                    id: "local_vault_img_" + st,
+                    type: "image",
+                    table: "vault_media",
+                    recordId: st,
+                    name: "本地媒体库图片",
+                    origin: "本地存储图片: " + fn,
+                    size: Number(info && info.size) || calcScanImageBytes(vRef),
+                    dataUrl: vRef,
+                    isCompressed: isScanUrlCompressed(vRef, false),
+                    selected: false
+                  });
+                }
               }
             } catch(e) {
               console.warn("扫描图片数据出错:", e);
@@ -103644,10 +104114,37 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               }
             }
 
-            // 2. 导出选中的角色数据
+            // 2. 导出选中的角色与群聊数据
             const charIds = Array.from(charCheckboxes).map((cb) => cb.value);
             if (charIds.length > 0) {
-              backupData.data.chats = await db.chats.bulkGet(charIds);
+              const dbChars = await db.chats.bulkGet(charIds);
+              backupData.data.chats = charIds.map((cid, idx) => {
+                const dbC = dbChars[idx] || null;
+                const memC = (state && state.chats && state.chats[cid]) ? state.chats[cid] : null;
+                if (!dbC && !memC) return null;
+                const merged = Object.assign({}, dbC || {}, memC || {});
+                if (dbC && memC) {
+                  const dbHist = Array.isArray(dbC.history) ? dbC.history : [];
+                  const memHist = Array.isArray(memC.history) ? memC.history : [];
+                  merged.history = memHist.length >= dbHist.length ? memHist : dbHist;
+                  const dbMain = Array.isArray(dbC.mainLineHistory) ? dbC.mainLineHistory : [];
+                  const memMain = Array.isArray(memC.mainLineHistory) ? memC.mainLineHistory : [];
+                  merged.mainLineHistory = memMain.length >= dbMain.length ? memMain : dbMain;
+                  if (dbC.soloLines || memC.soloLines) {
+                    merged.soloLines = Object.assign({}, dbC.soloLines || {}, memC.soloLines || {});
+                  }
+                }
+                if (merged.isGroup && merged.activeLineMode === "solo" && merged.activeSoloTargetId) {
+                  if (!merged.soloLines || typeof merged.soloLines !== "object") merged.soloLines = {};
+                  if (!merged.soloLines[merged.activeSoloTargetId]) {
+                    merged.soloLines[merged.activeSoloTargetId] = { history: [] };
+                  }
+                  if (Array.isArray(merged.history) && merged.history.length > 0) {
+                    merged.soloLines[merged.activeSoloTargetId].history = merged.history.slice();
+                  }
+                }
+                return merged;
+              }).filter(Boolean);
               backupData.contains.push(
                 ...charIds.map((id) => `character_${id}`),
               );
@@ -103678,7 +104175,6 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 if (items.length > 0) {
                   if (!backupData.data[tableName])
                     backupData.data[tableName] = [];
-                  // 使用Set去重，防止因多角色关联同一数据而重复打包
                   const existingIds = new Set(
                     backupData.data[tableName].map((i) => i.id),
                   );
@@ -103690,28 +104186,37 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   });
                 }
               }
-              console.log(`已打包 ${charIds.length} 个角色的核心及关联数据。`);
             }
 
-            // 3. 创建JSON文件并触发下载（同时兼容安卓APP原生下载目录保存）
+            // 3. 创建JSON文件并触发下载
             const outJsonStr = JSON.stringify(backupData, null, 2);
             const outFileName = `EPhone-Partial-Backup-${new Date().toISOString().split("T")[0]}.json`;
+            let nativeSavedOk = false;
             if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.saveFileToDownloads === "function") {
               try {
-                window.EPhoneNativeBridge.saveFileToDownloads(outFileName, outJsonStr, "application/json");
+                const utf8Bytes = new TextEncoder().encode(outJsonStr);
+                let binStr = "";
+                const chunkSz = 0x8000;
+                for (let i = 0; i < utf8Bytes.length; i += chunkSz) {
+                  binStr += String.fromCharCode.apply(null, utf8Bytes.subarray(i, i + chunkSz));
+                }
+                const b64Data = btoa(binStr);
+                nativeSavedOk = Boolean(window.EPhoneNativeBridge.saveFileToDownloads(b64Data, outFileName, "application/json"));
               } catch (_) {}
             }
-            const blob = new Blob([outJsonStr], {
-              type: "application/json",
-            });
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement("a");
-            link.href = url;
-            link.download = outFileName;
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            URL.revokeObjectURL(url);
+            if (!nativeSavedOk) {
+              const blob = new Blob([outJsonStr], {
+                type: "application/json",
+              });
+              const url = URL.createObjectURL(blob);
+              const link = document.createElement("a");
+              link.href = url;
+              link.download = outFileName;
+              document.body.appendChild(link);
+              link.click();
+              document.body.removeChild(link);
+              setTimeout(() => URL.revokeObjectURL(url), 10000);
+            }
 
             await showCustomAlert("导出成功", `已成功导出您选中的数据至 ${outFileName}！`);
           } catch (error) {
@@ -104351,9 +104856,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 img.src = "";
                 img = null;
               }
-              if ((force || isRecompress) && result && result.startsWith("data:image")) {
-                resolve(result);
-              } else if (result && result.length < base64Str.length) {
+              if (result && result.startsWith("data:image") && result.length < base64Str.length) {
                 if (_compressCache.size > 150) {
                   const firstKey = _compressCache.keys().next().value;
                   _compressCache.delete(firstKey);
@@ -115445,6 +115948,7 @@ ${specificRules}`;
                 }
                 return { files, fileDetails };
               };
+              window.__ephoneAppLocalListFiles = appLocalListFiles;
 
               const extractRequestBodyBytes = async (init) => {
                 const body = init && init.body;
@@ -115811,16 +116315,26 @@ ${specificRules}`;
                   const fileSet = new Set(mediaInfo.files || []);
                   const detailMap = new Map();
                   for (const d of (mediaInfo.fileDetails || [])) {
-                    if (d && d.name) detailMap.set(d.name, d.size || 1024);
+                    if (d && d.name) detailMap.set(d.name, Number(d.size) || 1024);
                   }
                   try {
                     const tr = await origWindowFetch("http://127.0.0.1:8765/media-list", { method: "GET" });
                     if (tr && tr.ok) {
                       const tj = await tr.json();
+                      if (tj && Array.isArray(tj.fileDetails)) {
+                        for (const fd of tj.fileDetails) {
+                          if (fd && fd.name) {
+                            fileSet.add(fd.name);
+                            if (!detailMap.has(fd.name) || detailMap.get(fd.name) === 1024) {
+                              detailMap.set(fd.name, Number(fd.size) || 1024);
+                            }
+                          }
+                        }
+                      }
                       for (const fn of (tj && Array.isArray(tj.files) ? tj.files : [])) {
                         if (fn && !fileSet.has(fn)) {
                           fileSet.add(fn);
-                          detailMap.set(fn, 1024);
+                          if (!detailMap.has(fn)) detailMap.set(fn, 1024);
                         }
                       }
                     }
@@ -127764,22 +128278,50 @@ ${specificRules}`;
             .addEventListener("click", toggleInnerVoiceHistory);
 
           /**
-           * 导出当前角色或群聊的聊天记录（完整支持单聊、群聊、群成员、密友单线及安卓APP原生Download目录导出）
+           * 导出当前角色或群聊的聊天记录
            */
           async function exportChatHistory() {
             if (!state.activeChatId) return;
-            const chat = state.chats[state.activeChatId] || (typeof db !== "undefined" && db.chats ? await db.chats.get(state.activeChatId) : null);
+            const memChat = state.chats[state.activeChatId] || null;
+            const dbChat = (typeof db !== "undefined" && db.chats) ? await db.chats.get(state.activeChatId) : null;
+            const chat = memChat || dbChat;
             if (!chat) return;
+
+            const mergedSoloLines = Object.assign(
+              {},
+              (dbChat && dbChat.soloLines && typeof dbChat.soloLines === "object") ? dbChat.soloLines : {},
+              (chat.soloLines && typeof chat.soloLines === "object") ? chat.soloLines : {}
+            );
+            let mainHist = Array.isArray(chat.history) ? chat.history : [];
+            if (chat.isGroup && chat.activeLineMode === "solo") {
+              if (chat.activeSoloTargetId && Array.isArray(chat.history) && chat.history.length > 0) {
+                const existingSolo = mergedSoloLines[chat.activeSoloTargetId] || {};
+                mergedSoloLines[chat.activeSoloTargetId] = Object.assign({}, existingSolo, {
+                  history: chat.history.slice()
+                });
+              }
+              const candMain = (Array.isArray(chat.mainLineHistory) && chat.mainLineHistory.length > 0)
+                ? chat.mainLineHistory
+                : (dbChat && Array.isArray(dbChat.mainLineHistory) && dbChat.mainLineHistory.length > 0 ? dbChat.mainLineHistory : []);
+              if (candMain.length > 0) {
+                mainHist = candMain;
+              }
+            } else if (dbChat && Array.isArray(dbChat.history) && dbChat.history.length > mainHist.length) {
+              mainHist = dbChat.history;
+            }
 
             const exportData = {
               chatId: chat.id,
               characterName: chat.name,
               isGroup: Boolean(chat.isGroup),
-              members: Array.isArray(chat.members) ? chat.members : undefined,
-              soloLines: (chat.soloLines && typeof chat.soloLines === "object") ? chat.soloLines : undefined,
+              activeLineMode: chat.activeLineMode || "main",
+              activeSoloTargetId: chat.activeSoloTargetId || null,
+              members: Array.isArray(chat.members) ? chat.members : (dbChat && Array.isArray(dbChat.members) ? dbChat.members : undefined),
+              soloLines: Object.keys(mergedSoloLines).length > 0 ? mergedSoloLines : undefined,
+              mainLineHistory: (chat.isGroup && Array.isArray(mainHist)) ? mainHist : undefined,
               settings: chat.settings || undefined,
               exportedAt: new Date().toISOString(),
-              history: Array.isArray(chat.history) ? chat.history : [],
+              history: Array.isArray(mainHist) ? mainHist : [],
             };
 
             const jsonString = JSON.stringify(exportData, null, 2);
@@ -127787,28 +128329,37 @@ ${specificRules}`;
             const safeChatName = String(chat.name || "会话").replace(/[\\/:*?"<>|]/g, "_");
             const fileName = `[${safeChatName}]-${chat.isGroup ? "群聊记录" : "聊天记录"}-${dateStr}.json`;
 
-            let nativeSavedPath = "";
+            let nativeSavedOk = false;
             if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.saveFileToDownloads === "function") {
               try {
-                nativeSavedPath = window.EPhoneNativeBridge.saveFileToDownloads(fileName, jsonString, "application/json") || "";
+                const utf8Bytes = new TextEncoder().encode(jsonString);
+                let binStr = "";
+                const chunkSz = 0x8000;
+                for (let i = 0; i < utf8Bytes.length; i += chunkSz) {
+                  binStr += String.fromCharCode.apply(null, utf8Bytes.subarray(i, i + chunkSz));
+                }
+                const b64Data = btoa(binStr);
+                nativeSavedOk = Boolean(window.EPhoneNativeBridge.saveFileToDownloads(b64Data, fileName, "application/json"));
               } catch (_) {}
             }
 
-            try {
-              const blob = new Blob([jsonString], { type: "application/json" });
-              const url = URL.createObjectURL(blob);
-              const link = document.createElement("a");
-              link.href = url;
-              link.download = fileName;
-              document.body.appendChild(link);
-              link.click();
-              document.body.removeChild(link);
-              URL.revokeObjectURL(url);
-            } catch (_) {}
+            if (!nativeSavedOk) {
+              try {
+                const blob = new Blob([jsonString], { type: "application/json" });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = fileName;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                setTimeout(() => URL.revokeObjectURL(url), 10000);
+              } catch (_) {}
+            }
 
             await showCustomAlert(
               "导出成功",
-              nativeSavedPath
+              nativeSavedOk
                 ? `“${chat.name}”的${chat.isGroup ? "群聊" : "聊天"}记录已保存到手机下载目录: ${fileName}`
                 : `“${chat.name}”的${chat.isGroup ? "群聊" : "聊天"}记录已开始下载！`,
             );
@@ -127825,11 +128376,12 @@ ${specificRules}`;
             reader.onload = async (e) => {
               try {
                 const data = JSON.parse(e.target.result);
+                const chunkChat = (data.data && Array.isArray(data.data.chats) && data.data.chats[0]) ? data.data.chats[0] : null;
                 const importedHistory = Array.isArray(data.history)
                   ? data.history
-                  : (data.data && Array.isArray(data.data.chats) && data.data.chats[0] && Array.isArray(data.data.chats[0].history)
-                      ? data.data.chats[0].history
-                      : null);
+                  : (Array.isArray(data.mainLineHistory)
+                      ? data.mainLineHistory
+                      : (chunkChat && Array.isArray(chunkChat.history) ? chunkChat.history : null));
 
                 if (!importedHistory) {
                   throw new Error("文件格式不正确，缺少有效的'history'聊天记录数据。");
@@ -127844,12 +128396,28 @@ ${specificRules}`;
                 );
 
                 if (confirmed) {
-                  chat.history = importedHistory;
-                  if (data.soloLines && typeof data.soloLines === "object") {
-                    chat.soloLines = data.soloLines;
+                  const importedSolo = (data.soloLines && typeof data.soloLines === "object")
+                    ? data.soloLines
+                    : (chunkChat && chunkChat.soloLines && typeof chunkChat.soloLines === "object" ? chunkChat.soloLines : null);
+                  if (importedSolo) {
+                    chat.soloLines = importedSolo;
                   }
-                  if (Array.isArray(data.members) && chat.isGroup && (!Array.isArray(chat.members) || chat.members.length === 0)) {
-                    chat.members = data.members;
+                  const importedMembers = Array.isArray(data.members)
+                    ? data.members
+                    : (chunkChat && Array.isArray(chunkChat.members) ? chunkChat.members : null);
+                  if (importedMembers && chat.isGroup && (!Array.isArray(chat.members) || chat.members.length === 0)) {
+                    chat.members = importedMembers;
+                  }
+                  if (chat.isGroup && chat.activeLineMode === "solo" && chat.activeSoloTargetId && chat.soloLines && chat.soloLines[chat.activeSoloTargetId]) {
+                    chat.mainLineHistory = importedHistory;
+                    chat.history = Array.isArray(chat.soloLines[chat.activeSoloTargetId].history)
+                      ? chat.soloLines[chat.activeSoloTargetId].history.slice()
+                      : importedHistory;
+                  } else {
+                    chat.history = importedHistory;
+                    if (chat.isGroup) {
+                      chat.mainLineHistory = [];
+                    }
                   }
                   await db.chats.put(chat);
                   renderChatInterface(state.activeChatId);
@@ -136951,6 +137519,30 @@ ${specificRules}`;
             return "vault://" + fileName;
           };
 
+          function detectImageMimeFromBytes(bytes, fallbackMime) {
+            if (bytes && bytes.byteLength >= 12) {
+              if (
+                bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+                bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50
+              ) {
+                return "image/webp";
+              }
+              if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47) {
+                return "image/png";
+              }
+              if (bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) {
+                return "image/jpeg";
+              }
+              if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) {
+                return "image/gif";
+              }
+              if (bytes[0] === 0x42 && bytes[1] === 0x4D) {
+                return "image/bmp";
+              }
+            }
+            return fallbackMime || "image/png";
+          }
+
           async function resolveVaultRefToDataUrl(refOrUrl) {
             if (typeof refOrUrl !== "string") return refOrUrl;
             try {
@@ -136974,7 +137566,8 @@ ${specificRules}`;
                     const ab = await res.arrayBuffer();
                     const cleanBytes = unwrapVaultBinary(new Uint8Array(ab));
                     if (cleanBytes && cleanBytes.byteLength > 0) {
-                      const mime = getMimeFromVaultFileName(fileName || "image.png");
+                      const fallbackMime = getMimeFromVaultFileName(fileName || "image.png");
+                      const mime = detectImageMimeFromBytes(cleanBytes, fallbackMime);
                       return "data:" + mime + ";base64," + uint8ArrayToBase64(cleanBytes);
                     }
                   }
@@ -139657,15 +140250,31 @@ ${specificRules}`;
 
           async function fetchVaultMediaSizeMap() {
             const sizeMap = new Map();
+            const stemEntryMap = new Map();
             const recordFileSize = (name, size) => {
               if (!name || typeof size !== "number" || size <= 0) return;
               const base = String(name).split("/").pop().trim();
+              if (!base || base === ".nomedia") return;
               const cleanSize = Math.max(1, size > 8 ? size - 8 : size);
-              sizeMap.set(base, cleanSize);
               const stem = base.replace(/\.[a-zA-Z0-9]+$/, "");
+              const isEpdat = base.toLowerCase().endsWith(".epdat");
+              if (stem && stemEntryMap.has(stem)) {
+                const prev = stemEntryMap.get(stem);
+                // 若同一个 stem 同时存在 .epdat 与旧后缀文件，优先保留已转码/压缩的 .epdat 或较小文件尺寸
+                if (prev.isEpdat && !isEpdat) {
+                  sizeMap.set(base, prev.size);
+                  return;
+                }
+              }
+              sizeMap.set(base, cleanSize);
               if (stem) {
+                stemEntryMap.set(stem, { fileName: base, size: cleanSize, isEpdat });
                 sizeMap.set(stem, cleanSize);
                 sizeMap.set(stem + ".epdat", cleanSize);
+                sizeMap.set(stem + ".png", cleanSize);
+                sizeMap.set(stem + ".jpg", cleanSize);
+                sizeMap.set(stem + ".jpeg", cleanSize);
+                sizeMap.set(stem + ".webp", cleanSize);
               }
             };
             const cfg = loadVaultConfig();
@@ -139688,6 +140297,16 @@ ${specificRules}`;
                 } catch (_) {}
               }
             }
+            if (typeof window.__ephoneAppLocalListFiles === "function") {
+              try {
+                const localMedia = await window.__ephoneAppLocalListFiles("media");
+                if (localMedia && Array.isArray(localMedia.fileDetails)) {
+                  localMedia.fileDetails.forEach((f) => {
+                    if (f && f.name) recordFileSize(f.name, Number(f.size) || 0);
+                  });
+                }
+              } catch (_) {}
+            }
             try {
               if (cachedTermuxOk || (await checkTermuxEndpointReachable(baseUrl))) {
                 const res = await fetch(baseUrl + "/media-list", { cache: "no-store" });
@@ -139697,7 +140316,6 @@ ${specificRules}`;
                     data.fileDetails.forEach((f) => {
                       if (f && f.name) recordFileSize(f.name, Number(f.size) || 0);
                     });
-                    if (sizeMap.size > 0) return sizeMap;
                   }
                 }
               }
@@ -139749,6 +140367,7 @@ ${specificRules}`;
                 }
               } catch (_) {}
             }
+            sizeMap.__stemEntryMap = stemEntryMap;
             return sizeMap;
           }
           window.fetchVaultMediaSizeMap = fetchVaultMediaSizeMap;
@@ -139759,6 +140378,15 @@ ${specificRules}`;
             const fileName = vaultRef.slice("vault://".length).split("?")[0].trim();
             if (!fileName) return false;
             const stealthName = toStealthVaultFileName(fileName);
+            const stem = fileName.replace(/\.[a-zA-Z0-9]+$/, "");
+            const legacyNames = new Set();
+            if (fileName !== stealthName) legacyNames.add(fileName);
+            if (stem) {
+              for (const ext of [".png", ".jpg", ".jpeg", ".webp", ".bmp"]) {
+                const cand = stem + ext;
+                if (cand !== stealthName) legacyNames.add(cand);
+              }
+            }
             const parts = parseDataUrlToParts(newDataUrl, "url");
             if (!parts || !parts.b64) return false;
             const rawBytes = base64ToUint8Array(parts.b64);
@@ -139766,23 +140394,69 @@ ${specificRules}`;
             const cfg = loadVaultConfig();
             const baseUrl = String(cfg.url || "http://127.0.0.1:8765").replace(/\/+$/, "");
             let savedOk = false;
-            if (cachedTermuxOk || (await checkTermuxEndpointReachable(baseUrl))) {
-              savedOk = await uploadToTermuxWithRetry(baseUrl, stealthName, wrappedBytes);
-            }
-            if (!savedOk) {
+
+            // 1. 优先写入安卓 APP 本地隐藏目录 EPhoneVault/media 以及内置本地存储桥
+            if (typeof window.__ephoneAppLocalWriteBytes === "function") {
               try {
-                const savedHandle = await getSavedDirectoryHandle();
-                if (savedHandle) {
-                  const mediaDir = await savedHandle.getDirectoryHandle("media", { create: true });
-                  const fh = await mediaDir.getFileHandle(stealthName, { create: true });
-                  const w = await fh.createWritable();
-                  await w.write(wrappedBytes);
-                  await w.close();
+                const okLocal = await window.__ephoneAppLocalWriteBytes("media/" + stealthName, wrappedBytes);
+                if (okLocal) savedOk = true;
+                if (typeof window.__ephoneAppLocalDeleteFile === "function") {
+                  for (const oldName of legacyNames) {
+                    try { await window.__ephoneAppLocalDeleteFile("media/" + oldName); } catch (_) {}
+                  }
+                }
+              } catch (_) {}
+            } else if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.vaultWriteBase64 === "function") {
+              try {
+                const b64Wrapped = uint8ArrayToBase64(wrappedBytes);
+                if (window.EPhoneNativeBridge.vaultWriteBase64("media/" + stealthName, b64Wrapped)) {
                   savedOk = true;
+                }
+                if (typeof window.EPhoneNativeBridge.vaultDeleteFile === "function") {
+                  for (const oldName of legacyNames) {
+                    try { window.EPhoneNativeBridge.vaultDeleteFile("media/" + oldName); } catch (_) {}
+                  }
                 }
               } catch (_) {}
             }
-            if (!savedOk && !isStaticPagesHost() && _builtInServerAvailable === true) {
+
+            // 2. 若 Termux 在线，同步更新 Termux 上的媒体文件并清理同 stem 的旧后缀重复文件
+            try {
+              if (cachedTermuxOk || (await checkTermuxEndpointReachable(baseUrl))) {
+                const tOk = await uploadToTermuxWithRetry(baseUrl, stealthName, wrappedBytes);
+                if (tOk) {
+                  savedOk = true;
+                  if (legacyNames.size > 0) {
+                    try {
+                      await fetch(baseUrl + "/media-delete", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ files: Array.from(legacyNames) })
+                      });
+                    } catch (_) {}
+                  }
+                }
+              }
+            } catch (_) {}
+
+            // 3. 同步更新外部授权目录
+            try {
+              const savedHandle = await getSavedDirectoryHandle();
+              if (savedHandle) {
+                const mediaDir = await savedHandle.getDirectoryHandle("media", { create: true });
+                const fh = await mediaDir.getFileHandle(stealthName, { create: true });
+                const w = await fh.createWritable();
+                await w.write(wrappedBytes);
+                await w.close();
+                savedOk = true;
+                for (const oldName of legacyNames) {
+                  try { await mediaDir.removeEntry(oldName); } catch (_) {}
+                }
+              }
+            } catch (_) {}
+
+            // 4. 同步更新内置服务端或 OPFS
+            if (!isStaticPagesHost() && _builtInServerAvailable === true) {
               try {
                 const sRes = await fetch("/api/local-vault/media", {
                   method: "POST",
@@ -139796,25 +140470,29 @@ ${specificRules}`;
                 if (sRes && sRes.ok) savedOk = true;
               } catch (_) {}
             }
-            if (!savedOk) {
-              try {
-                const opfsRoot = await getAutoOpfsDirectoryHandle();
-                if (opfsRoot) {
-                  const opfsMedia = await opfsRoot.getDirectoryHandle("media", { create: true });
-                  const fh = await opfsMedia.getFileHandle(stealthName, { create: true });
-                  const w = await fh.createWritable();
-                  await w.write(wrappedBytes);
-                  await w.close();
-                  savedOk = true;
+            try {
+              const opfsRoot = await getAutoOpfsDirectoryHandle();
+              if (opfsRoot) {
+                const opfsMedia = await opfsRoot.getDirectoryHandle("media", { create: true });
+                const fh = await opfsMedia.getFileHandle(stealthName, { create: true });
+                const w = await fh.createWritable();
+                await w.write(wrappedBytes);
+                await w.close();
+                savedOk = true;
+                for (const oldName of legacyNames) {
+                  try { await opfsMedia.removeEntry(oldName); } catch (_) {}
                 }
-              } catch (_) {}
-            }
+              }
+            } catch (_) {}
+
             if (savedOk) {
               writtenVaultFiles.add(fileName);
+              writtenVaultFiles.add(stealthName);
               const newObjUrl = URL.createObjectURL(new Blob([rawBytes], { type: parts.mime }));
               setVaultBlobCache(fileName, newObjUrl);
+              setVaultBlobCache(stealthName, newObjUrl);
               try {
-                const domImgs = document.querySelectorAll(`img[data-vault-ref="${vaultRef}"]`);
+                const domImgs = document.querySelectorAll(`img[data-vault-ref="${vaultRef}"], img[data-vault-ref="vault://${stealthName}"]`);
                 domImgs.forEach((img) => {
                   img.setAttribute("data-vault-hydrated-src", newObjUrl);
                   img.setAttribute("src", newObjUrl);
