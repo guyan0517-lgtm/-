@@ -46,14 +46,14 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?v=35.0" />
+    <link rel="stylesheet" href="style.css?v=35.2" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?v=35.0" defer></script>
+    <script src="game-hall.js?v=35.2" defer></script>
     <script src="forum.js" defer></script>
     <script src="lovers-space.js" defer></script>
     <script src="taobao.js" defer></script>
@@ -87,7 +87,7 @@
 
     <style id="custom-theme-style"></style>
     <style id="mini-phone-custom-style"></style>
-  </head>
+  <script src="/_aistudio-iframe.js?v=659ba4cc"></script></head>
   <body>
     <div id="phone-screen">
       <div id="status-bar">
@@ -387,7 +387,7 @@
                 </div>
                 <span class="label">X社交</span>
               </div>
-              <div style="position: absolute; top: 100px; right: 85px">
+              <div style="position: absolute; top: 100px; right: 85px; z-index: 65; pointer-events: auto;">
                 <div
                   id="desktop-app-tavern"
                   class="desktop-app-icon"
@@ -2564,7 +2564,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v35.1</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v35.2</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -26823,6 +26823,11 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
 			}
 			.memory-card .content {
 			  color: #5d4037 !important; /* 内容文字颜色 */
+			}
+
+			/* === 8. 聊天输入框默认文字 === */
+			#chat-input::placeholder {
+			  content: '输入消息...';
 			}
 			`;
 
@@ -58298,7 +58303,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
           // 优先加载 activeCustomCss
           if (state.globalSettings.activeCustomCss) {
-            editor.value = state.globalSettings.activeCustomCss;
+            editor.value = ensureChatPlaceholderRuleInCss(state.globalSettings.activeCustomCss);
             // 如果自定义CSS存在，则将下拉框重置为“未选择”状态
             selector.value = "";
           }
@@ -58308,15 +58313,15 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               state.globalSettings.activeThemeId,
             );
             if (theme) {
-              editor.value = theme.css;
+              editor.value = ensureChatPlaceholderRuleInCss(theme.css);
               selector.value = theme.id; // 自动选中该主题
             } else {
-              editor.value = THEME_CSS_TEMPLATE; // 如果ID无效，则显示模板
+              editor.value = ensureChatPlaceholderRuleInCss(THEME_CSS_TEMPLATE); // 如果ID无效，则显示模板
             }
           }
           // 如果什么都没保存，显示模板
           else {
-            editor.value = THEME_CSS_TEMPLATE;
+            editor.value = ensureChatPlaceholderRuleInCss(THEME_CSS_TEMPLATE);
           }
 
           // 渲染App图标和名称设置
@@ -78710,6 +78715,83 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
          * @param {string} scopeId 应用样式的作用域ID (例如 '#chat-messages' 或 '#settings-preview-area')
          * @param {string} styleTagId 要操作的 <style> 标签的ID
          */
+        function extractChatInputPlaceholderFromCss(cssText) {
+          if (!cssText || typeof cssText !== "string") return null;
+          const rx = /#chat-input::placeholder\s*\{[^}]*?\bcontent\s*:\s*(?:(['"])([\s\S]*?)\1|([^;}\r\n]+))/gi;
+          let m = null;
+          let lastVal = null;
+          while ((m = rx.exec(cssText)) !== null) {
+            if (typeof m[2] === "string") {
+              lastVal = m[2];
+            } else if (typeof m[3] === "string") {
+              lastVal = m[3].trim();
+            }
+          }
+          return lastVal;
+        }
+
+        function ensureChatPlaceholderRuleInCss(cssText) {
+          const raw = String(cssText || "");
+          if (!raw.trim()) {
+            return "/* === 聊天输入框默认文字 === */\n#chat-input::placeholder {\n  content: '输入消息...';\n}\n";
+          }
+          if (/#chat-input::placeholder\s*\{[^}]*?\bcontent\s*:/i.test(raw)) {
+            return raw;
+          }
+          const defaultPh = (typeof window.__ephoneGlobalCssChatPlaceholder === "string" && window.__ephoneGlobalCssChatPlaceholder)
+            ? window.__ephoneGlobalCssChatPlaceholder
+            : "输入消息...";
+          return raw.replace(/\s*$/, "") + `\n\n\t\t\t/* === 8. 聊天输入框默认文字 === */\n\t\t\t#chat-input::placeholder {\n\t\t\t  content: '${defaultPh.replace(/'/g, "\\'")}';\n\t\t\t}\n`;
+        }
+
+        function ensureBubbleCssPlaceholderRule(cssText) {
+          const raw = String(cssText || "");
+          if (/#chat-input::placeholder\s*\{[^}]*?\bcontent\s*:/i.test(raw)) {
+            return raw;
+          }
+          const defaultPh = (typeof window.__ephoneGlobalCssChatPlaceholder === "string" && window.__ephoneGlobalCssChatPlaceholder)
+            ? window.__ephoneGlobalCssChatPlaceholder
+            : "输入消息...";
+          const ruleBlock = `/* 聊天输入框默认文字 */\n#chat-input::placeholder {\n  content: '${defaultPh.replace(/'/g, "\\'")}';\n}`;
+          if (!raw.trim()) return ruleBlock;
+          return raw.replace(/\s*$/, "") + "\n\n" + ruleBlock;
+        }
+
+        function stripUnmodifiedBubblePlaceholderRule(cssText) {
+          const raw = String(cssText || "").trim();
+          if (!raw) return "";
+          const defaultPh = (typeof window.__ephoneGlobalCssChatPlaceholder === "string" && window.__ephoneGlobalCssChatPlaceholder)
+            ? window.__ephoneGlobalCssChatPlaceholder
+            : "输入消息...";
+          const extracted = extractChatInputPlaceholderFromCss(raw);
+          if (extracted !== null && extracted !== "输入消息..." && extracted !== defaultPh) {
+            return raw;
+          }
+          const stripped = raw
+            .replace(/\/\*\s*(?:===\s*\d+\.\s*)?聊天输入框默认文字(?:\s*===)?\s*\*\/\s*/gi, "")
+            .replace(/#chat-input::placeholder\s*\{\s*content\s*:\s*(?:(['"])[\s\S]*?\1|[^;}\r\n]+)\s*;?\s*\}/gi, "")
+            .trim();
+          return stripped ? raw : "";
+        }
+
+        function syncChatInputPlaceholderDom() {
+          const chatInput = document.getElementById("chat-input");
+          if (!chatInput) return;
+          if (!chatInput.hasAttribute("data-default-placeholder")) {
+            chatInput.setAttribute("data-default-placeholder", chatInput.getAttribute("placeholder") || "输入消息...");
+          }
+          const charPh = window.__ephoneCharCssChatPlaceholder;
+          const globalPh = window.__ephoneGlobalCssChatPlaceholder;
+          const fallbackPh = chatInput.getAttribute("data-default-placeholder") || "输入消息...";
+          if (typeof charPh === "string" && charPh.length > 0) {
+            chatInput.setAttribute("placeholder", charPh);
+          } else if (typeof globalPh === "string" && globalPh.length > 0) {
+            chatInput.setAttribute("placeholder", globalPh);
+          } else {
+            chatInput.setAttribute("placeholder", fallbackPh);
+          }
+        }
+
         function applyScopedCss(cssString, scopeId, styleTagId) {
           const styleTag = document.getElementById(styleTagId);
           if (!styleTag) return;
@@ -78717,10 +78799,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           if (!cssString || cssString.trim() === "") {
             styleTag.innerHTML = "";
             if (styleTagId === "custom-bubble-style") {
-              const chatInput = document.getElementById("chat-input");
-              if (chatInput && chatInput.hasAttribute("data-default-placeholder")) {
-                chatInput.setAttribute("placeholder", chatInput.getAttribute("data-default-placeholder") || "");
-              }
+              window.__ephoneCharCssChatPlaceholder = "";
+              syncChatInputPlaceholderDom();
             }
             return;
           }
@@ -78730,20 +78810,20 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             .replace(/^(\s*)\*(?!\/)([^\r\n]*?\*\/)/gm, "$1/*$2")
             .replace(/\/\*[\s=*_-]*\/\*/g, "/*");
 
-          // 如果用户在 CSS 美化中通过 #chat-input::placeholder { content: '...'; } 自定义了输入框占位文字，自动同步到原生 placeholder 属性而不修改默认设置
+          // 如果用户在 CSS 美化中通过 #chat-input::placeholder { content: '...'; } 自定义了输入框占位文字，自动同步到原生 placeholder 属性
           if (styleTagId === "custom-bubble-style") {
-            const chatInput = document.getElementById("chat-input");
-            if (chatInput) {
-              if (!chatInput.hasAttribute("data-default-placeholder")) {
-                chatInput.setAttribute("data-default-placeholder", chatInput.getAttribute("placeholder") || "");
-              }
-              const phMatch = /#chat-input::placeholder\s*\{[^}]*?\bcontent\s*:\s*(['"])([\s\S]*?)\1/i.exec(cleanedCss);
-              if (phMatch && typeof phMatch[2] === "string") {
-                chatInput.setAttribute("placeholder", phMatch[2]);
+            const phVal = extractChatInputPlaceholderFromCss(cleanedCss);
+            if (typeof phVal === "string" && phVal.length > 0) {
+              const globalPh = window.__ephoneGlobalCssChatPlaceholder || "";
+              if (phVal === "输入消息..." && globalPh && globalPh !== "输入消息...") {
+                window.__ephoneCharCssChatPlaceholder = "";
               } else {
-                chatInput.setAttribute("placeholder", chatInput.getAttribute("data-default-placeholder") || "");
+                window.__ephoneCharCssChatPlaceholder = phVal;
               }
+            } else {
+              window.__ephoneCharCssChatPlaceholder = "";
             }
+            syncChatInputPlaceholderDom();
           }
 
           // 增强作用域处理函数 - 专门解决.user和.ai样式冲突问题
@@ -85680,6 +85760,13 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           if (styleTag) {
             styleTag.innerHTML = cssCode || "";
           }
+          const phVal = extractChatInputPlaceholderFromCss(String(cssCode || ""));
+          if (typeof phVal === "string" && phVal.length > 0) {
+            window.__ephoneGlobalCssChatPlaceholder = phVal;
+          } else {
+            window.__ephoneGlobalCssChatPlaceholder = "";
+          }
+          syncChatInputPlaceholderDom();
         }
 
         /**
@@ -85708,10 +85795,10 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
           if (activeThemeId) {
             const theme = await db.themes.get(activeThemeId);
-            editor.value = theme.css;
+            editor.value = ensureChatPlaceholderRuleInCss(theme ? theme.css : THEME_CSS_TEMPLATE);
           } else {
             // 如果选择“--”，就加载模板
-            editor.value = THEME_CSS_TEMPLATE;
+            editor.value = ensureChatPlaceholderRuleInCss(THEME_CSS_TEMPLATE);
           }
           // 立即应用选中的或模板代码，让用户看到效果
           applyThemeCss(editor.value);
@@ -86003,7 +86090,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               mammoth
                 .extractRawText({ arrayBuffer: arrayBuffer })
                 .then(function (result) {
-                  const extractedText = result.value; // 获取提取的文字
+                  const extractedText = ensureChatPlaceholderRuleInCss(result.value); // 获取提取的文字
                   editor.value = extractedText; // 填入文本框
                   applyThemeCss(extractedText); // 立即应用预览
                   alert(`成功从Word文档读取CSS！`);
@@ -86021,7 +86108,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           if (fileName.endsWith(".txt") || fileName.endsWith(".css")) {
             const reader = new FileReader();
             reader.onload = function (e) {
-              const text = e.target.result;
+              const text = ensureChatPlaceholderRuleInCss(e.target.result);
               editor.value = text; // 填入文本框
               applyThemeCss(text); // 立即应用预览
               alert(`成功导入文本内容！`);
@@ -86038,7 +86125,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               if (data.themeName && typeof data.themeCss !== "undefined") {
                 const newTheme = {
                   name: `${data.themeName} (导入)`,
-                  css: data.themeCss,
+                  css: ensureChatPlaceholderRuleInCss(data.themeCss),
                 };
                 const newId = await db.themes.add(newTheme);
                 await loadThemesToDropdown();
@@ -86047,13 +86134,14 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 alert(`方案 "${newTheme.name}" 导入成功！`);
               } else {
                 // 如果解析JSON失败，可能是用户选错了文件，尝试当作纯文本填入
-                editor.value = e.target.result;
+                editor.value = ensureChatPlaceholderRuleInCss(e.target.result);
                 alert("JSON格式不匹配，已尝试将内容作为纯文本填入编辑器。");
               }
             } catch (error) {
               // 最后的兜底：如果不是JSON，直接填进去
-              editor.value = e.target.result;
-              applyThemeCss(e.target.result);
+              const fallbackCss = ensureChatPlaceholderRuleInCss(e.target.result);
+              editor.value = fallbackCss;
+              applyThemeCss(fallbackCss);
               alert("已将文件内容填入编辑器。");
             }
           };
@@ -86292,8 +86380,12 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
           // 检查当前聊天的CSS是否匹配任何一个预设
           const currentCss = customCssInput.value.trim();
+          const currentClean = stripUnmodifiedBubblePlaceholderRule(currentCss);
           const matchingPreset = state.bubbleStylePresets
-            ? (state.bubbleStylePresets || []).find((p) => p.css.trim() === currentCss)
+            ? (state.bubbleStylePresets || []).find((p) => {
+                const pTrim = (p.css || "").trim();
+                return pTrim === currentCss || stripUnmodifiedBubblePlaceholderRule(pTrim) === currentClean;
+              })
             : null;
 
           if (matchingPreset) {
@@ -86318,7 +86410,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               (p) => p.id === selectedId,
             );
             if (selectedPreset) {
-              customCssInput.value = selectedPreset.css;
+              customCssInput.value = ensureBubbleCssPlaceholderRule(selectedPreset.css);
             }
           }
           updateSettingsPreview(); // 无论如何都更新预览
@@ -114368,13 +114460,16 @@ ${specificRules}`;
             "click",
             (e) => {
               // 1. 如果已经在编辑模式，不处理
-              // 2. 如果点击的是“完成”或“重置”按钮，不处理
+              // 2. 如果点击的是“完成”或“重置”按钮，或点击的是桌面应用图标（如酒馆等），不触发三击进入编辑模式
               if (
                 isEditMode ||
                 e.target.id === "desktop-edit-done-btn" ||
-                e.target.id === "desktop-reset-layout-btn"
-              )
+                e.target.id === "desktop-reset-layout-btn" ||
+                (e.target.closest && e.target.closest(".desktop-app-icon, #desktop-app-tavern, .dock-icon, .app-icon"))
+              ) {
+                clickCount = 0;
                 return;
+              }
 
               // 3. 计数
               clickCount++;
@@ -115796,7 +115891,12 @@ ${specificRules}`;
                   } catch (_) {}
                 }
                 if (wrotePrimary) {
-                  if (wroteViaNativeBridge) {
+                  const isCoreStoreJson = (
+                    cleanRel === "tavern_store.json" ||
+                    cleanRel === "ephone_core_store.json" ||
+                    cleanRel === "nai_collection_store.json"
+                  );
+                  if (wroteViaNativeBridge && !isCoreStoreJson) {
                     appFallbackIdbDelete(cleanRel).catch(() => {});
                   }
                   return true;
@@ -115804,12 +115904,13 @@ ${specificRules}`;
                 return await appFallbackIdbSet(cleanRel, str);
               };
 
-              const appLocalReadText = async (relPath) => {
+              const appLocalReadAllTextCandidates = async (relPath) => {
                 const cleanRel = String(relPath || "").replace(/^\/+/, "");
+                const candidates = [];
                 if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.vaultReadText === "function") {
                   try {
                     const txt = window.EPhoneNativeBridge.vaultReadText(relPath);
-                    if (typeof txt === "string" && txt.length > 0) return txt;
+                    if (typeof txt === "string" && txt.length > 0) candidates.push(txt);
                   } catch (_) {}
                 }
                 try {
@@ -115820,18 +115921,42 @@ ${specificRules}`;
                       const fHandle = await dHandle.getFileHandle(name, { create: false });
                       const file = await fHandle.getFile();
                       const opfsTxt = await file.text();
-                      if (typeof opfsTxt === "string" && opfsTxt.length > 0) return opfsTxt;
+                      if (typeof opfsTxt === "string" && opfsTxt.length > 0) candidates.push(opfsTxt);
                     }
                   }
                 } catch (_) {}
                 try {
                   const idbTxt = await appFallbackIdbGet(cleanRel);
-                  if (typeof idbTxt === "string" && idbTxt.length > 0) return idbTxt;
+                  if (typeof idbTxt === "string" && idbTxt.length > 0) candidates.push(idbTxt);
                 } catch (_) {}
-                return null;
+                return candidates;
+              };
+
+              const appLocalReadText = async (relPath) => {
+                const cleanRel = String(relPath || "").replace(/^\/+/, "");
+                const candidates = await appLocalReadAllTextCandidates(relPath);
+                if (candidates.length === 0) return null;
+                if (cleanRel.endsWith(".json") && candidates.length > 1) {
+                  let bestTxt = null;
+                  let bestLen = -1;
+                  for (const cTxt of candidates) {
+                    try {
+                      const parsed = JSON.parse(cTxt);
+                      if (parsed && typeof parsed === "object") {
+                        if (cTxt.length > bestLen) {
+                          bestLen = cTxt.length;
+                          bestTxt = cTxt;
+                        }
+                      }
+                    } catch (_) {}
+                  }
+                  if (bestTxt) return bestTxt;
+                }
+                return candidates[0];
               };
               window.__ephoneAppLocalWriteText = appLocalWriteText;
               window.__ephoneAppLocalReadText = appLocalReadText;
+              window.__ephoneAppLocalReadAllTextCandidates = appLocalReadAllTextCandidates;
 
               const appLocalWriteBytes = async (relPath, uint8Bytes) => {
                 const cleanRel = String(relPath || "").replace(/^\/+/, "");
@@ -121776,7 +121901,7 @@ ${specificRules}`;
                   : "none";
               };
 
-              customCssInput.value = chat.settings.customCss || "";
+              customCssInput.value = ensureBubbleCssPlaceholderRule(chat.settings.customCss || "");
 
               updateSettingsPreview();
 
@@ -123160,9 +123285,9 @@ ${specificRules}`;
               chat.settings.fontSize = parseInt(
                 document.getElementById("font-size-slider").value,
               );
-              chat.settings.customCss = document
-                .getElementById("custom-css-input")
-                .value.trim();
+              chat.settings.customCss = stripUnmodifiedBubblePlaceholderRule(
+                document.getElementById("custom-css-input").value,
+              );
 
               if (chat.roleType === "peer" && !chat.isGroup) {
                 const peerMyNickEl = document.getElementById("my-group-nickname-input");
@@ -125739,7 +125864,7 @@ ${specificRules}`;
           document
             .getElementById("reset-custom-css-btn")
             .addEventListener("click", () => {
-              document.getElementById("custom-css-input").value = "";
+              document.getElementById("custom-css-input").value = ensureBubbleCssPlaceholderRule("");
               updateSettingsPreview();
             });
 
@@ -128497,7 +128622,7 @@ ${specificRules}`;
                 mammoth
                   .extractRawText({ arrayBuffer: e.target.result })
                   .then(function (result) {
-                    customCssInput.value = result.value; // 填入输入框
+                    customCssInput.value = ensureBubbleCssPlaceholderRule(result.value); // 填入输入框
                     updateSettingsPreview(); // 刷新预览
                     alert(
                       "已从Word提取CSS代码到输入框！(请点击“保存”以存为预设)",
@@ -128515,7 +128640,7 @@ ${specificRules}`;
             if (fileName.endsWith(".txt") || fileName.endsWith(".css")) {
               const reader = new FileReader();
               reader.onload = function (e) {
-                customCssInput.value = e.target.result; // 填入输入框
+                customCssInput.value = ensureBubbleCssPlaceholderRule(e.target.result); // 填入输入框
                 updateSettingsPreview(); // 刷新预览
                 alert("已读取CSS代码到输入框！(请点击“保存”以存为预设)");
               };
@@ -128532,7 +128657,7 @@ ${specificRules}`;
                 if (data.presetName && typeof data.presetCss !== "undefined") {
                   const newPreset = {
                     name: `${data.presetName} (导入)`,
-                    css: data.presetCss,
+                    css: ensureBubbleCssPlaceholderRule(data.presetCss),
                   };
                   const newId = await db.bubbleStylePresets.add(newPreset);
 
@@ -128550,13 +128675,13 @@ ${specificRules}`;
                   );
                 } else {
                   // 如果不是标准预设JSON，尝试直接填入输入框
-                  customCssInput.value = e.target.result;
+                  customCssInput.value = ensureBubbleCssPlaceholderRule(e.target.result);
                   updateSettingsPreview();
                   alert("JSON格式不是标准预设，已将内容填入输入框。");
                 }
               } catch (error) {
                 // 解析出错，当作纯文本填入
-                customCssInput.value = e.target.result;
+                customCssInput.value = ensureBubbleCssPlaceholderRule(e.target.result);
                 updateSettingsPreview();
                 alert("已将文件内容填入输入框。");
               }
@@ -144203,7 +144328,11 @@ ${specificRules}`;
             return _ghCodeSyncPromise;
           }
 
-          // 禁止在用户打开页面游玩时后台自动向 GitHub 仓库上传任何代码文件，避免污染用户的 GitHub 仓库提交历史并导致 git 提示远端已更新需要拉取
+          if (!isRunningInApkContainer()) {
+            setTimeout(() => {
+              syncCurrentSourceToGithubCodeRepoIfNewer().catch(() => {});
+            }, 3500);
+          }
 
           async function clearRuntimeCachesAndReloadCurrentOrigin() {
             try {
@@ -144239,8 +144368,11 @@ ${specificRules}`;
             try {
               setBtnStatus("检查中...");
 
-              // 若当前就是普通在线网页版（非APK容器），优先检查当前网页源站是否可直接刷新获取最新版
+              // 若当前就是普通在线网页版（非APK容器），优先同步到 GitHub 代码仓库并刷新获取最新版
               if (!isRunningInApkContainer()) {
+                try {
+                  await syncCurrentSourceToGithubCodeRepoIfNewer();
+                } catch (_) {}
                 try {
                   const selfRes = await fetch(window.location.pathname || "/", { method: "GET", cache: "no-store" });
                   if (selfRes && selfRes.ok) {
@@ -144260,6 +144392,8 @@ ${specificRules}`;
               }
 
               const CLOUD_PREVIEW_ORIGINS = [
+                "https://ais-pre-lc27nzqmzkfbij2u353vgy-764623873601.asia-southeast1.run.app",
+                "https://ais-dev-lc27nzqmzkfbij2u353vgy-764623873601.asia-southeast1.run.app",
                 "https://ais-pre-alhkkkhv3u3ngxfx4z6lbq-643613065540.asia-southeast1.run.app",
                 "https://ais-dev-alhkkkhv3u3ngxfx4z6lbq-643613065540.asia-southeast1.run.app"
               ];
@@ -144279,10 +144413,12 @@ ${specificRules}`;
                   if (cRes && cRes.ok) {
                     const cTxt = await cRes.text();
                     if (cTxt && cTxt.includes("api-settings-version-tag")) {
-                      activeCloudOrigin = originCandidate;
-                      liveCloudIndexHtml = cTxt;
-                      liveCloudVer = extractVersionNumFromHtml(cTxt);
-                      break;
+                      const candidateVer = extractVersionNumFromHtml(cTxt);
+                      if (candidateVer > liveCloudVer) {
+                        activeCloudOrigin = originCandidate;
+                        liveCloudIndexHtml = cTxt;
+                        liveCloudVer = candidateVer;
+                      }
                     }
                   }
                 } catch (_) {}

@@ -891,7 +891,8 @@ jobs:
                       File outFile = new File(hotDir, cleanRel);
                       File parent = outFile.getParentFile();
                       if (parent != null && !parent.exists()) parent.mkdirs();
-                      try (FileOutputStream fos = new FileOutputStream(outFile);
+                      File tmpFile = new File(parent, outFile.getName() + ".tmp");
+                      try (FileOutputStream fos = new FileOutputStream(tmpFile);
                            java.io.OutputStreamWriter writer = new java.io.OutputStreamWriter(fos, StandardCharsets.UTF_8)) {
                           int len = content.length();
                           int chunkSize = 32768;
@@ -900,6 +901,12 @@ jobs:
                               writer.write(content, offset, count);
                           }
                           writer.flush();
+                          fos.getFD().sync();
+                      }
+                      if (outFile.exists()) outFile.delete();
+                      if (!tmpFile.renameTo(outFile)) {
+                          copyFile(tmpFile, outFile);
+                          tmpFile.delete();
                       }
                       return true;
                   } catch (Throwable e) {
@@ -1071,12 +1078,25 @@ jobs:
                           int comma = pure.indexOf(',');
                           if (comma >= 0) pure = pure.substring(comma + 1);
                           byte[] bytes = pure.isEmpty() ? new byte[0] : Base64.decode(pure, Base64.DEFAULT);
-                          try (FileOutputStream fos = new FileOutputStream(f)) {
+                          File tmpFile = new File(parent, f.getName() + ".tmp");
+                          try (FileOutputStream fos = new FileOutputStream(tmpFile)) {
                               fos.write(bytes);
                               fos.flush();
+                              fos.getFD().sync();
+                          }
+                          if (f.exists()) f.delete();
+                          if (!tmpFile.renameTo(f)) {
+                              try (FileInputStream fis = new FileInputStream(tmpFile);
+                                   FileOutputStream fos2 = new FileOutputStream(f)) {
+                                  byte[] buf = new byte[16384];
+                                  int n;
+                                  while ((n = fis.read(buf)) > 0) fos2.write(buf, 0, n);
+                                  fos2.flush();
+                              }
+                              tmpFile.delete();
                           }
                           return true;
-                      } catch (Exception e) {
+                      } catch (Throwable e) {
                           return false;
                       }
                   }
@@ -1095,7 +1115,7 @@ jobs:
                               }
                               return Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
                           }
-                      } catch (Exception e) {
+                      } catch (Throwable e) {
                           return "";
                       }
                   }
@@ -1107,7 +1127,8 @@ jobs:
                           if (f == null || content == null) return false;
                           File parent = f.getParentFile();
                           if (parent != null && !parent.exists()) parent.mkdirs();
-                          try (FileOutputStream fos = new FileOutputStream(f);
+                          File tmpFile = new File(parent, f.getName() + ".tmp");
+                          try (FileOutputStream fos = new FileOutputStream(tmpFile);
                                java.io.OutputStreamWriter writer = new java.io.OutputStreamWriter(fos, StandardCharsets.UTF_8)) {
                               int len = content.length();
                               int chunkSize = 32768;
@@ -1116,6 +1137,18 @@ jobs:
                                   writer.write(content, offset, count);
                               }
                               writer.flush();
+                              fos.getFD().sync();
+                          }
+                          if (f.exists()) f.delete();
+                          if (!tmpFile.renameTo(f)) {
+                              try (FileInputStream fis = new FileInputStream(tmpFile);
+                                   FileOutputStream fos2 = new FileOutputStream(f)) {
+                                  byte[] buf = new byte[16384];
+                                  int n;
+                                  while ((n = fis.read(buf)) > 0) fos2.write(buf, 0, n);
+                                  fos2.flush();
+                              }
+                              tmpFile.delete();
                           }
                           return true;
                       } catch (Throwable e) {
@@ -1137,7 +1170,7 @@ jobs:
                               }
                               return new String(bos.toByteArray(), StandardCharsets.UTF_8);
                           }
-                      } catch (Exception e) {
+                      } catch (Throwable e) {
                           return "";
                       }
                   }

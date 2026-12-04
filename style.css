@@ -11493,15 +11493,16 @@ button, input, select, textarea, .moe-btn, .moe-btn-mini, .moe-btn-secondary, .d
   right: 30px;
   display: flex;
   gap: 30px; /* ★★★ 图标间距从 25px 增加到 30px，拉开距离 ★★★ */
-  z-index: 25;
-  pointer-events: auto;
+  z-index: 60 !important;
+  pointer-events: auto !important;
 }
 
 #desktop-app-tavern {
   position: relative;
-  z-index: 26;
-  pointer-events: auto;
+  z-index: 65 !important;
+  pointer-events: auto !important;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
 /* 3. 文字颜色样式保持不变 */
@@ -28937,10 +28938,15 @@ input:checked + .slider::after {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  /* 调试用，可以看到边界，上线可去掉 */
-  /* border: 1px solid rgba(0,0,0,0.1); */
+  z-index: 5;
+  pointer-events: none !important;
+}
 
-  pointer-events: auto !important; /* 确保能被点到 */
+#center-avatar-wrapper .widget-circle-uploader,
+#center-avatar-wrapper .widget-bubble,
+#center-avatar-wrapper .editable-image,
+#center-avatar-wrapper .editable-text {
+  pointer-events: auto !important;
 }
 
 /* 拖拽时取消 transform 居中，防止坐标冲突 */
@@ -28955,12 +28961,13 @@ input:checked + .slider::after {
   outline: 2px dashed rgba(255, 255, 255, 0.6);
   cursor: grab;
   z-index: 100;
+  pointer-events: auto !important;
 }
 
 /* 禁止里面的子元素单独抖动/响应鼠标，它们只跟随父亲 */
 .editing-mode #center-avatar-wrapper * {
   animation: none !important;
-  pointer-events: none; /* 编辑模式下禁止操作内部元素 */
+  pointer-events: none !important; /* 编辑模式下禁止操作内部元素 */
 }
 /* 确保可拖拽元素默认样式正常，拖拽后 JS 会接管 */
 .home-page .desktop-app-icon,
