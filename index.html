@@ -2564,7 +2564,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v33.9</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v34.4</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -41349,6 +41349,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 			            :root, body {
 			              --app-font-family: '${fontName}', 'bulangni', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 			              font-family: '${fontName}', 'bulangni', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;
+			            }
+			            input, textarea, select, button {
+			              font-family: var(--app-font-family);
 			            }`;
             if (previewEl) {
               previewEl.style.fontFamily = `'${fontName}', 'bulangni', sans-serif`;
@@ -44646,8 +44649,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               imgEl.removeAttribute("src");
               return;
             }
-            imgEl.loading = "eager";
-            imgEl.decoding = "sync";
+            imgEl.loading = "lazy";
+            imgEl.decoding = "async";
 
             if (!imgEl._hasNaiVaultErrorRecovery) {
               imgEl._hasNaiVaultErrorRecovery = true;
@@ -44786,58 +44789,27 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           function preloadAllNaiCollectionVaultImages() {
             if (_naiCollectionPreloadRunning) return;
             if (typeof window.resolveVaultRefToUrl !== "function") return;
+            const bm = Array.isArray(memoryBookmarksList) ? memoryBookmarksList : [];
+            const lex = Array.isArray(memoryLexiconList) ? memoryLexiconList : [];
+            const folders = Array.isArray(memoryLexiconFoldersList) ? memoryLexiconFoldersList : [];
             const refsToWarm = [];
-            const secondaryRefsToWarm = [];
             const seenRefs = new Set();
-            const addCoverRef = (u, isSecondary = false) => {
-              if (typeof u !== "string") return;
-              const s = u.trim();
-              if (!s.startsWith("vault://") || seenRefs.has(s)) return;
-              seenRefs.add(s);
-              if (typeof window.getCachedVaultBlobUrl === "function" && window.getCachedVaultBlobUrl(s)) return;
-              if (isSecondary) {
-                secondaryRefsToWarm.push(s);
-              } else {
-                refsToWarm.push(s);
+            const collectRef = (u) => {
+              if (typeof u === "string" && u.startsWith("vault://") && !seenRefs.has(u)) {
+                seenRefs.add(u);
+                if (typeof window.getCachedVaultBlobUrl === "function" && window.getCachedVaultBlobUrl(u)) return;
+                refsToWarm.push(u);
               }
             };
-            const collectListCovers = (arr) => {
-              if (!Array.isArray(arr)) return;
-              for (let i = 0; i < arr.length; i++) {
-                const it = arr[i];
-                if (!it || typeof it !== "object") continue;
-                if (typeof it.coverImage === "string" && it.coverImage.startsWith("vault://")) {
-                  addCoverRef(it.coverImage, false);
-                }
-                if (Array.isArray(it.images) && it.images.length > 0) {
-                  addCoverRef(it.images[0], false);
-                  for (let j = 1; j < it.images.length; j++) {
-                    addCoverRef(it.images[j], true);
-                  }
-                } else if (typeof it.image === "string") {
-                  addCoverRef(it.image, false);
-                }
-              }
-            };
-            if (memoryPanelState && typeof memoryPanelState === "object") {
-              addCoverRef(memoryPanelState.lastGeneratedImage, false);
-              if (Array.isArray(memoryPanelState.watermarkGallery)) {
-                for (let k = 0; k < memoryPanelState.watermarkGallery.length; k++) {
-                  const g = memoryPanelState.watermarkGallery[k];
-                  if (g && typeof g === "object") {
-                    addCoverRef(g.image || g.url, true);
-                  } else if (typeof g === "string") {
-                    addCoverRef(g, true);
-                  }
-                }
-              }
-            }
-            collectListCovers(memoryBookmarksList);
-            collectListCovers(memoryLexiconList);
-            collectListCovers(memoryLexiconFoldersList);
-            for (let sIdx = 0; sIdx < secondaryRefsToWarm.length; sIdx++) {
-              refsToWarm.push(secondaryRefsToWarm[sIdx]);
-            }
+            folders.forEach((f) => {
+              if (f && f.coverImage) collectRef(f.coverImage);
+            });
+            bm.forEach((it) => {
+              getBookmarkImagesArray(it).forEach(collectRef);
+            });
+            lex.forEach((it) => {
+              getBookmarkImagesArray(it).forEach(collectRef);
+            });
             if (refsToWarm.length === 0) return;
             _naiCollectionPreloadRunning = true;
             (async () => {
@@ -44849,9 +44821,10 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     slice.map((ref) =>
                       window.resolveVaultRefToUrl(ref).then((resolved) => {
                         if (resolved && !resolved.startsWith("vault://")) {
+                          predecodeResolvedUrl(resolved);
                           try {
-                            const waitingImgs = document.querySelectorAll(`#module-nai-panel img[data-vault-ref="${ref}"]`);
-                            waitingImgs.forEach((imgEl) => {
+                            const matchedImgs = document.querySelectorAll(`#module-nai-panel img[data-vault-ref="${ref}"]`);
+                            matchedImgs.forEach((imgEl) => {
                               imgEl.removeAttribute("data-vault-pending");
                               imgEl.removeAttribute("data-vault-fallback-shown");
                               imgEl.removeAttribute("data-vault-dead");
@@ -44874,7 +44847,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
           async function convertInlineImageToHighQualityWebp(dataUrl) {
             if (typeof dataUrl !== "string" || !dataUrl.startsWith("data:image/")) return dataUrl;
-            if (dataUrl.startsWith("data:image/webp") || dataUrl.startsWith("data:image/gif") || dataUrl.length < 45000) {
+            if (dataUrl.startsWith("data:image/webp") || dataUrl.startsWith("data:image/gif") || dataUrl.length < 18000) {
               return dataUrl;
             }
             try {
@@ -44893,7 +44866,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     canvas.height = targetH;
                     const ctx = canvas.getContext("2d");
                     ctx.drawImage(img, 0, 0, origW, origH, 0, 0, targetW, targetH);
-                    const webpOut = canvas.toDataURL("image/webp", 0.90);
+                    const webpOut = canvas.toDataURL("image/webp", 0.85);
                     canvas.width = 0;
                     canvas.height = 0;
                     if (webpOut && webpOut.startsWith("data:image/webp") && webpOut.length < dataUrl.length) {
@@ -78603,11 +78576,38 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
           if (!cssString || cssString.trim() === "") {
             styleTag.innerHTML = "";
+            if (styleTagId === "custom-bubble-style") {
+              const chatInput = document.getElementById("chat-input");
+              if (chatInput && chatInput.hasAttribute("data-default-placeholder")) {
+                chatInput.setAttribute("placeholder", chatInput.getAttribute("data-default-placeholder") || "");
+              }
+            }
             return;
           }
 
+          // 自动修复用户手写CSS中常见的注释缺斜杠或重复注释头，防止后续规则与 @font-face 被WebView解析器丢弃
+          const cleanedCss = String(cssString)
+            .replace(/^(\s*)\*(?!\/)([^\r\n]*?\*\/)/gm, "$1/*$2")
+            .replace(/\/\*[\s=*_-]*\/\*/g, "/*");
+
+          // 如果用户在 CSS 美化中通过 #chat-input::placeholder { content: '...'; } 自定义了输入框占位文字，自动同步到原生 placeholder 属性而不修改默认设置
+          if (styleTagId === "custom-bubble-style") {
+            const chatInput = document.getElementById("chat-input");
+            if (chatInput) {
+              if (!chatInput.hasAttribute("data-default-placeholder")) {
+                chatInput.setAttribute("data-default-placeholder", chatInput.getAttribute("placeholder") || "");
+              }
+              const phMatch = /#chat-input::placeholder\s*\{[^}]*?\bcontent\s*:\s*(['"])([\s\S]*?)\1/i.exec(cleanedCss);
+              if (phMatch && typeof phMatch[2] === "string") {
+                chatInput.setAttribute("placeholder", phMatch[2]);
+              } else {
+                chatInput.setAttribute("placeholder", chatInput.getAttribute("data-default-placeholder") || "");
+              }
+            }
+          }
+
           // 增强作用域处理函数 - 专门解决.user和.ai样式冲突问题
-          const scopedCss = cssString
+          const scopedCss = cleanedCss
             .replace(
               /\s*\.message-bubble\.user\s+([^{]+\{)/g,
               `${scopeId} .message-bubble.user $1`,
@@ -94254,12 +94254,11 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           if (rawDataUrl.startsWith("data:image/gif")) {
             return rawDataUrl;
           }
-          const isBgNow = Boolean(document.hidden || document.visibilityState === "hidden");
-          if (!isBgNow && typeof compressImage === "function" && rawDataUrl.length > 250000) {
+          if (typeof compressImage === "function" && (!rawDataUrl.startsWith("data:image/webp") || rawDataUrl.length > 60000)) {
             try {
               const compressed = await Promise.race([
-                compressImage(rawDataUrl, 0.88, 1440),
-                new Promise((resolve) => setTimeout(() => resolve(null), 1500)),
+                compressImage(rawDataUrl, 0.85, 1440),
+                new Promise((resolve) => setTimeout(() => resolve(null), 4000)),
               ]);
               if (compressed && compressed.startsWith("data:image") && compressed.length < rawDataUrl.length) {
                 return compressed;
@@ -100263,21 +100262,26 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             if (typeof str !== "string") {
               try { str = JSON.stringify(str); } catch(e) { return 0; }
             }
-            return new Blob([str]).size;
+            return str.length * 2;
           };
 
           const isAnyImgUrl = (v) => typeof v === "string" && (v.startsWith("data:image") || v.startsWith("vault://"));
           const getImgRealBytes = (v) => {
             if (!v || typeof v !== "string") return 0;
-            // 已经分离到 Termux 本地的 vault:// 图片只统计其在浏览器中占用的短链接字节（约35字节），绝不把手机本地磁盘文件虚算进浏览器内存
-            return new Blob([v]).size;
+            return v.length;
           };
 
           if (dbInstance) {
-            // 1. 聊天对话中的图片（包含主线与密友群聊单线，排除头像、道具与战斗配图）
+            let sharedChats = [];
             try {
               if (dbInstance.chats) {
-                const chats = await dbInstance.chats.toArray();
+                sharedChats = await dbInstance.chats.toArray();
+              }
+            } catch (e) {}
+
+            // 1. 聊天对话中的图片（包含主线与密友群聊单线，排除头像、道具与战斗配图）
+            try {
+              if (sharedChats.length > 0) {
                 const scanMsgListImages = (msgList) => {
                   if (!Array.isArray(msgList)) return;
                   msgList.forEach(msg => {
@@ -100302,7 +100306,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     }
                   });
                 };
-                chats.forEach(c => {
+                sharedChats.forEach(c => {
                   scanMsgListImages(c.history);
                   if (c.soloLines && typeof c.soloLines === "object") {
                     Object.values(c.soloLines).forEach(lineObj => {
@@ -100316,6 +100320,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             } catch(e) {}
 
             // 2. 地图数据与HTML地图代码细分
+            let sharedMods = [];
             try {
               if (dbInstance.moduleLocationNav) {
                 const locs = await dbInstance.moduleLocationNav.toArray();
@@ -100323,17 +100328,16 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 locs.forEach(l => { categories.maps.bytes += getStrBytes(l); });
               }
               if (dbInstance.modules) {
-                const allMods = await dbInstance.modules.toArray();
-                allMods.forEach(mod => {
+                sharedMods = await dbInstance.modules.toArray();
+                sharedMods.forEach(mod => {
                   if (Array.isArray(mod.mapNodes)) {
                     categories.maps.count += mod.mapNodes.length;
                     mod.mapNodes.forEach(node => { categories.maps.bytes += getStrBytes(node); });
                   }
                 });
               }
-              if (dbInstance.chats) {
-                const chats = await dbInstance.chats.toArray();
-                chats.forEach(c => {
+              if (sharedChats.length > 0) {
+                sharedChats.forEach(c => {
                   if (Array.isArray(c.settings?.contextMapData)) {
                     categories.maps.count += c.settings.contextMapData.length;
                     c.settings.contextMapData.forEach(loc => { categories.maps.bytes += getStrBytes(loc); });
@@ -100384,9 +100388,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   categories.modules.bytes += getStrBytes(m);
                 });
               }
-              if (dbInstance.modules) {
-                const mods = await dbInstance.modules.toArray();
-                mods.forEach(m => {
+              if (sharedMods.length > 0) {
+                sharedMods.forEach(m => {
                   const copyM = { ...m };
                   delete copyM.mapNodes;
                   categories.modules.count++;
@@ -100411,9 +100414,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
             // 4. 道具分类（包含道具配图与物品数据）
             try {
-              if (dbInstance.chats) {
-                const chats = await dbInstance.chats.toArray();
-                chats.forEach(c => {
+              if (sharedChats.length > 0) {
+                sharedChats.forEach(c => {
                   const checkInv = (list) => {
                     if (Array.isArray(list)) {
                       list.forEach(it => {
@@ -100450,9 +100452,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
             // 5. 战斗分类（包含战斗参战角色立绘、规则与战斗卡片）
             try {
-              if (dbInstance.chats) {
-                const chats = await dbInstance.chats.toArray();
-                chats.forEach(c => {
+              if (sharedChats.length > 0) {
+                sharedChats.forEach(c => {
                   if (c.combatState) {
                     categories.combat.count++;
                     categories.combat.bytes += getStrBytes(c.combatState);
@@ -100471,11 +100472,10 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
             // 6. 头像分类（包含聊天头像、成员头像、空间相册、说说配图、表情包与立绘）
             try {
-              if (dbInstance.chats) {
-                const chats = await dbInstance.chats.toArray();
+              if (sharedChats.length > 0) {
                 const isStoredImg = (v) => typeof v === "string" && (v.startsWith("data:image") || v.startsWith("vault://"));
                 const estimateImgSize = (v) => getImgRealBytes(v);
-                chats.forEach(c => {
+                sharedChats.forEach(c => {
                   if (isStoredImg(c.settings?.aiAvatar)) {
                     categories.avatars.count++;
                     categories.avatars.bytes += estimateImgSize(c.settings.aiAvatar);
@@ -100497,17 +100497,6 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     });
                   }
                 });
-              }
-              if (typeof window.getTavernStateForFullBackup === "function") {
-                try {
-                  const tvState = await window.getTavernStateForFullBackup();
-                  if (tvState && Array.isArray(tvState.characters)) {
-                    tvState.characters.forEach(ch => {
-                      categories.chat.count++;
-                      categories.chat.bytes += getStrBytes(ch);
-                    });
-                  }
-                } catch (_) {}
               }
               if (dbInstance.passerbyAvatars) {
                 const pAvs = await dbInstance.passerbyAvatars.toArray();
@@ -100582,19 +100571,26 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             } catch(e) {}
 
             // 7. 聊天数据（纯文本会话、单线纯文本与备份）
+            let sharedBackups = [];
             try {
-              if (dbInstance.chats) {
-                const chats = await dbInstance.chats.toArray();
+              if (sharedChats.length > 0) {
                 const extractNonImgText = (msgList) => {
-                  if (!Array.isArray(msgList)) return "";
-                  return msgList.map(m => (m?.content && typeof m.content === "string" && !m.content.startsWith("data:image") ? m.content : "")).join("");
+                  if (!Array.isArray(msgList)) return 0;
+                  let totalLen = 0;
+                  for (let i = 0; i < msgList.length; i++) {
+                    const m = msgList[i];
+                    if (m && typeof m.content === "string" && !m.content.startsWith("data:image")) {
+                      totalLen += m.content.length * 2;
+                    }
+                  }
+                  return totalLen;
                 };
-                chats.forEach(c => {
-                  let textBytes = getStrBytes(extractNonImgText(c.history)) + getStrBytes(c.settings);
+                sharedChats.forEach(c => {
+                  let textBytes = extractNonImgText(c.history) + getStrBytes(c.settings);
                   if (c.soloLines && typeof c.soloLines === "object") {
                     Object.values(c.soloLines).forEach(lineObj => {
                       if (lineObj && Array.isArray(lineObj.history)) {
-                        textBytes += getStrBytes(extractNonImgText(lineObj.history));
+                        textBytes += extractNonImgText(lineObj.history);
                       }
                     });
                   }
@@ -100603,9 +100599,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 });
               }
               if (dbInstance.chatBackups) {
-                const backups = await dbInstance.chatBackups.toArray();
-                categories.chat.count += backups.length;
-                backups.forEach(b => { categories.chat.bytes += getStrBytes(b); });
+                sharedBackups = await dbInstance.chatBackups.toArray();
+                categories.chat.count += sharedBackups.length;
+                sharedBackups.forEach(b => { categories.chat.bytes += getStrBytes(b); });
               }
             } catch(e) {}
 
@@ -100620,8 +100616,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
             // 9. 音频数据（统计聊天中的Minimax本地语音与音乐）
             try {
-              if (dbInstance.chats) {
-                const chats = await dbInstance.chats.toArray();
+              if (sharedChats.length > 0) {
                 const scanAudioInList = (msgs) => {
                   if (!Array.isArray(msgs)) return;
                   msgs.forEach(m => {
@@ -100640,7 +100635,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     }
                   });
                 };
-                chats.forEach(c => {
+                sharedChats.forEach(c => {
                   scanAudioInList(c.history || c.messages || []);
                   if (c.soloLines && typeof c.soloLines === "object") {
                     Object.values(c.soloLines).forEach(lineObj => {
@@ -100651,9 +100646,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   }
                 });
               }
-              if (dbInstance.chatBackups) {
-                const backups = await dbInstance.chatBackups.toArray();
-                backups.forEach(b => {
+              if (sharedBackups.length > 0) {
+                sharedBackups.forEach(b => {
                   const msgs = b.history || b.messages || (b.chat && (b.chat.history || b.chat.messages)) || [];
                   if (Array.isArray(msgs)) {
                     msgs.forEach(m => {
@@ -102655,7 +102649,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           window.addEventListener("pointercancel", endDrag);
         }
 
-        function renderLoadedStorageImagesUI() {
+        let _storageRenderedPageLimit = 80;
+        function renderLoadedStorageImagesUI(resetLimit = true) {
           const listEl = document.getElementById("storage-images-list");
           if (!listEl) return;
 
@@ -102674,8 +102669,14 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             return;
           }
 
+          if (resetLimit) {
+            _storageRenderedPageLimit = 80;
+          }
           listEl.innerHTML = "";
-          loadedStorageImagesList.forEach((item, idx) => {
+          const renderCount = Math.min(loadedStorageImagesList.length, _storageRenderedPageLimit);
+          const frag = document.createDocumentFragment();
+          for (let idx = 0; idx < renderCount; idx++) {
+            const item = loadedStorageImagesList[idx];
             const row = document.createElement("div");
             row.className = "storage-image-row";
             row.setAttribute("data-index", String(idx));
@@ -102723,8 +102724,21 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               };
             }
 
-            listEl.appendChild(row);
-          });
+            frag.appendChild(row);
+          }
+          if (loadedStorageImagesList.length > renderCount) {
+            const moreBtn = document.createElement("button");
+            moreBtn.type = "button";
+            moreBtn.className = "moe-btn";
+            moreBtn.style.cssText = "width:100%;height:34px;margin-top:6px;font-size:12px;border-radius:8px;";
+            moreBtn.textContent = `加载更多 剩余 ${loadedStorageImagesList.length - renderCount} 项`;
+            moreBtn.onclick = () => {
+              _storageRenderedPageLimit += 100;
+              renderLoadedStorageImagesUI(false);
+            };
+            frag.appendChild(moreBtn);
+          }
+          listEl.appendChild(frag);
           if (typeof window.hydrateDomVaultImages === "function") {
             window.hydrateDomVaultImages();
           }
@@ -114389,13 +114403,14 @@ ${specificRules}`;
                 const fileName = (!isImg && !/\.[a-z0-9]{2,6}$/i.test(rawName)) ? (rawName + ".json") : rawName;
 
                 if (dataUrl && window.EPhoneNativeBridge) {
-                  // 1. 如果是生图或照片下载，才存入手机相册
+                  // 1. 如果是生图或照片下载，才存入手机相册对应专辑分类
                   if (isImg && typeof window.EPhoneNativeBridge.saveBase64ToDownloads === "function") {
                     try {
-                      const ok = window.EPhoneNativeBridge.saveBase64ToDownloads(dataUrl, fileName, mime, "徒花");
+                      const targetAlbum = window._pendingNativeDownloadAlbum || "四半世纪";
+                      const ok = window.EPhoneNativeBridge.saveBase64ToDownloads(dataUrl, fileName, mime, targetAlbum);
                       if (ok) {
                         if (typeof window.showDownloadToast === "function") {
-                          window.showDownloadToast("已保存至手机相册 徒花/" + fileName, "success");
+                          window.showDownloadToast(`已存入图库「${targetAlbum}」`, "success");
                         }
                         return true;
                       }
@@ -115136,20 +115151,16 @@ ${specificRules}`;
                   } catch (_) {}
                 }
 
-                // 5. 同时将当前 APP 内存与本地中的画师串、词典、收藏夹与数据库写入 APP 本地隐藏目录，确保两边数据合并无遗漏
+                // 5. 同时将当前 APP 内存与本地中的画师串、词典、收藏夹与数据库写入 APP 本地隐藏目录，绝不再往浏览器 localStorage 重复塞冗余副本
                 try {
                   const localNaiTxt = await appLocalReadText("nai_collection_store.json");
                   const memNaiRaw = localStorage.getItem("nai_collection_v1");
                   if (!localNaiTxt && memNaiRaw && memNaiRaw.length > 2) {
                     await appLocalWriteText("nai_collection_store.json", memNaiRaw);
+                    localStorage.removeItem("nai_collection_v1");
                     copiedJson++;
                   } else if (localNaiTxt) {
-                    try {
-                      const parsed = JSON.parse(localNaiTxt);
-                      if (parsed && typeof parsed === "object") {
-                        localStorage.setItem("nai_collection_v1", JSON.stringify(parsed));
-                      }
-                    } catch (_) {}
+                    localStorage.removeItem("nai_collection_v1");
                   }
                 } catch (_) {}
 
@@ -115280,6 +115291,37 @@ ${specificRules}`;
                     JSON.stringify({ ok: true, items }),
                     { status: 200, headers: { "Content-Type": "application/json" } }
                   );
+                }
+
+                if (
+                  (method === "PUT" || method === "POST") &&
+                  (pathname.startsWith("/sibanshiji-album/") ||
+                    pathname.startsWith("/tuhua-album/") ||
+                    pathname.startsWith("/shengtu-album/") ||
+                    pathname.startsWith("/watermark-album/"))
+                ) {
+                  const isSiban = pathname.startsWith("/sibanshiji-album/");
+                  const isWm = pathname.startsWith("/watermark-album/");
+                  const albumName = isSiban ? "四半世纪" : (isWm ? "水印" : "徒花");
+                  const ackStr = isSiban ? "SIBANSHIJI_ALBUM_OK" : (isWm ? "WATERMARK_ALBUM_OK" : "TUHUA_ALBUM_OK");
+                  const fname = decodeURIComponent(pathname.split("/").pop() || "image.png");
+                  if (
+                    window.EPhoneNativeBridge &&
+                    typeof window.EPhoneNativeBridge.saveBase64ToDownloads === "function"
+                  ) {
+                    try {
+                      const bytes = await extractRequestBodyBytes(init);
+                      if (bytes && bytes.byteLength > 0) {
+                        const mime = fname.toLowerCase().endsWith(".png") ? "image/png" : "image/jpeg";
+                        const b64 = "data:" + mime + ";base64," + uint8ToB64(bytes);
+                        const ok = window.EPhoneNativeBridge.saveBase64ToDownloads(b64, fname, mime, albumName);
+                        if (ok) {
+                          return new Response(ackStr, { status: 200, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+                        }
+                      }
+                    } catch (_) {}
+                  }
+                  return origWindowFetch(urlObj.toString(), init);
                 }
 
                 // 统一映射文件路径到 APP 本地隐藏目录 EPhoneVault
@@ -123205,9 +123247,14 @@ ${specificRules}`;
                 const chat = state.chats[state.activeChatId];
                 if (!chat) return;
                 let finalImageUrl = rawBase64Url;
-                if (typeof compressImage === "function" && rawBase64Url && rawBase64Url.length > 350000) {
+                if (typeof compressImage === "function" && rawBase64Url && !String(rawBase64Url).startsWith("data:image/gif") && (!String(rawBase64Url).startsWith("data:image/webp") || rawBase64Url.length > 60000)) {
                   try {
-                    finalImageUrl = await compressImage(rawBase64Url, 0.90, 1440);
+                    finalImageUrl = await compressImage(rawBase64Url, 0.85, 1440);
+                  } catch (_) {}
+                }
+                if (typeof window.saveStickerToLocalVault === "function" && typeof finalImageUrl === "string" && finalImageUrl.startsWith("data:image/")) {
+                  try {
+                    finalImageUrl = await window.saveStickerToLocalVault(finalImageUrl, false);
                   } catch (_) {}
                 }
                 const msg = {
@@ -130352,23 +130399,17 @@ ${specificRules}`;
               canvas.height = imgElement.naturalHeight;
               const ctx = canvas.getContext("2d");
               ctx.drawImage(imgElement, 0, 0);
-              const dataUrlFromCanvas = canvas.toDataURL("image/png");
-              const commaIdx = dataUrlFromCanvas.indexOf(",");
-              const bstr = atob(dataUrlFromCanvas.slice(commaIdx + 1));
-              const u8 = new Uint8Array(bstr.length);
-              for (let i = 0; i < bstr.length; i++) u8[i] = bstr.charCodeAt(i);
-              blob = new Blob([u8], { type: "image/png" });
-              return { blob, dataUrl: dataUrlFromCanvas, mime: "image/png" };
+              blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+              canvas.width = 0;
+              canvas.height = 0;
+              if (blob) {
+                return { blob, dataUrl: "", mime: "image/png" };
+              }
             } catch (_) {}
           }
           if (!blob) throw new Error("图片读取失败");
-          const dataUrl = await new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onloadend = () => resolve(String(reader.result || ""));
-            reader.onerror = reject;
-            reader.readAsDataURL(blob);
-          });
-          return { blob, dataUrl, mime: blob.type || "image/png" };
+          // 仅当原生图库接口实际可用时才在保存函数内按需转 Base64，不在三击主线程预先做大图片 Base64 转换，彻底消除聊天框三击卡顿
+          return { blob, dataUrl: "", mime: blob.type || "image/png" };
         }
 
         function getConfiguredTermuxBaseUrl() {
@@ -130415,6 +130456,7 @@ ${specificRules}`;
                   Boolean(imgElement.closest && imgElement.closest("#mod-nai-col-detail-img-stage, #mod-nai-col-edit-sq-preview, #mod-nai-studio-modal")) ||
                   (imgElement.id === "image-viewer-img" && imgElement.getAttribute("data-viewer-album") === "徒花")));
             const targetAlbum = customAlbumName || (isFromNaiStudio ? "徒花" : "四半世纪");
+            window._pendingNativeDownloadAlbum = targetAlbum;
             let resolvedData = null;
             try {
               const srcToResolve =
@@ -130444,7 +130486,7 @@ ${specificRules}`;
               setTimeout(() => {
                 try { URL.revokeObjectURL(tempBlobUrl); } catch (_) {}
               }, 60000);
-              showDownloadToast("已开始下载", "success");
+              showDownloadToast(`已存入图库「${targetAlbum}」`, "success");
               return;
             }
 
@@ -134356,7 +134398,7 @@ ${specificRules}`;
           const liveSessionBlobUrls = new Set();
           window.blobUrlToVaultRefMap = blobUrlToVaultRefMap;
 
-          const MAX_BLOB_CACHE_ITEMS = 600;
+          const MAX_BLOB_CACHE_ITEMS = 120;
           const VAULT_TRANSPARENT_PIXEL = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
           function isFontVaultKey(key) {
@@ -134400,20 +134442,6 @@ ${specificRules}`;
                 if (st.includes("blob:")) {
                   const m = st.match(/blob:[^\s"')]+/g);
                   if (m) m.forEach((u) => set.add(u));
-                }
-              }
-              // 保护生图收藏夹与词典已预热到内存中的图片不被误清理，确保随时切到收藏夹翻到第20页都是0毫秒秒开
-              if (typeof window.getNaiVaultMediaReferences === "function") {
-                const naiRefs = window.getNaiVaultMediaReferences();
-                if (Array.isArray(naiRefs)) {
-                  for (let j = 0; j < naiRefs.length; j++) {
-                    const ref = naiRefs[j];
-                    if (typeof ref === "string" && ref.startsWith("vault://")) {
-                      const cleanName = ref.slice("vault://".length);
-                      const cachedUrl = blobUrlMemoryCache.get(cleanName);
-                      if (cachedUrl) set.add(cachedUrl);
-                    }
-                  }
                 }
               }
             } catch (_) {}
@@ -136462,7 +136490,7 @@ ${specificRules}`;
 
           async function transcodeToHighQualityWebpIfBeneficial(dataUrl) {
             if (typeof dataUrl !== "string" || !dataUrl.startsWith("data:image/")) return dataUrl;
-            if (dataUrl.startsWith("data:image/webp") || dataUrl.startsWith("data:image/gif") || dataUrl.length < 55000) {
+            if (dataUrl.startsWith("data:image/webp") || dataUrl.startsWith("data:image/gif") || dataUrl.length < 18000) {
               return dataUrl;
             }
             try {
@@ -136481,7 +136509,7 @@ ${specificRules}`;
                     canvas.height = targetH;
                     const ctx = canvas.getContext("2d");
                     ctx.drawImage(img, 0, 0, origW, origH, 0, 0, targetW, targetH);
-                    const webpOut = canvas.toDataURL("image/webp", 0.90);
+                    const webpOut = canvas.toDataURL("image/webp", 0.85);
                     canvas.width = 0;
                     canvas.height = 0;
                     if (webpOut && webpOut.startsWith("data:image/webp") && webpOut.length < dataUrl.length) {
@@ -136785,10 +136813,11 @@ ${specificRules}`;
             if (!isOffloadableStringValue(str, propKey)) {
               return str;
             }
-            const parts = parseDataUrlToParts(str, propKey);
+            const optStr = str.startsWith("data:image/") ? await transcodeToHighQualityWebpIfBeneficial(str) : str;
+            const parts = parseDataUrlToParts(optStr, propKey);
             if (!parts) return str;
             const prefix = parts.prefix || "img_";
-            const fileName = prefix + hashDataUrl(str) + "." + parts.ext;
+            const fileName = prefix + hashDataUrl(optStr) + "." + parts.ext;
             const stealthKey = toStealthVaultFileName(fileName);
             const ref = await storeImageInVault(fileName, parts, cfg, sharedMediaDir, true);
             if (ref) {
@@ -136873,10 +136902,11 @@ ${specificRules}`;
                       const uniqueMatches = Array.from(new Set(matches));
                       for (const mUrl of uniqueMatches) {
                         if (mUrl.startsWith("data:image/gif;base64,R0lGODlhAQAB")) continue;
-                        const parts = parseDataUrlToParts(mUrl, "");
+                        const optMUrl = mUrl.startsWith("data:image/") ? await transcodeToHighQualityWebpIfBeneficial(mUrl) : mUrl;
+                        const parts = parseDataUrlToParts(optMUrl, "");
                         if (!parts) continue;
                         const prefix = parts.prefix || "img_";
-                        const fileName = prefix + hashDataUrl(mUrl) + "." + parts.ext;
+                        const fileName = prefix + hashDataUrl(optMUrl) + "." + parts.ext;
                         const stealthKey = toStealthVaultFileName(fileName);
                         const nextRef = await storeImageInVault(fileName, parts, cfg, sharedMediaDir, skipBlobCache);
                         if (nextRef && nextRef !== mUrl) {
@@ -136895,10 +136925,13 @@ ${specificRules}`;
                       }
                       return;
                     }
-                    const parts = parseDataUrlToParts(t.val, t.propKey || "");
+                    const optVal = (typeof t.val === "string" && t.val.startsWith("data:image/"))
+                      ? await transcodeToHighQualityWebpIfBeneficial(t.val)
+                      : t.val;
+                    const parts = parseDataUrlToParts(optVal, t.propKey || "");
                     if (!parts) return;
                     const prefix = parts.prefix || "img_";
-                    const fileName = prefix + hashDataUrl(t.val) + "." + parts.ext;
+                    const fileName = prefix + hashDataUrl(optVal) + "." + parts.ext;
                     const stealthKey = toStealthVaultFileName(fileName);
                     const nextVal = await storeImageInVault(fileName, parts, cfg, sharedMediaDir, skipBlobCache);
                     if (nextVal && nextVal !== t.val) {
@@ -139987,12 +140020,14 @@ ${specificRules}`;
               " def do_PUT(s):",
               "  n=int(s.headers.get('Content-Length',0)); b=s.rfile.read(n)",
               "  raw_p=s.path.split('?')[0]",
-              "  if raw_p.startswith('/tuhua-album/') or raw_p.startswith('/shengtu-album/') or raw_p.startswith('/watermark-album/'):",
+              "  if raw_p.startswith('/tuhua-album/') or raw_p.startswith('/shengtu-album/') or raw_p.startswith('/watermark-album/') or raw_p.startswith('/sibanshiji-album/'):",
               "   import subprocess",
               "   is_wm=raw_p.startswith('/watermark-album/')",
-              "   an='水印' if is_wm else '徒花'",
+              "   is_sb=raw_p.startswith('/sibanshiji-album/')",
+              "   an='四半世纪' if is_sb else ('水印' if is_wm else '徒花')",
               "   if raw_p.startswith('/tuhua-album/'): plen=len('/tuhua-album/')",
               "   elif raw_p.startswith('/shengtu-album/'): plen=len('/shengtu-album/')",
+              "   elif raw_p.startswith('/sibanshiji-album/'): plen=len('/sibanshiji-album/')",
               "   else: plen=len('/watermark-album/')",
               "   fname=os.path.basename(urllib.request.unquote(raw_p[plen:])) or ('clean.jpg' if is_wm else 'NAI_Image.png')",
               "   adir=('/sdcard/DCIM/'+an) if os.path.isdir('/sdcard') else os.path.join(os.path.dirname(os.path.dirname(root)),'DCIM',an)",
@@ -140007,7 +140042,7 @@ ${specificRules}`;
               "   for cmd in (['am','broadcast','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file://'+p],['am','broadcast','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file://'+pe],['am','broadcast','-p','com.android.providers.media.module','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file://'+pe],['content','call','--uri','content://media/external/images/media','--method','scan_file','--arg',pe],['termux-media-scan',p]):",
               "    try: subprocess.Popen(cmd,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)",
               "    except Exception: pass",
-              "   out=b'WATERMARK_ALBUM_OK' if is_wm else b'TUHUA_ALBUM_OK'; s.send_response(200); s._c(len(out)); s.end_headers(); s.wfile.write(out); return",
+              "   out=b'SIBANSHIJI_ALBUM_OK' if is_sb else (b'WATERMARK_ALBUM_OK' if is_wm else b'TUHUA_ALBUM_OK'); s.send_response(200); s._c(len(out)); s.end_headers(); s.wfile.write(out); return",
               "  rel=urllib.request.unquote(raw_p.lstrip('/'))",
               "  p=os.path.abspath(os.path.join(root,rel)); os.makedirs(os.path.dirname(p),exist_ok=True)",
               "  with open(p,'wb') as f: f.write(b)",

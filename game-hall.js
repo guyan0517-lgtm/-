@@ -1114,12 +1114,7 @@ code, pre {
           wroteLocal = Boolean(await window.__ephoneAppLocalWriteText('tavern_store.json', serialized));
           if (wroteLocal) {
             hasLoadedFromExternalOrIdb = true;
-            // Only clear duplicate IndexedDB copy inside the Android APP container; keep browser IndexedDB intact
-            if (window.EPhoneNativeBridge) {
-              idbSet(TAVERN_STORE_KEY, '').catch(() => {});
-            } else {
-              idbSet(TAVERN_STORE_KEY, serialized).catch(() => {});
-            }
+            idbSet(TAVERN_STORE_KEY, serialized).catch(() => {});
           }
         } catch (_) {}
       }
@@ -1515,30 +1510,27 @@ code, pre {
 
         let recoveredFromFallback = false;
 
-        // 2. Only if primary local store has no non-starter data, check legacy IndexedDB keys, local backup.json, and Termux
-        if (!loadedCandidates.some(c => c && !isDefaultStarterOnlyState(c))) {
-          for (const idbKey of ['ephone_tavern_store_v2', 'tavern_state_v1']) {
-            try {
-              const rawIdb = await idbGet(idbKey);
-              if (rawIdb && typeof rawIdb === 'string' && rawIdb.trim().startsWith('{')) {
-                const parsedIdb = JSON.parse(rawIdb);
-                if (parsedIdb && typeof parsedIdb === 'object' && !isDefaultStarterOnlyState(parsedIdb)) {
-                  loadedCandidates.push(parsedIdb);
-                  hasLoadedFromExternalOrIdb = true;
-                  recoveredFromFallback = true;
-                  break;
-                }
-              } else if (rawIdb && typeof rawIdb === 'object' && !isDefaultStarterOnlyState(rawIdb)) {
-                loadedCandidates.push(rawIdb);
+        // 2. Always check legacy IndexedDB keys as well so no previously saved cards or chats are ever missed
+        for (const idbKey of ['ephone_tavern_store_v2', 'tavern_state_v1']) {
+          try {
+            const rawIdb = await idbGet(idbKey);
+            if (rawIdb && typeof rawIdb === 'string' && rawIdb.trim().startsWith('{')) {
+              const parsedIdb = JSON.parse(rawIdb);
+              if (parsedIdb && typeof parsedIdb === 'object' && !isDefaultStarterOnlyState(parsedIdb)) {
+                loadedCandidates.push(parsedIdb);
                 hasLoadedFromExternalOrIdb = true;
                 recoveredFromFallback = true;
-                break;
               }
-            } catch (_) {}
-          }
+            } else if (rawIdb && typeof rawIdb === 'object' && !isDefaultStarterOnlyState(rawIdb)) {
+              loadedCandidates.push(rawIdb);
+              hasLoadedFromExternalOrIdb = true;
+              recoveredFromFallback = true;
+            }
+          } catch (_) {}
         }
 
-        if (!loadedCandidates.some(c => c && !isDefaultStarterOnlyState(c))) {
+        // 3. Always probe Termux tavern_store.json on initial load or when local data is empty/starter-only, clearing the connection timer as soon as HTTP headers arrive so large tavern_store.json files are never aborted mid-download
+        if (!hasLoadedTavernStoreOnce || !loadedCandidates.some(c => c && !isDefaultStarterOnlyState(c))) {
           const baseUrl = getTermuxBaseUrl();
           const rawFetch = window.__ephoneOrigWindowFetch || window.fetch.bind(window);
           const candidateUrls = Array.from(new Set([
@@ -1546,36 +1538,43 @@ code, pre {
             'http://127.0.0.1:8765/tavern_store.json'
           ]));
           for (const tUrl of candidateUrls) {
-            let timerId = null;
+            let connTimerId = null;
+            let bodyTimerId = null;
             try {
               const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-              timerId = ctrl ? setTimeout(() => ctrl.abort(), 1200) : null;
+              connTimerId = ctrl ? setTimeout(() => ctrl.abort(), 1800) : null;
               const res = await rawFetch(tUrl, {
                 method: 'GET',
                 cache: 'no-store',
                 signal: ctrl ? ctrl.signal : undefined
               });
+              if (connTimerId) {
+                clearTimeout(connTimerId);
+                connTimerId = null;
+              }
               if (res && res.ok) {
+                bodyTimerId = ctrl ? setTimeout(() => ctrl.abort(), 25000) : null;
                 const text = await res.text();
-                if (timerId) {
-                  clearTimeout(timerId);
-                  timerId = null;
+                if (bodyTimerId) {
+                  clearTimeout(bodyTimerId);
+                  bodyTimerId = null;
                 }
                 if (text && text.trim().startsWith('{')) {
                   const parsed = JSON.parse(text);
                   if (parsed && typeof parsed === 'object' && !isDefaultStarterOnlyState(parsed)) {
+                    const prevCount = loadedCandidates.reduce((acc, c) => acc + (Array.isArray(c && c.cards) ? c.cards.length : 0), 0);
                     loadedCandidates.push(parsed);
                     hasLoadedFromExternalOrIdb = true;
-                    recoveredFromFallback = true;
+                    if (prevCount <= 1 || (Array.isArray(parsed.cards) && parsed.cards.length > prevCount)) {
+                      recoveredFromFallback = true;
+                    }
                     break;
                   }
                 }
-              } else if (timerId) {
-                clearTimeout(timerId);
-                timerId = null;
               }
             } catch (_) {
-              if (timerId) clearTimeout(timerId);
+              if (connTimerId) clearTimeout(connTimerId);
+              if (bodyTimerId) clearTimeout(bodyTimerId);
             }
           }
         }
@@ -1626,6 +1625,13 @@ code, pre {
           hasLoadedTavernStoreOnce = true;
           ensureActiveCardChatInitialized();
           syncWorldBooksAndPresetOnCardSwitch(getActiveCard(), { silent: true });
+        }
+        if (isTavernActive()) {
+          hasRenderedTavernOnOpen = true;
+          renderTavernShell({ deferHeavyWork: true });
+          if (typeof window.hydrateDomVaultImages === 'function') {
+            try { window.hydrateDomVaultImages(); } catch (_) {}
+          }
         }
       } finally {
         inflightTavernLoadPromise = null;
@@ -27327,6 +27333,16 @@ function buildFallbackCodeFromItem(drinkObj) {
           }
         }
       }
+      if (!hasLoadedTavernStoreOnce || inflightTavernLoadPromise || isDefaultStarterOnlyState(tavernState)) {
+        loadTavernStore(isDefaultStarterOnlyState(tavernState)).then(() => {
+          if (isTavernActive()) {
+            renderTavernShell();
+            if (typeof window.hydrateDomVaultImages === 'function') {
+              try { window.hydrateDomVaultImages(); } catch (_) {}
+            }
+          }
+        }).catch(() => {});
+      }
     });
     obs.observe(screenEl, { attributes: true, attributeFilter: ['class'] });
   }
@@ -27599,13 +27615,22 @@ function buildFallbackCodeFromItem(drinkObj) {
     if (!hasLoadedTavernStoreOnce || inflightTavernLoadPromise || isDefaultStarterOnlyState(tavernState)) {
       loadTavernStore(isDefaultStarterOnlyState(tavernState)).then(() => {
         if (isTavernActive()) {
-          renderTavernShell({ deferHeavyWork: true });
+          renderTavernShell();
+          if (typeof window.hydrateDomVaultImages === 'function') {
+            try { window.hydrateDomVaultImages(); } catch (_) {}
+          }
         }
         tavernEventSource.emit(TAVERN_EVENT_TYPES.APP_READY);
       }).catch(() => {
+        if (isTavernActive()) {
+          renderTavernShell();
+        }
         tavernEventSource.emit(TAVERN_EVENT_TYPES.APP_READY);
       });
     } else {
+      if (typeof window.hydrateDomVaultImages === 'function') {
+        try { window.hydrateDomVaultImages(); } catch (_) {}
+      }
       setTimeout(() => {
         tavernEventSource.emit(TAVERN_EVENT_TYPES.APP_READY);
       }, 20);
