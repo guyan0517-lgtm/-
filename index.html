@@ -2564,7 +2564,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v34.5</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v34.9</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -34231,7 +34231,12 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           }
 
           if (screenId === "chat-list-screen") {
-            renderChatList();
+            const chatListEl = document.getElementById("chat-list");
+            if (window._chatListNeedsRender !== false || !chatListEl || chatListEl.children.length === 0) {
+              renderChatList();
+            } else {
+              updateGlobalChatUnreadBadge();
+            }
             switchToChatListView("messages-view");
           }
 
@@ -34239,31 +34244,12 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
 
           if (screenId === "chat-interface-screen") {
             updateListenTogetherIcon(state.activeChatId);
-            const activeChat =
-              state.activeChatId !== null && state.activeChatId !== undefined && state.chats
-                ? state.chats[state.activeChatId] || state.chats[String(state.activeChatId)]
-                : null;
             const msgsContainer = document.getElementById("chat-messages");
-            if (activeChat && Array.isArray(activeChat.history) && msgsContainer) {
-              const visibleTail = activeChat.history
-                .filter((m) => m && !m.isTemporary && (typeof isMessageVisibleToCurrentUser !== "function" || isMessageVisibleToCurrentUser(m, activeChat)))
-                .slice(-5);
-              const hasMissingDomMsg = visibleTail.some(
-                (m) => m.timestamp && !msgsContainer.querySelector(`[data-timestamp="${m.timestamp}"]`)
-              );
-              if (hasMissingDomMsg && typeof renderChatInterface === "function") {
-                activeChat.unreadCount = 0;
-                renderChatInterface(activeChat.id);
-              }
-            }
-            if (msgsContainer) {
+            if (msgsContainer && msgsContainer.children.length > 0) {
               msgsContainer.scrollTop = msgsContainer.scrollHeight;
               requestAnimationFrame(() => {
                 msgsContainer.scrollTop = msgsContainer.scrollHeight;
               });
-              setTimeout(() => {
-                msgsContainer.scrollTop = msgsContainer.scrollHeight;
-              }, 40);
             }
           }
 
@@ -43737,6 +43723,70 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
         window.loadNovelAISettings = loadNovelAISettings;
         window.saveNovelAISettings = saveNovelAISettings;
 
+        function normalizeAndSplitChatNaiPrompt(rawPrompt) {
+          const text = String(rawPrompt || "").trim();
+          if (!text) return { cleanScenePrompt: "", flatCleanPrompt: "", charCaptions: [] };
+
+          // 1. 捕捉 ｜第一个人：｜、｜第二个人：｜、|第3个人:| 等显式角色标记，不误伤普通单根竖线 |，且不限制角色人数上限
+          const pipePersonRegex = /[`'"]?[|｜]\s*(?:第\s*[一二三四五六七八九十百千万零两0-9]+\s*(?:个人物|个人|个角色|名角色|位角色|人|角色|位)|(?:角色|人物)\s*[一二三四五六七八九十百千万零两0-9A-Za-z]+)(?:\s*[-—–:：]\s*[^|｜:：]*)?\s*[:：]?\s*[|｜]\s*[:：]?[`'"]?\s*/gi;
+          if (pipePersonRegex.test(text)) {
+            pipePersonRegex.lastIndex = 0;
+            const parts = text.split(pipePersonRegex);
+            const basePart = String(parts[0] || "").replace(/^[\s,，]+|[\s,，]+$/g, "");
+            const charParts = parts
+              .slice(1)
+              .map((s) => String(s || "").replace(/^[\s,，]+|[\s,，]+$/g, ""))
+              .filter(Boolean);
+            if (charParts.length >= 1) {
+              const charCaptions = charParts.map((cp) => ({
+                prompt: cp,
+                uc: "",
+                x: 0.5,
+                y: 0.5,
+              }));
+              const combinedFlat = [basePart, ...charParts].filter(Boolean).join(", ");
+              return {
+                cleanScenePrompt: basePart,
+                flatCleanPrompt: combinedFlat,
+                charCaptions: charCaptions,
+              };
+            }
+          }
+
+          // 2. 兼容原有的分段角色标记，同样不限制人数上限，仅剥离外层标记并送入角色独立通道
+          const segRegex = /[`'"]?\(\s*[A-Z0-9]+\s*[-—–:：]\s*[^):：]*[):：]+\s*[):：]*[`'"]?\s*/gi;
+          if (segRegex.test(text)) {
+            segRegex.lastIndex = 0;
+            const parts = text.split(segRegex);
+            const prefixScene = String(parts[0] || "").replace(/^[\s,，]+|[\s,，]+$/g, "");
+            const rawCharSegments = parts
+              .slice(1)
+              .map((s) => String(s || "").replace(/[`'"]/g, "").replace(/^[\s,，]+|[\s,，]+$/g, ""))
+              .filter(Boolean);
+            if (rawCharSegments.length >= 1) {
+              const charCaptions = rawCharSegments.map((seg) => ({
+                prompt: seg,
+                uc: "",
+                x: 0.5,
+                y: 0.5,
+              }));
+              const combinedFlat = [prefixScene, ...rawCharSegments].filter(Boolean).join(", ");
+              return {
+                cleanScenePrompt: prefixScene,
+                flatCleanPrompt: combinedFlat,
+                charCaptions: charCaptions,
+              };
+            }
+          }
+
+          return {
+            cleanScenePrompt: text,
+            flatCleanPrompt: text,
+            charCaptions: [],
+          };
+        }
+        window.normalizeAndSplitChatNaiPrompt = normalizeAndSplitChatNaiPrompt;
+
         /**
          * 根据角色ID获取对应的NAI提示词配置
          * @param {string} chatId - 聊天/角色ID
@@ -46539,6 +46589,40 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             }
             updateHeaderSummary();
           }
+
+          window.getModuleNaiGeneratorSnapshot = function () {
+            try {
+              const st = loadPanelState();
+              const liveArtist = computeActiveArtistPrompt();
+              const stArtistParts = [];
+              if (st.artist1Checked !== false && st.artistText && String(st.artistText).trim()) {
+                stArtistParts.push(String(st.artistText).trim());
+              }
+              if (st.artist2Checked && st.artist2Text && String(st.artist2Text).trim()) {
+                stArtistParts.push(String(st.artist2Text).trim());
+              }
+              const artistOut = (liveArtist || stArtistParts.join(", ") || "").trim();
+              const negEl = document.getElementById("mod-nai-gen-neg-input");
+              const negOut = ((negEl && negEl.value.trim()) || st.negText || "").trim();
+              return {
+                artist: artistOut,
+                negative: negOut,
+                resolution: st.resolution || "1024x1024",
+                model: st.model || "nai-diffusion-4-5-full",
+                sampler: st.sampler || "k_euler_ancestral",
+                steps: st.steps !== undefined ? Number(st.steps) : 28,
+                scale: st.scale !== undefined ? Number(st.scale) : 5,
+                ucPreset: st.ucPreset !== undefined ? Number(st.ucPreset) : 1,
+                qualityToggle: st.qualityToggle !== false,
+                smea: st.smea !== false,
+                smeaDyn: Boolean(st.smeaDyn),
+                customApiUrl: st.customApiUrl || "",
+                customApiKey: st.customApiKey || "",
+              };
+            } catch (_) {
+              return null;
+            }
+          };
 
           function debouncedSyncModuleNaiToGlobal() {
             computeActiveArtistPrompt();
@@ -57085,13 +57169,23 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               Object.values(state.chats).find((c) => c && String(c.id) === String(chatIdHint));
           }
           if (!targetChat || typeof targetChat !== "object") return;
+          const hadUnread = (Number(targetChat.unreadCount) || 0) > 0;
+          const histArr = Array.isArray(targetChat.history) ? targetChat.history : [];
+          const tailMsg = histArr.length > 0 ? histArr[histArr.length - 1] : null;
+          const tailTs = Number(tailMsg && tailMsg.timestamp) || 0;
+          const curLastReadTs = Math.max(
+            Number(targetChat.lastReadTimestamp) || 0,
+            Number(targetChat.settings && targetChat.settings.lastReadTimestamp) || 0
+          );
+          if (!hadUnread && curLastReadTs >= tailTs && Number(targetChat.lastReadHistoryLength) > 0) {
+            return;
+          }
           const info = getChatLatestMessageInfo(targetChat);
           const now = Date.now();
           const readTs = Math.max(
             now,
             info.latestTs || 0,
-            Number(targetChat.lastReadTimestamp) || 0,
-            Number(targetChat.settings && targetChat.settings.lastReadTimestamp) || 0
+            curLastReadTs
           );
           targetChat.unreadCount = 0;
           targetChat.lastReadTimestamp = readTs;
@@ -57099,11 +57193,15 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           if (info.lastMsgKey) {
             targetChat.lastReadMsgKey = info.lastMsgKey;
           }
-          targetChat.updatedAt = Math.max(now, Number(targetChat.updatedAt) || 0);
+          if (hadUnread) {
+            targetChat.updatedAt = Math.max(now, Number(targetChat.updatedAt) || 0);
+          }
           if (!targetChat.settings || typeof targetChat.settings !== "object") {
             targetChat.settings = {};
           }
-          targetChat.settings.updatedAt = targetChat.updatedAt;
+          if (hadUnread) {
+            targetChat.settings.updatedAt = targetChat.updatedAt;
+          }
           targetChat.settings.lastReadTimestamp = readTs;
 
           try {
@@ -57270,7 +57368,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             fragment.appendChild(createChatListItem(chat));
           });
           chatListEl.appendChild(fragment);
-          if (typeof window.hydrateDomVaultImages === "function") window.hydrateDomVaultImages();
+          if (typeof window.hydrateDomVaultImages === "function") window.hydrateDomVaultImages(chatListEl);
 
           updateGlobalChatUnreadBadge();
         }
@@ -58031,16 +58129,16 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               chatScrollHydrateTimer = setTimeout(() => {
                 chatScrollHydrateTimer = null;
                 if (typeof window.hydrateDomVaultImages === "function") {
-                  window.hydrateDomVaultImages();
+                  window.hydrateDomVaultImages(messagesContainer);
                 }
               }, 100);
             }, { passive: true });
           }
           if (typeof window.hydrateDomVaultImages === "function") {
-            window.hydrateDomVaultImages();
+            window.hydrateDomVaultImages(chatScreen || messagesContainer);
             setTimeout(() => {
               if (typeof window.hydrateDomVaultImages === "function") {
-                window.hydrateDomVaultImages();
+                window.hydrateDomVaultImages(chatScreen || messagesContainer);
               }
             }, 60);
           }
@@ -58115,10 +58213,10 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             prependLoadMoreButton(messagesContainer);
           }
           if (typeof window.hydrateDomVaultImages === "function") {
-            window.hydrateDomVaultImages();
+            window.hydrateDomVaultImages(messagesContainer);
             setTimeout(() => {
               if (typeof window.hydrateDomVaultImages === "function") {
-                window.hydrateDomVaultImages();
+                window.hydrateDomVaultImages(messagesContainer);
               }
             }, 60);
           }
@@ -61464,8 +61562,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             }
           }
 
-          renderChatInterface(chat.id);
           showScreen("chat-interface-screen");
+          renderChatInterface(chat.id);
           if (typeof window.updateListenTogetherIconProxy === "function") {
             window.updateListenTogetherIconProxy(state.activeChatId);
           }
@@ -78911,7 +79009,15 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
           // 获取提示词：统一打包画师串、正面提示词与消息提示词
           const naiPrompts = getCharacterNAIPrompts(chat.id);
-          const aiPrompt = (message.prompt || message.fullPrompt || "").trim();
+          const rawAiPrompt = (message.prompt || message.fullPrompt || "").trim();
+          const splitInfo = typeof window.normalizeAndSplitChatNaiPrompt === "function"
+            ? window.normalizeAndSplitChatNaiPrompt(rawAiPrompt)
+            : { cleanScenePrompt: rawAiPrompt, flatCleanPrompt: rawAiPrompt, charCaptions: [] };
+          const validChars = Array.isArray(splitInfo.charCaptions) ? splitInfo.charCaptions : [];
+          const aiPrompt = validChars.length > 0
+            ? (splitInfo.cleanScenePrompt || "").trim()
+            : (splitInfo.cleanScenePrompt || splitInfo.flatCleanPrompt || rawAiPrompt).trim();
+          const v3FlatScene = (splitInfo.flatCleanPrompt || rawAiPrompt).trim();
           const promptParts = [];
           if (naiPrompts.artist && !aiPrompt.includes(naiPrompts.artist)) {
             promptParts.push(naiPrompts.artist);
@@ -78923,6 +79029,11 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             promptParts.push(aiPrompt);
           }
           const finalPositivePrompt = promptParts.filter(Boolean).join(", ");
+          const finalV3PositivePrompt = [
+            naiPrompts.artist && !v3FlatScene.includes(naiPrompts.artist) ? naiPrompts.artist : "",
+            naiPrompts.positive && !v3FlatScene.includes(naiPrompts.positive) ? naiPrompts.positive : "",
+            v3FlatScene,
+          ].filter(Boolean).join(", ");
 
           let finalNegativePrompt = message.negativePrompt;
           if (typeof finalNegativePrompt === "undefined" || !finalNegativePrompt) {
@@ -78930,7 +79041,10 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           }
 
           // 获取 API Key
-          const apiKey = localStorage.getItem("novelai-api-key");
+          const modSnap = typeof window.getModuleNaiGeneratorSnapshot === "function"
+            ? window.getModuleNaiGeneratorSnapshot()
+            : null;
+          const apiKey = localStorage.getItem("novelai-api-key") || (modSnap && modSnap.customApiKey) || "";
           if (!apiKey) {
             alert("请先配置 NovelAI API Key！");
             return;
@@ -78963,7 +79077,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               seed: Math.floor(Math.random() * 4294967295), // 关键：重绘只更换随机种子
               n_samples: 1,
               ucPreset: settings.uc_preset !== undefined ? settings.uc_preset : 1,
-              qualityToggle: settings.quality_toggle !== false,
+              qualityToggle: Boolean(settings.quality_toggle),
             };
 
             if (model.includes("nai-diffusion-4") || model.includes("nai-diffusion-5")) {
@@ -78985,11 +79099,19 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   legacy_uc: false,
                   inpaintImg2ImgStrength: 1,
                   normalize_reference_strength_multiple: true,
-                  characterPrompts: [],
+                  characterPrompts: validChars.map((c) => ({
+                    prompt: c.prompt,
+                    uc: c.uc || "",
+                    center: { x: c.x || 0.5, y: c.y || 0.5 },
+                    enabled: true,
+                  })),
                   v4_prompt: {
                     caption: {
                       base_caption: finalPositivePrompt,
-                      char_captions: [],
+                      char_captions: validChars.map((c) => ({
+                        char_caption: c.prompt,
+                        centers: [{ x: c.x || 0.5, y: c.y || 0.5 }],
+                      })),
                     },
                     use_coords: false,
                     use_order: true,
@@ -78997,7 +79119,10 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   v4_negative_prompt: {
                     caption: {
                       base_caption: finalNegativePrompt,
-                      char_captions: [],
+                      char_captions: validChars.map((c) => ({
+                        char_caption: c.uc || "",
+                        centers: [{ x: c.x || 0.5, y: c.y || 0.5 }],
+                      })),
                     },
                     legacy_uc: false,
                   },
@@ -79005,7 +79130,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               };
             } else {
               requestBody = {
-                input: finalPositivePrompt,
+                input: finalV3PositivePrompt,
                 model: model,
                 action: "generate",
                 parameters: {
@@ -94621,8 +94746,15 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 throw new Error("NovelAI API Key未配置。请在NovelAI设置中填写API Key。");
               }
               const naiPrompts = getCharacterNAIPrompts(chat.id);
-              const aiPrompt = (targetNaiMsg.prompt || targetNaiMsg.content || "a beautiful scene").trim();
-              const basePrompt = (targetNaiMsg.fullPrompt || aiPrompt || "").trim();
+              const rawAiPrompt = (targetNaiMsg.prompt || targetNaiMsg.content || targetNaiMsg.fullPrompt || "a beautiful scene").trim();
+              const splitInfo = typeof window.normalizeAndSplitChatNaiPrompt === "function"
+                ? window.normalizeAndSplitChatNaiPrompt(rawAiPrompt)
+                : { cleanScenePrompt: rawAiPrompt, flatCleanPrompt: rawAiPrompt, charCaptions: [] };
+              const validChars = Array.isArray(splitInfo.charCaptions) ? splitInfo.charCaptions : [];
+              const basePrompt = validChars.length > 0
+                ? (splitInfo.cleanScenePrompt || "").trim()
+                : (splitInfo.flatCleanPrompt || rawAiPrompt).trim();
+              const v3FlatPrompt = (splitInfo.flatCleanPrompt || rawAiPrompt).trim();
               const promptParts = [];
               if (naiPrompts.artist && !basePrompt.includes(naiPrompts.artist)) {
                 promptParts.push(naiPrompts.artist);
@@ -94634,10 +94766,15 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 promptParts.push(basePrompt);
               }
               const finalPositivePrompt = promptParts.filter(Boolean).join(", ");
+              const finalV3PositivePrompt = [
+                naiPrompts.artist && !v3FlatPrompt.includes(naiPrompts.artist) ? naiPrompts.artist : "",
+                naiPrompts.positive && !v3FlatPrompt.includes(naiPrompts.positive) ? naiPrompts.positive : "",
+                v3FlatPrompt,
+              ].filter(Boolean).join(", ");
               const finalNegativePrompt = (targetNaiMsg.negativePrompt && String(targetNaiMsg.negativePrompt).trim())
                 ? targetNaiMsg.negativePrompt
                 : (naiPrompts.negative || "");
-              targetNaiMsg.fullPrompt = finalPositivePrompt;
+              targetNaiMsg.fullPrompt = finalV3PositivePrompt;
               targetNaiMsg.negativePrompt = finalNegativePrompt;
               const model = resolveNovelAIModel(targetNaiMsg.model);
               targetNaiMsg.model = model;
@@ -94660,7 +94797,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                       seed: settings.seed === -1 || settings.seed === undefined ? Math.floor(Math.random() * 4294967295) : settings.seed,
                       n_samples: 1,
                       ucPreset: settings.uc_preset,
-                      qualityToggle: settings.quality_toggle,
+                      qualityToggle: Boolean(settings.quality_toggle),
                       autoSmea: false,
                       dynamic_thresholding: false,
                       controlnet_strength: 1,
@@ -94674,14 +94811,31 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                       legacy_uc: false,
                       normalize_reference_strength_multiple: true,
                       inpaintImg2ImgStrength: 1,
-                      characterPrompts: [],
+                      characterPrompts: validChars.map((c) => ({
+                        prompt: c.prompt,
+                        uc: c.uc || "",
+                        center: { x: c.x || 0.5, y: c.y || 0.5 },
+                        enabled: true,
+                      })),
                       v4_prompt: {
-                        caption: { base_caption: finalPositivePrompt, char_captions: [] },
+                        caption: {
+                          base_caption: finalPositivePrompt,
+                          char_captions: validChars.map((c) => ({
+                            char_caption: c.prompt,
+                            centers: [{ x: c.x || 0.5, y: c.y || 0.5 }],
+                          })),
+                        },
                         use_coords: false,
                         use_order: true,
                       },
                       v4_negative_prompt: {
-                        caption: { base_caption: finalNegativePrompt, char_captions: [] },
+                        caption: {
+                          base_caption: finalNegativePrompt,
+                          char_captions: validChars.map((c) => ({
+                            char_caption: c.uc || "",
+                            centers: [{ x: c.x || 0.5, y: c.y || 0.5 }],
+                          })),
+                        },
                         legacy_uc: false,
                       },
                       negative_prompt: finalNegativePrompt,
@@ -94691,7 +94845,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   };
                 }
                 return {
-                  input: finalPositivePrompt,
+                  input: finalV3PositivePrompt,
                   model: model,
                   action: "generate",
                   parameters: {
@@ -94703,7 +94857,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     seed: settings.seed === -1 || settings.seed === undefined ? Math.floor(Math.random() * 4294967295) : settings.seed,
                     n_samples: 1,
                     ucPreset: settings.uc_preset,
-                    qualityToggle: settings.quality_toggle,
+                    qualityToggle: Boolean(settings.quality_toggle),
                     sm: settings.smea,
                     sm_dyn: settings.smea_dyn,
                     dynamic_thresholding: false,
@@ -94807,7 +94961,15 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           }
 
           const naiPrompts = getCharacterNAIPrompts(chat.id);
-          const aiPrompt = (customPrompt || message.prompt || customFullPrompt || message.fullPrompt || "").trim();
+          const rawAiPrompt = (customPrompt || message.prompt || customFullPrompt || message.fullPrompt || "").trim();
+          const splitInfo = typeof window.normalizeAndSplitChatNaiPrompt === "function"
+            ? window.normalizeAndSplitChatNaiPrompt(rawAiPrompt)
+            : { cleanScenePrompt: rawAiPrompt, flatCleanPrompt: rawAiPrompt, charCaptions: [] };
+          const validChars = Array.isArray(splitInfo.charCaptions) ? splitInfo.charCaptions : [];
+          const aiPrompt = validChars.length > 0
+            ? (splitInfo.cleanScenePrompt || "").trim()
+            : (splitInfo.flatCleanPrompt || rawAiPrompt).trim();
+          const v3FlatPrompt = (splitInfo.flatCleanPrompt || rawAiPrompt).trim();
           const promptParts = [];
           if (naiPrompts.artist && !aiPrompt.includes(naiPrompts.artist)) {
             promptParts.push(naiPrompts.artist);
@@ -94819,6 +94981,11 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             promptParts.push(aiPrompt);
           }
           const finalPositivePrompt = promptParts.filter(Boolean).join(", ");
+          const finalV3PositivePrompt = [
+            naiPrompts.artist && !v3FlatPrompt.includes(naiPrompts.artist) ? naiPrompts.artist : "",
+            naiPrompts.positive && !v3FlatPrompt.includes(naiPrompts.positive) ? naiPrompts.positive : "",
+            v3FlatPrompt,
+          ].filter(Boolean).join(", ");
 
           let finalNegativePrompt = message.negativePrompt;
           if (typeof finalNegativePrompt === "undefined" || !String(finalNegativePrompt).trim()) {
@@ -94845,7 +95012,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               seed: Math.floor(Math.random() * 4294967295),
               n_samples: 1,
               ucPreset: settings.uc_preset !== undefined ? settings.uc_preset : 1,
-              qualityToggle: settings.quality_toggle !== false,
+              qualityToggle: Boolean(settings.quality_toggle),
             };
 
             let requestBody;
@@ -94868,14 +95035,38 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   legacy_uc: false,
                   inpaintImg2ImgStrength: 1,
                   normalize_reference_strength_multiple: true,
-                  characterPrompts: [],
-                  v4_prompt: { caption: { base_caption: finalPositivePrompt, char_captions: [] }, use_coords: false, use_order: true },
-                  v4_negative_prompt: { caption: { base_caption: finalNegativePrompt, char_captions: [] }, legacy_uc: false },
+                  characterPrompts: validChars.map((c) => ({
+                    prompt: c.prompt,
+                    uc: c.uc || "",
+                    center: { x: c.x || 0.5, y: c.y || 0.5 },
+                    enabled: true,
+                  })),
+                  v4_prompt: {
+                    caption: {
+                      base_caption: finalPositivePrompt,
+                      char_captions: validChars.map((c) => ({
+                        char_caption: c.prompt,
+                        centers: [{ x: c.x || 0.5, y: c.y || 0.5 }],
+                      })),
+                    },
+                    use_coords: false,
+                    use_order: true,
+                  },
+                  v4_negative_prompt: {
+                    caption: {
+                      base_caption: finalNegativePrompt,
+                      char_captions: validChars.map((c) => ({
+                        char_caption: c.uc || "",
+                        centers: [{ x: c.x || 0.5, y: c.y || 0.5 }],
+                      })),
+                    },
+                    legacy_uc: false,
+                  },
                 },
               };
             } else {
               requestBody = {
-                input: finalPositivePrompt,
+                input: finalV3PositivePrompt,
                 model: model,
                 action: "generate",
                 parameters: {
@@ -95817,7 +96008,19 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 promptsToGenerate.push(item.trim());
                 return;
               }
-              const p = item.prompt || item.content || item.description || item.image_prompt || item.imagePrompt;
+              const p = item.prompt || item.content || item.description || item.image_prompt || item.imagePrompt || "";
+              const charArr = Array.isArray(item.characters)
+                ? item.characters
+                : (Array.isArray(item.char_captions) ? item.char_captions : []);
+              if (charArr.length > 0) {
+                const charStrs = charArr
+                  .map((c) => (typeof c === "string" ? c.trim() : String(c?.prompt || c?.char_caption || "").trim()))
+                  .filter(Boolean);
+                if (charStrs.length > 0) {
+                  promptsToGenerate.push([String(p || "").trim(), ...charStrs].join(" | "));
+                  return;
+                }
+              }
               if (typeof p === "string" && p.trim()) {
                 promptsToGenerate.push(p.trim());
               }
@@ -96001,15 +96204,19 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
         async function createImmediateKeeperNaiBubble(chat, aiPrompt, indexOffset = 0) {
           const naiPrompts = getCharacterNAIPrompts(chat.id);
+          const splitInfo = typeof window.normalizeAndSplitChatNaiPrompt === "function"
+            ? window.normalizeAndSplitChatNaiPrompt(aiPrompt)
+            : { cleanScenePrompt: aiPrompt, flatCleanPrompt: aiPrompt, charCaptions: [] };
+          const cleanAiPrompt = (splitInfo.flatCleanPrompt || splitInfo.cleanScenePrompt || aiPrompt || "").trim();
           const promptParts = [];
-          if (naiPrompts.artist && !aiPrompt.includes(naiPrompts.artist)) {
+          if (naiPrompts.artist && !cleanAiPrompt.includes(naiPrompts.artist)) {
             promptParts.push(naiPrompts.artist);
           }
-          if (naiPrompts.positive && !aiPrompt.includes(naiPrompts.positive)) {
+          if (naiPrompts.positive && !cleanAiPrompt.includes(naiPrompts.positive)) {
             promptParts.push(naiPrompts.positive);
           }
-          if (aiPrompt) {
-            promptParts.push(aiPrompt);
+          if (cleanAiPrompt) {
+            promptParts.push(cleanAiPrompt);
           }
           const finalPositivePrompt = promptParts.filter(Boolean).join(", ");
           const finalNegativePrompt = naiPrompts.negative || "";
@@ -96059,7 +96266,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               cfg_scale: settings.cfg_scale || 5,
               sampler: settings.sampler || "k_euler_ancestral",
               uc_preset: settings.uc_preset !== undefined ? settings.uc_preset : 1,
-              quality_toggle: settings.quality_toggle !== false,
+              quality_toggle: Boolean(settings.quality_toggle),
               smea: settings.smea,
               smea_dyn: settings.smea_dyn,
             },
@@ -96095,7 +96302,15 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           const targetMsg = existingMsg || await createImmediateKeeperNaiBubble(chat, aiPrompt, 0);
           targetMsg._naiGenerating = true;
           const naiPrompts = getCharacterNAIPrompts(chat.id);
-          const basePrompt = (targetMsg.fullPrompt || aiPrompt || "").trim();
+          const rawSourcePrompt = (aiPrompt || targetMsg.prompt || targetMsg.fullPrompt || "").trim();
+          const splitInfo = typeof window.normalizeAndSplitChatNaiPrompt === "function"
+            ? window.normalizeAndSplitChatNaiPrompt(rawSourcePrompt)
+            : { cleanScenePrompt: rawSourcePrompt, flatCleanPrompt: rawSourcePrompt, charCaptions: [] };
+          const validChars = Array.isArray(splitInfo.charCaptions) ? splitInfo.charCaptions : [];
+          const basePrompt = validChars.length > 0
+            ? (splitInfo.cleanScenePrompt || "").trim()
+            : (splitInfo.cleanScenePrompt || splitInfo.flatCleanPrompt || rawSourcePrompt).trim();
+          const v3FlatPrompt = (splitInfo.flatCleanPrompt || rawSourcePrompt).trim();
           const promptParts = [];
           if (naiPrompts.artist && !basePrompt.includes(naiPrompts.artist)) {
             promptParts.push(naiPrompts.artist);
@@ -96107,14 +96322,22 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             promptParts.push(basePrompt);
           }
           const finalPositivePrompt = promptParts.filter(Boolean).join(", ");
+          const finalV3PositivePrompt = [
+            naiPrompts.artist && !v3FlatPrompt.includes(naiPrompts.artist) ? naiPrompts.artist : "",
+            naiPrompts.positive && !v3FlatPrompt.includes(naiPrompts.positive) ? naiPrompts.positive : "",
+            v3FlatPrompt,
+          ].filter(Boolean).join(", ");
           const finalNegativePrompt = (targetMsg.negativePrompt && String(targetMsg.negativePrompt).trim())
             ? targetMsg.negativePrompt
             : (naiPrompts.negative || "");
-          targetMsg.fullPrompt = finalPositivePrompt;
+          targetMsg.fullPrompt = finalV3PositivePrompt;
           targetMsg.negativePrompt = finalNegativePrompt;
 
           const domKey = document.getElementById("novelai-api-key") ? document.getElementById("novelai-api-key").value.trim() : "";
-          const apiKey = domKey || localStorage.getItem("novelai-api-key");
+          const modSnap = typeof window.getModuleNaiGeneratorSnapshot === "function"
+            ? window.getModuleNaiGeneratorSnapshot()
+            : null;
+          const apiKey = domKey || localStorage.getItem("novelai-api-key") || (modSnap && modSnap.customApiKey) || "";
           const model = resolveNovelAIModel(targetMsg.model);
           targetMsg.model = model;
           const settings = getNovelAISettings();
@@ -96144,7 +96367,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                       seed: (settings.seed === -1 || settings.seed === undefined) ? Math.floor(Math.random() * 4294967295) : settings.seed,
                       n_samples: 1,
                       ucPreset: settings.uc_preset !== undefined ? settings.uc_preset : 1,
-                      qualityToggle: settings.quality_toggle !== false,
+                      qualityToggle: Boolean(settings.quality_toggle),
                       negative_prompt: finalNegativePrompt,
                       noise_schedule: "karras",
                       deliberate_euler_ancestral_bug: false,
@@ -96156,14 +96379,38 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                       legacy_uc: false,
                       inpaintImg2ImgStrength: 1,
                       normalize_reference_strength_multiple: true,
-                      characterPrompts: [],
-                      v4_prompt: { caption: { base_caption: finalPositivePrompt, char_captions: [] }, use_coords: false, use_order: true },
-                      v4_negative_prompt: { caption: { base_caption: finalNegativePrompt, char_captions: [] }, legacy_uc: false },
+                      characterPrompts: validChars.map((c) => ({
+                        prompt: c.prompt,
+                        uc: c.uc || "",
+                        center: { x: c.x || 0.5, y: c.y || 0.5 },
+                        enabled: true,
+                      })),
+                      v4_prompt: {
+                        caption: {
+                          base_caption: finalPositivePrompt,
+                          char_captions: validChars.map((c) => ({
+                            char_caption: c.prompt,
+                            centers: [{ x: c.x || 0.5, y: c.y || 0.5 }],
+                          })),
+                        },
+                        use_coords: false,
+                        use_order: true,
+                      },
+                      v4_negative_prompt: {
+                        caption: {
+                          base_caption: finalNegativePrompt,
+                          char_captions: validChars.map((c) => ({
+                            char_caption: c.uc || "",
+                            centers: [{ x: c.x || 0.5, y: c.y || 0.5 }],
+                          })),
+                        },
+                        legacy_uc: false,
+                      },
                     },
                   };
                 }
                 return {
-                  input: finalPositivePrompt,
+                  input: finalV3PositivePrompt,
                   model: model,
                   action: "generate",
                   parameters: {
@@ -113708,21 +113955,10 @@ ${specificRules}`;
                 suppressBrowserAutofillBarOnField(e.target);
               }
             }, true);
-            if (typeof MutationObserver === "function" && document.body) {
-              const autofillObs = new MutationObserver((mutations) => {
-                for (let i = 0; i < mutations.length; i++) {
-                  const added = mutations[i].addedNodes;
-                  for (let j = 0; j < added.length; j++) {
-                    applyAutofillSuppressionInRoot(added[j]);
-                  }
-                }
-              });
-              autofillObs.observe(document.body, { childList: true, subtree: true });
-            }
           } else {
             // APP 端：既屏蔽钥匙密码框与自动填充联想框，又保持标准 text 类型与语音输入实时上屏能力
             const configureAppInputField = (el) => {
-              if (!el || !el.tagName) return;
+              if (!el || !el.tagName || el.dataset.appInputConfigured === "1") return;
               const tag = el.tagName.toUpperCase();
               if (tag !== "INPUT" && tag !== "TEXTAREA") return;
               if (tag === "INPUT") {
@@ -113746,6 +113982,7 @@ ${specificRules}`;
               el.setAttribute("aria-autocomplete", "none");
               el.removeAttribute("autocorrect");
               el.removeAttribute("autocapitalize");
+              el.dataset.appInputConfigured = "1";
             };
             const applyAppInputConfigInRoot = (rootNode) => {
               if (!rootNode) return;
@@ -113762,17 +113999,6 @@ ${specificRules}`;
                 configureAppInputField(e.target);
               }
             }, true);
-            if (typeof MutationObserver === "function" && document.body) {
-              const appInputObs = new MutationObserver((mutations) => {
-                for (let i = 0; i < mutations.length; i++) {
-                  const added = mutations[i].addedNodes;
-                  for (let j = 0; j < added.length; j++) {
-                    applyAppInputConfigInRoot(added[j]);
-                  }
-                }
-              });
-              appInputObs.observe(document.body, { childList: true, subtree: true });
-            }
           }
 
           // ================= 修复安卓版 CapacitorWebView 输入法剪贴板粘贴失效与光标被跳到末尾的问题（仅在 APP 环境运行，完全不触碰网页版） =================
@@ -134840,26 +135066,30 @@ ${specificRules}`;
             visited.add(obj);
             let changed = false;
             let hasAnyBlob = false;
-            if (!domVaultMap) {
-              domVaultMap = new Map();
-              try {
-                const domImgs = document.querySelectorAll("img[data-vault-ref]");
-                domImgs.forEach((el) => {
-                  const vRef = el.getAttribute("data-vault-ref");
-                  const curSrc = el.src || el.getAttribute("src");
-                  if (vRef && vRef.startsWith("vault://") && curSrc && curSrc.startsWith("blob:")) {
-                    blobUrlToVaultRefMap.set(curSrc, vRef);
-                    domVaultMap.set(curSrc, vRef);
-                  }
-                });
-              } catch (_) {}
-            }
 
             if (Array.isArray(obj)) {
+              const tailItem = obj.length > 0 ? obj[obj.length - 1] : null;
+              const tailSig = tailItem && typeof tailItem === "object" ? getFastVaultMsgSig(tailItem) : null;
+              const arrFastSig = tailSig !== null ? `${obj.length}::${tailSig}` : null;
+              if (arrFastSig !== null && obj._vaultArrNoBlobSig === arrFastSig) {
+                return false;
+              }
               for (let i = 0; i < obj.length; i++) {
                 const val = obj[i];
                 if (typeof val === "string" && val.startsWith("blob:")) {
-                  const mapped = blobUrlToVaultRefMap.get(val) || domVaultMap.get(val);
+                  let mapped = blobUrlToVaultRefMap.get(val) || (domVaultMap && domVaultMap.get(val));
+                  if (!mapped) {
+                    try {
+                      const matchedImg = document.querySelector(`img[src="${val}"][data-vault-ref]`);
+                      if (matchedImg) {
+                        const vRef = matchedImg.getAttribute("data-vault-ref");
+                        if (vRef && vRef.startsWith("vault://")) {
+                          blobUrlToVaultRefMap.set(val, vRef);
+                          mapped = vRef;
+                        }
+                      }
+                    } catch (_) {}
+                  }
                   if (mapped) {
                     obj[i] = mapped;
                     changed = true;
@@ -134870,12 +135100,34 @@ ${specificRules}`;
                   if (restoreVaultRefsInObjectDeep(val, visited, domVaultMap)) changed = true;
                 }
               }
+              if (arrFastSig !== null && !hasAnyBlob && !changed) {
+                try {
+                  Object.defineProperty(obj, "_vaultArrNoBlobSig", {
+                    value: arrFastSig,
+                    writable: true,
+                    configurable: true,
+                    enumerable: false,
+                  });
+                } catch (_) {}
+              }
               return changed;
             }
             for (const key of Object.keys(obj)) {
               const val = obj[key];
               if (typeof val === "string" && val.startsWith("blob:")) {
-                const mapped = blobUrlToVaultRefMap.get(val) || domVaultMap.get(val);
+                let mapped = blobUrlToVaultRefMap.get(val) || (domVaultMap && domVaultMap.get(val));
+                if (!mapped) {
+                  try {
+                    const matchedImg = document.querySelector(`img[src="${val}"][data-vault-ref]`);
+                    if (matchedImg) {
+                      const vRef = matchedImg.getAttribute("data-vault-ref");
+                      if (vRef && vRef.startsWith("vault://")) {
+                        blobUrlToVaultRefMap.set(val, vRef);
+                        mapped = vRef;
+                      }
+                    }
+                  } catch (_) {}
+                }
                 if (mapped) {
                   obj[key] = mapped;
                   changed = true;
@@ -136911,6 +137163,12 @@ ${specificRules}`;
             visited.add(obj);
             const tasksBefore = tasks.length;
             if (Array.isArray(obj)) {
+              const tailItem = obj.length > 0 ? obj[obj.length - 1] : null;
+              const tailSig = tailItem && typeof tailItem === "object" ? getFastVaultMsgSig(tailItem) : null;
+              const arrFastSig = tailSig !== null ? `${obj.length}::${tailSig}` : null;
+              if (arrFastSig !== null && obj._vaultArrCleanImgSig === arrFastSig) {
+                return;
+              }
               for (let i = 0; i < obj.length; i++) {
                 const val = obj[i];
                 if (isOffloadableStringValue(val, "")) {
@@ -136920,6 +137178,16 @@ ${specificRules}`;
                 } else if (val && typeof val === "object") {
                   collectImageTasksFromObject(val, tasks, visited);
                 }
+              }
+              if (arrFastSig !== null && tasks.length === tasksBefore) {
+                try {
+                  Object.defineProperty(obj, "_vaultArrCleanImgSig", {
+                    value: arrFastSig,
+                    writable: true,
+                    configurable: true,
+                    enumerable: false,
+                  });
+                } catch (_) {}
               }
               return;
             }
@@ -141876,6 +142144,7 @@ ${specificRules}`;
             }, 600);
 
             let hydrateTimer = null;
+            const pendingHydrateRoots = new Set();
             function nodeContainsVaultRef(n) {
               if (!n || n.nodeType !== 1) return false;
               if (
@@ -141899,7 +142168,6 @@ ${specificRules}`;
               return false;
             }
             const obs = new MutationObserver((mutations) => {
-              if (hydrateTimer) return;
               let mayContainVaultImg = false;
               for (let i = 0; i < mutations.length; i++) {
                 const m = mutations[i];
@@ -141910,7 +142178,8 @@ ${specificRules}`;
                     const st = target.getAttribute && target.getAttribute("style");
                     if (!st || !st.includes("vault://")) continue;
                     mayContainVaultImg = true;
-                    break;
+                    pendingHydrateRoots.add(target.parentElement || target);
+                    continue;
                   }
                   const curSrc = target.getAttribute && (target.getAttribute("src") || "");
                   const hydSrc = target.getAttribute && (target.getAttribute("data-vault-hydrated-src") || "");
@@ -141919,26 +142188,39 @@ ${specificRules}`;
                   }
                   if (target.hasAttribute && (target.hasAttribute("data-vault-pending") || (target.hasAttribute("data-vault-ref") && !hydSrc))) {
                     mayContainVaultImg = true;
-                    break;
+                    pendingHydrateRoots.add(target.parentElement || target);
+                    continue;
                   }
                   if (curSrc && curSrc.includes("vault://")) {
                     mayContainVaultImg = true;
-                    break;
+                    pendingHydrateRoots.add(target.parentElement || target);
+                    continue;
                   }
                 } else if (m.type === "childList" && m.addedNodes && m.addedNodes.length > 0) {
                   for (let j = 0; j < m.addedNodes.length; j++) {
-                    if (nodeContainsVaultRef(m.addedNodes[j])) {
+                    const addedNode = m.addedNodes[j];
+                    if (nodeContainsVaultRef(addedNode)) {
                       mayContainVaultImg = true;
-                      break;
+                      pendingHydrateRoots.add(addedNode.nodeType === 1 ? addedNode : target);
                     }
                   }
-                  if (mayContainVaultImg) break;
                 }
               }
-              if (!mayContainVaultImg) return;
+              if (!mayContainVaultImg || hydrateTimer) return;
               hydrateTimer = setTimeout(() => {
                 hydrateTimer = null;
-                hydrateDomVaultImages();
+                if (pendingHydrateRoots.size > 0 && pendingHydrateRoots.size <= 12) {
+                  const roots = Array.from(pendingHydrateRoots);
+                  pendingHydrateRoots.clear();
+                  for (let r = 0; r < roots.length; r++) {
+                    if (roots[r] && roots[r].isConnected) {
+                      hydrateDomVaultImages(roots[r]);
+                    }
+                  }
+                } else {
+                  pendingHydrateRoots.clear();
+                  hydrateDomVaultImages();
+                }
               }, 80);
             });
             obs.observe(document.body, {
