@@ -46,14 +46,14 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?v=33.1" />
+    <link rel="stylesheet" href="style.css?v=35.2" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?v=33.1" defer></script>
+    <script src="game-hall.js?v=35.2" defer></script>
     <script src="forum.js" defer></script>
     <script src="lovers-space.js" defer></script>
     <script src="taobao.js" defer></script>
@@ -87,7 +87,7 @@
 
     <style id="custom-theme-style"></style>
     <style id="mini-phone-custom-style"></style>
-  </head>
+  <script src="/_aistudio-iframe.js?v=659ba4cc"></script></head>
   <body>
     <div id="phone-screen">
       <div id="status-bar">
@@ -387,7 +387,7 @@
                 </div>
                 <span class="label">X社交</span>
               </div>
-              <div style="position: absolute; top: 100px; right: 85px">
+              <div style="position: absolute; top: 100px; right: 85px; z-index: 65; pointer-events: auto;">
                 <div
                   id="desktop-app-tavern"
                   class="desktop-app-icon"
@@ -2564,7 +2564,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v34.9</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v35.2</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -26823,6 +26823,11 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
 			}
 			.memory-card .content {
 			  color: #5d4037 !important; /* 内容文字颜色 */
+			}
+
+			/* === 8. 聊天输入框默认文字 === */
+			#chat-input::placeholder {
+			  content: '输入消息...';
 			}
 			`;
 
@@ -58298,7 +58303,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
           // 优先加载 activeCustomCss
           if (state.globalSettings.activeCustomCss) {
-            editor.value = state.globalSettings.activeCustomCss;
+            editor.value = ensureChatPlaceholderRuleInCss(state.globalSettings.activeCustomCss);
             // 如果自定义CSS存在，则将下拉框重置为“未选择”状态
             selector.value = "";
           }
@@ -58308,15 +58313,15 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               state.globalSettings.activeThemeId,
             );
             if (theme) {
-              editor.value = theme.css;
+              editor.value = ensureChatPlaceholderRuleInCss(theme.css);
               selector.value = theme.id; // 自动选中该主题
             } else {
-              editor.value = THEME_CSS_TEMPLATE; // 如果ID无效，则显示模板
+              editor.value = ensureChatPlaceholderRuleInCss(THEME_CSS_TEMPLATE); // 如果ID无效，则显示模板
             }
           }
           // 如果什么都没保存，显示模板
           else {
-            editor.value = THEME_CSS_TEMPLATE;
+            editor.value = ensureChatPlaceholderRuleInCss(THEME_CSS_TEMPLATE);
           }
 
           // 渲染App图标和名称设置
@@ -78710,6 +78715,83 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
          * @param {string} scopeId 应用样式的作用域ID (例如 '#chat-messages' 或 '#settings-preview-area')
          * @param {string} styleTagId 要操作的 <style> 标签的ID
          */
+        function extractChatInputPlaceholderFromCss(cssText) {
+          if (!cssText || typeof cssText !== "string") return null;
+          const rx = /#chat-input::placeholder\s*\{[^}]*?\bcontent\s*:\s*(?:(['"])([\s\S]*?)\1|([^;}\r\n]+))/gi;
+          let m = null;
+          let lastVal = null;
+          while ((m = rx.exec(cssText)) !== null) {
+            if (typeof m[2] === "string") {
+              lastVal = m[2];
+            } else if (typeof m[3] === "string") {
+              lastVal = m[3].trim();
+            }
+          }
+          return lastVal;
+        }
+
+        function ensureChatPlaceholderRuleInCss(cssText) {
+          const raw = String(cssText || "");
+          if (!raw.trim()) {
+            return "/* === 聊天输入框默认文字 === */\n#chat-input::placeholder {\n  content: '输入消息...';\n}\n";
+          }
+          if (/#chat-input::placeholder\s*\{[^}]*?\bcontent\s*:/i.test(raw)) {
+            return raw;
+          }
+          const defaultPh = (typeof window.__ephoneGlobalCssChatPlaceholder === "string" && window.__ephoneGlobalCssChatPlaceholder)
+            ? window.__ephoneGlobalCssChatPlaceholder
+            : "输入消息...";
+          return raw.replace(/\s*$/, "") + `\n\n\t\t\t/* === 8. 聊天输入框默认文字 === */\n\t\t\t#chat-input::placeholder {\n\t\t\t  content: '${defaultPh.replace(/'/g, "\\'")}';\n\t\t\t}\n`;
+        }
+
+        function ensureBubbleCssPlaceholderRule(cssText) {
+          const raw = String(cssText || "");
+          if (/#chat-input::placeholder\s*\{[^}]*?\bcontent\s*:/i.test(raw)) {
+            return raw;
+          }
+          const defaultPh = (typeof window.__ephoneGlobalCssChatPlaceholder === "string" && window.__ephoneGlobalCssChatPlaceholder)
+            ? window.__ephoneGlobalCssChatPlaceholder
+            : "输入消息...";
+          const ruleBlock = `/* 聊天输入框默认文字 */\n#chat-input::placeholder {\n  content: '${defaultPh.replace(/'/g, "\\'")}';\n}`;
+          if (!raw.trim()) return ruleBlock;
+          return raw.replace(/\s*$/, "") + "\n\n" + ruleBlock;
+        }
+
+        function stripUnmodifiedBubblePlaceholderRule(cssText) {
+          const raw = String(cssText || "").trim();
+          if (!raw) return "";
+          const defaultPh = (typeof window.__ephoneGlobalCssChatPlaceholder === "string" && window.__ephoneGlobalCssChatPlaceholder)
+            ? window.__ephoneGlobalCssChatPlaceholder
+            : "输入消息...";
+          const extracted = extractChatInputPlaceholderFromCss(raw);
+          if (extracted !== null && extracted !== "输入消息..." && extracted !== defaultPh) {
+            return raw;
+          }
+          const stripped = raw
+            .replace(/\/\*\s*(?:===\s*\d+\.\s*)?聊天输入框默认文字(?:\s*===)?\s*\*\/\s*/gi, "")
+            .replace(/#chat-input::placeholder\s*\{\s*content\s*:\s*(?:(['"])[\s\S]*?\1|[^;}\r\n]+)\s*;?\s*\}/gi, "")
+            .trim();
+          return stripped ? raw : "";
+        }
+
+        function syncChatInputPlaceholderDom() {
+          const chatInput = document.getElementById("chat-input");
+          if (!chatInput) return;
+          if (!chatInput.hasAttribute("data-default-placeholder")) {
+            chatInput.setAttribute("data-default-placeholder", chatInput.getAttribute("placeholder") || "输入消息...");
+          }
+          const charPh = window.__ephoneCharCssChatPlaceholder;
+          const globalPh = window.__ephoneGlobalCssChatPlaceholder;
+          const fallbackPh = chatInput.getAttribute("data-default-placeholder") || "输入消息...";
+          if (typeof charPh === "string" && charPh.length > 0) {
+            chatInput.setAttribute("placeholder", charPh);
+          } else if (typeof globalPh === "string" && globalPh.length > 0) {
+            chatInput.setAttribute("placeholder", globalPh);
+          } else {
+            chatInput.setAttribute("placeholder", fallbackPh);
+          }
+        }
+
         function applyScopedCss(cssString, scopeId, styleTagId) {
           const styleTag = document.getElementById(styleTagId);
           if (!styleTag) return;
@@ -78717,10 +78799,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           if (!cssString || cssString.trim() === "") {
             styleTag.innerHTML = "";
             if (styleTagId === "custom-bubble-style") {
-              const chatInput = document.getElementById("chat-input");
-              if (chatInput && chatInput.hasAttribute("data-default-placeholder")) {
-                chatInput.setAttribute("placeholder", chatInput.getAttribute("data-default-placeholder") || "");
-              }
+              window.__ephoneCharCssChatPlaceholder = "";
+              syncChatInputPlaceholderDom();
             }
             return;
           }
@@ -78730,20 +78810,20 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             .replace(/^(\s*)\*(?!\/)([^\r\n]*?\*\/)/gm, "$1/*$2")
             .replace(/\/\*[\s=*_-]*\/\*/g, "/*");
 
-          // 如果用户在 CSS 美化中通过 #chat-input::placeholder { content: '...'; } 自定义了输入框占位文字，自动同步到原生 placeholder 属性而不修改默认设置
+          // 如果用户在 CSS 美化中通过 #chat-input::placeholder { content: '...'; } 自定义了输入框占位文字，自动同步到原生 placeholder 属性
           if (styleTagId === "custom-bubble-style") {
-            const chatInput = document.getElementById("chat-input");
-            if (chatInput) {
-              if (!chatInput.hasAttribute("data-default-placeholder")) {
-                chatInput.setAttribute("data-default-placeholder", chatInput.getAttribute("placeholder") || "");
-              }
-              const phMatch = /#chat-input::placeholder\s*\{[^}]*?\bcontent\s*:\s*(['"])([\s\S]*?)\1/i.exec(cleanedCss);
-              if (phMatch && typeof phMatch[2] === "string") {
-                chatInput.setAttribute("placeholder", phMatch[2]);
+            const phVal = extractChatInputPlaceholderFromCss(cleanedCss);
+            if (typeof phVal === "string" && phVal.length > 0) {
+              const globalPh = window.__ephoneGlobalCssChatPlaceholder || "";
+              if (phVal === "输入消息..." && globalPh && globalPh !== "输入消息...") {
+                window.__ephoneCharCssChatPlaceholder = "";
               } else {
-                chatInput.setAttribute("placeholder", chatInput.getAttribute("data-default-placeholder") || "");
+                window.__ephoneCharCssChatPlaceholder = phVal;
               }
+            } else {
+              window.__ephoneCharCssChatPlaceholder = "";
             }
+            syncChatInputPlaceholderDom();
           }
 
           // 增强作用域处理函数 - 专门解决.user和.ai样式冲突问题
@@ -85680,6 +85760,13 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           if (styleTag) {
             styleTag.innerHTML = cssCode || "";
           }
+          const phVal = extractChatInputPlaceholderFromCss(String(cssCode || ""));
+          if (typeof phVal === "string" && phVal.length > 0) {
+            window.__ephoneGlobalCssChatPlaceholder = phVal;
+          } else {
+            window.__ephoneGlobalCssChatPlaceholder = "";
+          }
+          syncChatInputPlaceholderDom();
         }
 
         /**
@@ -85708,10 +85795,10 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
           if (activeThemeId) {
             const theme = await db.themes.get(activeThemeId);
-            editor.value = theme.css;
+            editor.value = ensureChatPlaceholderRuleInCss(theme ? theme.css : THEME_CSS_TEMPLATE);
           } else {
             // 如果选择“--”，就加载模板
-            editor.value = THEME_CSS_TEMPLATE;
+            editor.value = ensureChatPlaceholderRuleInCss(THEME_CSS_TEMPLATE);
           }
           // 立即应用选中的或模板代码，让用户看到效果
           applyThemeCss(editor.value);
@@ -86003,7 +86090,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               mammoth
                 .extractRawText({ arrayBuffer: arrayBuffer })
                 .then(function (result) {
-                  const extractedText = result.value; // 获取提取的文字
+                  const extractedText = ensureChatPlaceholderRuleInCss(result.value); // 获取提取的文字
                   editor.value = extractedText; // 填入文本框
                   applyThemeCss(extractedText); // 立即应用预览
                   alert(`成功从Word文档读取CSS！`);
@@ -86021,7 +86108,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           if (fileName.endsWith(".txt") || fileName.endsWith(".css")) {
             const reader = new FileReader();
             reader.onload = function (e) {
-              const text = e.target.result;
+              const text = ensureChatPlaceholderRuleInCss(e.target.result);
               editor.value = text; // 填入文本框
               applyThemeCss(text); // 立即应用预览
               alert(`成功导入文本内容！`);
@@ -86038,7 +86125,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               if (data.themeName && typeof data.themeCss !== "undefined") {
                 const newTheme = {
                   name: `${data.themeName} (导入)`,
-                  css: data.themeCss,
+                  css: ensureChatPlaceholderRuleInCss(data.themeCss),
                 };
                 const newId = await db.themes.add(newTheme);
                 await loadThemesToDropdown();
@@ -86047,13 +86134,14 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 alert(`方案 "${newTheme.name}" 导入成功！`);
               } else {
                 // 如果解析JSON失败，可能是用户选错了文件，尝试当作纯文本填入
-                editor.value = e.target.result;
+                editor.value = ensureChatPlaceholderRuleInCss(e.target.result);
                 alert("JSON格式不匹配，已尝试将内容作为纯文本填入编辑器。");
               }
             } catch (error) {
               // 最后的兜底：如果不是JSON，直接填进去
-              editor.value = e.target.result;
-              applyThemeCss(e.target.result);
+              const fallbackCss = ensureChatPlaceholderRuleInCss(e.target.result);
+              editor.value = fallbackCss;
+              applyThemeCss(fallbackCss);
               alert("已将文件内容填入编辑器。");
             }
           };
@@ -86292,8 +86380,12 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
           // 检查当前聊天的CSS是否匹配任何一个预设
           const currentCss = customCssInput.value.trim();
+          const currentClean = stripUnmodifiedBubblePlaceholderRule(currentCss);
           const matchingPreset = state.bubbleStylePresets
-            ? (state.bubbleStylePresets || []).find((p) => p.css.trim() === currentCss)
+            ? (state.bubbleStylePresets || []).find((p) => {
+                const pTrim = (p.css || "").trim();
+                return pTrim === currentCss || stripUnmodifiedBubblePlaceholderRule(pTrim) === currentClean;
+              })
             : null;
 
           if (matchingPreset) {
@@ -86318,7 +86410,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               (p) => p.id === selectedId,
             );
             if (selectedPreset) {
-              customCssInput.value = selectedPreset.css;
+              customCssInput.value = ensureBubbleCssPlaceholderRule(selectedPreset.css);
             }
           }
           updateSettingsPreview(); // 无论如何都更新预览
@@ -100547,40 +100639,118 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
         }
         window.openStorageBreakdownModal = openStorageBreakdownModal;
 
+        function resolveRealImageBytesWithSizeMap(v, sizeMap) {
+          if (!v || typeof v !== "string") return 0;
+          const s = v.trim();
+          if (s.startsWith("vault://")) {
+            const rawName = s.slice("vault://".length).split("?")[0].split("/").pop().trim();
+            if (sizeMap && typeof sizeMap.get === "function") {
+              if (sizeMap.has(rawName)) return sizeMap.get(rawName);
+              const stem = rawName.replace(/\.[a-zA-Z0-9]+$/, "");
+              if (stem && sizeMap.has(stem)) return sizeMap.get(stem);
+              if (stem && sizeMap.has(stem + ".epdat")) return sizeMap.get(stem + ".epdat");
+            }
+            return 143360;
+          }
+          if (s.startsWith("data:image")) {
+            const commaIdx = s.indexOf(",");
+            if (commaIdx > 0) {
+              const b64Len = s.length - commaIdx - 1;
+              return Math.max(1, Math.floor(b64Len * 0.75));
+            }
+            return s.length;
+          }
+          return s.length * 2;
+        }
+        window.resolveRealImageBytesWithSizeMap = resolveRealImageBytesWithSizeMap;
+
+        function estimateAnyObjectBytesFast(val, sizeMap, visited, depth = 0) {
+          if (val === null || val === undefined) return 0;
+          const t = typeof val;
+          if (t === "string") {
+            if (val.startsWith("vault://") || val.startsWith("data:image")) {
+              return resolveRealImageBytesWithSizeMap(val, sizeMap);
+            }
+            return val.length * 2;
+          }
+          if (t === "number" || t === "boolean") return 8;
+          if (t !== "object" || depth > 7) return 0;
+          if (!visited) visited = new WeakSet();
+          if (visited.has(val)) return 0;
+          visited.add(val);
+          let sum = 0;
+          if (Array.isArray(val)) {
+            for (let i = 0; i < val.length; i++) {
+              sum += estimateAnyObjectBytesFast(val[i], sizeMap, visited, depth + 1);
+            }
+            return sum;
+          }
+          const keys = Object.keys(val);
+          for (let i = 0; i < keys.length; i++) {
+            const k = keys[i];
+            sum += k.length * 2 + estimateAnyObjectBytesFast(val[k], sizeMap, visited, depth + 1);
+          }
+          return sum;
+        }
+        window.estimateAnyObjectBytesFast = estimateAnyObjectBytesFast;
+
         async function calculateAndRenderStorageBreakdown() {
           const container = document.getElementById("storage-breakdown-body");
           if (!container) return;
-          container.innerHTML = `<div style="text-align: center; color: var(--text-secondary); padding: 30px 0; font-size: 13px;">正在深度扫描并计算存储占用...</div>`;
+          container.innerHTML = `<div style="text-align: center; color: var(--text-secondary); padding: 30px 0; font-size: 13px;">正在深度扫描全应用与本地目录真实占用...</div>`;
 
           const dbInstance = typeof db !== "undefined" ? db : (window.database || null);
+          const vaultSizeMap = typeof window.fetchVaultMediaSizeMap === "function"
+            ? await window.fetchVaultMediaSizeMap()
+            : new Map();
 
           const categories = {
-            images: { key: "images", name: "图片", bytes: 0, count: 0, unit: "张", color: "var(--accent-color, #ff6b8b)" },
-            maps: { key: "maps", name: "地图", bytes: 0, count: 0, unit: "处", color: "var(--tukey-teal, #50e3c2)" },
-            html: { key: "html", name: "HTML", bytes: 0, count: 0, unit: "份", color: "var(--tukey-cyan, #00d2d3)" },
-            modules: { key: "modules", name: "模组", bytes: 0, count: 0, unit: "个", color: "var(--tukey-orange, #f5a623)" },
-            inventory: { key: "inventory", name: "道具", bytes: 0, count: 0, unit: "件", color: "var(--tukey-gold, #ffb300)" },
-            combat: { key: "combat", name: "战斗", bytes: 0, count: 0, unit: "项", color: "var(--danger-color, #e53935)" },
-            avatars: { key: "avatars", name: "头像", bytes: 0, count: 0, unit: "张", color: "var(--tukey-pink, #f78da7)" },
-            chat: { key: "chat", name: "聊天", bytes: 0, count: 0, unit: "条", color: "var(--tukey-blue, #4a90e2)" },
-            forum: { key: "forum", name: "论坛", bytes: 0, count: 0, unit: "篇", color: "var(--tukey-purple, #9013fe)" },
-            audio: { key: "audio", name: "音频", bytes: 0, count: 0, unit: "段", color: "var(--tukey-green, #7ed321)" },
-            page: { key: "page", name: "页面", bytes: 0, count: 0, unit: "项", color: "var(--tukey-indigo, #6366f1)" },
-            other: { key: "other", name: "其他", bytes: 0, count: 0, unit: "项", color: "var(--text-secondary, #9b9b9b)" }
+            images: { key: "images", name: "图片", bytes: 0, count: 0, unit: "张", color: "var(--accent-color)" },
+            dedup: { key: "dedup", name: "去重", bytes: 0, count: 0, unit: "张", color: "var(--tukey-orange, var(--accent-color))" },
+            maps: { key: "maps", name: "地图", bytes: 0, count: 0, unit: "项", color: "var(--tukey-teal, var(--accent-color))" },
+            avatars: { key: "avatars", name: "头像", bytes: 0, count: 0, unit: "张", color: "var(--tukey-pink, var(--accent-color))" },
+            stickers: { key: "stickers", name: "表情", bytes: 0, count: 0, unit: "张", color: "var(--tukey-gold, var(--accent-color))" },
+            photos: { key: "photos", name: "相册", bytes: 0, count: 0, unit: "项", color: "var(--tukey-cyan, var(--accent-color))" },
+            chat: { key: "chat", name: "聊天", bytes: 0, count: 0, unit: "项", color: "var(--tukey-blue, var(--accent-color))" },
+            tavern: { key: "tavern", name: "酒馆", bytes: 0, count: 0, unit: "项", color: "var(--tukey-indigo, var(--accent-color))" },
+            modules: { key: "modules", name: "模组", bytes: 0, count: 0, unit: "项", color: "var(--tukey-orange, var(--accent-color))" },
+            worldbooks: { key: "worldbooks", name: "世界", bytes: 0, count: 0, unit: "本", color: "var(--tukey-teal, var(--accent-color))" },
+            forum: { key: "forum", name: "圈子", bytes: 0, count: 0, unit: "项", color: "var(--tukey-purple, var(--accent-color))" },
+            weibo: { key: "weibo", name: "微博", bytes: 0, count: 0, unit: "条", color: "var(--tukey-pink, var(--accent-color))" },
+            taobao: { key: "taobao", name: "桃宝", bytes: 0, count: 0, unit: "项", color: "var(--tukey-gold, var(--accent-color))" },
+            dating: { key: "dating", name: "约会", bytes: 0, count: 0, unit: "项", color: "var(--accent-color)" },
+            tukey: { key: "tukey", name: "记账", bytes: 0, count: 0, unit: "项", color: "var(--tukey-green, var(--accent-color))" },
+            studio: { key: "studio", name: "剧场", bytes: 0, count: 0, unit: "项", color: "var(--tukey-indigo, var(--accent-color))" },
+            inventory: { key: "inventory", name: "道具", bytes: 0, count: 0, unit: "件", color: "var(--tukey-gold, var(--accent-color))" },
+            combat: { key: "combat", name: "战斗", bytes: 0, count: 0, unit: "项", color: "var(--danger-color, var(--accent-color))" },
+            audio: { key: "audio", name: "音频", bytes: 0, count: 0, unit: "段", color: "var(--tukey-green, var(--accent-color))" },
+            page: { key: "page", name: "外观", bytes: 0, count: 0, unit: "项", color: "var(--tukey-blue, var(--accent-color))" },
+            other: { key: "other", name: "其他", bytes: 0, count: 0, unit: "项", color: "var(--text-secondary)" }
           };
 
-          const getStrBytes = (str) => {
-            if (!str) return 0;
-            if (typeof str !== "string") {
-              try { str = JSON.stringify(str); } catch(e) { return 0; }
-            }
-            return str.length * 2;
-          };
-
+          const getStrBytes = (val) => estimateAnyObjectBytesFast(val, vaultSizeMap, new WeakSet(), 0);
           const isAnyImgUrl = (v) => typeof v === "string" && (v.startsWith("data:image") || v.startsWith("vault://"));
-          const getImgRealBytes = (v) => {
-            if (!v || typeof v !== "string") return 0;
-            return v.length;
+          const getImgRealBytes = (v) => resolveRealImageBytesWithSizeMap(v, vaultSizeMap);
+
+          const seenImageFingerprints = new Map();
+          const seenVaultStems = new Set();
+          const recordImageForDedup = (urlVal) => {
+            if (!isAnyImgUrl(urlVal)) return;
+            if (urlVal.startsWith("vault://")) {
+              const fn = urlVal.slice("vault://".length).split("?")[0].trim();
+              const stem = fn.replace(/\.[a-zA-Z0-9]+$/, "");
+              if (stem) seenVaultStems.add(stem);
+            }
+            const normKey = urlVal.startsWith("vault://")
+              ? "vault://" + urlVal.slice("vault://".length).split("?")[0].trim().replace(/\.[a-zA-Z0-9]+$/, "")
+              : (urlVal.length + "_" + urlVal.slice(0, 64) + "_" + urlVal.slice(-64));
+            const b = getImgRealBytes(urlVal);
+            if (seenImageFingerprints.has(normKey)) {
+              categories.dedup.count++;
+              categories.dedup.bytes += b;
+            } else {
+              seenImageFingerprints.set(normKey, b);
+            }
           };
 
           if (dbInstance) {
@@ -100591,7 +100761,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               }
             } catch (e) {}
 
-            // 1. 聊天对话中的图片（包含主线与密友群聊单线，排除头像、道具与战斗配图）
+            // 1. 聊天与群聊中的图片
             try {
               if (sharedChats.length > 0) {
                 const scanMsgListImages = (msgList) => {
@@ -100605,6 +100775,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                         if (part && part.type === "image_url" && isAnyImgUrl(part.image_url?.url)) {
                           categories.images.count++;
                           categories.images.bytes += getImgRealBytes(part.image_url.url);
+                          recordImageForDedup(part.image_url.url);
                           hasPart = true;
                         }
                       });
@@ -100614,6 +100785,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                       if (isAnyImgUrl(mImg)) {
                         categories.images.count++;
                         categories.images.bytes += getImgRealBytes(mImg);
+                        recordImageForDedup(mImg);
                       }
                     }
                   });
@@ -100631,20 +100803,26 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               }
             } catch(e) {}
 
-            // 2. 地图数据与HTML地图代码细分
+            // 2. 小地图与地图数据（合并原地图与小地图HTML）
             let sharedMods = [];
             try {
               if (dbInstance.moduleLocationNav) {
                 const locs = await dbInstance.moduleLocationNav.toArray();
                 categories.maps.count += locs.length;
-                locs.forEach(l => { categories.maps.bytes += getStrBytes(l); });
+                locs.forEach(l => {
+                  categories.maps.bytes += getStrBytes(l);
+                  if (isAnyImgUrl(l.imageUrl)) recordImageForDedup(l.imageUrl);
+                });
               }
               if (dbInstance.modules) {
                 sharedMods = await dbInstance.modules.toArray();
                 sharedMods.forEach(mod => {
                   if (Array.isArray(mod.mapNodes)) {
                     categories.maps.count += mod.mapNodes.length;
-                    mod.mapNodes.forEach(node => { categories.maps.bytes += getStrBytes(node); });
+                    mod.mapNodes.forEach(node => {
+                      categories.maps.bytes += getStrBytes(node);
+                      if (isAnyImgUrl(node.imageUrl)) recordImageForDedup(node.imageUrl);
+                    });
                   }
                 });
               }
@@ -100652,28 +100830,34 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 sharedChats.forEach(c => {
                   if (Array.isArray(c.settings?.contextMapData)) {
                     categories.maps.count += c.settings.contextMapData.length;
-                    c.settings.contextMapData.forEach(loc => { categories.maps.bytes += getStrBytes(loc); });
+                    c.settings.contextMapData.forEach(loc => {
+                      categories.maps.bytes += getStrBytes(loc);
+                      if (isAnyImgUrl(loc?.imageUrl)) recordImageForDedup(loc.imageUrl);
+                    });
                   }
                   if (Array.isArray(c.settings?.temporaryLocations)) {
                     categories.maps.count += c.settings.temporaryLocations.length;
-                    c.settings.temporaryLocations.forEach(loc => { categories.maps.bytes += getStrBytes(loc); });
+                    c.settings.temporaryLocations.forEach(loc => {
+                      categories.maps.bytes += getStrBytes(loc);
+                      if (isAnyImgUrl(loc?.imageUrl)) recordImageForDedup(loc.imageUrl);
+                    });
                   }
                   const countedSvgs = new Set();
                   if (c.settings?.miniMapSvg) {
-                    categories.html.bytes += getStrBytes(c.settings.miniMapSvg);
-                    categories.html.count++;
+                    categories.maps.bytes += getStrBytes(c.settings.miniMapSvg);
+                    categories.maps.count++;
                     countedSvgs.add(c.settings.miniMapSvg);
                   }
                   if (c.settings?.contextMiniMapSvg && !countedSvgs.has(c.settings.contextMiniMapSvg)) {
-                    categories.html.bytes += getStrBytes(c.settings.contextMiniMapSvg);
-                    categories.html.count++;
+                    categories.maps.bytes += getStrBytes(c.settings.contextMiniMapSvg);
+                    categories.maps.count++;
                     countedSvgs.add(c.settings.contextMiniMapSvg);
                   }
                   if (c.settings?.moduleMiniMaps && typeof c.settings.moduleMiniMaps === "object") {
                     Object.values(c.settings.moduleMiniMaps).forEach(mObj => {
                       if (mObj?.svg && !countedSvgs.has(mObj.svg)) {
-                        categories.html.bytes += getStrBytes(mObj.svg);
-                        categories.html.count++;
+                        categories.maps.bytes += getStrBytes(mObj.svg);
+                        categories.maps.count++;
                         countedSvgs.add(mObj.svg);
                       }
                     });
@@ -100684,47 +100868,42 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 const favs = await dbInstance.favorites.toArray();
                 favs.forEach(f => {
                   if (f.type === "map_html" || f.mapSvg) {
-                    categories.html.bytes += getStrBytes(f.mapSvg || f.content?.content || "");
-                    categories.html.count++;
+                    categories.maps.bytes += getStrBytes(f.mapSvg || f.content?.content || "");
+                    categories.maps.count++;
                   }
                 });
               }
             } catch(e) {}
 
-            // 3. 模组数据（包含模组插图、章节、原始底稿与文本）
+            // 3. 跑团模组数据
             try {
               if (dbInstance.moduleImages) {
                 const modImgs = await dbInstance.moduleImages.toArray();
                 modImgs.forEach(m => {
                   categories.modules.count++;
-                  categories.modules.bytes += getStrBytes(m);
+                  const dUrl = m.dataUrl || m.url;
+                  categories.modules.bytes += isAnyImgUrl(dUrl) ? getImgRealBytes(dUrl) : getStrBytes(m);
+                  if (isAnyImgUrl(dUrl)) recordImageForDedup(dUrl);
                 });
               }
               if (sharedMods.length > 0) {
                 sharedMods.forEach(m => {
-                  const copyM = { ...m };
+                  const copyM = Object.assign({}, m);
                   delete copyM.mapNodes;
                   categories.modules.count++;
                   categories.modules.bytes += getStrBytes(copyM);
                 });
               }
-              if (dbInstance.moduleChapters) {
-                const chaps = await dbInstance.moduleChapters.toArray();
-                chaps.forEach(ch => {
-                  categories.modules.count++;
-                  categories.modules.bytes += getStrBytes(ch);
-                });
-              }
-              if (dbInstance.moduleRawFiles) {
-                const rawFiles = await dbInstance.moduleRawFiles.toArray();
-                rawFiles.forEach(rf => {
-                  categories.modules.count++;
-                  categories.modules.bytes += getStrBytes(rf);
-                });
+              for (const mTbl of ["moduleChapters", "moduleGroups", "moduleCluePointers", "moduleHoRoles", "moduleConfigs", "moduleRawFiles"]) {
+                if (dbInstance[mTbl]) {
+                  const rows = await dbInstance[mTbl].toArray();
+                  categories.modules.count += rows.length;
+                  rows.forEach(r => { categories.modules.bytes += getStrBytes(r); });
+                }
               }
             } catch(e) {}
 
-            // 4. 道具分类（包含道具配图与物品数据）
+            // 4. 道具与背包
             try {
               if (sharedChats.length > 0) {
                 sharedChats.forEach(c => {
@@ -100734,6 +100913,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                         if (it) {
                           categories.inventory.count++;
                           categories.inventory.bytes += getStrBytes(it);
+                          if (isAnyImgUrl(it.avatar)) recordImageForDedup(it.avatar);
                         }
                       });
                     }
@@ -100753,16 +100933,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   }
                 });
               }
-              if (dbInstance.taobaoProducts) {
-                const prods = await dbInstance.taobaoProducts.toArray();
-                prods.forEach(p => {
-                  categories.inventory.count++;
-                  categories.inventory.bytes += getStrBytes(p);
-                });
-              }
             } catch(e) {}
 
-            // 5. 战斗分类（包含战斗参战角色立绘、规则与战斗卡片）
+            // 5. 战斗分类
             try {
               if (sharedChats.length > 0) {
                 sharedChats.forEach(c => {
@@ -100782,29 +100955,23 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               }
             } catch(e) {}
 
-            // 6. 头像分类（包含聊天头像、成员头像、空间相册、说说配图、表情包与立绘）
+            // 6. 头像、表情、相册与去皮应用（微博、圈子、桃宝、世界、约会、记账、剧场、酒馆）
             try {
               if (sharedChats.length > 0) {
-                const isStoredImg = (v) => typeof v === "string" && (v.startsWith("data:image") || v.startsWith("vault://"));
-                const estimateImgSize = (v) => getImgRealBytes(v);
                 sharedChats.forEach(c => {
-                  if (isStoredImg(c.settings?.aiAvatar)) {
-                    categories.avatars.count++;
-                    categories.avatars.bytes += estimateImgSize(c.settings.aiAvatar);
-                  }
-                  if (isStoredImg(c.settings?.userAvatar)) {
-                    categories.avatars.count++;
-                    categories.avatars.bytes += estimateImgSize(c.settings.userAvatar);
-                  }
-                  if (isStoredImg(c.avatar)) {
-                    categories.avatars.count++;
-                    categories.avatars.bytes += estimateImgSize(c.avatar);
+                  for (const avUrl of [c.settings?.aiAvatar, c.settings?.userAvatar, c.avatar]) {
+                    if (isAnyImgUrl(avUrl)) {
+                      categories.avatars.count++;
+                      categories.avatars.bytes += getImgRealBytes(avUrl);
+                      recordImageForDedup(avUrl);
+                    }
                   }
                   if (Array.isArray(c.members)) {
                     c.members.forEach(m => {
-                      if (isStoredImg(m.avatar)) {
+                      if (isAnyImgUrl(m.avatar)) {
                         categories.avatars.count++;
-                        categories.avatars.bytes += estimateImgSize(m.avatar);
+                        categories.avatars.bytes += getImgRealBytes(m.avatar);
+                        recordImageForDedup(m.avatar);
                       }
                     });
                   }
@@ -100815,6 +100982,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 pAvs.forEach(p => {
                   categories.avatars.count++;
                   categories.avatars.bytes += isAnyImgUrl(p.avatar) ? getImgRealBytes(p.avatar) : getStrBytes(p);
+                  if (isAnyImgUrl(p.avatar)) recordImageForDedup(p.avatar);
                 });
               }
               if (dbInstance.customAvatarFrames) {
@@ -100822,67 +100990,119 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 frames.forEach(f => {
                   categories.avatars.count++;
                   categories.avatars.bytes += isAnyImgUrl(f.dataUrl) ? getImgRealBytes(f.dataUrl) : getStrBytes(f);
+                  if (isAnyImgUrl(f.dataUrl)) recordImageForDedup(f.dataUrl);
                 });
               }
-              if (dbInstance.photos) {
-                const photos = await dbInstance.photos.toArray();
-                photos.forEach(p => {
-                  const dUrl = p.dataUrl || p.url;
-                  if (dUrl) {
-                    categories.avatars.count++;
-                    categories.avatars.bytes += getImgRealBytes(dUrl);
-                  }
-                });
+              // 表情包
+              for (const stTbl of ["userStickers", "charStickers", "userStickerCategories"]) {
+                if (dbInstance[stTbl]) {
+                  const rows = await dbInstance[stTbl].toArray();
+                  rows.forEach(s => {
+                    const dUrl = s.url || s.dataUrl;
+                    categories.stickers.count++;
+                    categories.stickers.bytes += isAnyImgUrl(dUrl) ? getImgRealBytes(dUrl) : getStrBytes(s);
+                    if (isAnyImgUrl(dUrl)) recordImageForDedup(dUrl);
+                  });
+                }
               }
-              if (dbInstance.qzonePhotos) {
-                const qPhotos = await dbInstance.qzonePhotos.toArray();
-                qPhotos.forEach(p => {
-                  const dUrl = p.dataUrl || p.url;
-                  if (dUrl) {
-                    categories.avatars.count++;
-                    categories.avatars.bytes += isAnyImgUrl(dUrl) ? getImgRealBytes(dUrl) : getStrBytes(p);
-                  }
-                });
+              // 相册与空间说说
+              for (const phTbl of ["photos", "qzonePhotos", "qzonePosts", "qzoneGroups"]) {
+                if (dbInstance[phTbl]) {
+                  const rows = await dbInstance[phTbl].toArray();
+                  rows.forEach(p => {
+                    categories.photos.count++;
+                    const dUrl = p.dataUrl || p.url || p.imageUrl;
+                    categories.photos.bytes += isAnyImgUrl(dUrl) ? getImgRealBytes(dUrl) : getStrBytes(p);
+                    if (isAnyImgUrl(dUrl)) recordImageForDedup(dUrl);
+                    if (Array.isArray(p.images)) {
+                      p.images.forEach(imgStr => {
+                        if (isAnyImgUrl(imgStr)) recordImageForDedup(imgStr);
+                      });
+                    }
+                  });
+                }
               }
-              if (dbInstance.qzonePosts) {
-                const qPosts = await dbInstance.qzonePosts.toArray();
-                qPosts.forEach(post => {
-                  categories.avatars.count++;
-                  categories.avatars.bytes += getStrBytes(post);
-                });
+              // 世界书
+              for (const wbTbl of ["worldBooks", "worldBookCategories"]) {
+                if (dbInstance[wbTbl]) {
+                  const rows = await dbInstance[wbTbl].toArray();
+                  categories.worldbooks.count += rows.length;
+                  rows.forEach(r => { categories.worldbooks.bytes += getStrBytes(r); });
+                }
               }
-              if (dbInstance.userStickers) {
-                const stickers = await dbInstance.userStickers.toArray();
-                stickers.forEach(s => {
-                  const dUrl = s.url || s.dataUrl;
-                  if (isAnyImgUrl(dUrl)) {
-                    categories.avatars.count++;
-                    categories.avatars.bytes += getImgRealBytes(dUrl);
-                  }
-                });
+              // 圈子论坛
+              for (const fmTbl of ["forumGroups", "forumPosts", "forumComments", "forumCategories", "forumSeries", "forumChapters"]) {
+                if (dbInstance[fmTbl]) {
+                  const rows = await dbInstance[fmTbl].toArray();
+                  categories.forum.count += rows.length;
+                  rows.forEach(r => { categories.forum.bytes += getStrBytes(r); });
+                }
               }
-              if (dbInstance.charStickers) {
-                const charStickers = await dbInstance.charStickers.toArray();
-                charStickers.forEach(s => {
-                  const dUrl = s.url || s.dataUrl;
-                  if (isAnyImgUrl(dUrl)) {
-                    categories.avatars.count++;
-                    categories.avatars.bytes += getImgRealBytes(dUrl);
-                  }
-                });
+              // 微博
+              for (const wbPostTbl of ["weiboPosts", "qzoneSettings"]) {
+                if (dbInstance[wbPostTbl]) {
+                  const rows = await dbInstance[wbPostTbl].toArray();
+                  categories.weibo.count += rows.length;
+                  rows.forEach(r => { categories.weibo.bytes += getStrBytes(r); });
+                }
               }
-              if (dbInstance.datingSprites) {
-                const datingSprites = await dbInstance.datingSprites.toArray();
-                datingSprites.forEach(sp => {
-                  if (isAnyImgUrl(sp.dataUrl)) {
-                    categories.avatars.count++;
-                    categories.avatars.bytes += getImgRealBytes(sp.dataUrl);
-                  }
-                });
+              // 桃宝
+              for (const tbTbl of ["taobaoProducts", "taobaoOrders", "taobaoCart", "userWalletTransactions"]) {
+                if (dbInstance[tbTbl]) {
+                  const rows = await dbInstance[tbTbl].toArray();
+                  categories.taobao.count += rows.length;
+                  rows.forEach(r => {
+                    categories.taobao.bytes += getStrBytes(r);
+                    if (isAnyImgUrl(r.image)) recordImageForDedup(r.image);
+                  });
+                }
+              }
+              // 约会大作战
+              for (const dtTbl of ["datingScenes", "datingPresets", "datingSpriteGroups", "datingSprites", "datingHistory"]) {
+                if (dbInstance[dtTbl]) {
+                  const rows = await dbInstance[dtTbl].toArray();
+                  categories.dating.count += rows.length;
+                  rows.forEach(r => {
+                    categories.dating.bytes += getStrBytes(r);
+                    if (isAnyImgUrl(r.dataUrl)) recordImageForDedup(r.dataUrl);
+                  });
+                }
+              }
+              // 兔k记账
+              for (const tkTbl of ["tukeyAccounts", "tukeyAccountingGroups", "tukeyAccountingRecords", "tukeyAccountingReplies", "tukeyUserSettings", "tukeyCustomConfig"]) {
+                if (dbInstance[tkTbl]) {
+                  const rows = await dbInstance[tkTbl].toArray();
+                  categories.tukey.count += rows.length;
+                  rows.forEach(r => { categories.tukey.bytes += getStrBytes(r); });
+                }
+              }
+              // 小剧场与游戏题库
+              for (const stAppTbl of ["studioScripts", "studioHistory", "scriptKillScripts", "ludoQuestionBanks", "ludoQuestions"]) {
+                if (dbInstance[stAppTbl]) {
+                  const rows = await dbInstance[stAppTbl].toArray();
+                  categories.studio.count += rows.length;
+                  rows.forEach(r => { categories.studio.bytes += getStrBytes(r); });
+                }
               }
             } catch(e) {}
 
-            // 7. 聊天数据（纯文本会话、单线纯文本与备份）
+            // 7. 酒馆分类
+            try {
+              if (typeof window.getTavernStateForFullBackup === "function") {
+                const tvState = await window.getTavernStateForFullBackup();
+                if (tvState && typeof tvState === "object") {
+                  const cards = Array.isArray(tvState.cards) ? tvState.cards : (Array.isArray(tvState.characters) ? tvState.characters : []);
+                  const wbs = Array.isArray(tvState.worldBooks) ? tvState.worldBooks : [];
+                  categories.tavern.count += cards.length + wbs.length;
+                  categories.tavern.bytes += getStrBytes(tvState);
+                  cards.forEach(c => {
+                    if (c && isAnyImgUrl(c.avatar)) recordImageForDedup(c.avatar);
+                  });
+                }
+              }
+            } catch (_) {}
+
+            // 8. 聊天数据（纯文本会话、单线纯文本与备份）
             let sharedBackups = [];
             try {
               if (sharedChats.length > 0) {
@@ -100891,14 +101111,14 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   let totalLen = 0;
                   for (let i = 0; i < msgList.length; i++) {
                     const m = msgList[i];
-                    if (m && typeof m.content === "string" && !m.content.startsWith("data:image")) {
+                    if (m && typeof m.content === "string" && !m.content.startsWith("data:image") && !m.content.startsWith("vault://")) {
                       totalLen += m.content.length * 2;
                     }
                   }
                   return totalLen;
                 };
                 sharedChats.forEach(c => {
-                  let textBytes = extractNonImgText(c.history) + getStrBytes(c.settings);
+                  let textBytes = extractNonImgText(c.history);
                   if (c.soloLines && typeof c.soloLines === "object") {
                     Object.values(c.soloLines).forEach(lineObj => {
                       if (lineObj && Array.isArray(lineObj.history)) {
@@ -100917,16 +101137,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               }
             } catch(e) {}
 
-            // 8. 论坛文章数据
-            try {
-              if (dbInstance.forumPosts) {
-                const posts = await dbInstance.forumPosts.toArray();
-                categories.forum.count += posts.length;
-                posts.forEach(p => { categories.forum.bytes += getStrBytes(p); });
-              }
-            } catch(e) {}
-
-            // 9. 音频数据（统计聊天中的Minimax本地语音与音乐）
+            // 9. 音频数据
             try {
               if (sharedChats.length > 0) {
                 const scanAudioInList = (msgs) => {
@@ -100938,8 +101149,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     if (m.audioData) mAudioBytes += getStrBytes(m.audioData);
                     if (m.quoteAudioHex) mAudioBytes += getStrBytes(m.quoteAudioHex);
                     if (m.quoteAudioData) mAudioBytes += getStrBytes(m.quoteAudioData);
-                    if (m.audioUrl && typeof m.audioUrl === "string" && (m.audioUrl.startsWith("data:audio") || m.audioUrl.length > 200)) {
-                      mAudioBytes += getStrBytes(m.audioUrl);
+                    if (m.audioUrl && typeof m.audioUrl === "string" && (m.audioUrl.startsWith("data:audio") || m.audioUrl.startsWith("vault://") || m.audioUrl.length > 200)) {
+                      mAudioBytes += getImgRealBytes(m.audioUrl);
                     }
                     if (mAudioBytes > 0) {
                       categories.audio.count++;
@@ -100977,93 +101188,46 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   }
                 });
               }
-              if (dbInstance.music) {
-                const musics = await dbInstance.music.toArray();
-                categories.audio.count += musics.length;
-                musics.forEach(m => { categories.audio.bytes += getStrBytes(m); });
-              }
-              if (dbInstance.musicLibrary) {
-                const mLib = await dbInstance.musicLibrary.toArray();
-                mLib.forEach(m => {
-                  const b = getStrBytes(m);
-                  if (b > 200) {
-                    categories.audio.count++;
-                    categories.audio.bytes += b;
-                  }
-                });
+              for (const mTbl of ["music", "musicLibrary", "audio"]) {
+                if (dbInstance[mTbl]) {
+                  const rows = await dbInstance[mTbl].toArray();
+                  rows.forEach(m => {
+                    const b = getStrBytes(m);
+                    if (b > 100) {
+                      categories.audio.count++;
+                      categories.audio.bytes += b;
+                    }
+                  });
+                }
               }
             } catch(e) {}
 
-            // 10. 数据库中的桌面预设、主题、字体、世界书、记忆与收藏等
+            // 10. 外观与其他数据库表
             try {
-              if (dbInstance.homeScreenPresets) {
-                const hPresets = await dbInstance.homeScreenPresets.toArray();
-                hPresets.forEach(hp => {
-                  categories.page.count++;
-                  categories.page.bytes += getStrBytes(hp);
-                });
+              for (const appTbl of ["homeScreenPresets", "themes", "fontPresets", "bubbleStylePresets", "globalSettings", "apiPresets"]) {
+                if (dbInstance[appTbl]) {
+                  const rows = await dbInstance[appTbl].toArray();
+                  categories.page.count += rows.length;
+                  rows.forEach(r => { categories.page.bytes += getStrBytes(r); });
+                }
               }
-              if (dbInstance.themes) {
-                const themes = await dbInstance.themes.toArray();
-                themes.forEach(t => {
-                  categories.page.count++;
-                  categories.page.bytes += getStrBytes(t);
-                });
-              }
-              if (dbInstance.fontPresets) {
-                const fPresets = await dbInstance.fontPresets.toArray();
-                fPresets.forEach(fp => {
-                  categories.page.count++;
-                  categories.page.bytes += getStrBytes(fp);
-                });
-              }
-              if (dbInstance.bubbleStylePresets) {
-                const bPresets = await dbInstance.bubbleStylePresets.toArray();
-                bPresets.forEach(bp => {
-                  categories.page.count++;
-                  categories.page.bytes += getStrBytes(bp);
-                });
-              }
-              if (dbInstance.globalSettings) {
-                const gSettings = await dbInstance.globalSettings.toArray();
-                gSettings.forEach(gs => {
-                  categories.page.count++;
-                  categories.page.bytes += getStrBytes(gs);
-                });
-              }
-              const otherDbTables = [
-                "worldBooks",
-                "memories",
-                "favorites",
-                "personaPresets",
-                "thoughtChainPresets",
-                "datingScenes",
-                "datingPresets",
-                "datingHistory",
-                "scriptKillScripts",
-                "ludoQuestionBanks",
-                "ludoQuestions",
-                "callRecords"
-              ];
-              for (const tName of otherDbTables) {
-                if (dbInstance[tName]) {
-                  const rows = await dbInstance[tName].toArray();
-                  if (rows.length > 0) {
-                    categories.other.count += rows.length;
-                    rows.forEach(r => { categories.other.bytes += getStrBytes(r); });
-                  }
+              for (const othTbl of ["memories", "favorites", "personaPresets", "thoughtChainPresets", "callRecords", "pomodoroSessions"]) {
+                if (dbInstance[othTbl]) {
+                  const rows = await dbInstance[othTbl].toArray();
+                  categories.other.count += rows.length;
+                  rows.forEach(r => { categories.other.bytes += getStrBytes(r); });
                 }
               }
             } catch(e) {}
           }
 
-          // 11. 页面与本地缓存分类（按键名精准划分页面配置与其他缓存）
+          // 11. localStorage 分类
           try {
             const pageKeyPattern = /(desktop|theme|custom|profile|widget|app_|wallpaper|darkreader|ephone-|tukey_|layout|ui_)/i;
             for (let i = 0; i < localStorage.length; i++) {
               const k = localStorage.key(i);
               const val = localStorage.getItem(k);
-              const b = getStrBytes(val);
+              const b = (val ? val.length * 2 : 0);
               if (pageKeyPattern.test(k)) {
                 categories.page.bytes += b;
                 categories.page.count++;
@@ -101074,11 +101238,51 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             }
           } catch(e) {}
 
-          const catList = Object.values(categories);
-          const totalBytes = catList.reduce((acc, c) => acc + c.bytes, 0) || 1;
+          // 12. 扫描画师串收藏夹、词典及本地 EPhoneVault/media 中尚未计入上方分类的所有真实图片文件，确保图片增减或压缩转码后外层总内存与图片分类数字实时同步变化
+          try {
+            if (typeof window.getNaiVaultMediaReferences === "function") {
+              const naiRefs = await window.getNaiVaultMediaReferences();
+              if (Array.isArray(naiRefs)) {
+                for (const ref of naiRefs) {
+                  if (typeof ref !== "string" || !ref.startsWith("vault://")) continue;
+                  const fn = ref.slice("vault://".length).split("?")[0].trim();
+                  const stem = fn.replace(/\.[a-zA-Z0-9]+$/, "");
+                  if (!stem || seenVaultStems.has(stem)) continue;
+                  seenVaultStems.add(stem);
+                  const b = getImgRealBytes(ref);
+                  categories.images.count++;
+                  categories.images.bytes += b;
+                  seenImageFingerprints.set("vault://" + stem, b);
+                }
+              }
+            }
+            const stemEntryMap = vaultSizeMap && vaultSizeMap.__stemEntryMap;
+            if (stemEntryMap && typeof stemEntryMap.entries === "function") {
+              for (const [stem, info] of stemEntryMap.entries()) {
+                if (!stem || seenVaultStems.has(stem)) continue;
+                if (stem.startsWith("aud_") || stem.startsWith("font_")) continue;
+                const fnLower = String(info && info.fileName || "").toLowerCase();
+                const isImgFile = stem.startsWith("img_") || fnLower.endsWith(".png") || fnLower.endsWith(".jpg") || fnLower.endsWith(".jpeg") || fnLower.endsWith(".webp") || fnLower.endsWith(".bmp") || fnLower.endsWith(".epdat");
+                if (!isImgFile) continue;
+                seenVaultStems.add(stem);
+                const b = Number(info && info.size) || 0;
+                if (b > 0) {
+                  categories.images.count++;
+                  categories.images.bytes += b;
+                  seenImageFingerprints.set("vault://" + stem, b);
+                }
+              }
+            }
+          } catch (_) {}
 
-          // 降序排列
-          catList.sort((a, b) => b.bytes - a.bytes);
+          const catList = Object.values(categories);
+          const totalBytes = catList.filter(c => c.key !== "dedup").reduce((acc, c) => acc + c.bytes, 0) || 1;
+
+          catList.sort((a, b) => {
+            if (a.key === "dedup" && a.count > 0) return -1;
+            if (b.key === "dedup" && b.count > 0) return 1;
+            return b.bytes - a.bytes;
+          });
 
           const formatSize = (bytes) => {
             if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(2) + " MB";
@@ -101087,33 +101291,51 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           };
 
           const totalFormatted = formatSize(totalBytes);
+          const transcodeState = window.__lastStorageWebpTranscodeStatus || null;
+          const showTranscodeBox = !!(transcodeState && transcodeState.text);
+          const transcodePct = transcodeState && typeof transcodeState.pct === "number" ? Math.max(0, Math.min(100, transcodeState.pct)) : 0;
 
           let html = `
             <div style="background: var(--secondary-bg); border-radius: 14px; padding: 14px 16px; border: 1px solid var(--border-color); display: flex; flex-direction: column; gap: 8px;">
-              <div style="display: flex; justify-content: space-between; align-items: baseline;">
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
                 <span style="font-size: 12px; color: var(--text-secondary); font-weight: 500;">总去皮内存占用</span>
-                <span style="font-size: 18px; font-weight: 700; color: var(--accent-color);">${totalFormatted}</span>
+                <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                  <span style="font-size: 18px; font-weight: 700; color: var(--accent-color);">${totalFormatted}</span>
+                  <button type="button" id="storage-batch-webp-btn" class="moe-btn" onclick="window.batchConvertAllOldImagesToWebp && window.batchConvertAllOldImagesToWebp()" style="height: 26px; font-size: 11px; font-weight: 600; padding: 0 10px; width: auto; min-width: 52px; border-radius: 8px; border: 1px solid var(--accent-color); background: var(--accent-color); color: var(--card-bg); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; flex-shrink: 0; line-height: 1;">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                    <span>转码</span>
+                  </button>
+                </div>
               </div>
-              <div style="height: 10px; border-radius: 5px; background: rgba(128,128,128,0.15); display: flex; overflow: hidden; gap: 1px;">
-                ${catList.filter(c => c.bytes > 0).map(c => `
-                  <div style="width: ${(c.bytes / totalBytes * 100).toFixed(1)}%; background: ${c.color};" title="${c.name}: ${formatSize(c.bytes)}"></div>
+              <div style="height: 10px; border-radius: 5px; background: var(--card-bg); display: flex; overflow: hidden; gap: 1px;">
+                ${catList.filter(c => c.bytes > 0 && c.key !== "dedup").map(c => `
+                  <div style="width: ${Math.max(1, (c.bytes / totalBytes * 100)).toFixed(1)}%; background: ${c.color};" title="${c.name}: ${formatSize(c.bytes)}"></div>
                 `).join('')}
+              </div>
+              <div id="storage-webp-progress-box" style="display: ${showTranscodeBox ? 'flex' : 'none'}; flex-direction: column; gap: 5px; padding-top: 4px; border-top: 1px dashed var(--border-color);">
+                <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--text-primary); font-weight: 500;">
+                  <span id="storage-webp-progress-text" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${showTranscodeBox ? transcodeState.text : '正在准备转码...'}</span>
+                  <span id="storage-webp-progress-pct" style="color: var(--accent-color); font-weight: 700; flex-shrink: 0; margin-left: 6px;">${transcodePct}%</span>
+                </div>
+                <div style="height: 6px; border-radius: 3px; background: var(--card-bg); overflow: hidden;">
+                  <div id="storage-webp-progress-bar" style="width: ${transcodePct}%; height: 100%; background: var(--accent-color); border-radius: 3px; transition: width 0.15s ease;"></div>
+                </div>
               </div>
             </div>
 
             <div style="display: flex; flex-direction: column; gap: 8px;">
               ${catList.map((c, idx) => {
-                const pct = ((c.bytes / totalBytes) * 100).toFixed(1);
-                const rankLabel = idx === 0 ? "最多" : (idx === catList.length - 1 ? "最少" : `第${idx + 1}`);
+                const pct = Math.min(100, (c.bytes / totalBytes) * 100).toFixed(1);
+                const rankLabel = c.key === "dedup" ? "去重" : (idx === 0 ? "最多" : (idx === catList.length - 1 ? "最少" : `第${idx + 1}`));
                 return `
                   <div style="display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; background: var(--card-bg); border-radius: 10px; border: 1px solid var(--border-color); cursor: pointer;" onclick="openStorageImagesModal('${c.key}')">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
-                      <div style="display: flex; align-items: center; gap: 8px;">
-                        <span style="width: 8px; height: 8px; border-radius: 50%; background: ${c.color};"></span>
-                        <span style="font-size: 13px; font-weight: 600; color: var(--text-primary);">${c.name}</span>
-                        <span style="font-size: 10px; padding: 1px 6px; border-radius: 4px; background: var(--secondary-bg); color: var(--text-secondary); border: 1px solid var(--border-color);">${rankLabel}</span>
+                      <div style="display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1;">
+                        <span style="width: 8px; height: 8px; border-radius: 50%; background: ${c.color}; flex-shrink: 0;"></span>
+                        <span style="font-size: 13px; font-weight: 600; color: var(--text-primary); flex-shrink: 0;">${c.name}</span>
+                        <span style="font-size: 10px; padding: 1px 6px; border-radius: 4px; background: var(--secondary-bg); color: var(--text-secondary); border: 1px solid var(--border-color); flex-shrink: 0;">${rankLabel}</span>
                       </div>
-                      <div style="display: flex; align-items: center; gap: 8px;">
+                      <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
                         <div style="display: flex; align-items: baseline; gap: 4px;">
                           <span style="font-size: 13px; font-weight: 700; color: var(--text-primary);">${formatSize(c.bytes)}</span>
                           <span style="font-size: 11px; color: var(--text-secondary); font-weight: 500;">${pct}%</span>
@@ -101123,7 +101345,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     </div>
                     <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--text-secondary);">
                       <span>包含: ${c.count} ${c.unit}</span>
-                      <div style="width: 80px; height: 5px; border-radius: 3px; background: rgba(128,128,128,0.15); overflow: hidden;">
+                      <div style="width: 80px; height: 5px; border-radius: 3px; background: var(--secondary-bg); overflow: hidden;">
                         <div style="width: ${pct}%; height: 100%; background: ${c.color}; border-radius: 3px;"></div>
                       </div>
                     </div>
@@ -101136,6 +101358,358 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           container.innerHTML = html;
         }
         window.calculateAndRenderStorageBreakdown = calculateAndRenderStorageBreakdown;
+
+        let _isBatchConvertingWebp = false;
+        window.batchConvertAllOldImagesToWebp = async function () {
+          if (_isBatchConvertingWebp) return;
+          _isBatchConvertingWebp = true;
+
+          const formatBytesShort = (bytes) => {
+            if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+            if (bytes >= 1024) return (bytes / 1024).toFixed(1) + " KB";
+            return Math.max(0, Math.round(bytes)) + " B";
+          };
+
+          const updateProgressUI = (text, pct) => {
+            const cleanPct = Math.max(0, Math.min(100, Math.round(pct || 0)));
+            window.__lastStorageWebpTranscodeStatus = { text, pct: cleanPct };
+            const box = document.getElementById("storage-webp-progress-box");
+            const txtEl = document.getElementById("storage-webp-progress-text");
+            const pctEl = document.getElementById("storage-webp-progress-pct");
+            const barEl = document.getElementById("storage-webp-progress-bar");
+            if (box) box.style.display = "flex";
+            if (txtEl) txtEl.textContent = text;
+            if (pctEl) pctEl.textContent = cleanPct + "%";
+            if (barEl) barEl.style.width = cleanPct + "%";
+          };
+
+          const convertNonWebpDataUrlToWebp = (rawDataUrl) => {
+            return new Promise((resolve) => {
+              if (!rawDataUrl || typeof rawDataUrl !== "string" || !rawDataUrl.startsWith("data:image/")) {
+                resolve(null);
+                return;
+              }
+              const header = rawDataUrl.slice(0, 32).toLowerCase();
+              if (header.startsWith("data:image/webp") || header.startsWith("data:image/gif") || header.startsWith("data:image/svg")) {
+                resolve(null);
+                return;
+              }
+              let done = false;
+              const finish = (val) => {
+                if (done) return;
+                done = true;
+                resolve(val);
+              };
+              const timer = setTimeout(() => finish(null), 5000);
+              const img = new Image();
+              img.onload = () => {
+                clearTimeout(timer);
+                try {
+                  let w = img.width || 0;
+                  let h = img.height || 0;
+                  if (!w || !h) {
+                    finish(null);
+                    return;
+                  }
+                  const maxDim = 2048;
+                  if (w > maxDim || h > maxDim) {
+                    if (w > h) {
+                      h = Math.max(1, Math.round((h * maxDim) / w));
+                      w = maxDim;
+                    } else {
+                      w = Math.max(1, Math.round((w * maxDim) / h));
+                      h = maxDim;
+                    }
+                  }
+                  const canvas = document.createElement("canvas");
+                  canvas.width = w;
+                  canvas.height = h;
+                  const ctx = canvas.getContext("2d");
+                  if (!ctx) {
+                    finish(null);
+                    return;
+                  }
+                  ctx.drawImage(img, 0, 0, w, h);
+                  let webpUrl = canvas.toDataURL("image/webp", 0.82);
+                  if (webpUrl && webpUrl.startsWith("data:image/webp") && webpUrl.length >= rawDataUrl.length) {
+                    const retryUrl = canvas.toDataURL("image/webp", 0.62);
+                    if (retryUrl && retryUrl.startsWith("data:image/webp") && retryUrl.length < webpUrl.length) {
+                      webpUrl = retryUrl;
+                    }
+                  }
+                  canvas.width = 0;
+                  canvas.height = 0;
+                  if (webpUrl && webpUrl.startsWith("data:image/webp")) {
+                    finish(webpUrl);
+                  } else {
+                    finish(null);
+                  }
+                } catch (_) {
+                  finish(null);
+                }
+              };
+              img.onerror = () => {
+                clearTimeout(timer);
+                finish(null);
+              };
+              img.src = rawDataUrl;
+            });
+          };
+
+          try {
+            updateProgressUI("正在扫描所有老图片...", 2);
+            await new Promise((r) => setTimeout(r, 20));
+
+            const dbInstance = typeof db !== "undefined" ? db : (window.database || null);
+            const vaultSizeMap = typeof window.fetchVaultMediaSizeMap === "function"
+              ? await window.fetchVaultMediaSizeMap()
+              : new Map();
+
+            // 1. 收集所有本地 vault:// 媒体图片文件按唯一 stem 去重
+            const vaultStemToRefMap = new Map();
+            const addVaultRefCandidate = (rawRefOrName) => {
+              if (!rawRefOrName || typeof rawRefOrName !== "string") return;
+              const cleanName = rawRefOrName.replace(/^vault:\/\//, "").split("?")[0].split("/").pop().trim();
+              if (!cleanName || cleanName === ".nomedia") return;
+              const stem = cleanName.replace(/\.[a-zA-Z0-9]+$/, "");
+              if (!stem || stem.startsWith("aud_") || stem.startsWith("font_")) return;
+              const lower = cleanName.toLowerCase();
+              const isImg = stem.startsWith("img_") || lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".webp") || lower.endsWith(".bmp") || lower.endsWith(".epdat");
+              if (!isImg) return;
+              if (!vaultStemToRefMap.has(stem)) {
+                vaultStemToRefMap.set(stem, "vault://" + cleanName);
+              }
+            };
+
+            const stemEntryMap = vaultSizeMap && vaultSizeMap.__stemEntryMap;
+            if (stemEntryMap && typeof stemEntryMap.entries === "function") {
+              for (const [stem, info] of stemEntryMap.entries()) {
+                addVaultRefCandidate((info && info.fileName) || stem);
+              }
+            }
+            if (typeof window.getNaiVaultMediaReferences === "function") {
+              try {
+                const naiRefs = await window.getNaiVaultMediaReferences();
+                if (Array.isArray(naiRefs)) {
+                  naiRefs.forEach((r) => addVaultRefCandidate(r));
+                }
+              } catch (_) {}
+            }
+
+            // 2. 扫描数据库所有表中的内联非 WebP 图片与 vault:// 引用
+            const inlineTableRowsToScan = [];
+            const walkObjectForRefsAndNonWebp = (obj, visited = new WeakSet()) => {
+              let hasNonWebpInline = false;
+              const walk = (node) => {
+                if (!node) return;
+                if (typeof node === "string") {
+                  if (node.startsWith("vault://")) {
+                    addVaultRefCandidate(node);
+                  } else if (node.startsWith("data:image/")) {
+                    const h = node.slice(0, 32).toLowerCase();
+                    if (!h.startsWith("data:image/webp") && !h.startsWith("data:image/gif") && !h.startsWith("data:image/svg")) {
+                      hasNonWebpInline = true;
+                    }
+                  }
+                  return;
+                }
+                if (typeof node !== "object" || visited.has(node)) return;
+                visited.add(node);
+                if (Array.isArray(node)) {
+                  for (let i = 0; i < node.length; i++) walk(node[i]);
+                  return;
+                }
+                for (const k of Object.keys(node)) {
+                  walk(node[k]);
+                }
+              };
+              walk(obj);
+              return hasNonWebpInline;
+            };
+
+            if (dbInstance && Array.isArray(dbInstance.tables)) {
+              for (const table of dbInstance.tables) {
+                try {
+                  const rows = await table.toArray();
+                  for (const row of rows) {
+                    if (walkObjectForRefsAndNonWebp(row)) {
+                      inlineTableRowsToScan.push({ table, row });
+                    }
+                  }
+                } catch (_) {}
+              }
+            }
+
+            let tavernStateToConvert = null;
+            if (typeof window.getTavernStateForFullBackup === "function") {
+              try {
+                const tv = await window.getTavernStateForFullBackup();
+                if (tv && walkObjectForRefsAndNonWebp(tv)) {
+                  tavernStateToConvert = tv;
+                }
+              } catch (_) {}
+            }
+
+            const vaultCandidates = Array.from(vaultStemToRefMap.values());
+            const totalUnits = vaultCandidates.length + inlineTableRowsToScan.length + (tavernStateToConvert ? 1 : 0);
+
+            if (totalUnits === 0) {
+              updateProgressUI("未发现需要转码的图片", 100);
+              if (typeof window.showCustomAlert === "function") {
+                await window.showCustomAlert("转码完成", "当前没有发现需要转码的图片");
+              }
+              _isBatchConvertingWebp = false;
+              return;
+            }
+
+            let processedUnits = 0;
+            let convertedCount = 0;
+            let alreadyWebpCount = 0;
+            let totalSavedBytes = 0;
+
+            // 3. 逐张检查并转换本地 vault:// 媒体文件
+            for (let i = 0; i < vaultCandidates.length; i++) {
+              const vRef = vaultCandidates[i];
+              processedUnits++;
+              const pct = Math.max(3, Math.round((processedUnits / totalUnits) * 100));
+              updateProgressUI(
+                "正在转码 " + processedUnits + " / " + totalUnits + " 已转 " + convertedCount + " 张",
+                pct
+              );
+              if (i % 3 === 0) {
+                await new Promise((r) => setTimeout(r, 0));
+              }
+              try {
+                if (typeof window.resolveVaultRefToDataUrl !== "function" || typeof window.overwriteVaultMediaWithDataUrl !== "function") {
+                  continue;
+                }
+                const rawDataUrl = await window.resolveVaultRefToDataUrl(vRef);
+                if (!rawDataUrl || typeof rawDataUrl !== "string" || !rawDataUrl.startsWith("data:image/")) {
+                  continue;
+                }
+                const header = rawDataUrl.slice(0, 32).toLowerCase();
+                if (header.startsWith("data:image/webp") || header.startsWith("data:image/gif") || header.startsWith("data:image/svg")) {
+                  alreadyWebpCount++;
+                  continue;
+                }
+                const origBytes = getBase64Size(rawDataUrl);
+                const webpDataUrl = await convertNonWebpDataUrlToWebp(rawDataUrl);
+                if (webpDataUrl && webpDataUrl.startsWith("data:image/webp")) {
+                  const savedBytes = await window.overwriteVaultMediaWithDataUrl(vRef, webpDataUrl);
+                  if (savedBytes > 0) {
+                    convertedCount++;
+                    if (origBytes > savedBytes) {
+                      totalSavedBytes += (origBytes - savedBytes);
+                    }
+                  }
+                }
+              } catch (_) {}
+            }
+
+            // 4. 逐条转换数据库表中的内联非 WebP base64 图片
+            const convertObjectInlineImagesDeep = async (rootObj) => {
+              let rowChanged = false;
+              const visited = new WeakSet();
+              const walkMutate = async (node) => {
+                if (!node || typeof node !== "object" || visited.has(node)) return;
+                visited.add(node);
+                if (Array.isArray(node)) {
+                  for (let idx = 0; idx < node.length; idx++) {
+                    const val = node[idx];
+                    if (typeof val === "string" && val.startsWith("data:image/")) {
+                      const h = val.slice(0, 32).toLowerCase();
+                      if (!h.startsWith("data:image/webp") && !h.startsWith("data:image/gif") && !h.startsWith("data:image/svg")) {
+                        const origB = getBase64Size(val);
+                        const webpUrl = await convertNonWebpDataUrlToWebp(val);
+                        if (webpUrl && webpUrl.startsWith("data:image/webp")) {
+                          const newB = getBase64Size(webpUrl);
+                          node[idx] = webpUrl;
+                          rowChanged = true;
+                          convertedCount++;
+                          if (origB > newB) totalSavedBytes += (origB - newB);
+                        }
+                      }
+                    } else if (val && typeof val === "object") {
+                      await walkMutate(val);
+                    }
+                  }
+                  return;
+                }
+                for (const key of Object.keys(node)) {
+                  const val = node[key];
+                  if (typeof val === "string" && val.startsWith("data:image/")) {
+                    const h = val.slice(0, 32).toLowerCase();
+                    if (!h.startsWith("data:image/webp") && !h.startsWith("data:image/gif") && !h.startsWith("data:image/svg")) {
+                      const origB = getBase64Size(val);
+                      const webpUrl = await convertNonWebpDataUrlToWebp(val);
+                      if (webpUrl && webpUrl.startsWith("data:image/webp")) {
+                        const newB = getBase64Size(webpUrl);
+                        node[key] = webpUrl;
+                        rowChanged = true;
+                        convertedCount++;
+                        if (origB > newB) totalSavedBytes += (origB - newB);
+                      }
+                    }
+                  } else if (val && typeof val === "object") {
+                    await walkMutate(val);
+                  }
+                }
+              };
+              await walkMutate(rootObj);
+              return rowChanged;
+            };
+
+            for (let j = 0; j < inlineTableRowsToScan.length; j++) {
+              const { table, row } = inlineTableRowsToScan[j];
+              processedUnits++;
+              const pct = Math.max(5, Math.round((processedUnits / totalUnits) * 100));
+              updateProgressUI(
+                "正在转码 " + processedUnits + " / " + totalUnits + " 已转 " + convertedCount + " 张",
+                pct
+              );
+              await new Promise((r) => setTimeout(r, 0));
+              try {
+                const changed = await convertObjectInlineImagesDeep(row);
+                if (changed) {
+                  await table.put(row);
+                  if (table.name === "chats" && row && row.id && typeof state !== "undefined" && state?.chats && state.chats[row.id]) {
+                    state.chats[row.id] = row;
+                  }
+                }
+              } catch (_) {}
+            }
+
+            if (tavernStateToConvert && typeof window.restoreTavernStateFromFullBackup === "function") {
+              processedUnits++;
+              updateProgressUI(
+                "正在转码 " + processedUnits + " / " + totalUnits + " 已转 " + convertedCount + " 张",
+                99
+              );
+              try {
+                const tvChanged = await convertObjectInlineImagesDeep(tavernStateToConvert);
+                if (tvChanged) {
+                  await window.restoreTavernStateFromFullBackup(tavernStateToConvert);
+                }
+              } catch (_) {}
+            }
+
+            const finalText = "转码完成 共转 " + convertedCount + " 张 已是WebP " + alreadyWebpCount + " 张 省 " + formatBytesShort(totalSavedBytes);
+            updateProgressUI(finalText, 100);
+            await calculateAndRenderStorageBreakdown();
+            updateProgressUI(finalText, 100);
+
+            if (typeof window.showCustomAlert === "function") {
+              await window.showCustomAlert(
+                "转码完成",
+                "本次共将 " + convertedCount + " 张老图片转为WebP格式，另有 " + alreadyWebpCount + " 张原本已是WebP格式，共节省空间 " + formatBytesShort(totalSavedBytes)
+              );
+            }
+          } catch (err) {
+            updateProgressUI("转码中断 已转码图片均已保存", 100);
+          } finally {
+            _isBatchConvertingWebp = false;
+          }
+        };
 
         let loadedStorageImagesList = [];
         let currentStorageCategory = "all";
@@ -101155,16 +101729,26 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
           const catNameMap = {
             images: "图片",
+            dedup: "去重",
             maps: "地图",
-            html: "HTML",
+            html: "地图",
+            avatars: "头像",
+            stickers: "表情",
+            photos: "相册",
+            chat: "聊天",
+            tavern: "酒馆",
             modules: "模组",
+            worldbooks: "世界",
+            forum: "圈子",
+            weibo: "微博",
+            taobao: "桃宝",
+            dating: "约会",
+            tukey: "记账",
+            studio: "剧场",
             inventory: "道具",
             combat: "战斗",
-            avatars: "头像",
-            chat: "聊天",
-            forum: "论坛",
             audio: "音频",
-            page: "页面",
+            page: "外观",
             other: "其他"
           };
 
@@ -101172,8 +101756,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             titleEl.textContent = catNameMap[category] || "明细";
           }
 
-          // 允许压缩的类目包含图片、地图、模组、道具、战斗、头像、全部分类以及聊天会话
-          const isImageCategory = ["images", "maps", "modules", "inventory", "combat", "avatars", "all", "chat"].includes(category);
+          const isImageCategory = ["images", "dedup", "maps", "modules", "inventory", "combat", "avatars", "stickers", "photos", "taobao", "dating", "all", "chat"].includes(category);
           if (compressBtn) compressBtn.style.display = isImageCategory ? "inline-flex" : "none";
           if (qualitySelect) qualitySelect.style.display = isImageCategory ? "inline-block" : "none";
           const includeCompressedLabel = document.getElementById("storage-images-include-compressed")?.parentElement;
@@ -101197,7 +101780,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             selectAllBtn.onclick = () => {
               const allSelected = loadedStorageImagesList.length > 0 && loadedStorageImagesList.every(item => item.selected);
               const target = !allSelected;
-              loadedStorageImagesList.forEach((_, idx) => {
+              loadedStorageImagesList.forEach((item, idx) => {
+                item.selected = target;
                 setStorageItemSelectionVisual(idx, target);
               });
               updateStorageImagesSummaryBar();
@@ -101231,10 +101815,6 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 const otherItems = [];
 
                 for (const item of selectedItems) {
-                  if (!includeCompressed && item.isCompressed) {
-                    optimalCount++;
-                    continue;
-                  }
                   if (item.type === "chat" && item.recordId && dbInstance?.chats) {
                     otherItems.push(item);
                   } else if (item.table === "chats" && item.recordId && dbInstance?.chats) {
@@ -101261,9 +101841,6 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 const compressSingleDataOrVaultUrl = async (urlVal, maxDim) => {
                   if (!urlVal || typeof urlVal !== "string") return { changed: false, url: urlVal };
                   if (urlVal.startsWith("vault://")) {
-                    if (!includeCompressed && compressedVaultSet.has(urlVal)) {
-                      return { changed: false, skippedOptimal: true, url: urlVal };
-                    }
                     if (typeof window.resolveVaultRefToDataUrl !== "function" || typeof window.overwriteVaultMediaWithDataUrl !== "function") {
                       return { changed: false, url: urlVal };
                     }
@@ -101276,23 +101853,28 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                       return { changed: false, skippedOptimal: true, url: urlVal };
                     }
                     const origBytes = getBase64Size(rawDataUrl);
-                    const compDataUrl = await compressImage(rawDataUrl, quality, maxDim, true, includeCompressed);
-                    if (compDataUrl && compDataUrl.startsWith("data:image")) {
-                      const newBytes = getBase64Size(compDataUrl);
-                      if (newBytes > 0 && (includeCompressed || newBytes < origBytes)) {
-                        const savedBytes = await window.overwriteVaultMediaWithDataUrl(urlVal, compDataUrl);
-                        if (savedBytes > 0) {
-                          compressedVaultSet.add(urlVal);
-                          return { changed: true, url: urlVal, newSize: savedBytes };
-                        }
+                    let compDataUrl = await compressImage(rawDataUrl, quality, maxDim, true, includeCompressed);
+                    let newBytes = (compDataUrl && compDataUrl.startsWith("data:image")) ? getBase64Size(compDataUrl) : 0;
+                    if (!compDataUrl || newBytes >= origBytes) {
+                      compDataUrl = await compressImage(rawDataUrl, quality, maxDim, true, true);
+                      newBytes = (compDataUrl && compDataUrl.startsWith("data:image")) ? getBase64Size(compDataUrl) : 0;
+                    }
+                    if (compDataUrl && compDataUrl.startsWith("data:image") && newBytes > 0 && newBytes < origBytes) {
+                      const savedBytes = await window.overwriteVaultMediaWithDataUrl(urlVal, compDataUrl);
+                      if (savedBytes > 0) {
+                        compressedVaultSet.add(urlVal);
+                        return { changed: true, url: urlVal, newSize: savedBytes };
                       }
                     }
                     compressedVaultSet.add(urlVal);
                     return { changed: false, skippedOptimal: true, url: urlVal };
                   }
                   if (urlVal.startsWith("data:image")) {
-                    const comp = await compressImage(urlVal, quality, maxDim, true, includeCompressed);
-                    if (comp && comp.startsWith("data:image") && (includeCompressed || comp.length < urlVal.length)) {
+                    let comp = await compressImage(urlVal, quality, maxDim, true, includeCompressed);
+                    if (!comp || comp.length >= urlVal.length) {
+                      comp = await compressImage(urlVal, quality, maxDim, true, true);
+                    }
+                    if (comp && comp.startsWith("data:image") && comp.length < urlVal.length) {
                       return { changed: true, url: comp, newSize: new Blob([comp]).size };
                     }
                     return { changed: false, skippedOptimal: true, url: urlVal };
@@ -101637,6 +102219,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               await dbInstance.taobaoProducts.delete(item.recordId);
             } else if (item.table === "datingSprites" && item.recordId && dbInstance?.datingSprites) {
               await dbInstance.datingSprites.delete(item.recordId);
+            } else if (item.action === "deleteGenericTableRow" && item.table && item.recordId !== undefined && dbInstance?.[item.table]) {
+              await dbInstance[item.table].delete(item.recordId);
             } else {
               await saveCompressedItemToDB(item, "", dbInstance);
             }
@@ -101865,16 +102449,15 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
           if (!dbInstance) return;
 
-          const getStrBytes = (str) => {
-            if (!str) return 0;
-            if (typeof str !== "string") {
-              try { str = JSON.stringify(str); } catch(e) { return 0; }
-            }
-            return new Blob([str]).size;
-          };
+          const vaultSizeMapForList =
+            typeof window.fetchVaultMediaSizeMap === "function"
+              ? await window.fetchVaultMediaSizeMap()
+              : new Map();
+          const getStrBytes = (val) => estimateAnyObjectBytesFast(val, vaultSizeMapForList, new WeakSet(), 0);
+          const scanImgCats = ["images", "dedup", "all"];
 
-          // 1. 地图分类专属扫描
-          if (currentStorageCategory === "maps" || currentStorageCategory === "all") {
+          // 1. 地图与小地图分类专属扫描
+          if (currentStorageCategory === "maps" || currentStorageCategory === "html" || currentStorageCategory === "dedup" || currentStorageCategory === "all") {
             try {
               if (dbInstance.moduleLocationNav) {
                 const navLocs = await dbInstance.moduleLocationNav.toArray();
@@ -102052,12 +102635,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             }
           }
 
-          // 2. 图片分类扫描（包含主线对话、单线与本地vault://图片，排除头像、道具、战斗与地图）
+          // 2. 图片分类扫描（包含主线对话、单线与本地vault://图片，真实计算文件字节）
           const isValidScanImageUrl = (u) => typeof u === "string" && (u.startsWith("data:image") || u.startsWith("vault://"));
-          const vaultSizeMapForList =
-            typeof window.fetchVaultMediaSizeMap === "function"
-              ? await window.fetchVaultMediaSizeMap()
-              : null;
           let compressedVaultRefsSet = new Set();
           try {
             const rawComp = localStorage.getItem("ephone_compressed_vault_refs_v1");
@@ -102067,7 +102646,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             }
           } catch (_) {}
           const calcScanImageBytes = (u) => {
-            return new Blob([u || ""]).size;
+            return resolveRealImageBytesWithSizeMap(u, vaultSizeMapForList);
           };
           const isScanUrlCompressed = (u, flag = false) => {
             if (flag) return true;
@@ -102076,7 +102655,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             }
             return false;
           };
-          if (currentStorageCategory === "images" || currentStorageCategory === "all") {
+          if (scanImgCats.includes(currentStorageCategory)) {
             try {
               if (dbInstance.chats) {
                 const chats = await dbInstance.chats.toArray();
@@ -102144,6 +102723,65 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     });
                   }
                 });
+              }
+              const listedVaultStems = new Set();
+              loadedStorageImagesList.forEach((it) => {
+                if (it && typeof it.dataUrl === "string" && it.dataUrl.startsWith("vault://")) {
+                  const fn = it.dataUrl.slice("vault://".length).split("?")[0].trim();
+                  const st = fn.replace(/\.[a-zA-Z0-9]+$/, "");
+                  if (st) listedVaultStems.add(st);
+                }
+              });
+              if (typeof window.getNaiVaultMediaReferences === "function") {
+                try {
+                  const naiRefs = await window.getNaiVaultMediaReferences();
+                  if (Array.isArray(naiRefs)) {
+                    naiRefs.forEach((ref, nIdx) => {
+                      if (typeof ref !== "string" || !ref.startsWith("vault://")) return;
+                      const fn = ref.slice("vault://".length).split("?")[0].trim();
+                      const st = fn.replace(/\.[a-zA-Z0-9]+$/, "");
+                      if (!st || listedVaultStems.has(st)) return;
+                      listedVaultStems.add(st);
+                      loadedStorageImagesList.push({
+                        id: "nai_vault_img_" + st + "_" + nIdx,
+                        type: "image",
+                        table: "vault_media",
+                        recordId: st,
+                        name: "画师串与收藏夹图片",
+                        origin: "生图收藏夹与词典配图: " + fn,
+                        size: calcScanImageBytes(ref),
+                        dataUrl: ref,
+                        isCompressed: isScanUrlCompressed(ref, false),
+                        selected: false
+                      });
+                    });
+                  }
+                } catch (_) {}
+              }
+              const stemMapForList = vaultSizeMapForList && vaultSizeMapForList.__stemEntryMap;
+              if (stemMapForList && typeof stemMapForList.entries === "function") {
+                for (const [st, info] of stemMapForList.entries()) {
+                  if (!st || listedVaultStems.has(st)) continue;
+                  if (st.startsWith("aud_") || st.startsWith("font_")) continue;
+                  const fn = String((info && info.fileName) || st);
+                  const fnLower = fn.toLowerCase();
+                  const isImg = st.startsWith("img_") || fnLower.endsWith(".png") || fnLower.endsWith(".jpg") || fnLower.endsWith(".jpeg") || fnLower.endsWith(".webp") || fnLower.endsWith(".bmp") || fnLower.endsWith(".epdat");
+                  if (!isImg) continue;
+                  listedVaultStems.add(st);
+                  const vRef = "vault://" + fn;
+                  loadedStorageImagesList.push({
+                    id: "local_vault_img_" + st,
+                    type: "image",
+                    table: "vault_media",
+                    recordId: st,
+                    name: "本地媒体库图片",
+                    origin: "本地存储图片: " + fn,
+                    size: Number(info && info.size) || calcScanImageBytes(vRef),
+                    dataUrl: vRef,
+                    isCompressed: isScanUrlCompressed(vRef, false),
+                    selected: false
+                  });
+                }
               }
             } catch(e) {
               console.warn("扫描图片数据出错:", e);
@@ -102264,8 +102902,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             } catch(e) {}
           }
 
-          // 5. 头像分类扫描（聊天头像、成员头像、相册照片与立绘切片）
-          if (currentStorageCategory === "avatars" || currentStorageCategory === "all") {
+          // 5. 头像、表情、相册及去皮应用扫描
+          if (["avatars", "stickers", "photos", "dedup", "all"].includes(currentStorageCategory)) {
             try {
               if (dbInstance.photos) {
                 const photos = await dbInstance.photos.toArray();
@@ -102274,7 +102912,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   if (dUrl) {
                     loadedStorageImagesList.push({
                       id: "photo_" + p.id,
-                      type: "avatar",
+                      type: "photos",
                       table: "photos",
                       recordId: p.id,
                       name: p.title || "空间相册照片",
@@ -102294,7 +102932,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   if (isValidScanImageUrl(dUrl)) {
                     loadedStorageImagesList.push({
                       id: "qzone_photo_" + p.id,
-                      type: "avatar",
+                      type: "photos",
                       table: "qzonePhotos",
                       recordId: p.id,
                       name: p.title || "空间相册图片",
@@ -102315,7 +102953,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                       if (isValidScanImageUrl(imgStr)) {
                         loadedStorageImagesList.push({
                           id: "qzone_post_img_" + post.id + "_" + imgIdx,
-                          type: "avatar",
+                          type: "photos",
                           table: "qzonePosts",
                           recordId: post.id,
                           imgIndex: imgIdx,
@@ -102331,7 +102969,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   } else if (isValidScanImageUrl(post.imageUrl)) {
                     loadedStorageImagesList.push({
                       id: "qzone_post_single_" + post.id,
-                      type: "avatar",
+                      type: "photos",
                       table: "qzonePosts",
                       recordId: post.id,
                       name: "空间动态配图",
@@ -102339,6 +102977,19 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                       size: calcScanImageBytes(post.imageUrl),
                       dataUrl: post.imageUrl,
                       isCompressed: isScanUrlCompressed(post.imageUrl, !!post._compressed),
+                      selected: false
+                    });
+                  } else {
+                    loadedStorageImagesList.push({
+                      id: "qzone_post_rec_" + post.id,
+                      type: "photos",
+                      table: "qzonePosts",
+                      recordId: post.id,
+                      field: "post_record",
+                      name: "空间说说动态",
+                      origin: `空间说说: ${(post.text || post.content || '动态').slice(0, 18)}`,
+                      size: getStrBytes(post),
+                      dataUrl: "",
                       selected: false
                     });
                   }
@@ -102351,7 +103002,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   if (isValidScanImageUrl(dUrl)) {
                     loadedStorageImagesList.push({
                       id: "sticker_" + s.id,
-                      type: "avatar",
+                      type: "stickers",
                       table: "userStickers",
                       recordId: s.id,
                       name: s.name || "用户表情",
@@ -102371,7 +103022,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   if (isValidScanImageUrl(dUrl)) {
                     loadedStorageImagesList.push({
                       id: "char_sticker_" + s.id,
-                      type: "avatar",
+                      type: "stickers",
                       table: "charStickers",
                       recordId: s.id,
                       name: s.name || "角色表情",
@@ -102390,7 +103041,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   if (isValidScanImageUrl(sp.dataUrl)) {
                     loadedStorageImagesList.push({
                       id: "dating_sprite_" + sp.id,
-                      type: "avatar",
+                      type: "dating",
                       table: "datingSprites",
                       recordId: sp.id,
                       name: "约会立绘",
@@ -102644,27 +103295,199 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             } catch(e) {}
           }
 
-          // 8. 论坛分类扫描
-          if (currentStorageCategory === "forum" || currentStorageCategory === "all") {
-            try {
-              if (dbInstance.forumPosts) {
-                const posts = await dbInstance.forumPosts.toArray();
-                posts.forEach(p => {
+          // 7.5 酒馆与全部去皮应用（世界、圈子、微博、桃宝、约会、记账、剧场）独立明细扫描
+          if (["tavern", "chat", "dedup", "all"].includes(currentStorageCategory)) {
+            if (typeof window.getTavernStateForFullBackup === "function") {
+              try {
+                const tvState = await window.getTavernStateForFullBackup();
+                const cards = Array.isArray(tvState?.cards) ? tvState.cards : (Array.isArray(tvState?.characters) ? tvState.characters : []);
+                cards.forEach(ch => {
+                  if (!ch) return;
+                  const chChat = (tvState.chatsByCardId && tvState.chatsByCardId[ch.id]) || (tvState.chats && tvState.chats[ch.id]) || null;
+                  const chArch = (tvState.chatArchivesByCardId && tvState.chatArchivesByCardId[ch.id]) || null;
                   loadedStorageImagesList.push({
-                    id: "forum_post_" + p.id,
-                    type: "forum",
-                    table: "forumPosts",
-                    recordId: p.id,
-                    action: "deleteForumPost",
-                    name: p.title || "帖子",
-                    origin: `论坛帖子: ${p.title || '无标题'}`,
-                    size: getStrBytes(p),
+                    id: "tavern_card_" + ch.id,
+                    type: "tavern",
+                    table: "tavern",
+                    recordId: ch.id,
+                    action: "deleteTavernCard",
+                    name: ch.name || "酒馆角色卡",
+                    origin: `酒馆角色与会话: ${ch.name || '未命名'}`,
+                    size: getStrBytes(ch) + getStrBytes(chChat) + getStrBytes(chArch),
+                    dataUrl: ch.avatar || "",
+                    selected: false
+                  });
+                });
+              } catch (_) {}
+            }
+          }
+
+          if (["forum", "all"].includes(currentStorageCategory)) {
+            try {
+              for (const [tName, tLabel] of [["forumPosts", "圈子帖子"], ["forumComments", "圈子评论"], ["forumChapters", "圈子连载章节"], ["forumSeries", "圈子连载"], ["forumGroups", "圈子小组"]]) {
+                if (dbInstance[tName]) {
+                  const rows = await dbInstance[tName].toArray();
+                  rows.forEach(r => {
+                    loadedStorageImagesList.push({
+                      id: tName + "_" + r.id,
+                      type: "forum",
+                      table: tName,
+                      recordId: r.id,
+                      action: "deleteGenericTableRow",
+                      name: r.title || r.name || tLabel,
+                      origin: `${tLabel}: ${(r.title || r.name || r.content || String(r.id)).slice(0, 22)}`,
+                      size: getStrBytes(r),
+                      dataUrl: "",
+                      selected: false
+                    });
+                  });
+                }
+              }
+            } catch(e) {}
+          }
+
+          if (["worldbooks", "all"].includes(currentStorageCategory)) {
+            try {
+              if (dbInstance.worldBooks) {
+                const wbs = await dbInstance.worldBooks.toArray();
+                wbs.forEach(wb => {
+                  loadedStorageImagesList.push({
+                    id: "wb_" + wb.id,
+                    type: "worldbooks",
+                    table: "worldBooks",
+                    recordId: wb.id,
+                    action: "deleteGenericTableRow",
+                    name: wb.name || wb.title || "世界书",
+                    origin: `世界书: ${wb.name || wb.title || wb.id}`,
+                    size: getStrBytes(wb),
                     dataUrl: "",
                     selected: false
                   });
                 });
               }
-            } catch(e) {}
+            } catch (_) {}
+          }
+
+          if (["weibo", "all"].includes(currentStorageCategory)) {
+            try {
+              if (dbInstance.weiboPosts) {
+                const wPosts = await dbInstance.weiboPosts.toArray();
+                wPosts.forEach(wp => {
+                  loadedStorageImagesList.push({
+                    id: "weibo_" + wp.id,
+                    type: "weibo",
+                    table: "weiboPosts",
+                    recordId: wp.id,
+                    action: "deleteGenericTableRow",
+                    name: "微博动态",
+                    origin: `微博: ${(wp.content || wp.text || String(wp.id)).slice(0, 22)}`,
+                    size: getStrBytes(wp),
+                    dataUrl: wp.imageUrl || (Array.isArray(wp.images) && wp.images[0]) || "",
+                    selected: false
+                  });
+                });
+              }
+            } catch (_) {}
+          }
+
+          if (["taobao", "dedup", "all"].includes(currentStorageCategory)) {
+            try {
+              for (const [tName, tLabel] of [["taobaoProducts", "桃宝商品"], ["taobaoOrders", "桃宝订单"], ["taobaoCart", "桃宝购物车"], ["userWalletTransactions", "桃宝账单"]]) {
+                if (dbInstance[tName]) {
+                  const rows = await dbInstance[tName].toArray();
+                  rows.forEach(r => {
+                    loadedStorageImagesList.push({
+                      id: tName + "_" + r.id,
+                      type: "taobao",
+                      table: tName,
+                      recordId: r.id,
+                      action: "deleteGenericTableRow",
+                      name: r.name || r.title || tLabel,
+                      origin: `${tLabel}: ${r.name || r.title || r.id}`,
+                      size: isValidScanImageUrl(r.image) ? calcScanImageBytes(r.image) + getStrBytes(r) : getStrBytes(r),
+                      dataUrl: r.image || "",
+                      isCompressed: isScanUrlCompressed(r.image, !!r._compressed),
+                      selected: false
+                    });
+                  });
+                }
+              }
+            } catch (_) {}
+          }
+
+          if (["dating", "dedup", "all"].includes(currentStorageCategory)) {
+            try {
+              for (const [tName, tLabel] of [["datingSprites", "约会立绘"], ["datingScenes", "约会场景"], ["datingPresets", "约会预设"], ["datingHistory", "约会记录"]]) {
+                if (dbInstance[tName]) {
+                  const rows = await dbInstance[tName].toArray();
+                  rows.forEach(r => {
+                    if (tName === "datingSprites" && loadedStorageImagesList.some(x => x.id === "dating_sprite_" + r.id)) return;
+                    const imgRef = r.dataUrl || r.background || r.imageUrl || "";
+                    loadedStorageImagesList.push({
+                      id: tName + "_" + r.id,
+                      type: "dating",
+                      table: tName,
+                      recordId: r.id,
+                      action: "deleteGenericTableRow",
+                      name: r.name || r.title || tLabel,
+                      origin: `${tLabel}: ${r.name || r.title || r.id}`,
+                      size: isValidScanImageUrl(imgRef) ? calcScanImageBytes(imgRef) : getStrBytes(r),
+                      dataUrl: imgRef,
+                      isCompressed: isScanUrlCompressed(imgRef, !!r._compressed),
+                      selected: false
+                    });
+                  });
+                }
+              }
+            } catch (_) {}
+          }
+
+          if (["tukey", "all"].includes(currentStorageCategory)) {
+            try {
+              for (const [tName, tLabel] of [["tukeyAccounts", "记账账户"], ["tukeyAccountingGroups", "记账群聊"], ["tukeyAccountingRecords", "记账账单"], ["tukeyAccountingReplies", "记账回复"]]) {
+                if (dbInstance[tName]) {
+                  const rows = await dbInstance[tName].toArray();
+                  rows.forEach(r => {
+                    loadedStorageImagesList.push({
+                      id: tName + "_" + r.id,
+                      type: "tukey",
+                      table: tName,
+                      recordId: r.id,
+                      action: "deleteGenericTableRow",
+                      name: r.name || r.category || tLabel,
+                      origin: `${tLabel}: ${r.name || r.category || r.note || r.id}`,
+                      size: getStrBytes(r),
+                      dataUrl: "",
+                      selected: false
+                    });
+                  });
+                }
+              }
+            } catch (_) {}
+          }
+
+          if (["studio", "all"].includes(currentStorageCategory)) {
+            try {
+              for (const [tName, tLabel] of [["studioScripts", "小剧场剧本"], ["studioHistory", "小剧场记录"], ["scriptKillScripts", "剧本杀剧本"], ["ludoQuestionBanks", "飞行棋题库"], ["ludoQuestions", "飞行棋题目"]]) {
+                if (dbInstance[tName]) {
+                  const rows = await dbInstance[tName].toArray();
+                  rows.forEach(r => {
+                    loadedStorageImagesList.push({
+                      id: tName + "_" + r.id,
+                      type: "studio",
+                      table: tName,
+                      recordId: r.id,
+                      action: "deleteGenericTableRow",
+                      name: r.title || r.name || tLabel,
+                      origin: `${tLabel}: ${r.title || r.name || r.id}`,
+                      size: getStrBytes(r),
+                      dataUrl: "",
+                      selected: false
+                    });
+                  });
+                }
+              }
+            } catch (_) {}
           }
 
           // 9. 音频分类扫描
@@ -102848,18 +103671,47 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             } catch(e) {}
           }
 
-          // 依据分类精准筛选
-          if (currentStorageCategory !== "all") {
+          // 依据分类精准筛选，并在“去重”分类中自动提取所有重复图片副本并默认勾选多余副本
+          if (currentStorageCategory === "dedup") {
+            const byFingerprint = new Map();
+            loadedStorageImagesList.forEach(item => {
+              if (!item || !isValidScanImageUrl(item.dataUrl)) return;
+              const fp = item.dataUrl.startsWith("vault://")
+                ? item.dataUrl.split("?")[0].trim()
+                : (item.dataUrl.length + "_" + item.dataUrl.slice(0, 64) + "_" + item.dataUrl.slice(-64));
+              if (!byFingerprint.has(fp)) byFingerprint.set(fp, []);
+              byFingerprint.get(fp).push(item);
+            });
+            const dupList = [];
+            for (const group of byFingerprint.values()) {
+              if (group.length > 1) {
+                group.forEach((it, idx) => {
+                  it.origin = `[重复 ${idx + 1}/${group.length}] ${it.origin}`;
+                  if (idx > 0) it.selected = true;
+                  dupList.push(it);
+                });
+              }
+            }
+            loadedStorageImagesList = dupList;
+          } else if (currentStorageCategory !== "all") {
             loadedStorageImagesList = loadedStorageImagesList.filter(item => {
-              if (currentStorageCategory === "html") return item.type === "html";
-              if (currentStorageCategory === "maps") return item.type === "map";
+              if (currentStorageCategory === "html" || currentStorageCategory === "maps") return item.type === "html" || item.type === "map";
               if (currentStorageCategory === "images") return item.type === "image";
               if (currentStorageCategory === "inventory") return item.type === "inventory";
               if (currentStorageCategory === "combat") return item.type === "combat";
               if (currentStorageCategory === "avatars") return item.type === "avatar";
+              if (currentStorageCategory === "stickers") return item.type === "stickers";
+              if (currentStorageCategory === "photos") return item.type === "photos";
               if (currentStorageCategory === "modules") return item.type === "module";
               if (currentStorageCategory === "chat") return item.type === "chat";
+              if (currentStorageCategory === "tavern") return item.type === "tavern";
+              if (currentStorageCategory === "worldbooks") return item.type === "worldbooks";
               if (currentStorageCategory === "forum") return item.type === "forum";
+              if (currentStorageCategory === "weibo") return item.type === "weibo";
+              if (currentStorageCategory === "taobao") return item.type === "taobao";
+              if (currentStorageCategory === "dating") return item.type === "dating";
+              if (currentStorageCategory === "tukey") return item.type === "tukey";
+              if (currentStorageCategory === "studio") return item.type === "studio";
               if (currentStorageCategory === "audio") return item.type === "audio";
               if (currentStorageCategory === "page") return item.type === "page";
               if (currentStorageCategory === "other") return item.type === "other";
@@ -102884,7 +103736,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           const selectedItems = loadedStorageImagesList.filter(it => it.selected);
           const selectedBytes = selectedItems.reduce((acc, it) => acc + (it.size || 0), 0);
           if (countEl) countEl.textContent = `已选 ${selectedItems.length} / 共 ${loadedStorageImagesList.length} 项`;
-          if (sizeEl) sizeEl.textContent = `选中 ${formatSize(selectedBytes)} (总 ${formatSize(totalBytes)})`;
+          if (sizeEl) sizeEl.textContent = `选中 ${formatSize(selectedBytes)} / 总 ${formatSize(totalBytes)}`;
         }
 
         function setStorageItemSelectionVisual(idx, isSelected) {
@@ -102935,12 +103787,13 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
           listEl.addEventListener("pointerdown", (e) => {
             const selectZone = e.target.closest(".storage-row-select-zone");
-            if (!selectZone) return; // 仅在左侧包括头像与勾选区长按拖动时触发多选，右侧保留正常页面下滑
+            if (!selectZone) return;
             const row = selectZone.closest(".storage-image-row");
             if (!row) return;
             const idx = parseInt(row.getAttribute("data-index"), 10);
-            if (isNaN(idx)) return;
+            if (isNaN(idx) || !loadedStorageImagesList[idx]) return;
 
+            e.preventDefault();
             isStorageDragSelecting = true;
             storageDragStartIndex = idx;
             storageDragLastIndex = idx;
@@ -103018,20 +103871,21 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
             row.innerHTML = `
               <div class="storage-row-select-zone" style="display: flex; align-items: center; gap: 8px; flex-shrink: 0; touch-action: none; cursor: pointer;">
-                <input type="checkbox" class="storage-img-checkbox" style="width: 16px; height: 16px; flex-shrink: 0; cursor: pointer; accent-color: var(--accent-color);" ${item.selected ? "checked" : ""}>
+                <input type="checkbox" class="storage-img-checkbox" style="width: 18px !important; height: 18px !important; min-width: 18px !important; min-height: 18px !important; padding: 0 !important; margin: 0 !important; flex-shrink: 0 !important; pointer-events: none; accent-color: var(--accent-color);" ${item.selected ? "checked" : ""}>
                 ${previewHtml}
               </div>
-              <div class="storage-row-scroll-zone" style="display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; text-align: left; touch-action: pan-y; cursor: default;">
+              <div class="storage-row-scroll-zone" style="display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; text-align: left; touch-action: pan-y; cursor: pointer;">
                 <span style="font-size: 12px; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${item.origin}</span>
-                <span style="font-size: 10px; color: var(--text-secondary);">${formatSize(item.size)}</span>
+                <span style="font-size: 10px; color: var(--text-secondary);">${formatSize(item.size)}${item.isCompressed ? " · 已压缩" : ""}</span>
               </div>
             `;
 
-            const cb = row.querySelector(".storage-img-checkbox");
-            if (cb) {
-              cb.onclick = (e) => {
+            const scrollZone = row.querySelector(".storage-row-scroll-zone");
+            if (scrollZone) {
+              scrollZone.onclick = (e) => {
                 e.stopPropagation();
-                setStorageItemSelectionVisual(idx, cb.checked);
+                const nextState = !loadedStorageImagesList[idx]?.selected;
+                setStorageItemSelectionVisual(idx, nextState);
                 updateStorageImagesSummaryBar();
               };
             }
@@ -103189,17 +104043,16 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 			        `;
           });
 
-          // 2. 加载所有单聊角色
-          const characters = Object.values(state.chats).filter(
-            (chat) => !chat.isGroup,
-          );
+          // 2. 加载所有单聊角色与群聊会话（支持勾选并导出群聊聊天记录）
+          const characters = Object.values(state.chats || {});
           if (characters.length === 0) {
-            charactersListEl.innerHTML = "<p>没有可导出的角色</p>";
+            charactersListEl.innerHTML = "<p>没有可导出的角色或群聊</p>";
           } else {
             characters.forEach((char) => {
+              const labelPrefix = char.isGroup ? "[群聊] " : "";
               charactersListEl.innerHTML += `
 			                <label style="display: block; margin-bottom: 5px;">
-			                    <input type="checkbox" class="export-char-checkbox" value="${char.id}"> ${char.name}
+			                    <input type="checkbox" class="export-char-checkbox" value="${char.id}"> ${labelPrefix}${char.name}
 			                </label>
 			            `;
             });
@@ -103353,10 +104206,37 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               }
             }
 
-            // 2. 导出选中的角色数据
+            // 2. 导出选中的角色与群聊数据
             const charIds = Array.from(charCheckboxes).map((cb) => cb.value);
             if (charIds.length > 0) {
-              backupData.data.chats = await db.chats.bulkGet(charIds);
+              const dbChars = await db.chats.bulkGet(charIds);
+              backupData.data.chats = charIds.map((cid, idx) => {
+                const dbC = dbChars[idx] || null;
+                const memC = (state && state.chats && state.chats[cid]) ? state.chats[cid] : null;
+                if (!dbC && !memC) return null;
+                const merged = Object.assign({}, dbC || {}, memC || {});
+                if (dbC && memC) {
+                  const dbHist = Array.isArray(dbC.history) ? dbC.history : [];
+                  const memHist = Array.isArray(memC.history) ? memC.history : [];
+                  merged.history = memHist.length >= dbHist.length ? memHist : dbHist;
+                  const dbMain = Array.isArray(dbC.mainLineHistory) ? dbC.mainLineHistory : [];
+                  const memMain = Array.isArray(memC.mainLineHistory) ? memC.mainLineHistory : [];
+                  merged.mainLineHistory = memMain.length >= dbMain.length ? memMain : dbMain;
+                  if (dbC.soloLines || memC.soloLines) {
+                    merged.soloLines = Object.assign({}, dbC.soloLines || {}, memC.soloLines || {});
+                  }
+                }
+                if (merged.isGroup && merged.activeLineMode === "solo" && merged.activeSoloTargetId) {
+                  if (!merged.soloLines || typeof merged.soloLines !== "object") merged.soloLines = {};
+                  if (!merged.soloLines[merged.activeSoloTargetId]) {
+                    merged.soloLines[merged.activeSoloTargetId] = { history: [] };
+                  }
+                  if (Array.isArray(merged.history) && merged.history.length > 0) {
+                    merged.soloLines[merged.activeSoloTargetId].history = merged.history.slice();
+                  }
+                }
+                return merged;
+              }).filter(Boolean);
               backupData.contains.push(
                 ...charIds.map((id) => `character_${id}`),
               );
@@ -103387,7 +104267,6 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 if (items.length > 0) {
                   if (!backupData.data[tableName])
                     backupData.data[tableName] = [];
-                  // 使用Set去重，防止因多角色关联同一数据而重复打包
                   const existingIds = new Set(
                     backupData.data[tableName].map((i) => i.id),
                   );
@@ -103399,23 +104278,39 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   });
                 }
               }
-              console.log(`已打包 ${charIds.length} 个角色的核心及关联数据。`);
             }
 
             // 3. 创建JSON文件并触发下载
-            const blob = new Blob([JSON.stringify(backupData, null, 2)], {
-              type: "application/json",
-            });
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement("a");
-            link.href = url;
-            link.download = `EPhone-Partial-Backup-${new Date().toISOString().split("T")[0]}.json`;
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            URL.revokeObjectURL(url);
+            const outJsonStr = JSON.stringify(backupData, null, 2);
+            const outFileName = `EPhone-Partial-Backup-${new Date().toISOString().split("T")[0]}.json`;
+            let nativeSavedOk = false;
+            if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.saveFileToDownloads === "function") {
+              try {
+                const utf8Bytes = new TextEncoder().encode(outJsonStr);
+                let binStr = "";
+                const chunkSz = 0x8000;
+                for (let i = 0; i < utf8Bytes.length; i += chunkSz) {
+                  binStr += String.fromCharCode.apply(null, utf8Bytes.subarray(i, i + chunkSz));
+                }
+                const b64Data = btoa(binStr);
+                nativeSavedOk = Boolean(window.EPhoneNativeBridge.saveFileToDownloads(b64Data, outFileName, "application/json"));
+              } catch (_) {}
+            }
+            if (!nativeSavedOk) {
+              const blob = new Blob([outJsonStr], {
+                type: "application/json",
+              });
+              const url = URL.createObjectURL(blob);
+              const link = document.createElement("a");
+              link.href = url;
+              link.download = outFileName;
+              document.body.appendChild(link);
+              link.click();
+              document.body.removeChild(link);
+              setTimeout(() => URL.revokeObjectURL(url), 10000);
+            }
 
-            await showCustomAlert("导出成功", "已成功导出您选中的数据！");
+            await showCustomAlert("导出成功", `已成功导出您选中的数据至 ${outFileName}！`);
           } catch (error) {
             console.error("分块导出失败:", error);
             await showCustomAlert("导出失败", `发生错误: ${error.message}`);
@@ -104053,9 +104948,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 img.src = "";
                 img = null;
               }
-              if ((force || isRecompress) && result && result.startsWith("data:image")) {
-                resolve(result);
-              } else if (result && result.length < base64Str.length) {
+              if (result && result.startsWith("data:image") && result.length < base64Str.length) {
                 if (_compressCache.size > 150) {
                   const firstKey = _compressCache.keys().next().value;
                   _compressCache.delete(firstKey);
@@ -113567,13 +114460,16 @@ ${specificRules}`;
             "click",
             (e) => {
               // 1. 如果已经在编辑模式，不处理
-              // 2. 如果点击的是“完成”或“重置”按钮，不处理
+              // 2. 如果点击的是“完成”或“重置”按钮，或点击的是桌面应用图标（如酒馆等），不触发三击进入编辑模式
               if (
                 isEditMode ||
                 e.target.id === "desktop-edit-done-btn" ||
-                e.target.id === "desktop-reset-layout-btn"
-              )
+                e.target.id === "desktop-reset-layout-btn" ||
+                (e.target.closest && e.target.closest(".desktop-app-icon, #desktop-app-tavern, .dock-icon, .app-icon"))
+              ) {
+                clickCount = 0;
                 return;
+              }
 
               // 3. 计数
               clickCount++;
@@ -114995,7 +115891,12 @@ ${specificRules}`;
                   } catch (_) {}
                 }
                 if (wrotePrimary) {
-                  if (wroteViaNativeBridge) {
+                  const isCoreStoreJson = (
+                    cleanRel === "tavern_store.json" ||
+                    cleanRel === "ephone_core_store.json" ||
+                    cleanRel === "nai_collection_store.json"
+                  );
+                  if (wroteViaNativeBridge && !isCoreStoreJson) {
                     appFallbackIdbDelete(cleanRel).catch(() => {});
                   }
                   return true;
@@ -115003,12 +115904,13 @@ ${specificRules}`;
                 return await appFallbackIdbSet(cleanRel, str);
               };
 
-              const appLocalReadText = async (relPath) => {
+              const appLocalReadAllTextCandidates = async (relPath) => {
                 const cleanRel = String(relPath || "").replace(/^\/+/, "");
+                const candidates = [];
                 if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.vaultReadText === "function") {
                   try {
                     const txt = window.EPhoneNativeBridge.vaultReadText(relPath);
-                    if (typeof txt === "string" && txt.length > 0) return txt;
+                    if (typeof txt === "string" && txt.length > 0) candidates.push(txt);
                   } catch (_) {}
                 }
                 try {
@@ -115019,18 +115921,42 @@ ${specificRules}`;
                       const fHandle = await dHandle.getFileHandle(name, { create: false });
                       const file = await fHandle.getFile();
                       const opfsTxt = await file.text();
-                      if (typeof opfsTxt === "string" && opfsTxt.length > 0) return opfsTxt;
+                      if (typeof opfsTxt === "string" && opfsTxt.length > 0) candidates.push(opfsTxt);
                     }
                   }
                 } catch (_) {}
                 try {
                   const idbTxt = await appFallbackIdbGet(cleanRel);
-                  if (typeof idbTxt === "string" && idbTxt.length > 0) return idbTxt;
+                  if (typeof idbTxt === "string" && idbTxt.length > 0) candidates.push(idbTxt);
                 } catch (_) {}
-                return null;
+                return candidates;
+              };
+
+              const appLocalReadText = async (relPath) => {
+                const cleanRel = String(relPath || "").replace(/^\/+/, "");
+                const candidates = await appLocalReadAllTextCandidates(relPath);
+                if (candidates.length === 0) return null;
+                if (cleanRel.endsWith(".json") && candidates.length > 1) {
+                  let bestTxt = null;
+                  let bestLen = -1;
+                  for (const cTxt of candidates) {
+                    try {
+                      const parsed = JSON.parse(cTxt);
+                      if (parsed && typeof parsed === "object") {
+                        if (cTxt.length > bestLen) {
+                          bestLen = cTxt.length;
+                          bestTxt = cTxt;
+                        }
+                      }
+                    } catch (_) {}
+                  }
+                  if (bestTxt) return bestTxt;
+                }
+                return candidates[0];
               };
               window.__ephoneAppLocalWriteText = appLocalWriteText;
               window.__ephoneAppLocalReadText = appLocalReadText;
+              window.__ephoneAppLocalReadAllTextCandidates = appLocalReadAllTextCandidates;
 
               const appLocalWriteBytes = async (relPath, uint8Bytes) => {
                 const cleanRel = String(relPath || "").replace(/^\/+/, "");
@@ -115147,6 +116073,7 @@ ${specificRules}`;
                 }
                 return { files, fileDetails };
               };
+              window.__ephoneAppLocalListFiles = appLocalListFiles;
 
               const extractRequestBodyBytes = async (init) => {
                 const body = init && init.body;
@@ -115513,16 +116440,26 @@ ${specificRules}`;
                   const fileSet = new Set(mediaInfo.files || []);
                   const detailMap = new Map();
                   for (const d of (mediaInfo.fileDetails || [])) {
-                    if (d && d.name) detailMap.set(d.name, d.size || 1024);
+                    if (d && d.name) detailMap.set(d.name, Number(d.size) || 1024);
                   }
                   try {
                     const tr = await origWindowFetch("http://127.0.0.1:8765/media-list", { method: "GET" });
                     if (tr && tr.ok) {
                       const tj = await tr.json();
+                      if (tj && Array.isArray(tj.fileDetails)) {
+                        for (const fd of tj.fileDetails) {
+                          if (fd && fd.name) {
+                            fileSet.add(fd.name);
+                            if (!detailMap.has(fd.name) || detailMap.get(fd.name) === 1024) {
+                              detailMap.set(fd.name, Number(fd.size) || 1024);
+                            }
+                          }
+                        }
+                      }
                       for (const fn of (tj && Array.isArray(tj.files) ? tj.files : [])) {
                         if (fn && !fileSet.has(fn)) {
                           fileSet.add(fn);
-                          detailMap.set(fn, 1024);
+                          if (!detailMap.has(fn)) detailMap.set(fn, 1024);
                         }
                       }
                     }
@@ -120964,7 +121901,7 @@ ${specificRules}`;
                   : "none";
               };
 
-              customCssInput.value = chat.settings.customCss || "";
+              customCssInput.value = ensureBubbleCssPlaceholderRule(chat.settings.customCss || "");
 
               updateSettingsPreview();
 
@@ -122348,9 +123285,9 @@ ${specificRules}`;
               chat.settings.fontSize = parseInt(
                 document.getElementById("font-size-slider").value,
               );
-              chat.settings.customCss = document
-                .getElementById("custom-css-input")
-                .value.trim();
+              chat.settings.customCss = stripUnmodifiedBubblePlaceholderRule(
+                document.getElementById("custom-css-input").value,
+              );
 
               if (chat.roleType === "peer" && !chat.isGroup) {
                 const peerMyNickEl = document.getElementById("my-group-nickname-input");
@@ -124927,7 +125864,7 @@ ${specificRules}`;
           document
             .getElementById("reset-custom-css-btn")
             .addEventListener("click", () => {
-              document.getElementById("custom-css-input").value = "";
+              document.getElementById("custom-css-input").value = ensureBubbleCssPlaceholderRule("");
               updateSettingsPreview();
             });
 
@@ -127466,51 +128403,95 @@ ${specificRules}`;
             .addEventListener("click", toggleInnerVoiceHistory);
 
           /**
-           * 导出当前角色的聊天记录
+           * 导出当前角色或群聊的聊天记录
            */
           async function exportChatHistory() {
             if (!state.activeChatId) return;
-            const chat = state.chats[state.activeChatId];
+            const memChat = state.chats[state.activeChatId] || null;
+            const dbChat = (typeof db !== "undefined" && db.chats) ? await db.chats.get(state.activeChatId) : null;
+            const chat = memChat || dbChat;
             if (!chat) return;
 
-            // 1. 创建一个只包含聊天记录和角色名的对象
+            const mergedSoloLines = Object.assign(
+              {},
+              (dbChat && dbChat.soloLines && typeof dbChat.soloLines === "object") ? dbChat.soloLines : {},
+              (chat.soloLines && typeof chat.soloLines === "object") ? chat.soloLines : {}
+            );
+            let mainHist = Array.isArray(chat.history) ? chat.history : [];
+            if (chat.isGroup && chat.activeLineMode === "solo") {
+              if (chat.activeSoloTargetId && Array.isArray(chat.history) && chat.history.length > 0) {
+                const existingSolo = mergedSoloLines[chat.activeSoloTargetId] || {};
+                mergedSoloLines[chat.activeSoloTargetId] = Object.assign({}, existingSolo, {
+                  history: chat.history.slice()
+                });
+              }
+              const candMain = (Array.isArray(chat.mainLineHistory) && chat.mainLineHistory.length > 0)
+                ? chat.mainLineHistory
+                : (dbChat && Array.isArray(dbChat.mainLineHistory) && dbChat.mainLineHistory.length > 0 ? dbChat.mainLineHistory : []);
+              if (candMain.length > 0) {
+                mainHist = candMain;
+              }
+            } else if (dbChat && Array.isArray(dbChat.history) && dbChat.history.length > mainHist.length) {
+              mainHist = dbChat.history;
+            }
+
             const exportData = {
+              chatId: chat.id,
               characterName: chat.name,
+              isGroup: Boolean(chat.isGroup),
+              activeLineMode: chat.activeLineMode || "main",
+              activeSoloTargetId: chat.activeSoloTargetId || null,
+              members: Array.isArray(chat.members) ? chat.members : (dbChat && Array.isArray(dbChat.members) ? dbChat.members : undefined),
+              soloLines: Object.keys(mergedSoloLines).length > 0 ? mergedSoloLines : undefined,
+              mainLineHistory: (chat.isGroup && Array.isArray(mainHist)) ? mainHist : undefined,
+              settings: chat.settings || undefined,
               exportedAt: new Date().toISOString(),
-              history: chat.history,
+              history: Array.isArray(mainHist) ? mainHist : [],
             };
 
-            // 2. 将这个对象转换为格式化的JSON字符串
             const jsonString = JSON.stringify(exportData, null, 2);
-
-            // 3. 创建一个Blob对象
-            const blob = new Blob([jsonString], { type: "application/json" });
-
-            // 4. 创建一个临时的下载链接
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement("a");
-
-            // 5. 设置下载链接的属性，包括文件名
             const dateStr = new Date().toISOString().split("T")[0];
-            link.href = url;
-            link.download = `[${chat.name}]-聊天记录-${dateStr}.json`;
+            const safeChatName = String(chat.name || "会话").replace(/[\\/:*?"<>|]/g, "_");
+            const fileName = `[${safeChatName}]-${chat.isGroup ? "群聊记录" : "聊天记录"}-${dateStr}.json`;
 
-            // 6. 模拟点击链接来触发下载
-            document.body.appendChild(link);
-            link.click();
+            let nativeSavedOk = false;
+            if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.saveFileToDownloads === "function") {
+              try {
+                const utf8Bytes = new TextEncoder().encode(jsonString);
+                let binStr = "";
+                const chunkSz = 0x8000;
+                for (let i = 0; i < utf8Bytes.length; i += chunkSz) {
+                  binStr += String.fromCharCode.apply(null, utf8Bytes.subarray(i, i + chunkSz));
+                }
+                const b64Data = btoa(binStr);
+                nativeSavedOk = Boolean(window.EPhoneNativeBridge.saveFileToDownloads(b64Data, fileName, "application/json"));
+              } catch (_) {}
+            }
 
-            // 7. 清理临时创建的元素和URL
-            document.body.removeChild(link);
-            URL.revokeObjectURL(url);
+            if (!nativeSavedOk) {
+              try {
+                const blob = new Blob([jsonString], { type: "application/json" });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = fileName;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                setTimeout(() => URL.revokeObjectURL(url), 10000);
+              } catch (_) {}
+            }
 
             await showCustomAlert(
               "导出成功",
-              `与“${chat.name}”的聊天记录已开始下载！`,
+              nativeSavedOk
+                ? `“${chat.name}”的${chat.isGroup ? "群聊" : "聊天"}记录已保存到手机下载目录: ${fileName}`
+                : `“${chat.name}”的${chat.isGroup ? "群聊" : "聊天"}记录已开始下载！`,
             );
           }
 
           /**
-           * 导入聊天记录到当前角色
+           * 导入聊天记录到当前角色或群聊
            */
           async function importChatHistory(file) {
             if (!file) return;
@@ -127520,29 +128501,52 @@ ${specificRules}`;
             reader.onload = async (e) => {
               try {
                 const data = JSON.parse(e.target.result);
+                const chunkChat = (data.data && Array.isArray(data.data.chats) && data.data.chats[0]) ? data.data.chats[0] : null;
+                const importedHistory = Array.isArray(data.history)
+                  ? data.history
+                  : (Array.isArray(data.mainLineHistory)
+                      ? data.mainLineHistory
+                      : (chunkChat && Array.isArray(chunkChat.history) ? chunkChat.history : null));
 
-                // 关键验证：检查导入的文件是否包含一个名为 'history' 的数组
-                if (!data.history || !Array.isArray(data.history)) {
-                  throw new Error("文件格式不正确，缺少有效的'history'数据。");
+                if (!importedHistory) {
+                  throw new Error("文件格式不正确，缺少有效的'history'聊天记录数据。");
                 }
 
                 const chat = state.chats[state.activeChatId];
 
-                // 安全警告：提醒用户这将覆盖现有记录
                 const confirmed = await showCustomConfirm(
                   "确认导入",
-                  `这将会【覆盖】你与“${chat.name}”的当前所有聊天记录。此操作无法撤销，确定要继续吗？`,
+                  `这将会【覆盖】“${chat.name}”的当前聊天记录。确定要继续吗？`,
                   { confirmButtonClass: "btn-danger" },
                 );
 
                 if (confirmed) {
-                  // 替换历史记录
-                  chat.history = data.history;
-                  // 保存到数据库
+                  const importedSolo = (data.soloLines && typeof data.soloLines === "object")
+                    ? data.soloLines
+                    : (chunkChat && chunkChat.soloLines && typeof chunkChat.soloLines === "object" ? chunkChat.soloLines : null);
+                  if (importedSolo) {
+                    chat.soloLines = importedSolo;
+                  }
+                  const importedMembers = Array.isArray(data.members)
+                    ? data.members
+                    : (chunkChat && Array.isArray(chunkChat.members) ? chunkChat.members : null);
+                  if (importedMembers && chat.isGroup && (!Array.isArray(chat.members) || chat.members.length === 0)) {
+                    chat.members = importedMembers;
+                  }
+                  if (chat.isGroup && chat.activeLineMode === "solo" && chat.activeSoloTargetId && chat.soloLines && chat.soloLines[chat.activeSoloTargetId]) {
+                    chat.mainLineHistory = importedHistory;
+                    chat.history = Array.isArray(chat.soloLines[chat.activeSoloTargetId].history)
+                      ? chat.soloLines[chat.activeSoloTargetId].history.slice()
+                      : importedHistory;
+                  } else {
+                    chat.history = importedHistory;
+                    if (chat.isGroup) {
+                      chat.mainLineHistory = [];
+                    }
+                  }
                   await db.chats.put(chat);
-                  // 刷新界面
                   renderChatInterface(state.activeChatId);
-                  renderChatList(); // 刷新列表以更新最后一条消息
+                  renderChatList();
                   await showCustomAlert(
                     "导入成功",
                     "聊天记录已成功导入并覆盖！",
@@ -127618,7 +128622,7 @@ ${specificRules}`;
                 mammoth
                   .extractRawText({ arrayBuffer: e.target.result })
                   .then(function (result) {
-                    customCssInput.value = result.value; // 填入输入框
+                    customCssInput.value = ensureBubbleCssPlaceholderRule(result.value); // 填入输入框
                     updateSettingsPreview(); // 刷新预览
                     alert(
                       "已从Word提取CSS代码到输入框！(请点击“保存”以存为预设)",
@@ -127636,7 +128640,7 @@ ${specificRules}`;
             if (fileName.endsWith(".txt") || fileName.endsWith(".css")) {
               const reader = new FileReader();
               reader.onload = function (e) {
-                customCssInput.value = e.target.result; // 填入输入框
+                customCssInput.value = ensureBubbleCssPlaceholderRule(e.target.result); // 填入输入框
                 updateSettingsPreview(); // 刷新预览
                 alert("已读取CSS代码到输入框！(请点击“保存”以存为预设)");
               };
@@ -127653,7 +128657,7 @@ ${specificRules}`;
                 if (data.presetName && typeof data.presetCss !== "undefined") {
                   const newPreset = {
                     name: `${data.presetName} (导入)`,
-                    css: data.presetCss,
+                    css: ensureBubbleCssPlaceholderRule(data.presetCss),
                   };
                   const newId = await db.bubbleStylePresets.add(newPreset);
 
@@ -127671,13 +128675,13 @@ ${specificRules}`;
                   );
                 } else {
                   // 如果不是标准预设JSON，尝试直接填入输入框
-                  customCssInput.value = e.target.result;
+                  customCssInput.value = ensureBubbleCssPlaceholderRule(e.target.result);
                   updateSettingsPreview();
                   alert("JSON格式不是标准预设，已将内容填入输入框。");
                 }
               } catch (error) {
                 // 解析出错，当作纯文本填入
-                customCssInput.value = e.target.result;
+                customCssInput.value = ensureBubbleCssPlaceholderRule(e.target.result);
                 updateSettingsPreview();
                 alert("已将文件内容填入输入框。");
               }
@@ -136640,6 +137644,30 @@ ${specificRules}`;
             return "vault://" + fileName;
           };
 
+          function detectImageMimeFromBytes(bytes, fallbackMime) {
+            if (bytes && bytes.byteLength >= 12) {
+              if (
+                bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+                bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50
+              ) {
+                return "image/webp";
+              }
+              if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47) {
+                return "image/png";
+              }
+              if (bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) {
+                return "image/jpeg";
+              }
+              if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) {
+                return "image/gif";
+              }
+              if (bytes[0] === 0x42 && bytes[1] === 0x4D) {
+                return "image/bmp";
+              }
+            }
+            return fallbackMime || "image/png";
+          }
+
           async function resolveVaultRefToDataUrl(refOrUrl) {
             if (typeof refOrUrl !== "string") return refOrUrl;
             try {
@@ -136663,7 +137691,8 @@ ${specificRules}`;
                     const ab = await res.arrayBuffer();
                     const cleanBytes = unwrapVaultBinary(new Uint8Array(ab));
                     if (cleanBytes && cleanBytes.byteLength > 0) {
-                      const mime = getMimeFromVaultFileName(fileName || "image.png");
+                      const fallbackMime = getMimeFromVaultFileName(fileName || "image.png");
+                      const mime = detectImageMimeFromBytes(cleanBytes, fallbackMime);
                       return "data:" + mime + ";base64," + uint8ArrayToBase64(cleanBytes);
                     }
                   }
@@ -139346,19 +140375,63 @@ ${specificRules}`;
 
           async function fetchVaultMediaSizeMap() {
             const sizeMap = new Map();
+            const stemEntryMap = new Map();
             const recordFileSize = (name, size) => {
               if (!name || typeof size !== "number" || size <= 0) return;
               const base = String(name).split("/").pop().trim();
+              if (!base || base === ".nomedia") return;
               const cleanSize = Math.max(1, size > 8 ? size - 8 : size);
-              sizeMap.set(base, cleanSize);
               const stem = base.replace(/\.[a-zA-Z0-9]+$/, "");
+              const isEpdat = base.toLowerCase().endsWith(".epdat");
+              if (stem && stemEntryMap.has(stem)) {
+                const prev = stemEntryMap.get(stem);
+                // 若同一个 stem 同时存在 .epdat 与旧后缀文件，优先保留已转码/压缩的 .epdat 或较小文件尺寸
+                if (prev.isEpdat && !isEpdat) {
+                  sizeMap.set(base, prev.size);
+                  return;
+                }
+              }
+              sizeMap.set(base, cleanSize);
               if (stem) {
+                stemEntryMap.set(stem, { fileName: base, size: cleanSize, isEpdat });
                 sizeMap.set(stem, cleanSize);
                 sizeMap.set(stem + ".epdat", cleanSize);
+                sizeMap.set(stem + ".png", cleanSize);
+                sizeMap.set(stem + ".jpg", cleanSize);
+                sizeMap.set(stem + ".jpeg", cleanSize);
+                sizeMap.set(stem + ".webp", cleanSize);
               }
             };
             const cfg = loadVaultConfig();
             const baseUrl = String(cfg.url || "http://127.0.0.1:8765").replace(/\/+$/, "");
+            // 1. 优先读取安卓APP内置 EPhoneVault/media 目录下的真实图片文件字节大小
+            if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.vaultListFiles === "function") {
+              for (const subDir of ["media", ""]) {
+                try {
+                  const rawJson = window.EPhoneNativeBridge.vaultListFiles(subDir);
+                  if (rawJson && typeof rawJson === "string") {
+                    const arr = JSON.parse(rawJson);
+                    if (Array.isArray(arr)) {
+                      arr.forEach((f) => {
+                        if (f && f.name && !f.isDir) {
+                          recordFileSize(f.name, Number(f.size) || 0);
+                        }
+                      });
+                    }
+                  }
+                } catch (_) {}
+              }
+            }
+            if (typeof window.__ephoneAppLocalListFiles === "function") {
+              try {
+                const localMedia = await window.__ephoneAppLocalListFiles("media");
+                if (localMedia && Array.isArray(localMedia.fileDetails)) {
+                  localMedia.fileDetails.forEach((f) => {
+                    if (f && f.name) recordFileSize(f.name, Number(f.size) || 0);
+                  });
+                }
+              } catch (_) {}
+            }
             try {
               if (cachedTermuxOk || (await checkTermuxEndpointReachable(baseUrl))) {
                 const res = await fetch(baseUrl + "/media-list", { cache: "no-store" });
@@ -139368,7 +140441,6 @@ ${specificRules}`;
                     data.fileDetails.forEach((f) => {
                       if (f && f.name) recordFileSize(f.name, Number(f.size) || 0);
                     });
-                    if (sizeMap.size > 0) return sizeMap;
                   }
                 }
               }
@@ -139420,6 +140492,7 @@ ${specificRules}`;
                 }
               } catch (_) {}
             }
+            sizeMap.__stemEntryMap = stemEntryMap;
             return sizeMap;
           }
           window.fetchVaultMediaSizeMap = fetchVaultMediaSizeMap;
@@ -139430,6 +140503,15 @@ ${specificRules}`;
             const fileName = vaultRef.slice("vault://".length).split("?")[0].trim();
             if (!fileName) return false;
             const stealthName = toStealthVaultFileName(fileName);
+            const stem = fileName.replace(/\.[a-zA-Z0-9]+$/, "");
+            const legacyNames = new Set();
+            if (fileName !== stealthName) legacyNames.add(fileName);
+            if (stem) {
+              for (const ext of [".png", ".jpg", ".jpeg", ".webp", ".bmp"]) {
+                const cand = stem + ext;
+                if (cand !== stealthName) legacyNames.add(cand);
+              }
+            }
             const parts = parseDataUrlToParts(newDataUrl, "url");
             if (!parts || !parts.b64) return false;
             const rawBytes = base64ToUint8Array(parts.b64);
@@ -139437,23 +140519,69 @@ ${specificRules}`;
             const cfg = loadVaultConfig();
             const baseUrl = String(cfg.url || "http://127.0.0.1:8765").replace(/\/+$/, "");
             let savedOk = false;
-            if (cachedTermuxOk || (await checkTermuxEndpointReachable(baseUrl))) {
-              savedOk = await uploadToTermuxWithRetry(baseUrl, stealthName, wrappedBytes);
-            }
-            if (!savedOk) {
+
+            // 1. 优先写入安卓 APP 本地隐藏目录 EPhoneVault/media 以及内置本地存储桥
+            if (typeof window.__ephoneAppLocalWriteBytes === "function") {
               try {
-                const savedHandle = await getSavedDirectoryHandle();
-                if (savedHandle) {
-                  const mediaDir = await savedHandle.getDirectoryHandle("media", { create: true });
-                  const fh = await mediaDir.getFileHandle(stealthName, { create: true });
-                  const w = await fh.createWritable();
-                  await w.write(wrappedBytes);
-                  await w.close();
+                const okLocal = await window.__ephoneAppLocalWriteBytes("media/" + stealthName, wrappedBytes);
+                if (okLocal) savedOk = true;
+                if (typeof window.__ephoneAppLocalDeleteFile === "function") {
+                  for (const oldName of legacyNames) {
+                    try { await window.__ephoneAppLocalDeleteFile("media/" + oldName); } catch (_) {}
+                  }
+                }
+              } catch (_) {}
+            } else if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.vaultWriteBase64 === "function") {
+              try {
+                const b64Wrapped = uint8ArrayToBase64(wrappedBytes);
+                if (window.EPhoneNativeBridge.vaultWriteBase64("media/" + stealthName, b64Wrapped)) {
                   savedOk = true;
+                }
+                if (typeof window.EPhoneNativeBridge.vaultDeleteFile === "function") {
+                  for (const oldName of legacyNames) {
+                    try { window.EPhoneNativeBridge.vaultDeleteFile("media/" + oldName); } catch (_) {}
+                  }
                 }
               } catch (_) {}
             }
-            if (!savedOk && !isStaticPagesHost() && _builtInServerAvailable === true) {
+
+            // 2. 若 Termux 在线，同步更新 Termux 上的媒体文件并清理同 stem 的旧后缀重复文件
+            try {
+              if (cachedTermuxOk || (await checkTermuxEndpointReachable(baseUrl))) {
+                const tOk = await uploadToTermuxWithRetry(baseUrl, stealthName, wrappedBytes);
+                if (tOk) {
+                  savedOk = true;
+                  if (legacyNames.size > 0) {
+                    try {
+                      await fetch(baseUrl + "/media-delete", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ files: Array.from(legacyNames) })
+                      });
+                    } catch (_) {}
+                  }
+                }
+              }
+            } catch (_) {}
+
+            // 3. 同步更新外部授权目录
+            try {
+              const savedHandle = await getSavedDirectoryHandle();
+              if (savedHandle) {
+                const mediaDir = await savedHandle.getDirectoryHandle("media", { create: true });
+                const fh = await mediaDir.getFileHandle(stealthName, { create: true });
+                const w = await fh.createWritable();
+                await w.write(wrappedBytes);
+                await w.close();
+                savedOk = true;
+                for (const oldName of legacyNames) {
+                  try { await mediaDir.removeEntry(oldName); } catch (_) {}
+                }
+              }
+            } catch (_) {}
+
+            // 4. 同步更新内置服务端或 OPFS
+            if (!isStaticPagesHost() && _builtInServerAvailable === true) {
               try {
                 const sRes = await fetch("/api/local-vault/media", {
                   method: "POST",
@@ -139467,32 +140595,37 @@ ${specificRules}`;
                 if (sRes && sRes.ok) savedOk = true;
               } catch (_) {}
             }
-            if (!savedOk) {
-              try {
-                const opfsRoot = await getAutoOpfsDirectoryHandle();
-                if (opfsRoot) {
-                  const opfsMedia = await opfsRoot.getDirectoryHandle("media", { create: true });
-                  const fh = await opfsMedia.getFileHandle(stealthName, { create: true });
-                  const w = await fh.createWritable();
-                  await w.write(wrappedBytes);
-                  await w.close();
-                  savedOk = true;
+            try {
+              const opfsRoot = await getAutoOpfsDirectoryHandle();
+              if (opfsRoot) {
+                const opfsMedia = await opfsRoot.getDirectoryHandle("media", { create: true });
+                const fh = await opfsMedia.getFileHandle(stealthName, { create: true });
+                const w = await fh.createWritable();
+                await w.write(wrappedBytes);
+                await w.close();
+                savedOk = true;
+                for (const oldName of legacyNames) {
+                  try { await opfsMedia.removeEntry(oldName); } catch (_) {}
                 }
-              } catch (_) {}
-            }
+              }
+            } catch (_) {}
+
             if (savedOk) {
               writtenVaultFiles.add(fileName);
+              writtenVaultFiles.add(stealthName);
               const newObjUrl = URL.createObjectURL(new Blob([rawBytes], { type: parts.mime }));
               setVaultBlobCache(fileName, newObjUrl);
+              setVaultBlobCache(stealthName, newObjUrl);
               try {
-                const domImgs = document.querySelectorAll(`img[data-vault-ref="${vaultRef}"]`);
+                const domImgs = document.querySelectorAll(`img[data-vault-ref="${vaultRef}"], img[data-vault-ref="vault://${stealthName}"]`);
                 domImgs.forEach((img) => {
                   img.setAttribute("data-vault-hydrated-src", newObjUrl);
                   img.setAttribute("src", newObjUrl);
                 });
               } catch (_) {}
+              return rawBytes.byteLength;
             }
-            return savedOk;
+            return 0;
           }
           window.overwriteVaultMediaWithDataUrl = overwriteVaultMediaWithDataUrl;
 
@@ -141281,13 +142414,13 @@ ${specificRules}`;
             }, 15000);
           }
 
+          // 切后台时严禁全表导出14张表做JSON.stringify，防止后台瞬时内存暴涨被安卓系统强杀导致切回软件时重新刷新
           if (typeof document !== "undefined" && !window._ephoneCoreStoreVisHooked && isNativeAppForCoreStore()) {
             window._ephoneCoreStoreVisHooked = true;
             document.addEventListener("visibilitychange", () => {
               if (document.visibilityState === "hidden" && _ephoneCoreStoreDebounceTimer) {
                 clearTimeout(_ephoneCoreStoreDebounceTimer);
                 _ephoneCoreStoreDebounceTimer = null;
-                performEphoneCoreStoreSaveNow();
               }
             });
           }
@@ -142091,13 +143224,11 @@ ${specificRules}`;
                   }
                 }
               }
-              const curCfg = loadVaultConfig();
-              const baseUrl = (curCfg.url || "http://127.0.0.1:8765").replace(/\/+$/, "");
-              const ok = await checkTermuxEndpointReachable(baseUrl, true);
-              if (ok) {
-                updateVaultStatusBadge("已连接", true);
-                refreshAllVaultImagesAfterTermuxConnected();
-              } else {
+              // 切回前台时仅按需水合当前可见页面尚未解析的 vault:// 图片，不重复扫描全量画师串收藏夹以免卡顿或重载
+              const hasPendingVaultImgs = Boolean(
+                document.querySelector('img[src^="vault://"], img[data-vault-pending]:not([data-vault-dead])')
+              );
+              if (hasPendingVaultImgs) {
                 hydrateDomVaultImages();
               }
             };
@@ -143197,7 +144328,11 @@ ${specificRules}`;
             return _ghCodeSyncPromise;
           }
 
-          // 禁止在用户打开页面游玩时后台自动向 GitHub 仓库上传任何代码文件，避免污染用户的 GitHub 仓库提交历史并导致 git 提示远端已更新需要拉取
+          if (!isRunningInApkContainer()) {
+            setTimeout(() => {
+              syncCurrentSourceToGithubCodeRepoIfNewer().catch(() => {});
+            }, 3500);
+          }
 
           async function clearRuntimeCachesAndReloadCurrentOrigin() {
             try {
@@ -143233,8 +144368,11 @@ ${specificRules}`;
             try {
               setBtnStatus("检查中...");
 
-              // 若当前就是普通在线网页版（非APK容器），优先检查当前网页源站是否可直接刷新获取最新版
+              // 若当前就是普通在线网页版（非APK容器），优先同步到 GitHub 代码仓库并刷新获取最新版
               if (!isRunningInApkContainer()) {
+                try {
+                  await syncCurrentSourceToGithubCodeRepoIfNewer();
+                } catch (_) {}
                 try {
                   const selfRes = await fetch(window.location.pathname || "/", { method: "GET", cache: "no-store" });
                   if (selfRes && selfRes.ok) {
@@ -143254,6 +144392,8 @@ ${specificRules}`;
               }
 
               const CLOUD_PREVIEW_ORIGINS = [
+                "https://ais-pre-lc27nzqmzkfbij2u353vgy-764623873601.asia-southeast1.run.app",
+                "https://ais-dev-lc27nzqmzkfbij2u353vgy-764623873601.asia-southeast1.run.app",
                 "https://ais-pre-alhkkkhv3u3ngxfx4z6lbq-643613065540.asia-southeast1.run.app",
                 "https://ais-dev-alhkkkhv3u3ngxfx4z6lbq-643613065540.asia-southeast1.run.app"
               ];
@@ -143273,10 +144413,12 @@ ${specificRules}`;
                   if (cRes && cRes.ok) {
                     const cTxt = await cRes.text();
                     if (cTxt && cTxt.includes("api-settings-version-tag")) {
-                      activeCloudOrigin = originCandidate;
-                      liveCloudIndexHtml = cTxt;
-                      liveCloudVer = extractVersionNumFromHtml(cTxt);
-                      break;
+                      const candidateVer = extractVersionNumFromHtml(cTxt);
+                      if (candidateVer > liveCloudVer) {
+                        activeCloudOrigin = originCandidate;
+                        liveCloudIndexHtml = cTxt;
+                        liveCloudVer = candidateVer;
+                      }
                     }
                   }
                 } catch (_) {}
@@ -143387,14 +144529,24 @@ ${specificRules}`;
                 );
               }
 
+              if (hasNativeHotDir && window.caches && typeof window.caches.delete === "function") {
+                try { await window.caches.delete(HOT_UPDATE_CACHE_NAME); } catch (_) {}
+              }
+
               if (hasNativeHotDir) {
-                setTimeout(() => {
+                setTimeout(async () => {
+                  try {
+                    if (window.caches && typeof window.caches.keys === "function") {
+                      const keys = await window.caches.keys();
+                      await Promise.all(keys.map((k) => window.caches.delete(k)));
+                    }
+                  } catch (_) {}
                   try {
                     window.EPhoneNativeBridge.applyHotUpdate();
                   } catch (_) {
                     clearRuntimeCachesAndReloadCurrentOrigin();
                   }
-                }, 400);
+                }, 350);
                 return;
               }
 
