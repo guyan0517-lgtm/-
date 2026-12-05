@@ -39275,7 +39275,7 @@ select,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 15px;
+  height: 16px;
   padding: 0 6px;
   background-color: var(--trace-klein);
   color: var(--card-bg);
@@ -39285,6 +39285,132 @@ select,
   font-weight: 600;
   letter-spacing: 1.2px;
   line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+#module-nai-panel .mod-nai-lex-stamp-chip:active {
+  transform: scale(0.96);
+}
+
+#module-nai-panel .mod-nai-bm-top-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+#module-nai-panel .mod-nai-bm-stamp-chip {
+  background-color: var(--trace-ink);
+  color: var(--card-bg);
+}
+
+#module-nai-panel .mod-nai-21g-search-box {
+  position: relative;
+  display: none;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  background-color: var(--trace-ink);
+  border: 1px solid var(--trace-ink);
+  color: var(--card-bg);
+  box-sizing: border-box;
+  z-index: 45;
+}
+
+#module-nai-panel #mod-nai-collection-view.is-lexicon-mode .mod-nai-21g-search-box {
+  background-color: var(--trace-klein-deep);
+  border-color: var(--trace-klein);
+  color: var(--card-bg);
+}
+
+#module-nai-panel .mod-nai-21g-search-box.is-open {
+  display: inline-flex;
+}
+
+#module-nai-panel .mod-nai-21g-search-input {
+  width: 104px;
+  height: 18px;
+  padding: 0;
+  margin: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--card-bg);
+  font-family: var(--trace-cn-font);
+  font-size: 10.5px;
+  line-height: 18px;
+  letter-spacing: 0.4px;
+}
+
+#module-nai-panel .mod-nai-21g-search-input::placeholder {
+  color: color-mix(in srgb, var(--card-bg) 68%, transparent);
+  font-size: 10px;
+}
+
+#module-nai-panel .mod-nai-21g-search-results {
+  position: absolute;
+  top: calc(100% + 3px);
+  left: -1px;
+  min-width: 146px;
+  max-width: 210px;
+  max-height: 172px;
+  overflow-y: auto;
+  display: none;
+  flex-direction: column;
+  background-color: var(--trace-ink);
+  border: 1px solid var(--trace-ink);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--trace-ink) 26%, transparent);
+  z-index: 65;
+}
+
+#module-nai-panel #mod-nai-collection-view.is-lexicon-mode .mod-nai-21g-search-results {
+  background-color: var(--trace-klein-deep);
+  border-color: var(--trace-klein);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--trace-klein-deep) 30%, transparent);
+}
+
+#module-nai-panel .mod-nai-21g-search-results.is-visible {
+  display: flex;
+}
+
+#module-nai-panel .mod-nai-21g-search-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 5px 8px;
+  border: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--card-bg) 14%, transparent);
+  background: transparent;
+  color: var(--card-bg);
+  font-family: var(--trace-cn-font);
+  font-size: 11px;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#module-nai-panel .mod-nai-21g-search-item:last-child {
+  border-bottom: none;
+}
+
+#module-nai-panel .mod-nai-21g-search-item:active,
+#module-nai-panel .mod-nai-21g-search-item:hover {
+  background-color: color-mix(in srgb, var(--card-bg) 16%, transparent);
+}
+
+#module-nai-panel .mod-nai-21g-search-empty {
+  padding: 5px 8px;
+  color: color-mix(in srgb, var(--card-bg) 72%, transparent);
+  font-family: var(--trace-cn-font);
+  font-size: 10.5px;
+  line-height: 1.3;
+  white-space: nowrap;
 }
 
 #module-nai-panel .mod-nai-lex-moon-svg {

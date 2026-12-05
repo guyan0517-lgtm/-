@@ -730,6 +730,9 @@ async function generateAndLoadImage(prompt) {
         // 获取二进制数据并转换为 Blob URL
         const blob = await response.blob();
         const objectUrl = URL.createObjectURL(blob);
+        if (typeof window.recordEPhoneImageGenCount === "function") {
+          try { window.recordEPhoneImageGenCount("沙盘", 1); } catch (_) {}
+        }
         return objectUrl; // 返回 Blob URL
       }
 
@@ -751,6 +754,9 @@ async function generateAndLoadImage(prompt) {
       });
 
       // 如果成功加载，返回 URL
+      if (typeof window.recordEPhoneImageGenCount === "function") {
+        try { window.recordEPhoneImageGenCount("沙盘", 1); } catch (_) {}
+      }
       return imageUrl;
     } catch (error) {
       // 如果彻底失败（Fetch失败 或 Image加载失败）
@@ -790,6 +796,9 @@ async function generateAndLoadImage(prompt) {
       });
 
       // 如果任何一个URL成功加载，就返回结果，并跳出循环
+      if (typeof window.recordEPhoneImageGenCount === "function") {
+        try { window.recordEPhoneImageGenCount("沙盘", 1); } catch (_) {}
+      }
       return imageUrl;
     } catch (error) {
       // 如果主域名和备用域名都失败了...

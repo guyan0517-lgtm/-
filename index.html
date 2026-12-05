@@ -46,14 +46,14 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?v=35.2" />
+    <link rel="stylesheet" href="style.css?v=35.6" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?v=35.2" defer></script>
+    <script src="game-hall.js?v=35.6" defer></script>
     <script src="forum.js" defer></script>
     <script src="lovers-space.js" defer></script>
     <script src="taobao.js" defer></script>
@@ -87,7 +87,7 @@
 
     <style id="custom-theme-style"></style>
     <style id="mini-phone-custom-style"></style>
-  <script src="/_aistudio-iframe.js?v=659ba4cc"></script></head>
+  </head>
   <body>
     <div id="phone-screen">
       <div id="status-bar">
@@ -2557,6 +2557,47 @@
                 <button type="button" id="test-glm-translate-btn" class="moe-btn-secondary">测试</button>
               </div>
             </div>
+
+            <div class="moe-card" id="img-gen-stats-card">
+              <div class="moe-card-header" id="img-gen-stats-header" style="cursor: pointer; user-select: none; justify-content: space-between;">
+                <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+                  <div class="moe-icon-box">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line><polyline points="7 16 11 13 14 15 17 12"></polyline></svg>
+                  </div>
+                  <div class="moe-title-group">
+                    <h3 class="moe-title">生图</h3>
+                    <span class="moe-subtitle" id="img-gen-stats-subtitle">今日 0 张 · 点击展开统计折线与分区明细</span>
+                  </div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                  <span id="img-gen-today-badge" style="font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 10px; background: var(--secondary-bg); color: var(--text-primary); border: 1px solid var(--border-color);">今日 0</span>
+                  <svg id="img-gen-collapse-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-secondary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="transition: transform 0.22s ease;"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                </div>
+              </div>
+
+              <div class="moe-card-body" id="img-gen-stats-body" style="display: none; padding-top: 6px;">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px;">
+                  <div style="display: flex; align-items: baseline; gap: 8px;">
+                    <span style="font-size: 12px; color: var(--text-secondary);">今日生图</span>
+                    <span id="img-gen-today-hero" style="font-size: 20px; font-weight: 700; color: var(--text-primary);">0</span>
+                    <span id="img-gen-period-total" style="font-size: 11px; color: var(--text-secondary);">本周共 0 张</span>
+                  </div>
+                  <div style="display: inline-flex; background: var(--secondary-bg); border: 1px solid var(--border-color); border-radius: 10px; padding: 2px; gap: 2px;">
+                    <button type="button" class="img-gen-period-btn" data-period="week" style="border: none; background: var(--card-bg); color: var(--text-primary); font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 8px; cursor: pointer;">周</button>
+                    <button type="button" class="img-gen-period-btn" data-period="month" style="border: none; background: transparent; color: var(--text-secondary); font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 8px; cursor: pointer;">月</button>
+                    <button type="button" class="img-gen-period-btn" data-period="year" style="border: none; background: transparent; color: var(--text-secondary); font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 8px; cursor: pointer;">年</button>
+                  </div>
+                </div>
+
+                <div id="img-gen-chart-box" style="width: 100%; height: 156px; background: var(--secondary-bg); border: 1px solid var(--border-color); border-radius: 12px; padding: 8px 6px 4px 6px; box-sizing: border-box; margin-bottom: 12px; position: relative;"></div>
+
+                <div style="font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center;">
+                  <span>各部分生图数量</span>
+                  <span id="img-gen-alltime-total" style="font-size: 11px; font-weight: 500; color: var(--text-secondary);">累计 0 张</span>
+                </div>
+                <div id="img-gen-source-list" style="display: flex; flex-direction: column; gap: 6px;"></div>
+              </div>
+            </div>
           </div>
 
           <!-- 底部留白，防止被悬浮按钮遮挡 -->
@@ -2564,7 +2605,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v35.2</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v35.6</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -3881,7 +3922,14 @@
                   <div class="mod-nai-trace-header">
                     <!-- 姐姐面板刊头：收藏（SELECT A TRACE） -->
                     <div class="mod-nai-trace-title-col" id="mod-nai-bookmark-title-col">
-                      <span class="mod-nai-trace-cn-sub" id="mod-nai-col-title">断片の記憶 · ARCHIVE</span>
+                      <div class="mod-nai-bm-top-meta">
+                        <span class="mod-nai-trace-cn-sub" id="mod-nai-col-title">断片の記憶 · ARCHIVE</span>
+                        <span class="mod-nai-lex-stamp-chip mod-nai-bm-stamp-chip mod-nai-21g-trigger" id="mod-nai-bm-stamp-chip-text" title="点击搜索标题">ARC / 21G</span>
+                        <div class="mod-nai-21g-search-box" id="mod-nai-bm-21g-search-box">
+                          <input type="text" class="mod-nai-21g-search-input" id="mod-nai-bm-21g-search-input" placeholder="搜索标题" autocomplete="off" />
+                          <div class="mod-nai-21g-search-results" id="mod-nai-bm-21g-search-results"></div>
+                        </div>
+                      </div>
                       <h3 class="mod-nai-trace-en-title" id="mod-nai-col-en-heading">SELECT A TRACE</h3>
                       <div class="mod-nai-trace-epigraph">
                         <span class="mod-nai-trace-node-dot accent"></span>
@@ -3894,7 +3942,11 @@
                     <div class="mod-nai-lexicon-masthead" id="mod-nai-lexicon-title-col">
                       <div class="mod-nai-lex-top-meta">
                         <span class="mod-nai-lex-chapter-txt">CHAPTER 01</span>
-                        <span class="mod-nai-lex-stamp-chip" id="mod-nai-lex-stamp-chip-text">CH.01 / 21G</span>
+                        <span class="mod-nai-lex-stamp-chip mod-nai-21g-trigger" id="mod-nai-lex-stamp-chip-text" title="点击搜索标题">CH.01 / 21G</span>
+                        <div class="mod-nai-21g-search-box" id="mod-nai-lex-21g-search-box">
+                          <input type="text" class="mod-nai-21g-search-input" id="mod-nai-lex-21g-search-input" placeholder="搜索标题" autocomplete="off" />
+                          <div class="mod-nai-21g-search-results" id="mod-nai-lex-21g-search-results"></div>
+                        </div>
                         <svg class="mod-nai-lex-moon-svg" viewBox="0 0 84 12" fill="none" aria-hidden="true">
                           <path d="M5 2.5 A3.5 3.5 0 1 1 5 9.5 A2.6 2.6 0 1 0 5 2.5 Z" fill="currentColor" opacity="0.55"></path>
                           <path d="M18 2.2 A3.8 3.8 0 1 1 18 9.8 A1.8 1.8 0 1 0 18 2.2 Z" fill="currentColor" opacity="0.7"></path>
@@ -44204,6 +44256,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 }
                 naiResImgEl.src = imageUrl;
               }
+              if (typeof window.recordEPhoneImageGenCount === "function") {
+                try { window.recordEPhoneImageGenCount("测试", 1); } catch (_) {}
+              }
               statusDiv.style.display = "none";
               resultDiv.style.display = "block";
             } catch (zipError) {
@@ -44219,6 +44274,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     try { URL.revokeObjectURL(naiResImgEl.src); } catch (_) {}
                   }
                   naiResImgEl.src = imageUrl;
+                }
+                if (typeof window.recordEPhoneImageGenCount === "function") {
+                  try { window.recordEPhoneImageGenCount("测试", 1); } catch (_) {}
                 }
                 statusDiv.style.display = "none";
                 resultDiv.style.display = "block";
@@ -44704,7 +44762,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               imgEl.removeAttribute("src");
               return;
             }
-            imgEl.loading = "lazy";
+            imgEl.loading = "eager";
             imgEl.decoding = "async";
 
             if (!imgEl._hasNaiVaultErrorRecovery) {
@@ -44841,59 +44899,92 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           }
 
           let _naiCollectionPreloadRunning = false;
+          let _naiCollectionPreloadPendingRerun = false;
           function preloadAllNaiCollectionVaultImages() {
-            if (_naiCollectionPreloadRunning) return;
+            if (currentMode !== "collection") return;
             if (typeof window.resolveVaultRefToUrl !== "function") return;
-            const bm = Array.isArray(memoryBookmarksList) ? memoryBookmarksList : [];
-            const lex = Array.isArray(memoryLexiconList) ? memoryLexiconList : [];
-            const folders = Array.isArray(memoryLexiconFoldersList) ? memoryLexiconFoldersList : [];
-            const refsToWarm = [];
-            const seenRefs = new Set();
-            const collectRef = (u) => {
-              if (typeof u === "string" && u.startsWith("vault://") && !seenRefs.has(u)) {
-                seenRefs.add(u);
-                if (typeof window.getCachedVaultBlobUrl === "function" && window.getCachedVaultBlobUrl(u)) return;
-                refsToWarm.push(u);
-              }
-            };
-            folders.forEach((f) => {
-              if (f && f.coverImage) collectRef(f.coverImage);
-            });
-            bm.forEach((it) => {
-              getBookmarkImagesArray(it).forEach(collectRef);
-            });
-            lex.forEach((it) => {
-              getBookmarkImagesArray(it).forEach(collectRef);
-            });
-            if (refsToWarm.length === 0) return;
+            if (_naiCollectionPreloadRunning) {
+              _naiCollectionPreloadPendingRerun = true;
+              return;
+            }
             _naiCollectionPreloadRunning = true;
             (async () => {
               try {
-                const BATCH = 6;
-                for (let i = 0; i < refsToWarm.length; i += BATCH) {
-                  const slice = refsToWarm.slice(i, i + BATCH);
-                  await Promise.all(
-                    slice.map((ref) =>
-                      window.resolveVaultRefToUrl(ref).then((resolved) => {
-                        if (resolved && !resolved.startsWith("vault://")) {
-                          predecodeResolvedUrl(resolved);
-                          try {
-                            const matchedImgs = document.querySelectorAll(`#module-nai-panel img[data-vault-ref="${ref}"]`);
-                            matchedImgs.forEach((imgEl) => {
-                              imgEl.removeAttribute("data-vault-pending");
-                              imgEl.removeAttribute("data-vault-fallback-shown");
-                              imgEl.removeAttribute("data-vault-dead");
-                              imgEl.setAttribute("data-vault-hydrated-src", resolved);
-                              if (imgEl.getAttribute("src") !== resolved) {
-                                imgEl.src = resolved;
-                              }
-                            });
-                          } catch (_) {}
-                        }
-                      }).catch(() => {})
-                    )
+                do {
+                  _naiCollectionPreloadPendingRerun = false;
+                  const orderedRefs = [];
+                  const seenRefs = new Set();
+                  const pushRef = (r) => {
+                    if (typeof r === "string" && r.startsWith("vault://") && !seenRefs.has(r)) {
+                      seenRefs.add(r);
+                      orderedRefs.push(r);
+                    }
+                  };
+
+                  // 1. 当前可见页的卡片最先按顺序解压
+                  const allMountedImgs = Array.from(
+                    document.querySelectorAll("#mod-nai-col-grid-container img[data-vault-ref]")
                   );
-                }
+                  for (const imgEl of allMountedImgs) {
+                    const cardEl = imgEl.closest(".mod-nai-trace-item");
+                    if (!cardEl || cardEl.style.display !== "none") {
+                      pushRef(imgEl.getAttribute("data-vault-ref"));
+                    }
+                  }
+
+                  // 2. 当前网格里已挂载的其余全部页面按页码顺序依次排入队列
+                  for (const imgEl of allMountedImgs) {
+                    pushRef(imgEl.getAttribute("data-vault-ref"));
+                  }
+
+                  // 3. 将词典分组封面、词典条目、收藏夹条目中全部八百张图片按顺序排入队列
+                  const collectItemRefs = (arr) => {
+                    if (!Array.isArray(arr)) return;
+                    for (const it of arr) {
+                      if (!it || typeof it !== "object") continue;
+                      if (typeof it.coverImage === "string") pushRef(it.coverImage);
+                      if (typeof it.image === "string") pushRef(it.image);
+                      if (Array.isArray(it.images)) {
+                        for (const u of it.images) pushRef(u);
+                      }
+                    }
+                  };
+                  collectItemRefs(memoryLexiconFoldersList);
+                  collectItemRefs(memoryLexiconList);
+                  collectItemRefs(memoryBookmarksList);
+
+                  // 按顺序逐张高速解压到内存 Blob 缓存，不并发挤爆内存，并仅对当前可见页与前两页调用位图预解码，杜绝八百张大图同时解开位图导致闪退
+                  for (let i = 0; i < orderedRefs.length; i++) {
+                    if (currentMode !== "collection") break;
+                    const ref = orderedRefs[i];
+                    let resolved = typeof window.getCachedVaultBlobUrl === "function"
+                      ? window.getCachedVaultBlobUrl(ref)
+                      : null;
+                    if (!resolved) {
+                      resolved = await window.resolveVaultRefToUrl(ref).catch(() => null);
+                    }
+                    if (resolved && !resolved.startsWith("vault://")) {
+                      const matchingImgs = document.querySelectorAll(
+                        `#mod-nai-col-grid-container img[data-vault-ref="${ref.replace(/"/g, '\\"')}"]`
+                      );
+                      for (let j = 0; j < matchingImgs.length; j++) {
+                        const imgEl = matchingImgs[j];
+                        imgEl.removeAttribute("data-vault-pending");
+                        imgEl.removeAttribute("data-vault-fallback-shown");
+                        imgEl.removeAttribute("data-vault-dead");
+                        imgEl.setAttribute("data-vault-hydrated-src", resolved);
+                        if (imgEl.getAttribute("src") !== resolved) {
+                          imgEl.src = resolved;
+                        }
+                        const cardEl = imgEl.closest(".mod-nai-trace-item");
+                        const isCardVisible = !cardEl || cardEl.style.display !== "none";
+                        if ((isCardVisible || i < 16) && typeof imgEl.decode === "function") {
+                          imgEl.decode().catch(() => {});
+                        }
+                      }
+                    }
+                  }
+                } while (_naiCollectionPreloadPendingRerun && currentMode === "collection");
               } finally {
                 _naiCollectionPreloadRunning = false;
               }
@@ -45843,14 +45934,14 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               if (colActiveSubView !== "grid") {
                 switchCollectionSubView("grid");
               }
-              destroyNaiCollectionGalleryMemory();
             }
             if (currentMode === "collection") {
               if (prevMode !== "collection" && colActiveSubView !== "grid") {
                 switchCollectionSubView("grid");
               }
               if (colActiveSubView === "grid") {
-                renderCollectionGrid(true);
+                renderCollectionGrid(prevMode !== "collection" && colMountedPagesMap.size === 0);
+                preloadAllNaiCollectionVaultImages();
               }
             }
             const scrollContainer = document.querySelector("#module-nai-panel .mod-nai-scroll");
@@ -51448,6 +51539,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             const bgLexicon = document.getElementById("mod-nai-trace-bg-svg-lexicon");
             const titleEl = document.getElementById("mod-nai-col-title");
             const lexChipEl = document.getElementById("mod-nai-lex-stamp-chip-text");
+            const bmChipEl = document.getElementById("mod-nai-bm-stamp-chip-text");
             const lexSealBtn = document.getElementById("mod-nai-lex-vert-seal-btn");
             const tabLocalTxt = document.getElementById("mod-nai-col-tab-local-text");
             const refreshBtn = document.getElementById("mod-nai-col-refresh-shared-btn");
@@ -51483,6 +51575,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               if (tabLocalTxt) tabLocalTxt.textContent = "词典";
             } else {
               if (titleEl) titleEl.textContent = isShared ? "共鳴の記録 · CLOUD" : "断片の記憶 · ARCHIVE";
+              if (bmChipEl) bmChipEl.textContent = isShared ? "CLOUD / 21G" : "ARC / 21G";
               if (tabLocalTxt) tabLocalTxt.textContent = "收藏";
             }
 
@@ -51787,12 +51880,22 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           }
 
           function prewarmNaiCollectionImages() {
-            TRACE_DEFAULT_COVERS.forEach(predecodeResolvedUrl);
-            LEXICON_DEFAULT_COVERS.forEach(predecodeResolvedUrl);
-            preloadAllNaiCollectionVaultImages();
+            if (currentMode === "collection") {
+              preloadAllNaiCollectionVaultImages();
+            }
           }
 
           function clearMountedCollectionPages(gridEl) {
+            for (const [, pageEntry] of colMountedPagesMap.entries()) {
+              if (pageEntry && Array.isArray(pageEntry.cards)) {
+                pageEntry.cards.forEach((cEl) => {
+                  const imgs = cEl.querySelectorAll ? cEl.querySelectorAll("img") : [];
+                  imgs.forEach((imgEl) => {
+                    imgEl.removeAttribute("src");
+                  });
+                });
+              }
+            }
             colMountedPagesMap.clear();
             if (gridEl) {
               gridEl.replaceChildren();
@@ -51800,12 +51903,26 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           }
 
           function destroyNaiCollectionGalleryMemory() {
-            // 保留已加载的收藏与词典卡片及图片缓存，不再销毁
+            const gridEl = document.getElementById("mod-nai-col-grid-container");
+            clearMountedCollectionPages(gridEl);
+            colLastGridContextKey = "";
           }
 
           function applySlidingWindowPagesToGrid(gridEl, curPage, totalPages, buildPageCardsFn) {
-            // 全页预挂载与图片预热：立即同步挂载当前页，同时把全部页面挂载在DOM中（非当前页display:none）并预热图片到Blob缓存，无论直接翻到第几页（如第20页）都是0毫秒瞬切，不闪裂图
-            const mountOnePage = (p) => {
+            for (const [pageNum, pageEntry] of Array.from(colMountedPagesMap.entries())) {
+              if (pageNum < 1 || pageNum > totalPages) {
+                if (pageEntry && Array.isArray(pageEntry.cards)) {
+                  pageEntry.cards.forEach((cEl) => {
+                    if (cEl.parentNode === gridEl) {
+                      gridEl.removeChild(cEl);
+                    }
+                  });
+                }
+                colMountedPagesMap.delete(pageNum);
+              }
+            }
+
+            const mountOnePageIfMissing = (p) => {
               if (colMountedPagesMap.has(p)) return;
               const frag = document.createDocumentFragment();
               const cards = buildPageCardsFn(p);
@@ -51823,10 +51940,11 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               gridEl.appendChild(frag);
             };
 
-            mountOnePage(curPage);
+            // 先确保当前页优先挂载并显示，紧接着按顺序把第一页到最后一页全部挂入网格并保持图片地址不卸载，实现翻页零白屏
+            mountOnePageIfMissing(curPage);
             for (let p = 1; p <= totalPages; p++) {
               if (p !== curPage) {
-                mountOnePage(p);
+                mountOnePageIfMissing(p);
               }
             }
 
@@ -51838,26 +51956,38 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   if (cEl.style.display !== targetDisplay) {
                     cEl.style.display = targetDisplay;
                   }
-                  if (isVisiblePage) {
-                    const imgEl = cEl.querySelector("img[data-vault-ref]");
-                    if (imgEl) {
-                      const vRef = imgEl.getAttribute("data-vault-ref") || "";
-                      const curSrc = imgEl.getAttribute("src") || "";
-                      if (
-                        vRef &&
-                        vRef.startsWith("vault://") &&
-                        (imgEl.getAttribute("data-vault-fallback-shown") === "1" ||
-                          curSrc === NAI_TRANSPARENT_PIXEL ||
-                          curSrc.includes("assets/trace/"))
-                      ) {
-                        bindNaiVaultAwareImage(imgEl, vRef, imgEl._naiFallbackCoverIdx);
-                      }
+                  const imgEl = cEl.querySelector("img[data-vault-ref]");
+                  if (imgEl) {
+                    const vRef = imgEl.getAttribute("data-vault-ref") || "";
+                    const curSrc = imgEl.getAttribute("src") || "";
+                    const fastCached = vRef && typeof window.getCachedVaultBlobUrl === "function"
+                      ? window.getCachedVaultBlobUrl(vRef)
+                      : null;
+                    if (fastCached && curSrc !== fastCached) {
+                      imgEl.removeAttribute("data-vault-pending");
+                      imgEl.removeAttribute("data-vault-fallback-shown");
+                      imgEl.removeAttribute("data-vault-dead");
+                      imgEl.setAttribute("data-vault-hydrated-src", fastCached);
+                      imgEl.src = fastCached;
+                    } else if (
+                      isVisiblePage &&
+                      vRef &&
+                      vRef.startsWith("vault://") &&
+                      (imgEl.getAttribute("data-vault-fallback-shown") === "1" ||
+                        !curSrc ||
+                        curSrc === NAI_TRANSPARENT_PIXEL ||
+                        curSrc.includes("assets/trace/"))
+                    ) {
+                      bindNaiVaultAwareImage(imgEl, vRef, imgEl._naiFallbackCoverIdx);
                     }
                   }
                 });
               }
             }
-            preloadAllNaiCollectionVaultImages();
+
+            if (currentMode === "collection") {
+              preloadAllNaiCollectionVaultImages();
+            }
           }
 
           function renderCollectionGrid(forceRebuild) {
@@ -53622,6 +53752,140 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               });
             }
 
+            const lex21gChip = document.getElementById("mod-nai-lex-stamp-chip-text");
+            const bm21gChip = document.getElementById("mod-nai-bm-stamp-chip-text");
+            const lexKeylineBox = document.querySelector("#mod-nai-lexicon-title-col .mod-nai-lex-keyline-box");
+            const lex21gBox = document.getElementById("mod-nai-lex-21g-search-box");
+            const bm21gBox = document.getElementById("mod-nai-bm-21g-search-box");
+            const lex21gInput = document.getElementById("mod-nai-lex-21g-search-input");
+            const bm21gInput = document.getElementById("mod-nai-bm-21g-search-input");
+            const lex21gResults = document.getElementById("mod-nai-lex-21g-search-results");
+            const bm21gResults = document.getElementById("mod-nai-bm-21g-search-results");
+
+            const render21gTitleSearchResults = (rawKeyword, resultsEl) => {
+              if (!resultsEl) return;
+              const kw = String(rawKeyword || "").trim().toLowerCase();
+              resultsEl.innerHTML = "";
+              if (!kw) {
+                resultsEl.classList.remove("is-visible");
+                return;
+              }
+              const isLex = isLexiconCategory();
+              const isShared = colScope === "shared";
+              const primaryCat = isLex ? "lexicon" : "bookmark";
+              const secondaryCat = isLex ? "bookmark" : "lexicon";
+              const primaryList = isShared
+                ? (isLex ? colLexiconSharedList : colSharedList)
+                : loadLocalBookmarksForCategory(primaryCat);
+              const secondaryList = isShared
+                ? (isLex ? colSharedList : colLexiconSharedList)
+                : loadLocalBookmarksForCategory(secondaryCat);
+
+              const matches = [];
+              const collectFromList = (arr, catName) => {
+                if (!Array.isArray(arr)) return;
+                arr.forEach((it, idx) => {
+                  if (!it || typeof it !== "object") return;
+                  const titleStr = String(it.name || "").trim();
+                  if (!titleStr) return;
+                  if (titleStr.toLowerCase().includes(kw)) {
+                    matches.push({ item: it, realIdx: idx, category: catName, title: titleStr });
+                  }
+                });
+              };
+              collectFromList(primaryList, primaryCat);
+              collectFromList(secondaryList, secondaryCat);
+
+              if (matches.length === 0) {
+                const emptyEl = document.createElement("div");
+                emptyEl.className = "mod-nai-21g-search-empty";
+                emptyEl.textContent = "无对应标题";
+                resultsEl.appendChild(emptyEl);
+                resultsEl.classList.add("is-visible");
+                return;
+              }
+
+              matches.forEach((m) => {
+                const rowBtn = document.createElement("button");
+                rowBtn.type = "button";
+                rowBtn.className = "mod-nai-21g-search-item";
+                rowBtn.textContent = m.title;
+                rowBtn.title = m.title;
+                rowBtn.addEventListener("click", (ev) => {
+                  ev.stopPropagation();
+                  resultsEl.classList.remove("is-visible");
+                  if (m.category !== colCategory) {
+                    colCategory = m.category;
+                    updateCollectionHeaderUI();
+                  }
+                  openBookmarkDetailView(m.item, m.realIdx);
+                });
+                resultsEl.appendChild(rowBtn);
+              });
+              resultsEl.classList.add("is-visible");
+            };
+
+            const toggle21gSearchBox = (boxEl, inputEl, resultsEl) => {
+              if (!boxEl || !inputEl) return;
+              const willOpen = !boxEl.classList.contains("is-open");
+              boxEl.classList.toggle("is-open", willOpen);
+              if (willOpen) {
+                render21gTitleSearchResults(inputEl.value, resultsEl);
+                requestAnimationFrame(() => {
+                  try {
+                    inputEl.focus();
+                  } catch (_) {}
+                });
+              } else if (resultsEl) {
+                resultsEl.classList.remove("is-visible");
+              }
+            };
+
+            if (lex21gChip) {
+              lex21gChip.addEventListener("click", (e) => {
+                e.stopPropagation();
+                toggle21gSearchBox(lex21gBox, lex21gInput, lex21gResults);
+              });
+            }
+            if (lexKeylineBox) {
+              lexKeylineBox.style.cursor = "pointer";
+              lexKeylineBox.addEventListener("click", (e) => {
+                e.stopPropagation();
+                toggle21gSearchBox(lex21gBox, lex21gInput, lex21gResults);
+              });
+            }
+            if (bm21gChip) {
+              bm21gChip.addEventListener("click", (e) => {
+                e.stopPropagation();
+                toggle21gSearchBox(bm21gBox, bm21gInput, bm21gResults);
+              });
+            }
+
+            [
+              { box: lex21gBox, inp: lex21gInput, res: lex21gResults, otherInp: bm21gInput },
+              { box: bm21gBox, inp: bm21gInput, res: bm21gResults, otherInp: lex21gInput }
+            ].forEach((cfg) => {
+              if (!cfg.inp || !cfg.res) return;
+              cfg.inp.addEventListener("click", (e) => {
+                e.stopPropagation();
+                render21gTitleSearchResults(cfg.inp.value, cfg.res);
+              });
+              cfg.inp.addEventListener("input", () => {
+                if (cfg.otherInp) cfg.otherInp.value = cfg.inp.value;
+                render21gTitleSearchResults(cfg.inp.value, cfg.res);
+              });
+            });
+
+            document.addEventListener("click", (e) => {
+              const t = e.target;
+              if (lex21gBox && lex21gResults && !lex21gBox.contains(t) && t !== lex21gChip && (!lexKeylineBox || !lexKeylineBox.contains(t))) {
+                lex21gResults.classList.remove("is-visible");
+              }
+              if (bm21gBox && bm21gResults && !bm21gBox.contains(t) && t !== bm21gChip) {
+                bm21gResults.classList.remove("is-visible");
+              }
+            });
+
             if (folderEditBtn) {
               folderEditBtn.addEventListener("click", () => {
                 if (!isLexiconCategory() || colScope === "shared" || colLexiconViewMode !== "folder") return;
@@ -54697,7 +54961,10 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               switchCollectionSubView("grid");
             }
             applyModeView(st.mode || "generate");
-            renderCollectionGrid();
+            if (currentMode === "collection") {
+              renderCollectionGrid();
+              preloadAllNaiCollectionVaultImages();
+            }
             computeActiveArtistPrompt();
             computeActivePositivePrompt();
             renderPresetSelectOptions();
@@ -55078,13 +55345,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
               const needBackupRecovery =
                 !_termuxNaiStoreLoadedOnce &&
-                (prelimBm.length === 0 ||
-                  prelimLex.length === 0 ||
-                  hasAnyEmptyBookmarkImage(prelimBm) ||
-                  hasAnyEmptyBookmarkImage(prelimLex) ||
-                  !hasEstablishedStore ||
-                  hasAnyEmptyPreset(remoteStore && remoteStore.presets) ||
-                  hasAnyEmptyPreset(idbData && idbData.presets));
+                prelimBm.length === 0 &&
+                prelimLex.length === 0 &&
+                !hasEstablishedStore;
 
               if (needBackupRecovery) {
                 let loadedBackupJson = false;
@@ -55389,8 +55652,10 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
               colGridDataRevision++;
               colLastGridContextKey = "";
-              renderCollectionGrid(true);
-              preloadAllNaiCollectionVaultImages();
+              if (currentMode === "collection") {
+                renderCollectionGrid(true);
+                preloadAllNaiCollectionVaultImages();
+              }
             })().finally(() => {
               _termuxNaiSyncInFlight = null;
             });
@@ -55656,7 +55921,6 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
           async function hydrateModuleNaiFromDbIfNeeded() {
             bindModuleNaiPanelEvents();
-            await loadNaiStoreFromTermux();
           }
 
           if (document.readyState === "loading") {
@@ -73582,6 +73846,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
                     newPost.prompt = msgData.prompt;
                     newPost.imageCount = generatedImageUrls.length;
+                    if (generatedImageUrls.length > 0 && typeof window.recordEPhoneImageGenCount === "function") {
+                      try { window.recordEPhoneImageGenCount("动态", generatedImageUrls.length); } catch (_) {}
+                    }
                     console.log(
                       `动态RealImag图片生成完成: ${generatedImageUrls.length}张`,
                     );
@@ -73939,6 +74206,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
                       newPost.prompt = msgData.prompt;
                       newPost.imageCount = generatedImageUrls.length;
+                      if (generatedImageUrls.length > 0 && typeof window.recordEPhoneImageGenCount === "function") {
+                        try { window.recordEPhoneImageGenCount("动态", generatedImageUrls.length); } catch (_) {}
+                      }
                       console.log(
                         `✅ 动态NovelAI图片全部生成完成: ${generatedImageUrls.length}张`,
                       );
@@ -79312,6 +79582,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             }
 
             if (imageDataUrl) {
+              if (typeof window.recordEPhoneImageGenCount === "function") {
+                try { window.recordEPhoneImageGenCount("聊天", 1); } catch (_) {}
+              }
               const prevRerollImageUrl = message.imageUrl || "";
               // 更新原来的消息并保留参数，同时彻底清除「[图片已清理]」标记，使重新生成的图片立即替换占位符显示
               message.imageUrl = imageDataUrl;
@@ -94533,6 +94806,14 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           if (!rawDataUrl || typeof rawDataUrl !== "string" || !rawDataUrl.startsWith("data:image")) {
             return rawDataUrl;
           }
+          if (typeof window.recordEPhoneImageGenCount === "function") {
+            try {
+              const srcHint = typeof window.detectEPhoneImageGenSource === "function"
+                ? window.detectEPhoneImageGenSource()
+                : "";
+              window.recordEPhoneImageGenCount(srcHint, 1);
+            } catch (_) {}
+          }
           if (rawDataUrl.startsWith("data:image/gif")) {
             return rawDataUrl;
           }
@@ -94612,6 +94893,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
         }
 
         window.generateNovelAiImageByPrompt = async function (promptText, customOpts = {}) {
+        window.generateNovelAiImage = window.generateNovelAiImageByPrompt;
           const domKey = document.getElementById("novelai-api-key") ? document.getElementById("novelai-api-key").value.trim() : "";
           const apiKey = domKey || localStorage.getItem("novelai-api-key") || "";
           if (!apiKey) {
@@ -114325,6 +114607,17 @@ ${specificRules}`;
             ? currentApiConfig.pollinationsApiKey
             : null;
 
+          const recordPollGen = () => {
+            if (typeof window.recordEPhoneImageGenCount === "function") {
+              try {
+                const srcHint = typeof window.detectEPhoneImageGenSource === "function"
+                  ? window.detectEPhoneImageGenSource()
+                  : "";
+                window.recordEPhoneImageGenCount(srcHint, 1);
+              } catch (_) {}
+            }
+          };
+
           // 1. === 有 API Key 的情况 ===
           if (pollApiKey) {
             try {
@@ -114332,12 +114625,14 @@ ${specificRules}`;
               const response = await fetch(primaryUrl, { method: "GET" });
               if (response.ok) {
                 const blob = await response.blob();
-                return await new Promise((resolve, reject) => {
+                const dataUrlRes = await new Promise((resolve, reject) => {
                   const reader = new FileReader();
                   reader.onloadend = () => resolve(reader.result);
                   reader.onerror = reject;
                   reader.readAsDataURL(blob);
                 });
+                recordPollGen();
+                return dataUrlRes;
               }
             } catch (e) {
               console.warn(`[Global Image Gen] API Key 请求异常: ${e.message}`);
@@ -114356,10 +114651,12 @@ ${specificRules}`;
           for (let attempt = 1; attempt <= 2; attempt++) {
             try {
               const primaryUrl = `https://gen.pollinations.ai/image/${encodedPrompt}?${queryParams}`;
-              return await loadImage(primaryUrl).catch(async () => {
+              const loadedUrl = await loadImage(primaryUrl).catch(async () => {
                 const fallbackUrl = `https://pollinations.ai/p/${encodedPrompt}?${queryParams}`;
                 return await loadImage(fallbackUrl);
               });
+              recordPollGen();
+              return loadedUrl;
             } catch (err) {
               console.warn(`[Global Image Gen] 第 ${attempt} 次尝试失败`);
               if (attempt < 2) {
@@ -115891,12 +116188,7 @@ ${specificRules}`;
                   } catch (_) {}
                 }
                 if (wrotePrimary) {
-                  const isCoreStoreJson = (
-                    cleanRel === "tavern_store.json" ||
-                    cleanRel === "ephone_core_store.json" ||
-                    cleanRel === "nai_collection_store.json"
-                  );
-                  if (wroteViaNativeBridge && !isCoreStoreJson) {
+                  if (wroteViaNativeBridge) {
                     appFallbackIdbDelete(cleanRel).catch(() => {});
                   }
                   return true;
@@ -115904,13 +116196,12 @@ ${specificRules}`;
                 return await appFallbackIdbSet(cleanRel, str);
               };
 
-              const appLocalReadAllTextCandidates = async (relPath) => {
+              const appLocalReadText = async (relPath) => {
                 const cleanRel = String(relPath || "").replace(/^\/+/, "");
-                const candidates = [];
                 if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.vaultReadText === "function") {
                   try {
                     const txt = window.EPhoneNativeBridge.vaultReadText(relPath);
-                    if (typeof txt === "string" && txt.length > 0) candidates.push(txt);
+                    if (typeof txt === "string" && txt.length > 0) return txt;
                   } catch (_) {}
                 }
                 try {
@@ -115921,42 +116212,18 @@ ${specificRules}`;
                       const fHandle = await dHandle.getFileHandle(name, { create: false });
                       const file = await fHandle.getFile();
                       const opfsTxt = await file.text();
-                      if (typeof opfsTxt === "string" && opfsTxt.length > 0) candidates.push(opfsTxt);
+                      if (typeof opfsTxt === "string" && opfsTxt.length > 0) return opfsTxt;
                     }
                   }
                 } catch (_) {}
                 try {
                   const idbTxt = await appFallbackIdbGet(cleanRel);
-                  if (typeof idbTxt === "string" && idbTxt.length > 0) candidates.push(idbTxt);
+                  if (typeof idbTxt === "string" && idbTxt.length > 0) return idbTxt;
                 } catch (_) {}
-                return candidates;
-              };
-
-              const appLocalReadText = async (relPath) => {
-                const cleanRel = String(relPath || "").replace(/^\/+/, "");
-                const candidates = await appLocalReadAllTextCandidates(relPath);
-                if (candidates.length === 0) return null;
-                if (cleanRel.endsWith(".json") && candidates.length > 1) {
-                  let bestTxt = null;
-                  let bestLen = -1;
-                  for (const cTxt of candidates) {
-                    try {
-                      const parsed = JSON.parse(cTxt);
-                      if (parsed && typeof parsed === "object") {
-                        if (cTxt.length > bestLen) {
-                          bestLen = cTxt.length;
-                          bestTxt = cTxt;
-                        }
-                      }
-                    } catch (_) {}
-                  }
-                  if (bestTxt) return bestTxt;
-                }
-                return candidates[0];
+                return null;
               };
               window.__ephoneAppLocalWriteText = appLocalWriteText;
               window.__ephoneAppLocalReadText = appLocalReadText;
-              window.__ephoneAppLocalReadAllTextCandidates = appLocalReadAllTextCandidates;
 
               const appLocalWriteBytes = async (relPath, uint8Bytes) => {
                 const cleanRel = String(relPath || "").replace(/^\/+/, "");
@@ -135693,7 +135960,7 @@ ${specificRules}`;
           const liveSessionBlobUrls = new Set();
           window.blobUrlToVaultRefMap = blobUrlToVaultRefMap;
 
-          const MAX_BLOB_CACHE_ITEMS = 120;
+          const MAX_BLOB_CACHE_ITEMS = 1600;
           const VAULT_TRANSPARENT_PIXEL = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
           function isFontVaultKey(key) {
@@ -142987,7 +143254,7 @@ ${specificRules}`;
                     }
                   }
 
-                  // 2. 仅当 Termux 的 tavern_store.json 未找到真实角色卡时，才扫描 Termux 的 backup.json，避免重复解析百兆总备份导致内存飙升
+                  // 2. 仅当 Termux 的 tavern_store.json 未找到真实角色卡时，才按需切片提取 Termux 的 backup.json 中的 tavernStateBackup，绝不解析百兆总备份
                   if (!termuxStoreHasRealData) {
                     setVaultInfoText("正在扫描 Termux 备份包中的酒馆历史存档...");
                     for (const bUrl of [baseUrl + "/backup.json", "http://127.0.0.1:8765/backup.json"]) {
@@ -142999,19 +143266,18 @@ ${specificRules}`;
                         if (timerId) clearTimeout(timerId);
                         if (bRes && bRes.ok) {
                           termuxFound = true;
-                          const bTxt = await bRes.text();
+                          let bTxt = await bRes.text();
                           if (bTxt && bTxt.includes('"tavernStateBackup"')) {
-                            const parsedBk = JSON.parse(bTxt);
-                            const tb = parsedBk && (parsedBk.tavernStateBackup || (parsedBk.data && parsedBk.data.tavernStateBackup));
-                            if (parsedBk) {
-                              delete parsedBk.tables;
-                              delete parsedBk.data;
-                            }
+                            const tb = typeof window.extractTavernBackupFromFullBackupText === "function"
+                              ? window.extractTavernBackupFromFullBackupText(bTxt)
+                              : null;
+                            bTxt = null;
                             if (tb && typeof tb === "object") {
                               candidates.push(tb);
                               break;
                             }
                           }
+                          bTxt = null;
                         }
                       } catch (_) {
                         if (timerId) clearTimeout(timerId);
@@ -143019,14 +143285,15 @@ ${specificRules}`;
                     }
                   }
 
-                  // 3. 扫描 APP 本地 EPhoneVault/tavern_store.json，仅在缺少真实角色卡时才扫描本地 backup.json
+                  // 3. 扫描 APP 本地 EPhoneVault/tavern_store.json，仅在缺少真实角色卡时才按需切片提取本地 backup.json
                   setVaultInfoText("正在扫描 APP 本地目录 EPhoneVault 中的酒馆数据...");
                   let localStoreHasRealData = false;
                   if (typeof window.__ephoneAppLocalReadText === "function") {
                     try {
-                      const localTavernTxt = await window.__ephoneAppLocalReadText("tavern_store.json");
+                      let localTavernTxt = await window.__ephoneAppLocalReadText("tavern_store.json");
                       if (localTavernTxt && String(localTavernTxt).trim().startsWith("{")) {
                         const parsedLocal = JSON.parse(localTavernTxt);
+                        localTavernTxt = null;
                         if (parsedLocal && typeof parsedLocal === "object") {
                           candidates.push(parsedLocal);
                           if (hasRealUserTavernData(parsedLocal)) {
@@ -143037,18 +143304,17 @@ ${specificRules}`;
                     } catch (_) {}
                     if (!localStoreHasRealData && !termuxStoreHasRealData) {
                       try {
-                        const localBkTxt = await window.__ephoneAppLocalReadText("backup.json");
+                        let localBkTxt = await window.__ephoneAppLocalReadText("backup.json");
                         if (localBkTxt && String(localBkTxt).includes('"tavernStateBackup"')) {
-                          const parsedLocalBk = JSON.parse(localBkTxt);
-                          const tbLocal = parsedLocalBk && (parsedLocalBk.tavernStateBackup || (parsedLocalBk.data && parsedLocalBk.data.tavernStateBackup));
-                          if (parsedLocalBk) {
-                            delete parsedLocalBk.tables;
-                            delete parsedLocalBk.data;
-                          }
+                          const tbLocal = typeof window.extractTavernBackupFromFullBackupText === "function"
+                            ? window.extractTavernBackupFromFullBackupText(localBkTxt)
+                            : null;
+                          localBkTxt = null;
                           if (tbLocal && typeof tbLocal === "object") {
                             candidates.push(tbLocal);
                           }
                         }
+                        localBkTxt = null;
                       } catch (_) {}
                     }
                   }
@@ -144229,111 +144495,6 @@ ${specificRules}`;
             return null;
           }
 
-          let _ghCodeSyncPromise = null;
-          async function syncCurrentSourceToGithubCodeRepoIfNewer() {
-            if (_ghCodeSyncPromise) return _ghCodeSyncPromise;
-            if (isRunningInApkContainer()) return false;
-            _ghCodeSyncPromise = (async () => {
-              try {
-                const curTagEl = document.getElementById("api-settings-version-tag");
-                const curVer = curTagEl ? (parseFloat(String(curTagEl.textContent || "").replace(/[^0-9.]/g, "")) || 0) : 0;
-                if (!curVer) return false;
-                const found = await resolveValidGithubCodeRepository();
-                if (!found || !found.owner || !found.repo || !found.token) return false;
-                const { owner, repo, indexHtml, token } = found;
-                const remoteVer = extractVersionNumFromHtml(indexHtml);
-                if (remoteVer >= curVer) return false;
-
-                const headers = {
-                  Accept: "application/vnd.github+json",
-                  Authorization: `token ${token}`,
-                  "Content-Type": "application/json"
-                };
-                const repoMeta = await fetchGithubJson(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`, token);
-                const defaultBranch = (repoMeta && repoMeta.default_branch) ? repoMeta.default_branch : "main";
-                const refData = await fetchGithubJson(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/ref/heads/${encodeURIComponent(defaultBranch)}`, token);
-                const baseCommitSha = refData && refData.object && refData.object.sha;
-                if (!baseCommitSha) return false;
-                const commitData = await fetchGithubJson(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/commits/${baseCommitSha}`, token);
-                const baseTreeSha = commitData && commitData.tree && commitData.tree.sha;
-                if (!baseTreeSha) return false;
-
-                const filesToPush = [".github/workflows/build-apk.yml", "capacitor.config.json", "index.html", "style.css", "sw.js", "module-manager.js", "game-hall.js", "peer-manager.js"];
-                const treeItems = [];
-                for (const relPath of filesToPush) {
-                  const localRes = await fetch("/" + relPath, { method: "GET", cache: "no-store" });
-                  if (!localRes || !localRes.ok) continue;
-                  const textContent = await localRes.text();
-                  if (!textContent) continue;
-                  const blobRes = await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/blobs`, {
-                    method: "POST",
-                    headers,
-                    body: JSON.stringify({ content: textContent, encoding: "utf-8" })
-                  });
-                  if (!blobRes || !blobRes.ok) continue;
-                  const blobJson = await blobRes.json();
-                  if (blobJson && blobJson.sha) {
-                    treeItems.push({
-                      path: relPath,
-                      mode: "100644",
-                      type: "blob",
-                      sha: blobJson.sha
-                    });
-                  }
-                }
-                if (!treeItems.length) return false;
-
-                const treeRes = await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/trees`, {
-                  method: "POST",
-                  headers,
-                  body: JSON.stringify({ base_tree: baseTreeSha, tree: treeItems })
-                });
-                if (!treeRes || !treeRes.ok) return false;
-                const treeJson = await treeRes.json();
-                if (!treeJson || !treeJson.sha) return false;
-
-                const newCommitRes = await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/commits`, {
-                  method: "POST",
-                  headers,
-                  body: JSON.stringify({
-                    message: `Sync v${curVer} for APK build`,
-                    tree: treeJson.sha,
-                    parents: [baseCommitSha]
-                  })
-                });
-                if (!newCommitRes || !newCommitRes.ok) return false;
-                const newCommitJson = await newCommitRes.json();
-                if (!newCommitJson || !newCommitJson.sha) return false;
-
-                const updateRefRes = await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/refs/heads/${encodeURIComponent(defaultBranch)}`, {
-                  method: "PATCH",
-                  headers,
-                  body: JSON.stringify({ sha: newCommitJson.sha, force: false })
-                });
-                if (updateRefRes && updateRefRes.ok) {
-                  fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/workflows/build-apk.yml/dispatches`, {
-                    method: "POST",
-                    headers,
-                    body: JSON.stringify({ ref: defaultBranch })
-                  }).catch(() => {});
-                  return true;
-                }
-                return false;
-              } catch (_) {
-                return false;
-              } finally {
-                _ghCodeSyncPromise = null;
-              }
-            })();
-            return _ghCodeSyncPromise;
-          }
-
-          if (!isRunningInApkContainer()) {
-            setTimeout(() => {
-              syncCurrentSourceToGithubCodeRepoIfNewer().catch(() => {});
-            }, 3500);
-          }
-
           async function clearRuntimeCachesAndReloadCurrentOrigin() {
             try {
               if ("serviceWorker" in navigator) {
@@ -144368,11 +144529,7 @@ ${specificRules}`;
             try {
               setBtnStatus("检查中...");
 
-              // 若当前就是普通在线网页版（非APK容器），优先同步到 GitHub 代码仓库并刷新获取最新版
               if (!isRunningInApkContainer()) {
-                try {
-                  await syncCurrentSourceToGithubCodeRepoIfNewer();
-                } catch (_) {}
                 try {
                   const selfRes = await fetch(window.location.pathname || "/", { method: "GET", cache: "no-store" });
                   if (selfRes && selfRes.ok) {
@@ -144391,49 +144548,10 @@ ${specificRules}`;
                 } catch (_) {}
               }
 
-              const CLOUD_PREVIEW_ORIGINS = [
-                "https://ais-pre-lc27nzqmzkfbij2u353vgy-764623873601.asia-southeast1.run.app",
-                "https://ais-dev-lc27nzqmzkfbij2u353vgy-764623873601.asia-southeast1.run.app",
-                "https://ais-pre-alhkkkhv3u3ngxfx4z6lbq-643613065540.asia-southeast1.run.app",
-                "https://ais-dev-alhkkkhv3u3ngxfx4z6lbq-643613065540.asia-southeast1.run.app"
-              ];
-              let activeCloudOrigin = "";
-              let liveCloudIndexHtml = "";
-              let liveCloudVer = 0;
-              for (const originCandidate of CLOUD_PREVIEW_ORIGINS) {
-                try {
-                  const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-                  const tid = ctrl ? setTimeout(() => ctrl.abort(), 5000) : null;
-                  const cRes = await fetch(originCandidate + "/index.html?t=" + Date.now(), {
-                    method: "GET",
-                    cache: "no-store",
-                    signal: ctrl ? ctrl.signal : undefined
-                  });
-                  if (tid) clearTimeout(tid);
-                  if (cRes && cRes.ok) {
-                    const cTxt = await cRes.text();
-                    if (cTxt && cTxt.includes("api-settings-version-tag")) {
-                      const candidateVer = extractVersionNumFromHtml(cTxt);
-                      if (candidateVer > liveCloudVer) {
-                        activeCloudOrigin = originCandidate;
-                        liveCloudIndexHtml = cTxt;
-                        liveCloudVer = candidateVer;
-                      }
-                    }
-                  }
-                } catch (_) {}
-              }
+              const found = await resolveValidGithubCodeRepository();
+              const ghVer = (found && found.indexHtml) ? extractVersionNumFromHtml(found.indexHtml) : 0;
 
-              // 若云端源已成功拉取到最新 index.html，不再同时去 GitHub 拉取第二份 7MB 的 index.html，防止两份大文本同时驻留内存导致闪退
-              let found = null;
-              let ghVer = 0;
-              if (liveCloudVer <= 0) {
-                found = await resolveValidGithubCodeRepository();
-                ghVer = (found && found.indexHtml) ? extractVersionNumFromHtml(found.indexHtml) : 0;
-              }
-              const useLiveCloud = liveCloudVer > 0;
-
-              if (!useLiveCloud && (!found || !found.indexHtml)) {
+              if (!found || !found.indexHtml) {
                 setBtnStatus(origText);
                 if (typeof window.showCustomAlert === "function") {
                   await window.showCustomAlert(
@@ -144444,21 +144562,15 @@ ${specificRules}`;
                 return;
               }
 
-              const owner = found ? found.owner : "";
-              const repo = found ? found.repo : "";
-              const token = found ? found.token : "";
-              let indexHtmlToSave = useLiveCloud ? liveCloudIndexHtml : found.indexHtml;
-              liveCloudIndexHtml = "";
-              if (found) found.indexHtml = "";
-              const newVer = useLiveCloud ? liveCloudVer : ghVer;
+              const owner = found.owner || "";
+              const repo = found.repo || "";
+              const token = found.token || "";
+              let indexHtmlToSave = found.indexHtml;
+              found.indexHtml = "";
+              const newVer = ghVer;
               setBtnStatus("拉取中...");
               if (typeof window.showDownloadToast === "function") {
-                window.showDownloadToast(
-                  useLiveCloud
-                    ? `正在拉取最新热更新文件 v${newVer}...`
-                    : `正在从 ${owner}/${repo} 拉取最新热更新文件...`,
-                  "info"
-                );
+                window.showDownloadToast(`正在从 ${owner}/${repo} 拉取最新热更新文件...`, "info");
               }
 
               const hasNativeHotDir = Boolean(
@@ -144471,7 +144583,6 @@ ${specificRules}`;
                 try { window.EPhoneNativeBridge.prepareHotUpdateDir(); } catch (_) {}
               }
 
-              // 在配备原生热更新目录的 APP 中，只往原生目录写一份，绝不再往浏览器 CacheStorage 重复写入双份 7MB 文件以免内存翻倍闪退
               const cache = (!hasNativeHotDir && window.caches && typeof window.caches.open === "function")
                 ? await window.caches.open(HOT_UPDATE_CACHE_NAME)
                 : null;
@@ -144505,13 +144616,7 @@ ${specificRules}`;
                 const fileMeta = otherFiles[i];
                 setBtnStatus(`更新 ${i + 1}/${otherFiles.length}`);
                 let txt = null;
-                if (useLiveCloud && activeCloudOrigin) {
-                  try {
-                    const lr = await fetch(activeCloudOrigin + "/" + fileMeta.path + "?t=" + Date.now(), { method: "GET", cache: "no-store" });
-                    if (lr && lr.ok) txt = await lr.text();
-                  } catch (_) {}
-                }
-                if ((!txt || !txt.length) && owner && repo) {
+                if (owner && repo) {
                   txt = await fetchSingleFileFromGithubRepo(owner, repo, "", fileMeta.path, token);
                 }
                 if (txt && txt.length > 0) {
@@ -144569,9 +144674,6 @@ ${specificRules}`;
               if (typeof window.offloadNaiDedicatedStoreToTermuxSilently === "function") {
                 try { await window.offloadNaiDedicatedStoreToTermuxSilently(); } catch (_) {}
               }
-              try {
-                await syncCurrentSourceToGithubCodeRepoIfNewer();
-              } catch (_) {}
               setBtnStatus("查找安装包...");
               const found = await resolveValidGithubCodeRepository();
               const creds = getConfiguredGithubCreds();
@@ -144678,6 +144780,282 @@ ${specificRules}`;
               await runInAppHotUpdate(hotUpdateBtn);
             });
           }
+        });
+      })();
+
+      (function () {
+        const IMG_GEN_STATS_STORAGE_KEY = "ephone_img_gen_stats_v1";
+        let currentPeriod = "week";
+
+        function getTodayDateStr(d = new Date()) {
+          const y = d.getFullYear();
+          const m = String(d.getMonth() + 1).padStart(2, "0");
+          const day = String(d.getDate()).padStart(2, "0");
+          return `${y}-${m}-${day}`;
+        }
+
+        function loadImgGenStats() {
+          try {
+            const raw = localStorage.getItem(IMG_GEN_STATS_STORAGE_KEY);
+            if (!raw) return { byDate: {}, bySource: {} };
+            const parsed = JSON.parse(raw);
+            if (!parsed || typeof parsed !== "object") return { byDate: {}, bySource: {} };
+            return {
+              byDate: parsed.byDate && typeof parsed.byDate === "object" ? parsed.byDate : {},
+              bySource: parsed.bySource && typeof parsed.bySource === "object" ? parsed.bySource : {}
+            };
+          } catch (_) {
+            return { byDate: {}, bySource: {} };
+          }
+        }
+
+        function saveImgGenStats(stats) {
+          try {
+            const keys = Object.keys(stats.byDate || {}).sort();
+            if (keys.length > 400) {
+              const dropKeys = keys.slice(0, keys.length - 400);
+              for (const k of dropKeys) delete stats.byDate[k];
+            }
+            localStorage.setItem(IMG_GEN_STATS_STORAGE_KEY, JSON.stringify(stats));
+          } catch (_) {}
+        }
+
+        window.detectEPhoneImageGenSource = function () {
+          try {
+            const activeScreen = document.querySelector(".screen.active");
+            const id = activeScreen ? String(activeScreen.id || "") : "";
+            if (id.includes("game-hall")) return "酒馆";
+            if (id.includes("nai") || id.includes("novelai")) return "生图";
+            if (id.includes("weibo")) return "微博";
+            if (id.includes("theater")) return "小剧场";
+            if (id.includes("char-perspective")) return "视野";
+            if (id.includes("ludo") || id.includes("multiplayer") || id.includes("peer")) return "联机";
+            if (id.includes("qzone") || id.includes("moments")) return "动态";
+            if (id.includes("inner-voice")) return "心声";
+            if (id.includes("coc") || id.includes("trpg")) return "团本";
+            if (id.includes("lovers")) return "情侣";
+            if (id.includes("taobao") || id.includes("sandbox")) return "沙盘";
+            if (id.includes("forum")) return "论坛";
+            if (id.includes("kk") || id.includes("check")) return "查手机";
+            if (id.includes("api-settings")) return "测试";
+            if (id.includes("chat")) return "聊天";
+          } catch (_) {}
+          return "聊天";
+        };
+
+        window.recordEPhoneImageGenCount = function (sourceName, addCount = 1) {
+          try {
+            const n = Math.max(1, Number(addCount) || 1);
+            const src = String(sourceName || "").trim() || window.detectEPhoneImageGenSource();
+            const stats = loadImgGenStats();
+            const today = getTodayDateStr();
+            if (!stats.byDate[today] || typeof stats.byDate[today] !== "object") {
+              stats.byDate[today] = { total: 0, sources: {} };
+            }
+            stats.byDate[today].total = (Number(stats.byDate[today].total) || 0) + n;
+            if (!stats.byDate[today].sources || typeof stats.byDate[today].sources !== "object") {
+              stats.byDate[today].sources = {};
+            }
+            stats.byDate[today].sources[src] = (Number(stats.byDate[today].sources[src]) || 0) + n;
+            stats.bySource[src] = (Number(stats.bySource[src]) || 0) + n;
+            saveImgGenStats(stats);
+            if (typeof window.renderEPhoneImageGenStatsPanel === "function") {
+              window.renderEPhoneImageGenStatsPanel();
+            }
+          } catch (_) {}
+        };
+
+        function buildSeriesForPeriod(stats, period) {
+          const now = new Date();
+          const points = [];
+          const rangeSources = {};
+          const byDate = stats.byDate || {};
+
+          if (period === "week" || period === "month") {
+            const days = period === "week" ? 7 : 30;
+            for (let i = days - 1; i >= 0; i--) {
+              const dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+              const dStr = getTodayDateStr(dt);
+              const rec = byDate[dStr];
+              const count = rec ? (Number(rec.total) || 0) : 0;
+              if (rec && rec.sources && typeof rec.sources === "object") {
+                for (const [k, v] of Object.entries(rec.sources)) {
+                  rangeSources[k] = (Number(rangeSources[k]) || 0) + (Number(v) || 0);
+                }
+              }
+              const label = `${dt.getMonth() + 1}/${dt.getDate()}`;
+              points.push({ key: dStr, label, value: count, isToday: i === 0 });
+            }
+          } else {
+            for (let i = 11; i >= 0; i--) {
+              const dt = new Date(now.getFullYear(), now.getMonth() - i, 1);
+              const ymPrefix = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-`;
+              let monthSum = 0;
+              for (const [k, rec] of Object.entries(byDate)) {
+                if (k.startsWith(ymPrefix) && rec) {
+                  monthSum += Number(rec.total) || 0;
+                  if (rec.sources && typeof rec.sources === "object") {
+                    for (const [sk, sv] of Object.entries(rec.sources)) {
+                      rangeSources[sk] = (Number(rangeSources[sk]) || 0) + (Number(sv) || 0);
+                    }
+                  }
+                }
+              }
+              const label = `${dt.getMonth() + 1}月`;
+              points.push({ key: ymPrefix, label, value: monthSum, isToday: i === 0 });
+            }
+          }
+          return { points, rangeSources };
+        }
+
+        window.renderEPhoneImageGenStatsPanel = function () {
+          try {
+            const stats = loadImgGenStats();
+            const todayStr = getTodayDateStr();
+            const todayTotal = stats.byDate[todayStr] ? (Number(stats.byDate[todayStr].total) || 0) : 0;
+            const allTimeTotal = Object.values(stats.bySource || {}).reduce((acc, v) => acc + (Number(v) || 0), 0);
+
+            const badgeEl = document.getElementById("img-gen-today-badge");
+            if (badgeEl) badgeEl.textContent = `今日 ${todayTotal}`;
+
+            const subtitleEl = document.getElementById("img-gen-stats-subtitle");
+            if (subtitleEl) subtitleEl.textContent = `今日 ${todayTotal} 张 · 点击展开统计折线与分区明细`;
+
+            const heroEl = document.getElementById("img-gen-today-hero");
+            if (heroEl) heroEl.textContent = String(todayTotal);
+
+            const allTimeEl = document.getElementById("img-gen-alltime-total");
+            if (allTimeEl) allTimeEl.textContent = `累计 ${allTimeTotal} 张`;
+
+            const chartHost = document.getElementById("img-gen-chart-box") || document.getElementById("img-gen-line-chart-host");
+            const breakdownEl = document.getElementById("img-gen-source-list") || document.getElementById("img-gen-module-breakdown");
+            if (!chartHost || !breakdownEl) return;
+
+            const { points, rangeSources } = buildSeriesForPeriod(stats, currentPeriod);
+            const periodSum = points.reduce((acc, p) => acc + p.value, 0);
+            const periodLabelPrefix = currentPeriod === "week" ? "本周共" : (currentPeriod === "month" ? "本月共" : "本年共");
+            const periodTotalEl = document.getElementById("img-gen-period-total");
+            if (periodTotalEl) periodTotalEl.textContent = `${periodLabelPrefix} ${periodSum} 张`;
+
+            const maxVal = Math.max(4, ...points.map(p => p.value));
+
+            const w = 310;
+            const h = 132;
+            const padL = 26;
+            const padR = 16;
+            const padT = 24;
+            const padB = 22;
+            const plotW = w - padL - padR;
+            const plotH = h - padT - padB;
+
+            const coords = points.map((p, idx) => {
+              const x = points.length <= 1 ? padL + plotW / 2 : padL + (idx / (points.length - 1)) * plotW;
+              const y = padT + plotH - (p.value / maxVal) * plotH;
+              return { x: Number(x.toFixed(1)), y: Number(y.toFixed(1)), point: p, idx };
+            });
+
+            const polyPoints = coords.map(c => `${c.x},${c.y}`).join(" ");
+            const areaPoints = `${coords[0].x},${padT + plotH} ${polyPoints} ${coords[coords.length - 1].x},${padT + plotH}`;
+            const lastCoord = coords[coords.length - 1];
+
+            let xLabelsSvg = "";
+            const labelIndices = currentPeriod === "week"
+              ? coords.map((_, i) => i)
+              : (currentPeriod === "month" ? [0, 7, 14, 21, 29] : [0, 3, 6, 9, 11]);
+            for (const li of labelIndices) {
+              const c = coords[li];
+              if (!c) continue;
+              xLabelsSvg += `<text x="${c.x}" y="${h - 5}" text-anchor="middle" font-size="9" fill="var(--text-secondary)">${c.point.label}</text>`;
+            }
+
+            let dotsSvg = "";
+            for (const c of coords) {
+              if (c.point.isToday) {
+                dotsSvg += `<circle cx="${c.x}" cy="${c.y}" r="4" fill="var(--accent-color)" stroke="var(--card-bg)" stroke-width="1.5" />`;
+              } else if (currentPeriod !== "month" || c.point.value > 0) {
+                dotsSvg += `<circle cx="${c.x}" cy="${c.y}" r="2.2" fill="var(--accent-color)" opacity="0.75" />`;
+              }
+            }
+
+            const todayLabelX = Math.min(w - 38, Math.max(38, lastCoord.x));
+            const todayLabelY = Math.max(12, lastCoord.y - 8);
+
+            chartHost.innerHTML = `
+              <svg viewBox="0 0 ${w} ${h}" style="width:100%;height:136px;display:block;overflow:visible;">
+                <line x1="${padL}" y1="${padT}" x2="${w - padR}" y2="${padT}" stroke="var(--border-color)" stroke-dasharray="2,2" stroke-width="0.8" />
+                <line x1="${padL}" y1="${padT + plotH / 2}" x2="${w - padR}" y2="${padT + plotH / 2}" stroke="var(--border-color)" stroke-dasharray="2,2" stroke-width="0.8" />
+                <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" stroke="var(--border-color)" stroke-width="1" />
+                <text x="${padL - 4}" y="${padT + 3}" text-anchor="end" font-size="9" fill="var(--text-secondary)">${maxVal}</text>
+                <text x="${padL - 4}" y="${padT + plotH + 3}" text-anchor="end" font-size="9" fill="var(--text-secondary)">0</text>
+                <polygon points="${areaPoints}" fill="var(--accent-color)" opacity="0.12" />
+                <polyline points="${polyPoints}" fill="none" stroke="var(--accent-color)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                ${dotsSvg}
+                <text x="${todayLabelX}" y="${todayLabelY}" text-anchor="middle" font-size="10" font-weight="600" fill="var(--accent-color)">今日 ${todayTotal}</text>
+                ${xLabelsSvg}
+              </svg>
+            `;
+
+            const defaultOrder = ["生图", "聊天", "酒馆", "微博", "小剧场", "视野", "动态", "情侣", "心声", "团本", "沙盘", "论坛", "联机", "查手机", "测试"];
+            const mergedSourceMap = {};
+            for (const name of defaultOrder) {
+              const val = Number(rangeSources[name]) || 0;
+              if (val > 0) mergedSourceMap[name] = val;
+            }
+            for (const [k, v] of Object.entries(rangeSources)) {
+              const val = Number(v) || 0;
+              if (val > 0) mergedSourceMap[k] = val;
+            }
+
+            const entries = Object.entries(mergedSourceMap).sort((a, b) => b[1] - a[1]);
+            if (entries.length === 0) {
+              breakdownEl.innerHTML = `<div style="font-size:12px;color:var(--text-secondary);text-align:center;padding:6px 0;">当前统计区间暂无生图记录</div>`;
+            } else {
+              breakdownEl.innerHTML = entries
+                .map(([modName, cnt]) => `
+                  <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 10px;border-radius:8px;background:var(--secondary-bg);border:1px solid var(--border-color);font-size:12px;">
+                    <span style="color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${modName}</span>
+                    <span style="color:var(--text-secondary);font-weight:600;flex-shrink:0;">${cnt} 张</span>
+                  </div>
+                `)
+                .join("");
+            }
+          } catch (_) {}
+        };
+
+        document.addEventListener("DOMContentLoaded", () => {
+          const headerEl = document.getElementById("img-gen-stats-header");
+          const bodyEl = document.getElementById("img-gen-stats-body");
+          const arrowEl = document.getElementById("img-gen-collapse-arrow");
+
+          if (headerEl && bodyEl) {
+            headerEl.addEventListener("click", () => {
+              const isHidden = bodyEl.style.display === "none";
+              bodyEl.style.display = isHidden ? "block" : "none";
+              if (arrowEl) {
+                arrowEl.style.transform = isHidden ? "rotate(180deg)" : "rotate(0deg)";
+              }
+              if (isHidden) {
+                window.renderEPhoneImageGenStatsPanel();
+              }
+            });
+          }
+
+          document.querySelectorAll(".img-gen-period-btn").forEach(btn => {
+            btn.addEventListener("click", (e) => {
+              e.stopPropagation();
+              const period = btn.getAttribute("data-period") || "week";
+              currentPeriod = period;
+              document.querySelectorAll(".img-gen-period-btn").forEach(b => {
+                const active = b.getAttribute("data-period") === currentPeriod;
+                b.classList.toggle("active", active);
+                b.style.background = active ? "var(--card-bg)" : "transparent";
+                b.style.color = active ? "var(--text-primary)" : "var(--text-secondary)";
+              });
+              window.renderEPhoneImageGenStatsPanel();
+            });
+          });
+
+          window.renderEPhoneImageGenStatsPanel();
         });
       })();
     </script>
