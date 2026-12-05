@@ -511,7 +511,9 @@ code, pre {
           wroteLocal = Boolean(await window.__ephoneAppLocalWriteText('tavern_store.json', serialized));
         } catch (_) {}
       }
-      await idbSet(TAVERN_STORE_KEY, serialized);
+      if (!wroteLocal) {
+        await idbSet(TAVERN_STORE_KEY, serialized);
+      }
       try {
         localStorage.setItem(TAVERN_STORE_KEY + '_meta', JSON.stringify({ updatedAt: Date.now() }));
       } catch (_) {}
@@ -524,6 +526,32 @@ code, pre {
     } catch (_) {
       return false;
     }
+  };
+
+  function isTavernInternalStorageEnabled() {
+    try {
+      return localStorage.getItem('ephone_tavern_use_internal_storage') !== '0';
+    } catch (_) {
+      return true;
+    }
+  }
+  window.isTavernInternalStorageEnabled = isTavernInternalStorageEnabled;
+
+  window.setTavernInternalStorageMode = async function (useInternal) {
+    const flag = Boolean(useInternal);
+    try {
+      localStorage.setItem('ephone_tavern_use_internal_storage', flag ? '1' : '0');
+    } catch (_) {}
+    const swEl = document.getElementById('local-vault-tavern-internal-switch');
+    if (swEl) swEl.checked = flag;
+    resolvedVaultBlobMap.clear();
+    pendingVaultResolutionSet.clear();
+    hasLoadedTavernStoreOnce = false;
+    await loadTavernStore(true);
+    if (isTavernActive() && typeof renderTavernShell === 'function') {
+      renderTavernShell({ deferHeavyWork: true });
+    }
+    return flag;
   };
 
   function getTermuxBaseUrl() {
@@ -980,11 +1008,7 @@ code, pre {
     const a = getSessionScore(candidateSess);
     const b = getSessionScore(baselineSess);
     if ((a.count > 1) !== (b.count > 1)) {
-      const singleSessMod = a.count <= 1 ? a.lastUserModifiedAt : b.lastUserModifiedAt;
-      const multiSessMod = a.count > 1 ? a.lastUserModifiedAt : b.lastUserModifiedAt;
-      if (!singleSessMod || singleSessMod <= multiSessMod) {
-        return a.count > 1;
-      }
+      return a.count > 1;
     }
     if ((a.lastUserModifiedAt > 0 || b.lastUserModifiedAt > 0) && a.lastUserModifiedAt !== b.lastUserModifiedAt) {
       return a.lastUserModifiedAt > b.lastUserModifiedAt;
@@ -1116,26 +1140,22 @@ code, pre {
       delete copy.activeDrawerId;
       const serialized = JSON.stringify(copy);
 
-      let wroteLocal = false;
-      if (typeof window.__ephoneAppLocalWriteText === 'function') {
+      const useInternal = isTavernInternalStorageEnabled();
+      let wrotePrimary = false;
+
+      if (useInternal && typeof window.__ephoneAppLocalWriteText === 'function') {
         try {
-          wroteLocal = Boolean(await window.__ephoneAppLocalWriteText('tavern_store.json', serialized));
-          if (wroteLocal) {
+          wrotePrimary = Boolean(await window.__ephoneAppLocalWriteText('tavern_store.json', serialized));
+          if (wrotePrimary) {
             hasLoadedFromExternalOrIdb = true;
-            idbSet(TAVERN_STORE_KEY, serialized).catch(() => {});
           }
         } catch (_) {}
       }
 
-      if (!wroteLocal) {
-        await idbSet(TAVERN_STORE_KEY, serialized);
-        hasLoadedFromExternalOrIdb = true;
-      }
-
-      if (localStorage.getItem('ephone_local_vault_enabled') === '1' && window.__ephoneOrigWindowFetch) {
+      if (!useInternal && window.__ephoneOrigWindowFetch) {
         try {
           const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-          const tId = ctrl ? setTimeout(() => ctrl.abort(), 1500) : null;
+          const tId = ctrl ? setTimeout(() => ctrl.abort(), 2500) : null;
           const res = await window.__ephoneOrigWindowFetch(baseUrl + '/tavern_store.json', {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json; charset=utf-8' },
@@ -1144,9 +1164,22 @@ code, pre {
           });
           if (tId) clearTimeout(tId);
           if (res && res.ok) {
+            wrotePrimary = true;
             hasLoadedFromExternalOrIdb = true;
           }
         } catch (_) {}
+      }
+
+      if (!wrotePrimary) {
+        if (typeof window.__ephoneAppLocalWriteText === 'function') {
+          try {
+            wrotePrimary = Boolean(await window.__ephoneAppLocalWriteText('tavern_store.json', serialized));
+          } catch (_) {}
+        }
+        if (!wrotePrimary) {
+          await idbSet(TAVERN_STORE_KEY, serialized);
+        }
+        hasLoadedFromExternalOrIdb = true;
       }
     } catch (err) {
       console.error('保存酒馆状态失败:', err);
@@ -1576,6 +1609,7 @@ code, pre {
     }
     inflightTavernLoadPromise = (async () => {
       try {
+        const useInternal = isTavernInternalStorageEnabled();
         const prevChatsByCardId = Object.assign({}, tavernState.chatsByCardId || {});
         const prevArchivesByCardId = Object.assign({}, tavernState.chatArchivesByCardId || {});
         const prevCardsById = {};
@@ -1585,11 +1619,9 @@ code, pre {
           });
         }
 
-        let bestCandidate = (hasLoadedTavernStoreOnce && !isDefaultStarterOnlyState(tavernState))
+        let bestCandidate = (!forceReload && hasLoadedTavernStoreOnce && !isDefaultStarterOnlyState(tavernState))
           ? Object.assign({}, tavernState)
           : null;
-        let primaryLen = 0;
-        let recoveredFromFallback = false;
 
         const unwrapTavernCandidate = (rawVal) => {
           if (!rawVal) return null;
@@ -1608,130 +1640,21 @@ code, pre {
           }
         };
 
-        const absorbCandidate = (candidateObj, isFallback = false) => {
+        const absorbCandidate = (candidateObj) => {
           if (!candidateObj || typeof candidateObj !== 'object') return false;
           hasLoadedFromExternalOrIdb = true;
           if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
             bestCandidate = candidateObj;
-            if (isFallback && !isDefaultStarterOnlyState(candidateObj)) {
-              recoveredFromFallback = true;
-            }
             return true;
           }
           if (isDefaultStarterOnlyState(candidateObj)) {
             return false;
           }
           bestCandidate = mergeTavernStoreCandidates([bestCandidate, candidateObj]);
-          if (isFallback) {
-            recoveredFromFallback = true;
-          }
           return true;
         };
 
-        const seenRawLengths = new Set();
-        const tryAbsorbRawText = (rawTxt, isFallback) => {
-          if (!rawTxt) return false;
-          if (typeof rawTxt === 'string') {
-            const len = rawTxt.length;
-            if (len <= 2) return false;
-            if (seenRawLengths.has(len) && bestCandidate && !isDefaultStarterOnlyState(bestCandidate)) {
-              return false;
-            }
-            seenRawLengths.add(len);
-          }
-          const parsed = unwrapTavernCandidate(rawTxt);
-          return absorbCandidate(parsed, isFallback);
-        };
-
-        // 1. Check all local APP storage layers (NativeBridge, OPFS, FallbackIDB) deduplicated by raw length
-        try {
-          if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.vaultReadText === 'function') {
-            let nativeTxt = window.EPhoneNativeBridge.vaultReadText('tavern_store.json');
-            if (nativeTxt) {
-              tryAbsorbRawText(nativeTxt, false);
-              nativeTxt = null;
-            }
-          }
-        } catch (_) {}
-
-        try {
-          let opfsTxt = await readDirectOpfsVaultText('tavern_store.json');
-          if (opfsTxt) {
-            tryAbsorbRawText(opfsTxt, Boolean(bestCandidate));
-            opfsTxt = null;
-          }
-        } catch (_) {}
-
-        try {
-          let fbIdbTxt = await readDirectFallbackIdbVaultText('tavern_store.json');
-          if (fbIdbTxt) {
-            tryAbsorbRawText(fbIdbTxt, Boolean(bestCandidate));
-            fbIdbTxt = null;
-          }
-        } catch (_) {}
-
-        // 2. Check EPhoneTavernDB IndexedDB primary key (skips JSON.parse if identical length to already-loaded non-starter store)
-        try {
-          let rawIdb = await idbGet(TAVERN_STORE_KEY);
-          if (rawIdb) {
-            tryAbsorbRawText(rawIdb, !bestCandidate || isDefaultStarterOnlyState(bestCandidate));
-            rawIdb = null;
-          }
-        } catch (_) {}
-
-        // 3. Only if still starter-only or empty, check legacy IDB keys and localStorage
-        if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
-          for (const legacyKey of ['ephone_tavern_store_v2', 'tavern_state_v1', 'tavern_store.json']) {
-            if (bestCandidate && !isDefaultStarterOnlyState(bestCandidate)) break;
-            try {
-              let legacyRaw = await idbGet(legacyKey);
-              if (legacyRaw) {
-                tryAbsorbRawText(legacyRaw, true);
-                legacyRaw = null;
-              }
-            } catch (_) {}
-          }
-
-          if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
-            try {
-              for (const lsKey of [TAVERN_STORE_KEY, 'ephone_tavern_store_v2', 'tavern_state_v1']) {
-                const lsRaw = localStorage.getItem(lsKey);
-                if (lsRaw && tryAbsorbRawText(lsRaw, true)) {
-                  if (!isDefaultStarterOnlyState(bestCandidate)) break;
-                }
-              }
-            } catch (_) {}
-          }
-        }
-
-        // 4. Only if still starter-only, slice ONLY tavernStateBackup out of local backup.json across all APP storage layers
-        if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
-          const backupReaders = [
-            async () => (typeof window.__ephoneAppLocalReadText === 'function' ? await window.__ephoneAppLocalReadText('backup.json') : null),
-            async () => await readDirectOpfsVaultText('backup.json'),
-            async () => await readDirectFallbackIdbVaultText('backup.json')
-          ];
-          const seenBackupLengths = new Set();
-          for (const readBackupFn of backupReaders) {
-            if (bestCandidate && !isDefaultStarterOnlyState(bestCandidate)) break;
-            try {
-              let localBackupTxt = await readBackupFn();
-              if (localBackupTxt && typeof localBackupTxt === 'string' && !seenBackupLengths.has(localBackupTxt.length)) {
-                seenBackupLengths.add(localBackupTxt.length);
-                const tb = extractTavernBackupFromFullBackupText(localBackupTxt);
-                localBackupTxt = null;
-                if (tb && typeof tb === 'object' && !isDefaultStarterOnlyState(tb)) {
-                  absorbCandidate(tb, true);
-                }
-              } else {
-                localBackupTxt = null;
-              }
-            } catch (_) {}
-          }
-        }
-
-        // 5. Only if local APP storage still has no real Tavern cards/chats, probe Termux with a short 900ms connection timeout
-        if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
+        const fetchFromTermuxDirect = async () => {
           const baseUrl = getTermuxBaseUrl();
           const rawFetch = window.__ephoneOrigWindowFetch || window.fetch.bind(window);
           const candidateUrls = Array.from(new Set([
@@ -1743,7 +1666,7 @@ code, pre {
             let bodyTimerId = null;
             try {
               const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-              connTimerId = ctrl ? setTimeout(() => ctrl.abort(), 900) : null;
+              connTimerId = ctrl ? setTimeout(() => ctrl.abort(), 1200) : null;
               const res = await rawFetch(tUrl, {
                 method: 'GET',
                 cache: 'no-store',
@@ -1754,7 +1677,7 @@ code, pre {
                 connTimerId = null;
               }
               if (res && res.ok) {
-                bodyTimerId = ctrl ? setTimeout(() => ctrl.abort(), 15000) : null;
+                bodyTimerId = ctrl ? setTimeout(() => ctrl.abort(), 12000) : null;
                 let text = await res.text();
                 if (bodyTimerId) {
                   clearTimeout(bodyTimerId);
@@ -1763,9 +1686,11 @@ code, pre {
                 if (text && text.trim().startsWith('{')) {
                   const parsed = unwrapTavernCandidate(text);
                   text = null;
-                  if (parsed && typeof parsed === 'object' && !isDefaultStarterOnlyState(parsed)) {
-                    absorbCandidate(parsed, true);
-                    break;
+                  if (parsed && typeof parsed === 'object') {
+                    absorbCandidate(parsed);
+                    if (!isDefaultStarterOnlyState(bestCandidate)) {
+                      return true;
+                    }
                   }
                 }
               }
@@ -1774,24 +1699,89 @@ code, pre {
               if (bodyTimerId) clearTimeout(bodyTimerId);
             }
           }
+          return false;
+        };
+
+        const readFromLocalAppStorageOnce = async () => {
+          if (typeof window.__ephoneAppLocalReadText === 'function') {
+            try {
+              let localTxt = await window.__ephoneAppLocalReadText('tavern_store.json');
+              if (localTxt) {
+                const parsed = unwrapTavernCandidate(localTxt);
+                localTxt = null;
+                if (parsed && typeof parsed === 'object') {
+                  absorbCandidate(parsed);
+                  if (!isDefaultStarterOnlyState(bestCandidate)) {
+                    return true;
+                  }
+                }
+              }
+            } catch (_) {}
+          }
+          return false;
+        };
+
+        if (!useInternal) {
+          // 1. Termux direct mode: read directly from Termux in 1 second
+          await fetchFromTermuxDirect();
+          if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
+            await readFromLocalAppStorageOnce();
+          }
+        } else {
+          // 1. APP internal mode: read tavern_store.json ONCE from APP local storage and stop immediately if found
+          await readFromLocalAppStorageOnce();
+
+          // 2. Only if APP local file is missing or starter-only, check EPhoneTavernDB IndexedDB
+          if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
+            try {
+              let rawIdb = await idbGet(TAVERN_STORE_KEY);
+              if (rawIdb) {
+                const parsedIdb = unwrapTavernCandidate(rawIdb);
+                rawIdb = null;
+                if (parsedIdb) absorbCandidate(parsedIdb);
+              }
+            } catch (_) {}
+          }
+
+          // 3. Only if still starter-only, check legacy IDB keys and localStorage
+          if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
+            for (const legacyKey of ['ephone_tavern_store_v2', 'tavern_state_v1', 'tavern_store.json']) {
+              if (bestCandidate && !isDefaultStarterOnlyState(bestCandidate)) break;
+              try {
+                let legacyRaw = await idbGet(legacyKey);
+                if (legacyRaw) {
+                  const parsedLeg = unwrapTavernCandidate(legacyRaw);
+                  legacyRaw = null;
+                  if (parsedLeg) absorbCandidate(parsedLeg);
+                }
+              } catch (_) {}
+            }
+          }
+
+          // 4. Only if still starter-only, slice tavernStateBackup from local backup.json
+          if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
+            try {
+              if (typeof window.__ephoneAppLocalReadText === 'function') {
+                let localBackupTxt = await window.__ephoneAppLocalReadText('backup.json');
+                if (localBackupTxt) {
+                  const tb = extractTavernBackupFromFullBackupText(localBackupTxt);
+                  localBackupTxt = null;
+                  if (tb && typeof tb === 'object' && !isDefaultStarterOnlyState(tb)) {
+                    absorbCandidate(tb);
+                  }
+                }
+              }
+            } catch (_) {}
+          }
+
+          // 5. Only if still starter-only, probe Termux
+          if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
+            await fetchFromTermuxDirect();
+          }
         }
 
         if (bestCandidate && typeof bestCandidate === 'object') {
           applyLoadedTavernStateToMemory(bestCandidate, prevChatsByCardId, prevArchivesByCardId, prevCardsById);
-
-          if (recoveredFromFallback && !isDefaultStarterOnlyState(tavernState)) {
-            setTimeout(() => {
-              try {
-                const copyToPersist = Object.assign({}, tavernState);
-                delete copyToPersist.activeDrawerId;
-                const serializedMerged = JSON.stringify(copyToPersist);
-                if (typeof window.__ephoneAppLocalWriteText === 'function') {
-                  window.__ephoneAppLocalWriteText('tavern_store.json', serializedMerged).catch(() => {});
-                }
-                idbSet(TAVERN_STORE_KEY, serializedMerged).catch(() => {});
-              } catch (_) {}
-            }, 300);
-          }
         } else {
           ensureCoreCompatibilityPluginsRegistered();
           hasLoadedTavernStoreOnce = true;
@@ -11123,7 +11113,8 @@ code, pre {
       (hasRegexes && card.regexScripts.some(r => String(r.findRegex || '').includes('gourmet_journal')));
     const isMilkTeaCard = String(card.name || '').includes('开家奶茶店') || String(card.name || '').includes('奶茶店');
     const isFrontierCard = String(card.name || '').includes('边境酒馆');
-    if (hasRegexes && (hasHelpers || (!isGourmetCard && !isMilkTeaCard && !isFrontierCard && card._checkedPngEmbeddedAssets))) return;
+    if (card._checkedPngEmbeddedAssets && !isGourmetCard && !isMilkTeaCard && !isFrontierCard) return;
+    if (hasRegexes && hasHelpers) return;
 
     cardBackfillInFlightSet.add(card.id);
     try {
@@ -19695,6 +19686,13 @@ function buildFallbackCodeFromItem(drinkObj) {
       if (resolvedVaultBlobMap.has(str)) {
         return resolvedVaultBlobMap.get(str);
       }
+      if (typeof window.getCachedVaultBlobUrl === 'function') {
+        const cachedUrl = window.getCachedVaultBlobUrl(str);
+        if (cachedUrl && typeof cachedUrl === 'string' && !cachedUrl.startsWith('vault://')) {
+          resolvedVaultBlobMap.set(str, cachedUrl);
+          return cachedUrl;
+        }
+      }
       triggerAsyncVaultResolution(str);
       return isUser ? DEFAULT_USER_AVATAR_SVG : DEFAULT_AVATAR_SVG;
     }
@@ -20199,9 +20197,6 @@ function buildFallbackCodeFromItem(drinkObj) {
     }
     if (typeof window.__bbsSyncOrb === 'function') {
       try { window.__bbsSyncOrb(); } catch (_) {}
-    }
-    if (card && Array.isArray(card.helperScripts) && card.helperScripts.some(s => s && s.enabled !== false && String(s.content || '').includes("not('.last_mes').remove()"))) {
-      chatEl.querySelectorAll('.mes:not(.last_mes)').forEach(el => el.remove());
     }
 
     if (keepTopOnSingleFloor && messages.length <= 1) {
@@ -21923,7 +21918,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       <div class="tavern-section-card">
         <div class="tavern-section-label">编辑当前人设: ${escapeHtmlSimple(activeP.name)}</div>
         <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;">
-          <img src="${resolveSafeAvatarUrl(activeP.avatar, true)}" alt="user" style="width:56px;height:56px;border-radius:50%;object-fit:cover;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.1);flex-shrink:0;" onerror="this.onerror=null;this.src='${resolveAvatarFallbackThumb(activeP.avatar, true)}';" />
+          <img src="${resolveSafeAvatarUrl(activeP.avatar, true)}" ${String(activeP.avatar || '').startsWith('vault://') ? `data-vault-ref="${escapeHtmlSimple(activeP.avatar)}"` : ''} alt="user" style="width:56px;height:56px;border-radius:50%;object-fit:cover;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.1);flex-shrink:0;" onerror="this.onerror=null;this.src='${resolveAvatarFallbackThumb(activeP.avatar, true)}';" />
           <div style="display:flex;flex-direction:column;gap:6px;flex:1;min-width:0;">
             <button type="button" class="tavern-btn small" data-action="trigger-upload-persona-avatar">更换头像并存至Termux本地</button>
             <label class="tavern-check-row">
@@ -21979,7 +21974,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         <div style="max-height:185px;overflow-y:auto;">
           ${cards.map(c => `
             <div class="tavern-list-row" style="${c.id === activeCard.id ? 'border-color:#555;background:#f0f1f6;' : ''}">
-              <img src="${resolveSafeAvatarUrl(c.avatar, false)}" alt="char" style="width:38px;height:38px;border-radius:50%;object-fit:cover;flex-shrink:0;" onerror="this.onerror=null;this.src='${resolveAvatarFallbackThumb(c.avatar, false)}';" />
+              <img src="${resolveSafeAvatarUrl(c.avatar, false)}" ${String(c.avatar || '').startsWith('vault://') ? `data-vault-ref="${escapeHtmlSimple(c.avatar)}"` : ''} alt="char" style="width:38px;height:38px;border-radius:50%;object-fit:cover;flex-shrink:0;" onerror="this.onerror=null;this.src='${resolveAvatarFallbackThumb(c.avatar, false)}';" />
               <div class="tavern-list-row-main" data-action="switch-active-card" data-card-id="${c.id}" style="cursor:pointer;">
                 <div>${escapeHtmlSimple(c.name)} ${c.id === activeCard.id ? '· 当前游玩' : ''}</div>
                 <div class="tavern-list-row-sub">开场白:${1 + (c.alternate_greetings?.length || 0)}个 | 正则:${(c.regexScripts || []).length}条</div>

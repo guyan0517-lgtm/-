@@ -2296,8 +2296,15 @@
                   <button type="button" class="moe-btn-secondary" id="local-vault-backup-btn" style="font-size: 12px; padding: 6px 0;">备份</button>
                   <button type="button" class="moe-btn-secondary" id="local-vault-restore-btn" style="font-size: 12px; padding: 6px 0;">恢复</button>
                 </div>
-                <div class="moe-btn-group" style="margin-top: 6px;">
-                  <button type="button" class="moe-btn-secondary" id="local-vault-tavern-transfer-btn" style="font-size: 12px; padding: 6px 0; width: 100%;">酒馆</button>
+                <div class="moe-btn-group" style="margin-top: 6px; display: flex; align-items: center; gap: 8px;">
+                  <button type="button" class="moe-btn-secondary" id="local-vault-tavern-transfer-btn" style="font-size: 12px; padding: 6px 0; flex: 1;">酒馆</button>
+                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 10px; height: 32px; border-radius: 8px; background: var(--secondary-bg); border: 1px solid var(--border-color); flex: 1; box-sizing: border-box;">
+                    <span id="local-vault-tavern-mode-label" style="font-size: 12px; color: var(--text-primary); font-weight: 600; white-space: nowrap;">内部</span>
+                    <label class="toggle-switch" style="transform: scale(0.88); transform-origin: right center; flex-shrink: 0;">
+                      <input type="checkbox" id="local-vault-tavern-internal-switch" checked />
+                      <span class="slider"></span>
+                    </label>
+                  </div>
                 </div>
                 <div id="local-vault-info-text" style="font-size: 11px; color: var(--text-secondary); text-align: center; line-height: 1.4;">可将头像与生图分离存储至手机本地，释放浏览器运行内存</div>
               </div>
@@ -2605,7 +2612,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v35.6</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v35.7</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -51990,6 +51997,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             }
           }
 
+          let colTitleSearchKeyword = "";
+
           function renderCollectionGrid(forceRebuild) {
             if (forceRebuild === true) {
               colGridDataRevision++;
@@ -52009,7 +52018,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
             const isShared = colScope === "shared";
             const isLex = isLexiconCategory();
-            const isFolderRoot = isLex && colLexiconViewMode === "folder" && !colLexiconActiveFolder;
+            const activeSearchKw = String(colTitleSearchKeyword || "").trim().toLowerCase();
+            const isFolderRoot = isLex && colLexiconViewMode === "folder" && !colLexiconActiveFolder && !activeSearchKw;
 
             if (isFolderRoot) {
               const allLexItems = isShared
@@ -52116,38 +52126,48 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             const isInsideFolder = isLex && colLexiconViewMode === "folder" && Boolean(colLexiconActiveFolder);
             const indexedList = [];
             fullList.forEach((it, realIdx) => {
-              if (!isInsideFolder || getItemLexiconFolderName(it) === colLexiconActiveFolder) {
-                indexedList.push({ item: it, realIdx: realIdx });
+              if (isInsideFolder && getItemLexiconFolderName(it) !== colLexiconActiveFolder) {
+                return;
               }
+              if (activeSearchKw) {
+                const itemTitle = String((it && it.name) || "").trim().toLowerCase();
+                if (!itemTitle.includes(activeSearchKw)) {
+                  return;
+                }
+              }
+              indexedList.push({ item: it, realIdx: realIdx });
             });
 
             const totalItems = indexedList.length;
-            const totalPages = Math.max(1, Math.ceil(totalItems / ITEMS_PER_PAGE));
+            const effectivePerPage = activeSearchKw ? Math.max(ITEMS_PER_PAGE, totalItems || 1) : ITEMS_PER_PAGE;
+            const totalPages = Math.max(1, Math.ceil(totalItems / effectivePerPage));
 
             let curPage = 1;
-            if (isLex) {
-              if (isShared) {
-                if (colLexiconSharedPage > totalPages) colLexiconSharedPage = totalPages;
-                if (colLexiconSharedPage < 1) colLexiconSharedPage = 1;
-                curPage = colLexiconSharedPage;
+            if (!activeSearchKw) {
+              if (isLex) {
+                if (isShared) {
+                  if (colLexiconSharedPage > totalPages) colLexiconSharedPage = totalPages;
+                  if (colLexiconSharedPage < 1) colLexiconSharedPage = 1;
+                  curPage = colLexiconSharedPage;
+                } else {
+                  if (colLexiconLocalPage > totalPages) colLexiconLocalPage = totalPages;
+                  if (colLexiconLocalPage < 1) colLexiconLocalPage = 1;
+                  curPage = colLexiconLocalPage;
+                }
               } else {
-                if (colLexiconLocalPage > totalPages) colLexiconLocalPage = totalPages;
-                if (colLexiconLocalPage < 1) colLexiconLocalPage = 1;
-                curPage = colLexiconLocalPage;
-              }
-            } else {
-              if (isShared) {
-                if (colSharedPage > totalPages) colSharedPage = totalPages;
-                if (colSharedPage < 1) colSharedPage = 1;
-                curPage = colSharedPage;
-              } else {
-                if (colLocalPage > totalPages) colLocalPage = totalPages;
-                if (colLocalPage < 1) colLocalPage = 1;
-                curPage = colLocalPage;
+                if (isShared) {
+                  if (colSharedPage > totalPages) colSharedPage = totalPages;
+                  if (colSharedPage < 1) colSharedPage = 1;
+                  curPage = colSharedPage;
+                } else {
+                  if (colLocalPage > totalPages) colLocalPage = totalPages;
+                  if (colLocalPage < 1) colLocalPage = 1;
+                  curPage = colLocalPage;
+                }
               }
             }
 
-            const contextKey = `items|${colCategory}|${colScope}|${isInsideFolder ? colLexiconActiveFolder : ""}|${colSortSourceIndex}|${totalItems}|${colGridDataRevision}`;
+            const contextKey = `items|${colCategory}|${colScope}|${isInsideFolder ? colLexiconActiveFolder : ""}|${activeSearchKw}|${colSortSourceIndex}|${totalItems}|${colGridDataRevision}`;
             if (colLastGridContextKey !== contextKey) {
               clearMountedCollectionPages(gridEl);
               colLastGridContextKey = contextKey;
@@ -52155,6 +52175,12 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
             applySlidingWindowPagesToGrid(gridEl, curPage, totalPages, (pageNum) => {
               if (indexedList.length === 0) {
+                if (activeSearchKw) {
+                  const emptySearchEl = document.createElement("div");
+                  emptySearchEl.style.cssText = "grid-column: 1 / -1; padding: 36px 12px; text-align: center; font-size: 12px; color: var(--text-secondary); letter-spacing: 0.04em;";
+                  emptySearchEl.textContent = "无对应标题";
+                  return [emptySearchEl];
+                }
                 const emptyCard = buildTraceCardElement(null, 0, 0, true);
                 if (!isShared) {
                   emptyCard.addEventListener("click", () => {
@@ -52163,15 +52189,15 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 }
                 return [emptyCard];
               }
-              const startIdx = (pageNum - 1) * ITEMS_PER_PAGE;
-              const endIdx = startIdx + ITEMS_PER_PAGE;
+              const startIdx = (pageNum - 1) * effectivePerPage;
+              const endIdx = startIdx + effectivePerPage;
               const pageSlice = indexedList.slice(startIdx, endIdx);
               const cards = [];
               pageSlice.forEach((entry, slotIdx) => {
                 const subIdx = startIdx + slotIdx;
                 const cardEl = buildTraceCardElement(entry.item, subIdx, slotIdx, false);
                 cardEl.addEventListener("click", () => {
-                  if (colScope === "local" && colSortSourceIndex !== -1) {
+                  if (!activeSearchKw && colScope === "local" && colSortSourceIndex !== -1) {
                     handleTraceIndexReorderClick(subIdx);
                     return;
                   }
@@ -52185,7 +52211,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             if (scrollContainer) scrollContainer.scrollTop = prevScrollTop;
 
             if (footerEl) {
-              footerEl.style.display = "flex";
+              footerEl.style.display = activeSearchKw ? "none" : "flex";
             }
             colCurrentTotalPages = totalPages;
             if (pageTextEl) {
@@ -53762,82 +53788,33 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             const lex21gResults = document.getElementById("mod-nai-lex-21g-search-results");
             const bm21gResults = document.getElementById("mod-nai-bm-21g-search-results");
 
-            const render21gTitleSearchResults = (rawKeyword, resultsEl) => {
-              if (!resultsEl) return;
-              const kw = String(rawKeyword || "").trim().toLowerCase();
-              resultsEl.innerHTML = "";
-              if (!kw) {
-                resultsEl.classList.remove("is-visible");
-                return;
-              }
-              const isLex = isLexiconCategory();
-              const isShared = colScope === "shared";
-              const primaryCat = isLex ? "lexicon" : "bookmark";
-              const secondaryCat = isLex ? "bookmark" : "lexicon";
-              const primaryList = isShared
-                ? (isLex ? colLexiconSharedList : colSharedList)
-                : loadLocalBookmarksForCategory(primaryCat);
-              const secondaryList = isShared
-                ? (isLex ? colSharedList : colLexiconSharedList)
-                : loadLocalBookmarksForCategory(secondaryCat);
-
-              const matches = [];
-              const collectFromList = (arr, catName) => {
-                if (!Array.isArray(arr)) return;
-                arr.forEach((it, idx) => {
-                  if (!it || typeof it !== "object") return;
-                  const titleStr = String(it.name || "").trim();
-                  if (!titleStr) return;
-                  if (titleStr.toLowerCase().includes(kw)) {
-                    matches.push({ item: it, realIdx: idx, category: catName, title: titleStr });
-                  }
-                });
-              };
-              collectFromList(primaryList, primaryCat);
-              collectFromList(secondaryList, secondaryCat);
-
-              if (matches.length === 0) {
-                const emptyEl = document.createElement("div");
-                emptyEl.className = "mod-nai-21g-search-empty";
-                emptyEl.textContent = "无对应标题";
-                resultsEl.appendChild(emptyEl);
-                resultsEl.classList.add("is-visible");
-                return;
-              }
-
-              matches.forEach((m) => {
-                const rowBtn = document.createElement("button");
-                rowBtn.type = "button";
-                rowBtn.className = "mod-nai-21g-search-item";
-                rowBtn.textContent = m.title;
-                rowBtn.title = m.title;
-                rowBtn.addEventListener("click", (ev) => {
-                  ev.stopPropagation();
-                  resultsEl.classList.remove("is-visible");
-                  if (m.category !== colCategory) {
-                    colCategory = m.category;
-                    updateCollectionHeaderUI();
-                  }
-                  openBookmarkDetailView(m.item, m.realIdx);
-                });
-                resultsEl.appendChild(rowBtn);
-              });
-              resultsEl.classList.add("is-visible");
+            const apply21gDirectGridFilter = (rawKeyword) => {
+              const nextKw = String(rawKeyword || "").trim();
+              if (lex21gResults) lex21gResults.classList.remove("is-visible");
+              if (bm21gResults) bm21gResults.classList.remove("is-visible");
+              if (colTitleSearchKeyword === nextKw) return;
+              colTitleSearchKeyword = nextKw;
+              switchCollectionSubView("grid");
+              renderCollectionGrid(true);
             };
 
             const toggle21gSearchBox = (boxEl, inputEl, resultsEl) => {
               if (!boxEl || !inputEl) return;
               const willOpen = !boxEl.classList.contains("is-open");
               boxEl.classList.toggle("is-open", willOpen);
+              if (resultsEl) resultsEl.classList.remove("is-visible");
               if (willOpen) {
-                render21gTitleSearchResults(inputEl.value, resultsEl);
+                apply21gDirectGridFilter(inputEl.value);
                 requestAnimationFrame(() => {
                   try {
                     inputEl.focus();
                   } catch (_) {}
                 });
-              } else if (resultsEl) {
-                resultsEl.classList.remove("is-visible");
+              } else {
+                inputEl.value = "";
+                if (lex21gInput) lex21gInput.value = "";
+                if (bm21gInput) bm21gInput.value = "";
+                apply21gDirectGridFilter("");
               }
             };
 
@@ -53865,25 +53842,14 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               { box: lex21gBox, inp: lex21gInput, res: lex21gResults, otherInp: bm21gInput },
               { box: bm21gBox, inp: bm21gInput, res: bm21gResults, otherInp: lex21gInput }
             ].forEach((cfg) => {
-              if (!cfg.inp || !cfg.res) return;
+              if (!cfg.inp) return;
               cfg.inp.addEventListener("click", (e) => {
                 e.stopPropagation();
-                render21gTitleSearchResults(cfg.inp.value, cfg.res);
               });
               cfg.inp.addEventListener("input", () => {
                 if (cfg.otherInp) cfg.otherInp.value = cfg.inp.value;
-                render21gTitleSearchResults(cfg.inp.value, cfg.res);
+                apply21gDirectGridFilter(cfg.inp.value);
               });
-            });
-
-            document.addEventListener("click", (e) => {
-              const t = e.target;
-              if (lex21gBox && lex21gResults && !lex21gBox.contains(t) && t !== lex21gChip && (!lexKeylineBox || !lexKeylineBox.contains(t))) {
-                lex21gResults.classList.remove("is-visible");
-              }
-              if (bm21gBox && bm21gResults && !bm21gBox.contains(t) && t !== bm21gChip) {
-                bm21gResults.classList.remove("is-visible");
-              }
             });
 
             if (folderEditBtn) {
@@ -116848,6 +116814,12 @@ ${specificRules}`;
                   } else {
                     const bytes = await extractRequestBodyBytes(init);
                     await appLocalWriteBytes(relPath, bytes);
+                    if (relPath.startsWith("media/") && window.__ephoneLocalMediaStemMap instanceof Map) {
+                      const bName = relPath.slice("media/".length);
+                      const bStem = bName.replace(/\.[a-zA-Z0-9]+$/, "");
+                      window.__ephoneLocalMediaStemMap.set(bName, relPath);
+                      window.__ephoneLocalMediaStemMap.set(bStem, relPath);
+                    }
                   }
                   return new Response(JSON.stringify({ ok: true }), {
                     status: 200,
@@ -116865,7 +116837,10 @@ ${specificRules}`;
                     const isLocalTavernStarterOnly = (relPath === "tavern_store.json" && txt && txt.includes('"card_default_starter"') && !txt.includes('"worldBooks":[{') && (txt.match(/"id"\s*:\s*"card_/g) || []).length <= 1);
                     if ((txt === null || isLocalTavernStarterOnly) && !_appDeletedVaultRelPaths.has(relPath)) {
                       try {
-                        const tr = await origWindowFetch(urlObj.toString(), { method: "GET" });
+                        const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+                        const tId = ctrl ? setTimeout(() => ctrl.abort(), 600) : null;
+                        const tr = await origWindowFetch(urlObj.toString(), { method: "GET", signal: ctrl ? ctrl.signal : undefined });
+                        if (tId) clearTimeout(tId);
                         if (tr && tr.ok) {
                           const termuxTxt = await tr.text();
                           if (termuxTxt && termuxTxt.trim().startsWith("{")) {
@@ -116885,38 +116860,88 @@ ${specificRules}`;
                       headers: { "Content-Type": "application/json; charset=utf-8" }
                     });
                   } else {
-                    let bytes = await appLocalReadBytes(relPath);
-                    if (!bytes && relPath.startsWith("media/")) {
-                      const stem = relPath.replace(/\.[a-zA-Z0-9]+$/, "");
-                      const tryExts = [".epdat", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".mp3", ".wav", ".ogg", ".ttf"];
-                      for (const ext of tryExts) {
-                        if (_appDeletedVaultRelPaths.has(stem + ext)) continue;
-                        bytes = await appLocalReadBytes(stem + ext);
-                        if (bytes) break;
-                      }
-                    }
-                    if (!bytes && !_appDeletedVaultRelPaths.has(relPath)) {
-                      const bareName = relPath.replace(/^media\//, "");
-                      const bareStem = bareName.replace(/\.[a-zA-Z0-9]+$/, "");
-                      const termuxTryUrls = [
-                        urlObj.toString(),
-                        "http://127.0.0.1:8765/media/" + encodeURIComponent(bareName),
-                        "http://127.0.0.1:8765/media/" + encodeURIComponent(bareStem + ".epdat"),
-                        "http://127.0.0.1:8765/" + encodeURIComponent(bareName),
-                        "http://127.0.0.1:8765/files/" + encodeURIComponent(bareName)
-                      ];
-                      for (const tUrl of termuxTryUrls) {
+                    if (!window.__ephoneLocalMediaStemMapPromise) {
+                      window.__ephoneLocalMediaStemMapPromise = (async () => {
+                        const map = new Map();
                         try {
-                          const tr = await origWindowFetch(tUrl, { method: "GET" });
-                          if (tr && tr.ok) {
-                            const ab = await tr.arrayBuffer();
-                            if (ab && ab.byteLength > 0) {
-                              bytes = new Uint8Array(ab);
-                              await appLocalWriteBytes(relPath, bytes);
-                              break;
+                          const files = await appLocalListFiles("media");
+                          if (Array.isArray(files)) {
+                            for (const f of files) {
+                              const name = String(f || "").replace(/^media\//, "");
+                              if (!name) continue;
+                              const full = "media/" + name;
+                              const stem = name.replace(/\.[a-zA-Z0-9]+$/, "");
+                              map.set(name, full);
+                              if (!map.has(stem) || name.endsWith(".epdat")) {
+                                map.set(stem, full);
+                              }
                             }
                           }
                         } catch (_) {}
+                        window.__ephoneLocalMediaStemMap = map;
+                        return map;
+                      })();
+                    }
+                    const mediaStemMap = window.__ephoneLocalMediaStemMap || await window.__ephoneLocalMediaStemMapPromise;
+                    const bareName = relPath.replace(/^media\//, "");
+                    const bareStem = bareName.replace(/\.[a-zA-Z0-9]+$/, "");
+                    const mappedRelPath = (relPath.startsWith("media/") && mediaStemMap)
+                      ? (mediaStemMap.get(bareName) || mediaStemMap.get(bareStem) || null)
+                      : relPath;
+
+                    let bytes = null;
+                    if (mappedRelPath && !_appDeletedVaultRelPaths.has(mappedRelPath)) {
+                      bytes = await appLocalReadBytes(mappedRelPath);
+                    }
+                    if (!bytes && mappedRelPath !== relPath && !_appDeletedVaultRelPaths.has(relPath)) {
+                      bytes = await appLocalReadBytes(relPath);
+                    }
+                    if (!bytes && relPath.startsWith("media/") && (!mediaStemMap || mediaStemMap.size === 0)) {
+                      const stemPath = "media/" + bareStem + ".epdat";
+                      if (stemPath !== relPath && !_appDeletedVaultRelPaths.has(stemPath)) {
+                        bytes = await appLocalReadBytes(stemPath);
+                      }
+                    }
+
+                    if (!bytes && !_appDeletedVaultRelPaths.has(relPath)) {
+                      const nowTs = Date.now();
+                      if (typeof window.__ephoneExtTermuxAliveAt !== "number" || nowTs - window.__ephoneExtTermuxAliveAt > 12000) {
+                        window.__ephoneExtTermuxAliveAt = nowTs;
+                        try {
+                          const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+                          const tId = ctrl ? setTimeout(() => ctrl.abort(), 350) : null;
+                          const pingRes = await origWindowFetch("http://127.0.0.1:8765/ping", { method: "GET", signal: ctrl ? ctrl.signal : undefined });
+                          if (tId) clearTimeout(tId);
+                          window.__ephoneExtTermuxAlive = Boolean(pingRes && (pingRes.ok || pingRes.status < 500));
+                        } catch (_) {
+                          window.__ephoneExtTermuxAlive = false;
+                        }
+                      }
+                      if (window.__ephoneExtTermuxAlive) {
+                        const termuxTryUrls = [
+                          "http://127.0.0.1:8765/media/" + encodeURIComponent(bareStem + ".epdat"),
+                          "http://127.0.0.1:8765/media/" + encodeURIComponent(bareName)
+                        ];
+                        for (const tUrl of termuxTryUrls) {
+                          try {
+                            const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+                            const tId = ctrl ? setTimeout(() => ctrl.abort(), 1200) : null;
+                            const tr = await origWindowFetch(tUrl, { method: "GET", signal: ctrl ? ctrl.signal : undefined });
+                            if (tId) clearTimeout(tId);
+                            if (tr && tr.ok) {
+                              const ab = await tr.arrayBuffer();
+                              if (ab && ab.byteLength > 0) {
+                                bytes = new Uint8Array(ab);
+                                await appLocalWriteBytes(relPath, bytes);
+                                if (mediaStemMap) {
+                                  mediaStemMap.set(bareName, relPath);
+                                  mediaStemMap.set(bareStem, relPath);
+                                }
+                                break;
+                              }
+                            }
+                          } catch (_) {}
+                        }
                       }
                     }
                     if (!bytes) {
@@ -143048,9 +143073,33 @@ ${specificRules}`;
             const offloadBtn = document.getElementById("local-vault-offload-btn");
             const transferBtn = document.getElementById("local-vault-transfer-btn");
             const tavernTransferBtn = document.getElementById("local-vault-tavern-transfer-btn");
+            const tavernInternalSw = document.getElementById("local-vault-tavern-internal-switch");
+            const tavernModeLbl = document.getElementById("local-vault-tavern-mode-label");
             const hideBtn = document.getElementById("local-vault-hide-btn");
             const backupBtn = document.getElementById("local-vault-backup-btn");
             const restoreBtn = document.getElementById("local-vault-restore-btn");
+
+            const syncTavernInternalSwitchUI = () => {
+              const useInternal = localStorage.getItem("ephone_tavern_use_internal_storage") !== "0";
+              if (tavernInternalSw) tavernInternalSw.checked = useInternal;
+              if (tavernModeLbl) tavernModeLbl.textContent = "内部";
+            };
+            syncTavernInternalSwitchUI();
+            if (tavernInternalSw) {
+              tavernInternalSw.addEventListener("change", async () => {
+                const nextInternal = Boolean(tavernInternalSw.checked);
+                if (typeof window.setTavernInternalStorageMode === "function") {
+                  await window.setTavernInternalStorageMode(nextInternal);
+                } else {
+                  localStorage.setItem("ephone_tavern_use_internal_storage", nextInternal ? "1" : "0");
+                }
+                syncTavernInternalSwitchUI();
+                const tipText = nextInternal
+                  ? "酒馆已切换为软件内部存储读取模式"
+                  : "酒馆已切换为 Termux 直连秒启动模式";
+                setVaultInfoText(tipText);
+              });
+            }
 
             if (modeSel) {
               modeSel.value = normalizeVaultMode(cfg.mode);
@@ -143366,22 +143415,37 @@ ${specificRules}`;
                   if (refList.length > 0 && typeof window.__ephoneAppLocalReadBytes === "function" && typeof window.__ephoneAppLocalWriteBytes === "function") {
                     for (let i = 0; i < refList.length; i++) {
                       const fileName = refList[i];
-                      const relPath = fileName.startsWith("media/") ? fileName : ("media/" + fileName);
+                      const bareName = fileName.replace(/^media\//, "");
+                      const bareStem = bareName.replace(/\.[a-zA-Z0-9]+$/, "");
+                      const relPath = "media/" + bareName;
                       setVaultInfoText("正在转存酒馆专属图片: " + (i + 1) + " / " + refList.length + " 张...");
                       let localBytes = await window.__ephoneAppLocalReadBytes(relPath);
+                      let foundRelPath = relPath;
                       if (!localBytes) {
-                        const stem = relPath.replace(/\.[a-zA-Z0-9]+$/, "");
+                        const stem = "media/" + bareStem;
                         for (const ext of [".epdat", ".png", ".jpg", ".jpeg", ".webp", ".gif"]) {
                           localBytes = await window.__ephoneAppLocalReadBytes(stem + ext);
-                          if (localBytes) break;
+                          if (localBytes) {
+                            foundRelPath = stem + ext;
+                            break;
+                          }
                         }
                       }
                       if (localBytes && localBytes.byteLength > 0) {
                         existingTavernMedia++;
+                        if (window.__ephoneLocalMediaStemMap instanceof Map) {
+                          window.__ephoneLocalMediaStemMap.set(bareName, foundRelPath);
+                          window.__ephoneLocalMediaStemMap.set(bareStem, foundRelPath);
+                        }
+                        try {
+                          const cleanB = unwrapVaultBinary(localBytes);
+                          if (cleanB && cleanB.byteLength > 0) {
+                            const mime = getMimeFromVaultFileName(bareName);
+                            setVaultBlobCache(bareName, URL.createObjectURL(new Blob([cleanB], { type: mime })));
+                          }
+                        } catch (_) {}
                         continue;
                       }
-                      const bareName = fileName.replace(/^media\//, "");
-                      const bareStem = bareName.replace(/\.[a-zA-Z0-9]+$/, "");
                       const tryUrls = [
                         baseUrl + "/media/" + encodeURIComponent(bareName),
                         baseUrl + "/media/" + encodeURIComponent(bareStem + ".epdat"),
@@ -143398,6 +143462,17 @@ ${specificRules}`;
                               const bytes = new Uint8Array(ab);
                               if (bytes[0] !== 123 && bytes[0] !== 60) {
                                 await window.__ephoneAppLocalWriteBytes(relPath, bytes);
+                                if (window.__ephoneLocalMediaStemMap instanceof Map) {
+                                  window.__ephoneLocalMediaStemMap.set(bareName, relPath);
+                                  window.__ephoneLocalMediaStemMap.set(bareStem, relPath);
+                                }
+                                try {
+                                  const cleanB = unwrapVaultBinary(bytes);
+                                  if (cleanB && cleanB.byteLength > 0) {
+                                    const mime = getMimeFromVaultFileName(bareName);
+                                    setVaultBlobCache(bareName, URL.createObjectURL(new Blob([cleanB], { type: mime })));
+                                  }
+                                } catch (_) {}
                                 copiedTavernMedia++;
                                 break;
                               }
@@ -143410,6 +143485,8 @@ ${specificRules}`;
 
                   // 6. 写入并立即刷新酒馆界面
                   setVaultInfoText("正在写入并刷新酒馆角色卡与对话楼层...");
+                  localStorage.setItem("ephone_tavern_use_internal_storage", "1");
+                  syncTavernInternalSwitchUI();
                   if (typeof window.restoreTavernStateFromFullBackup === "function") {
                     await window.restoreTavernStateFromFullBackup(mergedTavern, true);
                   }
