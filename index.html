@@ -2612,7 +2612,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v36.4</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v36.5</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -39663,14 +39663,52 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           textImageModeContent.classList.remove("active");
         }
 
+        function getCleanHomeElementSrc(id, fallbackKey = "") {
+          const el = document.getElementById(id);
+          const widgetFallback =
+            (fallbackKey && state?.globalSettings?.[fallbackKey]) ||
+            state?.globalSettings?.widgetData?.[id] ||
+            (id === "profile-avatar-frame" ? state?.globalSettings?.homeAvatarFrame : "") ||
+            "";
+          if (el) {
+            const vaultAttr = el.getAttribute("data-vault-ref");
+            if (vaultAttr && vaultAttr.startsWith("vault://")) {
+              return vaultAttr;
+            }
+            const rawAttrSrc = (el.getAttribute("src") || "").trim();
+            if (rawAttrSrc) {
+              if (
+                rawAttrSrc.startsWith("blob:") &&
+                window.blobUrlToVaultRefMap &&
+                window.blobUrlToVaultRefMap.has(rawAttrSrc)
+              ) {
+                return window.blobUrlToVaultRefMap.get(rawAttrSrc);
+              }
+              if (
+                !rawAttrSrc.startsWith("data:image/gif;base64,R0lGODlhAQAB") &&
+                !rawAttrSrc.startsWith("blob:")
+              ) {
+                return rawAttrSrc;
+              }
+            }
+          }
+          if (
+            typeof widgetFallback === "string" &&
+            widgetFallback &&
+            !widgetFallback.startsWith("data:image/gif;base64,R0lGODlhAQAB") &&
+            !widgetFallback.startsWith("blob:")
+          ) {
+            return widgetFallback;
+          }
+          return "";
+        }
+        window.getCleanHomeElementSrc = getCleanHomeElementSrc;
+
         function collectHomeScreenStateForBackup() {
           return {
-            "profile-banner-img":
-              document.getElementById("profile-banner-img")?.src || "",
-            "profile-avatar-img":
-              document.getElementById("profile-avatar-img")?.src || "",
-            homeAvatarFrame:
-              document.getElementById("profile-avatar-frame")?.src || "",
+            "profile-banner-img": getCleanHomeElementSrc("profile-banner-img"),
+            "profile-avatar-img": getCleanHomeElementSrc("profile-avatar-img"),
+            homeAvatarFrame: getCleanHomeElementSrc("profile-avatar-frame", "homeAvatarFrame"),
             "profile-username":
               document.getElementById("profile-username")?.textContent ||
               "你的昵称",
@@ -39685,21 +39723,18 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             "widget-bubble-1":
               document.getElementById("widget-bubble-1")?.textContent ||
               "点击编辑文字",
-            "widget-image-1":
-              document.getElementById("widget-image-1")?.src || "",
+            "widget-image-1": getCleanHomeElementSrc("widget-image-1"),
             "widget-subtext-1":
               document.getElementById("widget-subtext-1")?.textContent ||
               "点击编辑文字",
             "widget-bubble-2":
               document.getElementById("widget-bubble-2")?.textContent ||
               "点击编辑文字",
-            "widget-image-2":
-              document.getElementById("widget-image-2")?.src || "",
+            "widget-image-2": getCleanHomeElementSrc("widget-image-2"),
             "widget-subtext-2":
               document.getElementById("widget-subtext-2")?.textContent ||
               "点击编辑文字",
-            "widget-image-3":
-              document.getElementById("widget-image-3")?.src || "",
+            "widget-image-3": getCleanHomeElementSrc("widget-image-3"),
             "second-page-bubble":
               document.getElementById("second-page-bubble")?.textContent ||
               "点击编辑文字",
@@ -39709,18 +39744,15 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             "circular-bubble":
               document.getElementById("circular-bubble")?.textContent ||
               "文字",
-            "music-rect-img":
-              document.getElementById("music-rect-img")?.src || "",
-            "music-record-img":
-              document.getElementById("music-record-img")?.src || "",
+            "music-rect-img": getCleanHomeElementSrc("music-rect-img"),
+            "music-record-img": getCleanHomeElementSrc("music-record-img"),
             "music-text-line":
               document.getElementById("music-text-line")?.textContent ||
               "点击编辑歌名",
             "widget-month-display":
               document.getElementById("widget-month-display")?.textContent ||
               "12",
-            "new-widget-avatar":
-              document.getElementById("new-widget-avatar")?.src || "",
+            "new-widget-avatar": getCleanHomeElementSrc("new-widget-avatar"),
             "new-widget-text-1":
               document.getElementById("new-widget-text-1")?.textContent ||
               "可编辑文字",
@@ -41039,6 +41071,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     if (
                       k === "ephone_local_vault_config" ||
                       k === "ephone_local_vault_config_v1" ||
+                      k === "ephone_app_use_direct_local_vault" ||
+                      k === "ephone_tavern_use_internal_storage" ||
                       k === "tavern_state_v2" ||
                       k === "tavern_state_v1" ||
                       k === "tukey_peer_friends_backup"
@@ -41167,51 +41201,104 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               }
             } catch (_) {}
 
-            // 导入主屏幕样式时，严格优先保留 globalSettings 中已有的内嵌 data:image 数据，防止被去重后的 vault:// 覆盖
+            // 导入主屏幕样式时，严格优先保留 globalSettings 中已有的有效内嵌 data:image 或 vault:// 引用，防止被透明占位符、临时 blob: 或默认壁纸图标覆盖
             if (data.homeScreenState) {
               const settings = (await db.globalSettings.get("main")) || {
                 id: "main",
               };
-              const mergePreferDataUrlDeep = (existingVal, incomingVal) => {
-                if (
-                  typeof existingVal === "string" &&
-                  existingVal.startsWith("data:") &&
-                  typeof incomingVal === "string" &&
-                  (incomingVal.startsWith("vault://") || incomingVal.startsWith("blob:") || !incomingVal)
-                ) {
-                  return existingVal;
+              const isBrokenOrPlaceholderMedia = (v, keyHint = "") => {
+                if (typeof v !== "string") return true;
+                const s = v.trim();
+                if (!s) return true;
+                if (s.startsWith("data:image/gif;base64,R0lGODlhAQAB")) return true;
+                if (s.startsWith("blob:")) {
+                  return !(window.blobUrlToVaultRefMap && window.blobUrlToVaultRefMap.has(s));
                 }
                 if (
-                  existingVal &&
-                  typeof existingVal === "object" &&
-                  incomingVal &&
-                  typeof incomingVal === "object" &&
-                  !Array.isArray(existingVal) &&
-                  !Array.isArray(incomingVal)
+                  (s.startsWith("http://localhost") || s.startsWith("http://127.0.0.1") || s.startsWith("capacitor://") || s.startsWith("file://")) &&
+                  (s.endsWith("/index.html") || s.endsWith("/"))
                 ) {
-                  const out = { ...existingVal, ...incomingVal };
-                  for (const k of Object.keys(existingVal)) {
-                    out[k] = mergePreferDataUrlDeep(existingVal[k], incomingVal[k]);
+                  return true;
+                }
+                if (
+                  (keyHint === "wallpaper" || keyHint === "lockscreenWallpaper") &&
+                  s.startsWith("linear-gradient(")
+                ) {
+                  return true;
+                }
+                if (
+                  typeof DEFAULT_APP_ICONS === "object" &&
+                  DEFAULT_APP_ICONS &&
+                  keyHint &&
+                  DEFAULT_APP_ICONS[keyHint] === s
+                ) {
+                  return true;
+                }
+                return false;
+              };
+              const normalizeMediaStr = (v) => {
+                if (typeof v === "string" && v.startsWith("blob:") && window.blobUrlToVaultRefMap && window.blobUrlToVaultRefMap.has(v)) {
+                  return window.blobUrlToVaultRefMap.get(v);
+                }
+                return v;
+              };
+              const mergePreferDataUrlDeep = (existingVal, incomingVal, keyHint = "") => {
+                const exNorm = normalizeMediaStr(existingVal);
+                const inNorm = normalizeMediaStr(incomingVal);
+                if (
+                  exNorm &&
+                  typeof exNorm === "object" &&
+                  inNorm &&
+                  typeof inNorm === "object" &&
+                  !Array.isArray(exNorm) &&
+                  !Array.isArray(inNorm)
+                ) {
+                  const out = { ...exNorm, ...inNorm };
+                  const allKeys = new Set([...Object.keys(exNorm), ...Object.keys(inNorm)]);
+                  for (const k of allKeys) {
+                    out[k] = mergePreferDataUrlDeep(exNorm[k], inNorm[k], k);
                   }
                   return out;
                 }
-                return incomingVal !== undefined ? incomingVal : existingVal;
+                if (typeof exNorm === "string" && !isBrokenOrPlaceholderMedia(exNorm, keyHint)) {
+                  if (isBrokenOrPlaceholderMedia(inNorm, keyHint)) {
+                    return exNorm;
+                  }
+                  if (exNorm.startsWith("data:image/") && typeof inNorm === "string" && !inNorm.startsWith("data:image/")) {
+                    return exNorm;
+                  }
+                }
+                if (typeof inNorm === "string" && isBrokenOrPlaceholderMedia(inNorm, keyHint)) {
+                  if (typeof exNorm === "string" && exNorm.trim() && !exNorm.startsWith("data:image/gif;base64,R0lGODlhAQAB") && !exNorm.startsWith("blob:")) {
+                    return exNorm;
+                  }
+                  if (inNorm.startsWith("data:image/gif;base64,R0lGODlhAQAB") || inNorm.startsWith("blob:")) {
+                    return "";
+                  }
+                }
+                return inNorm !== undefined ? inNorm : exNorm;
               };
-              settings.widgetData = mergePreferDataUrlDeep(settings.widgetData || {}, data.homeScreenState);
+              settings.widgetData = mergePreferDataUrlDeep(settings.widgetData || {}, data.homeScreenState, "widgetData");
               if (data.homeScreenState.wallpaper) {
-                settings.wallpaper = mergePreferDataUrlDeep(settings.wallpaper, data.homeScreenState.wallpaper);
+                settings.wallpaper = mergePreferDataUrlDeep(settings.wallpaper, data.homeScreenState.wallpaper, "wallpaper");
               }
               if (data.homeScreenState.lockscreenWallpaper) {
                 settings.lockscreenWallpaper = mergePreferDataUrlDeep(
                   settings.lockscreenWallpaper,
-                  data.homeScreenState.lockscreenWallpaper
+                  data.homeScreenState.lockscreenWallpaper,
+                  "lockscreenWallpaper"
                 );
               }
               if (data.homeScreenState.appIcons) {
-                settings.appIcons = mergePreferDataUrlDeep(settings.appIcons || {}, data.homeScreenState.appIcons);
+                settings.appIcons = mergePreferDataUrlDeep(settings.appIcons || {}, data.homeScreenState.appIcons, "appIcons");
               }
               if (data.homeScreenState.appLabels) {
-                settings.appLabels = data.homeScreenState.appLabels;
+                settings.appLabels = { ...(settings.appLabels || {}), ...data.homeScreenState.appLabels };
+              }
+              if (settings.widgetData && settings.widgetData.homeAvatarFrame && !settings.homeAvatarFrame) {
+                settings.homeAvatarFrame = settings.widgetData.homeAvatarFrame;
+              } else if (settings.homeAvatarFrame && settings.widgetData && !settings.widgetData.homeAvatarFrame) {
+                settings.widgetData.homeAvatarFrame = settings.homeAvatarFrame;
               }
               await db.globalSettings.put(settings);
               console.log("已成功导入主屏幕样式数据。");
@@ -41232,10 +41319,10 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               }
             }
 
-            // 2. 再将导入前已有的非初始最新进度及 Termux 本地最新数据智能合并进来，同时严格保护刚恢复的有效图片不被失效引用覆盖
+            // 2. 再将导入前已有的非初始最新进度及 Termux 本地最新数据智能合并进来，同时严格保护刚恢复的有效图片与主屏幕设置不被旧记录覆盖
             if (typeof window.mergeNewerSnapshotAndTermuxIntoDb === "function") {
               try {
-                await window.mergeNewerSnapshotAndTermuxIntoDb(preImportSnapshot);
+                await window.mergeNewerSnapshotAndTermuxIntoDb(preImportSnapshot, true);
               } catch (mergeErr) {
                 console.warn("智能合并本地最新进度时出现非致命警告:", mergeErr);
               }
@@ -41243,8 +41330,16 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
             try {
               const finalGlobalSettings = await db.globalSettings.get("main");
-              if (finalGlobalSettings && typeof finalGlobalSettings.fontUrl === "string" && typeof applyCustomFont === "function") {
-                applyCustomFont(finalGlobalSettings.fontUrl, false);
+              if (finalGlobalSettings) {
+                if (typeof state !== "undefined" && state) {
+                  state.globalSettings = finalGlobalSettings;
+                }
+                if (typeof window.syncSingleRecordToTermuxIncrementally === "function") {
+                  await window.syncSingleRecordToTermuxIncrementally("globalSettings", finalGlobalSettings);
+                }
+                if (typeof finalGlobalSettings.fontUrl === "string" && typeof applyCustomFont === "function") {
+                  applyCustomFont(finalGlobalSettings.fontUrl, false);
+                }
               }
               if (typeof loadNovelAISettings === "function") {
                 loadNovelAISettings();
@@ -45168,7 +45263,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             }
           }
 
-          async function offloadSingleNaiImageToTermux(imgUrl) {
+          async function offloadSingleNaiImageToTermux(imgUrl, skipTranscode = false) {
             if (!imgUrl || typeof imgUrl !== "string") return "";
             const trimmed = imgUrl.trim();
             if (!trimmed) return "";
@@ -45178,8 +45273,10 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             }
             if (trimmed.startsWith("data:image/") && typeof window.saveStickerToLocalVault === "function") {
               try {
-                const webpDataUrl = await convertInlineImageToHighQualityWebp(trimmed);
-                const vaultRef = await window.saveStickerToLocalVault(webpDataUrl, false);
+                const payloadDataUrl = skipTranscode
+                  ? trimmed
+                  : await convertInlineImageToHighQualityWebp(trimmed);
+                const vaultRef = await window.saveStickerToLocalVault(payloadDataUrl, false);
                 if (vaultRef && typeof vaultRef === "string" && vaultRef.startsWith("vault://")) {
                   return vaultRef;
                 }
@@ -45188,7 +45285,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             return trimmed;
           }
 
-          async function offloadBookmarkListImagesToTermux(list) {
+          async function offloadBookmarkListImagesToTermux(list, skipTranscode = false) {
             if (!Array.isArray(list)) return [];
             for (let i = 0; i < list.length; i++) {
               const item = list[i];
@@ -45209,7 +45306,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               if (rawImgs.length > 0) {
                 const nextImgs = [];
                 for (let j = 0; j < rawImgs.length; j++) {
-                  const ref = await offloadSingleNaiImageToTermux(rawImgs[j]);
+                  const ref = await offloadSingleNaiImageToTermux(rawImgs[j], skipTranscode);
                   if (ref) nextImgs.push(ref);
                 }
                 item.images = nextImgs;
@@ -45222,13 +45319,13 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             return list;
           }
 
-          async function offloadFolderListCoversToTermux(folders) {
+          async function offloadFolderListCoversToTermux(folders, skipTranscode = false) {
             if (!Array.isArray(folders)) return [];
             for (let i = 0; i < folders.length; i++) {
               const f = folders[i];
               if (!f || typeof f !== "object") continue;
               if (f.coverImage && typeof f.coverImage === "string" && (f.coverImage.startsWith("data:image/") || f.coverImage.startsWith("blob:"))) {
-                const ref = await offloadSingleNaiImageToTermux(f.coverImage);
+                const ref = await offloadSingleNaiImageToTermux(f.coverImage, skipTranscode);
                 if (ref) f.coverImage = ref;
               }
             }
@@ -45526,11 +45623,11 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           }
 
           let _naiTermuxPersistDebounceTimer = null;
-          function persistNaiStoreToTermux(useKeepAlive = false) {
-            if (useKeepAlive && _termuxNaiStoreLoadedOnce) {
+          function persistNaiStoreToTermux(useKeepAlive = false, immediate = false) {
+            if ((useKeepAlive || immediate) && _termuxNaiStoreLoadedOnce) {
               syncLightweightNaiMetadataBackup(true);
             }
-            const enqueuePersistTask = () => {
+            const enqueuePersistTask = (fastOffload = false) => {
               _termuxNaiWriteQueue = _termuxNaiWriteQueue.then(async () => {
                 const baseUrl = getNaiTermuxBaseUrl();
                 let existingRemote = null;
@@ -45611,19 +45708,19 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   : (existingRemote && existingRemote.panelState ? existingRemote.panelState : loadPanelState());
 
                 if (Array.isArray(outBookmarks) && outBookmarks.length > 0) {
-                  await offloadBookmarkListImagesToTermux(outBookmarks);
+                  await offloadBookmarkListImagesToTermux(outBookmarks, fastOffload);
                 }
                 if (Array.isArray(outLexicon) && outLexicon.length > 0) {
-                  await offloadBookmarkListImagesToTermux(outLexicon);
+                  await offloadBookmarkListImagesToTermux(outLexicon, fastOffload);
                 }
                 if (Array.isArray(outFolders) && outFolders.length > 0) {
-                  await offloadFolderListCoversToTermux(outFolders);
+                  await offloadFolderListCoversToTermux(outFolders, fastOffload);
                 }
                 if (outPanelState && Array.isArray(outPanelState.watermarkGallery) && outPanelState.watermarkGallery.length > 0) {
-                  await offloadBookmarkListImagesToTermux(outPanelState.watermarkGallery);
+                  await offloadBookmarkListImagesToTermux(outPanelState.watermarkGallery, fastOffload);
                 }
                 if (outPanelState && typeof outPanelState.watermarkPreviewBg === "string" && outPanelState.watermarkPreviewBg.startsWith("data:image/")) {
-                  const bgRef = await offloadSingleNaiImageToTermux(outPanelState.watermarkPreviewBg);
+                  const bgRef = await offloadSingleNaiImageToTermux(outPanelState.watermarkPreviewBg, fastOffload);
                   if (bgRef) outPanelState.watermarkPreviewBg = bgRef;
                 }
 
@@ -45667,24 +45764,24 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 if (savedToTermux) {
                   _termuxNaiStoreLoadedOnce = true;
                 }
-                syncLightweightNaiMetadataBackup(useKeepAlive);
+                syncLightweightNaiMetadataBackup(useKeepAlive || fastOffload);
               }).catch(() => {});
               return _termuxNaiWriteQueue;
             };
 
-            if (useKeepAlive) {
+            if (useKeepAlive || immediate) {
               if (_naiTermuxPersistDebounceTimer) {
                 clearTimeout(_naiTermuxPersistDebounceTimer);
                 _naiTermuxPersistDebounceTimer = null;
               }
-              return enqueuePersistTask();
+              return enqueuePersistTask(immediate);
             }
             if (_naiTermuxPersistDebounceTimer) {
               clearTimeout(_naiTermuxPersistDebounceTimer);
             }
             _naiTermuxPersistDebounceTimer = setTimeout(() => {
               _naiTermuxPersistDebounceTimer = null;
-              enqueuePersistTask();
+              enqueuePersistTask(false);
             }, 180);
             return _termuxNaiWriteQueue;
           }
@@ -51363,6 +51460,24 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             merged.forEach((it, idx) => {
               if (it && it.id) indexById.set(it.id, idx);
             });
+            const scoreBookmarkImgArr = (imgs) => {
+              if (!Array.isArray(imgs) || imgs.length === 0) return 0;
+              const first = String(imgs[0] || "").trim();
+              if (!first || first.startsWith("data:image/gif;base64,R0lGODlhAQAB")) return 0;
+              if (first.startsWith("data:image/")) return 3;
+              if (first.startsWith("vault://")) {
+                const fn = first.slice("vault://".length).split("?")[0].trim();
+                const stem = fn.replace(/\.[a-zA-Z0-9]+$/, "");
+                const hashPrefix = stem.replace(/_[0-9a-fA-F]+$/, "");
+                const map = window.__ephoneLocalMediaStemMap;
+                if (map instanceof Map && map.size > 0) {
+                  if (map.has(fn) || map.has(stem) || (hashPrefix && map.has(hashPrefix))) return 2;
+                  return 1;
+                }
+                return 2;
+              }
+              return 2;
+            };
             for (const other of listB) {
               if (!other || typeof other !== "object") continue;
               if (other.id && indexById.has(other.id)) {
@@ -51372,9 +51487,11 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 const otherTs = Number(other.updatedAt || 0);
                 const curImgs = getBookmarkImagesArray(cur);
                 const otherImgs = getBookmarkImagesArray(other);
+                const curImgScore = scoreBookmarkImgArr(curImgs);
+                const otherImgScore = scoreBookmarkImgArr(otherImgs);
                 if (otherTs > curTs) {
                   const nextItem = Object.assign({}, other);
-                  if (otherImgs.length === 0 && curImgs.length > 0 && !other._imageExplicitlyCleared) {
+                  if (curImgScore > otherImgScore && !other._imageExplicitlyCleared) {
                     nextItem.images = curImgs.slice();
                     nextItem.image = curImgs[0] || "";
                   }
@@ -51383,7 +51500,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   }
                   merged[pos] = nextItem;
                 } else {
-                  if (curImgs.length === 0 && otherImgs.length > 0 && !cur._imageExplicitlyCleared) {
+                  if (otherImgScore > curImgScore && !cur._imageExplicitlyCleared) {
                     cur.images = otherImgs.slice();
                     cur.image = otherImgs[0] || "";
                   }
@@ -55970,17 +56087,17 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
               if (inBm.length > 0) {
                 const curBm = Array.isArray(memoryBookmarksList) ? memoryBookmarksList : [];
-                memoryBookmarksList = filterOutDeletedItems(mergeBookmarkListsById(curBm, inBm));
+                memoryBookmarksList = filterOutDeletedItems(mergeBookmarkListsById(inBm, curBm));
                 writeKeyToNaiIDB("bookmarks", memoryBookmarksList);
               }
               if (inLex.length > 0) {
                 const curLex = Array.isArray(memoryLexiconList) ? memoryLexiconList : [];
-                memoryLexiconList = filterOutDeletedItems(mergeBookmarkListsById(curLex, inLex));
+                memoryLexiconList = filterOutDeletedItems(mergeBookmarkListsById(inLex, curLex));
                 writeKeyToNaiIDB("lexicon", memoryLexiconList);
               }
               if (inFolders.length > 0) {
                 const curF = Array.isArray(memoryLexiconFoldersList) ? memoryLexiconFoldersList : [];
-                memoryLexiconFoldersList = mergeLexiconFoldersLists(curF, inFolders);
+                memoryLexiconFoldersList = mergeLexiconFoldersLists(inFolders, curF);
                 writeKeyToNaiIDB("lexiconFolders", memoryLexiconFoldersList);
               }
 
@@ -55992,7 +56109,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               }
               if (inPresets && typeof inPresets === "object") {
                 const curP = loadPresetsStore();
-                savePresetsStore(mergePresetsStoresSafely(curP, inPresets));
+                savePresetsStore(mergePresetsStoresSafely(inPresets, curP));
               }
 
               let inPanel = (naiStore && naiStore.panelState) || (gs && gs.naiPanelState) || null;
@@ -56007,7 +56124,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
               _naiHydrationCompleted = true;
               applyPanelStateAndPresetsToDom(loadPanelState(), loadPresetsStore());
-              await persistNaiStoreToTermux(false);
+              await persistNaiStoreToTermux(false, true);
               renderPresetSelectOptions();
               renderSettingsPresetDrawers();
               renderCollectionGrid();
@@ -58606,16 +58723,39 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           document.getElementById("remove-home-font-shadow-toggle").checked =
             !!state.globalSettings.removeHomeFontShadow;
 
+          const applyPreviewBgWithVault = (el, bgVal, emptyLabel = "") => {
+            if (!el) return;
+            if (!bgVal) {
+              el.removeAttribute("data-vault-bg-ref");
+              el.style.backgroundImage = "none";
+              el.textContent = emptyLabel;
+              return;
+            }
+            if (bgVal.startsWith("vault://")) {
+              el.setAttribute("data-vault-bg-ref", bgVal);
+              el.textContent = "";
+              if (typeof window.resolveVaultRefToUrl === "function") {
+                window.resolveVaultRefToUrl(bgVal).then((resolved) => {
+                  if (resolved && !resolved.startsWith("vault://")) {
+                    el.style.backgroundImage = `url("${resolved}")`;
+                  }
+                }).catch(() => {});
+              }
+            } else if (bgVal.startsWith("data:image") || bgVal.startsWith("blob:") || bgVal.startsWith("http")) {
+              el.removeAttribute("data-vault-bg-ref");
+              el.style.backgroundImage = `url("${bgVal}")`;
+              el.textContent = "";
+            } else {
+              el.removeAttribute("data-vault-bg-ref");
+              el.style.background = bgVal;
+              el.textContent = "当前为渐变色";
+            }
+          };
+
           // 主屏幕壁纸预览
           const preview = document.getElementById("wallpaper-preview");
           const bg = newWallpaperBase64 || state.globalSettings.wallpaper;
-          if (bg && bg.startsWith("data:image")) {
-            preview.style.backgroundImage = `url(${bg})`;
-            preview.textContent = "";
-          } else if (bg) {
-            preview.style.backgroundImage = bg;
-            preview.textContent = "当前为渐变色";
-          }
+          applyPreviewBgWithVault(preview, bg, "");
 
           // 锁屏壁纸预览
           const lockscreenPreview = document.getElementById(
@@ -58624,13 +58764,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           const lockBg =
             newLockscreenWallpaperBase64 ||
             state.globalSettings.lockscreenWallpaper;
-          if (lockBg && lockBg.startsWith("data:image")) {
-            lockscreenPreview.style.backgroundImage = `url(${lockBg})`;
-            lockscreenPreview.textContent = "";
-          } else if (lockBg) {
-            lockscreenPreview.style.backgroundImage = lockBg;
-            lockscreenPreview.textContent = "当前为渐变色";
-          }
+          applyPreviewBgWithVault(lockscreenPreview, lockBg, "");
 
           // 密码输入框
           document.getElementById("password-set-input").value =
@@ -58640,16 +58774,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           const globalBgPreview = document.getElementById("global-bg-preview");
           const globalBg =
             newGlobalBgBase64 || state.globalSettings.globalChatBackground;
-          if (globalBg && globalBg.startsWith("data:image")) {
-            globalBgPreview.style.backgroundImage = `url(${globalBg})`;
-            globalBgPreview.textContent = "";
-          } else if (globalBg) {
-            globalBgPreview.style.background = globalBg;
-            globalBgPreview.textContent = "当前为渐变色";
-          } else {
-            globalBgPreview.style.backgroundImage = "none";
-            globalBgPreview.textContent = "点击下方上传";
-          }
+          applyPreviewBgWithVault(globalBgPreview, globalBg, "点击下方上传");
 
           // 铃声和提示音
           document.getElementById("ringtone-url-input").value =
@@ -58696,10 +58821,24 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
         function applyGlobalWallpaper() {
           const homeScreen = document.getElementById("home-screen");
+          if (!homeScreen) return;
           const wallpaper = state.globalSettings.wallpaper;
-          if (wallpaper && (wallpaper.startsWith("data:image") || wallpaper.startsWith("vault://") || wallpaper.startsWith("blob:")))
-            homeScreen.style.backgroundImage = `url(${wallpaper})`;
-          else if (wallpaper) homeScreen.style.backgroundImage = wallpaper;
+          if (wallpaper && wallpaper.startsWith("vault://")) {
+            homeScreen.setAttribute("data-vault-bg-ref", wallpaper);
+            if (typeof window.resolveVaultRefToUrl === "function") {
+              window.resolveVaultRefToUrl(wallpaper).then((resolved) => {
+                if (resolved && !resolved.startsWith("vault://")) {
+                  homeScreen.style.backgroundImage = `url("${resolved}")`;
+                }
+              }).catch(() => {});
+            }
+          } else if (wallpaper && (wallpaper.startsWith("data:image") || wallpaper.startsWith("blob:") || wallpaper.startsWith("http"))) {
+            homeScreen.removeAttribute("data-vault-bg-ref");
+            homeScreen.style.backgroundImage = `url("${wallpaper}")`;
+          } else if (wallpaper) {
+            homeScreen.removeAttribute("data-vault-bg-ref");
+            homeScreen.style.backgroundImage = wallpaper;
+          }
         }
 
         let currentWeatherBookRenderVersion = 0;
@@ -91313,17 +91452,31 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
          * 渲染主屏幕个人资料卡的头像框
          */
         function renderHomeScreenProfileFrame() {
-          // 1. 获取保存的头像框URL
-          const frameUrl = state.globalSettings.homeAvatarFrame || "";
-          // 2. 找到头像框的img元素
+          const frameUrl =
+            state.globalSettings.homeAvatarFrame ||
+            (state.globalSettings.widgetData && state.globalSettings.widgetData.homeAvatarFrame) ||
+            "";
           const frameImg = document.getElementById("profile-avatar-frame");
           if (frameImg) {
-            // 3. 如果URL存在，就显示它
             if (frameUrl) {
-              frameImg.src = frameUrl;
+              if (frameUrl.startsWith("vault://")) {
+                frameImg.setAttribute("data-vault-ref", frameUrl);
+                if (typeof window.resolveVaultRefToUrl === "function") {
+                  window.resolveVaultRefToUrl(frameUrl).then((resolved) => {
+                    if (resolved && !resolved.startsWith("vault://")) {
+                      frameImg.src = resolved;
+                    }
+                  }).catch(() => {});
+                } else {
+                  frameImg.src = frameUrl;
+                }
+              } else {
+                frameImg.removeAttribute("data-vault-ref");
+                frameImg.src = frameUrl;
+              }
               frameImg.style.display = "block";
             } else {
-              // 4. 如果URL为空（即选择了“无”），就隐藏它
+              frameImg.removeAttribute("data-vault-ref");
               frameImg.src = "";
               frameImg.style.display = "none";
             }
@@ -91347,12 +91500,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           // 核心：构建一个包含所有主屏幕元素的完整数据对象
           const presetData = {
             // --- 个人资料卡片 ---
-            "profile-banner-img":
-              document.getElementById("profile-banner-img").src,
-            "profile-avatar-img":
-              document.getElementById("profile-avatar-img").src,
-            homeAvatarFrame: document.getElementById("profile-avatar-frame")
-              .src, // ★★★ 新增：保存头像框 ★★★
+            "profile-banner-img": getCleanHomeElementSrc("profile-banner-img"),
+            "profile-avatar-img": getCleanHomeElementSrc("profile-avatar-img"),
+            homeAvatarFrame: getCleanHomeElementSrc("profile-avatar-frame", "homeAvatarFrame"),
             "profile-username":
               document.getElementById("profile-username").textContent,
             "profile-sub-username": document.getElementById(
@@ -91365,17 +91515,17 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             // --- 第一页小组件 ---
             "widget-bubble-1":
               document.getElementById("widget-bubble-1").textContent,
-            "widget-image-1": document.getElementById("widget-image-1").src,
+            "widget-image-1": getCleanHomeElementSrc("widget-image-1"),
             "widget-subtext-1":
               document.getElementById("widget-subtext-1").textContent,
             "widget-bubble-2":
               document.getElementById("widget-bubble-2").textContent,
-            "widget-image-2": document.getElementById("widget-image-2").src,
+            "widget-image-2": getCleanHomeElementSrc("widget-image-2"),
             "widget-subtext-2":
               document.getElementById("widget-subtext-2").textContent,
 
             // --- 第二页小组件 ---
-            "widget-image-3": document.getElementById("widget-image-3").src,
+            "widget-image-3": getCleanHomeElementSrc("widget-image-3"),
             "second-page-bubble":
               document.getElementById("second-page-bubble").textContent,
             "flat-capsule-bubble": document.getElementById(
@@ -91383,8 +91533,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             ).textContent,
             "circular-bubble":
               document.getElementById("circular-bubble").textContent,
-            "new-widget-avatar":
-              document.getElementById("new-widget-avatar").src,
+            "new-widget-avatar": getCleanHomeElementSrc("new-widget-avatar"),
             "new-widget-text-1":
               document.getElementById("new-widget-text-1").textContent,
             "new-widget-text-2":
@@ -91394,8 +91543,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             "widget-month-display": document.getElementById(
               "widget-month-display",
             ).textContent,
-            "music-rect-img": document.getElementById("music-rect-img").src,
-            "music-record-img": document.getElementById("music-record-img").src,
+            "music-rect-img": getCleanHomeElementSrc("music-rect-img"),
+            "music-record-img": getCleanHomeElementSrc("music-record-img"),
             "music-text-line":
               document.getElementById("music-text-line").textContent,
 
@@ -91434,12 +91583,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           if (confirmed) {
             // 构建与保存时完全相同的完整数据对象
             const presetData = {
-              "profile-banner-img":
-                document.getElementById("profile-banner-img").src,
-              "profile-avatar-img":
-                document.getElementById("profile-avatar-img").src,
-              homeAvatarFrame: document.getElementById("profile-avatar-frame")
-                .src,
+              "profile-banner-img": getCleanHomeElementSrc("profile-banner-img"),
+              "profile-avatar-img": getCleanHomeElementSrc("profile-avatar-img"),
+              homeAvatarFrame: getCleanHomeElementSrc("profile-avatar-frame", "homeAvatarFrame"),
               "profile-username":
                 document.getElementById("profile-username").textContent,
               "profile-sub-username": document.getElementById(
@@ -91450,15 +91596,15 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 document.getElementById("profile-location").innerHTML,
               "widget-bubble-1":
                 document.getElementById("widget-bubble-1").textContent,
-              "widget-image-1": document.getElementById("widget-image-1").src,
+              "widget-image-1": getCleanHomeElementSrc("widget-image-1"),
               "widget-subtext-1":
                 document.getElementById("widget-subtext-1").textContent,
               "widget-bubble-2":
                 document.getElementById("widget-bubble-2").textContent,
-              "widget-image-2": document.getElementById("widget-image-2").src,
+              "widget-image-2": getCleanHomeElementSrc("widget-image-2"),
               "widget-subtext-2":
                 document.getElementById("widget-subtext-2").textContent,
-              "widget-image-3": document.getElementById("widget-image-3").src,
+              "widget-image-3": getCleanHomeElementSrc("widget-image-3"),
               "second-page-bubble":
                 document.getElementById("second-page-bubble").textContent,
               "flat-capsule-bubble": document.getElementById(
@@ -91466,8 +91612,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               ).textContent,
               "circular-bubble":
                 document.getElementById("circular-bubble").textContent,
-              "new-widget-avatar":
-                document.getElementById("new-widget-avatar").src,
+              "new-widget-avatar": getCleanHomeElementSrc("new-widget-avatar"),
               "new-widget-text-1":
                 document.getElementById("new-widget-text-1").textContent,
               "new-widget-text-2":
@@ -91477,9 +91622,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               "widget-month-display": document.getElementById(
                 "widget-month-display",
               ).textContent,
-              "music-rect-img": document.getElementById("music-rect-img").src,
-              "music-record-img":
-                document.getElementById("music-record-img").src,
+              "music-rect-img": getCleanHomeElementSrc("music-rect-img"),
+              "music-record-img": getCleanHomeElementSrc("music-record-img"),
               "music-text-line":
                 document.getElementById("music-text-line").textContent,
               appIcons: { ...state.globalSettings.appIcons },
@@ -116156,16 +116300,28 @@ ${specificRules}`;
               let appOpfsRootDirPromise = null;
 
               const isRunningInsideApp = () => {
-                if (localStorage.getItem("ephone_app_use_direct_local_vault") === "0") return false;
-                if (localStorage.getItem("ephone_tavern_use_internal_storage") === "0") return false;
-                if (localStorage.getItem("ephone_app_use_direct_local_vault") === "1") return true;
                 if (window.Capacitor || window.EPhoneNativeBridge || window.androidBridge || window.cordova) return true;
                 const proto = (window.location && window.location.protocol) || "";
                 if (proto === "capacitor:" || proto === "file:") return true;
+                const host = (window.location && window.location.hostname) || "";
+                const port = (window.location && window.location.port) || "";
+                if ((host === "localhost" || host === "127.0.0.1") && (!port || port === "80" || port === "443")) {
+                  return true;
+                }
+                if (localStorage.getItem("ephone_app_use_direct_local_vault") === "1") return true;
+                try {
+                  const rawMain = localStorage.getItem("ephone_local_vault_config") || localStorage.getItem("ephone_local_vault_config_v1");
+                  if (rawMain) {
+                    const parsed = JSON.parse(rawMain);
+                    if (parsed && parsed.mode === "apk") return true;
+                  }
+                } catch (_) {}
                 return false;
               };
+              window.__ephoneIsRunningInsideApp = isRunningInsideApp;
 
               const isAppDirectLocalVaultEnabled = () => {
+                if (isRunningInsideApp()) return true;
                 try {
                   const rawMain = localStorage.getItem("ephone_local_vault_config") || localStorage.getItem("ephone_local_vault_config_v1");
                   if (rawMain) {
@@ -116478,6 +116634,89 @@ ${specificRules}`;
                 return { files, fileDetails };
               };
               window.__ephoneAppLocalListFiles = appLocalListFiles;
+
+              const ensureLocalMediaStemMap = async (forceReload = false) => {
+                if (forceReload) {
+                  window.__ephoneLocalMediaStemMapPromise = null;
+                }
+                if (!window.__ephoneLocalMediaStemMapPromise) {
+                  window.__ephoneLocalMediaStemMapPromise = (async () => {
+                    const map = new Map();
+                    try {
+                      const listObj = await appLocalListFiles("media");
+                      const files = Array.isArray(listObj)
+                        ? listObj
+                        : (listObj && Array.isArray(listObj.files) ? listObj.files : []);
+                      for (const f of files) {
+                        const name = String(f || "").replace(/^media\//, "").trim();
+                        if (!name || name === ".nomedia") continue;
+                        const full = "media/" + name;
+                        const stem = name.replace(/\.[a-zA-Z0-9]+$/, "");
+                        const hashPrefix = stem.replace(/_[0-9a-fA-F]+$/, "");
+                        map.set(name, full);
+                        if (stem && (!map.has(stem) || name.endsWith(".epdat"))) {
+                          map.set(stem, full);
+                        }
+                        if (hashPrefix && hashPrefix !== stem && (!map.has(hashPrefix) || name.endsWith(".epdat"))) {
+                          map.set(hashPrefix, full);
+                        }
+                      }
+                    } catch (_) {}
+                    window.__ephoneLocalMediaStemMap = map;
+                    return map;
+                  })();
+                }
+                return window.__ephoneLocalMediaStemMap || await window.__ephoneLocalMediaStemMapPromise;
+              };
+              window.__ephoneEnsureLocalMediaStemMap = ensureLocalMediaStemMap;
+
+              const readLocalMediaBytesByNameOrStem = async (rawNameOrPath) => {
+                const bareName = String(rawNameOrPath || "")
+                  .replace(/^vault:\/\//, "")
+                  .replace(/^\/+/, "")
+                  .replace(/^media\//, "")
+                  .split("?")[0]
+                  .trim();
+                if (!bareName || bareName === ".nomedia") return null;
+                const bareStem = bareName.replace(/\.[a-zA-Z0-9]+$/, "");
+                const hashPrefix = bareStem.replace(/_[0-9a-fA-F]+$/, "");
+                const mediaStemMap = await ensureLocalMediaStemMap();
+                const candidatePaths = [];
+                const pushCandidate = (p) => {
+                  if (p && !candidatePaths.includes(p) && !_appDeletedVaultRelPaths.has(p)) {
+                    candidatePaths.push(p);
+                  }
+                };
+                if (mediaStemMap) {
+                  pushCandidate(mediaStemMap.get(bareName));
+                  pushCandidate(mediaStemMap.get(bareStem));
+                  if (hashPrefix && hashPrefix !== bareStem) {
+                    pushCandidate(mediaStemMap.get(hashPrefix));
+                  }
+                }
+                pushCandidate("media/" + bareStem + ".epdat");
+                pushCandidate("media/" + bareName);
+                pushCandidate("media/" + bareStem + ".webp");
+                pushCandidate("media/" + bareStem + ".png");
+                pushCandidate("media/" + bareStem + ".jpg");
+                pushCandidate("media/" + bareStem + ".jpeg");
+                pushCandidate("media/" + bareStem + ".gif");
+                for (const cand of candidatePaths) {
+                  const b = await appLocalReadBytes(cand);
+                  if (b && b.byteLength > 0) {
+                    if (mediaStemMap) {
+                      mediaStemMap.set(bareName, cand);
+                      if (bareStem) mediaStemMap.set(bareStem, cand);
+                    }
+                    return b;
+                  }
+                }
+                return null;
+              };
+              window.__ephoneReadLocalMediaByFileName = readLocalMediaBytesByNameOrStem;
+              if (isRunningInsideApp()) {
+                ensureLocalMediaStemMap().catch(() => {});
+              }
 
               const extractRequestBodyBytes = async (init) => {
                 const body = init && init.body;
@@ -116980,15 +117219,26 @@ ${specificRules}`;
                   const isJsonPath = relPath.endsWith(".json") || pathname === "/full-backup" || pathname === "/save";
                   if (isJsonPath) {
                     const txt = await extractRequestBodyText(init);
+                    if (relPath === "tavern_store.json" && localStorage.getItem("ephone_tavern_use_internal_storage") === "0") {
+                      try {
+                        const extRes = await origWindowFetch(urlObj.toString(), init);
+                        if (extRes && extRes.ok) return extRes;
+                      } catch (_) {}
+                    }
                     await appLocalWriteText(relPath, txt);
                   } else {
                     const bytes = await extractRequestBodyBytes(init);
                     await appLocalWriteBytes(relPath, bytes);
-                    if (relPath.startsWith("media/") && window.__ephoneLocalMediaStemMap instanceof Map) {
-                      const bName = relPath.slice("media/".length);
-                      const bStem = bName.replace(/\.[a-zA-Z0-9]+$/, "");
-                      window.__ephoneLocalMediaStemMap.set(bName, relPath);
-                      window.__ephoneLocalMediaStemMap.set(bStem, relPath);
+                    if (relPath.startsWith("media/")) {
+                      const mediaStemMap = window.__ephoneLocalMediaStemMap;
+                      if (mediaStemMap instanceof Map) {
+                        const bName = relPath.slice("media/".length);
+                        const bStem = bName.replace(/\.[a-zA-Z0-9]+$/, "");
+                        const bPrefix = bStem.replace(/_[0-9a-fA-F]+$/, "");
+                        mediaStemMap.set(bName, relPath);
+                        if (bStem) mediaStemMap.set(bStem, relPath);
+                        if (bPrefix && bPrefix !== bStem) mediaStemMap.set(bPrefix, relPath);
+                      }
                     }
                   }
                   return new Response(JSON.stringify({ ok: true }), {
@@ -117003,7 +117253,8 @@ ${specificRules}`;
                   }
                   const isJsonPath = relPath.endsWith(".json");
                   if (isJsonPath) {
-                    let txt = await appLocalReadText(relPath);
+                    const preferExternalTavern = (relPath === "tavern_store.json" && localStorage.getItem("ephone_tavern_use_internal_storage") === "0");
+                    let txt = preferExternalTavern ? null : await appLocalReadText(relPath);
                     const isLocalTavernStarterOnly = (relPath === "tavern_store.json" && txt && txt.includes('"card_default_starter"') && !txt.includes('"worldBooks":[{') && (txt.match(/"id"\s*:\s*"card_/g) || []).length <= 1);
                     if ((txt === null || isLocalTavernStarterOnly) && !_appDeletedVaultRelPaths.has(relPath)) {
                       try {
@@ -117016,11 +117267,16 @@ ${specificRules}`;
                           if (termuxTxt && termuxTxt.trim().startsWith("{")) {
                             if (txt === null || termuxTxt.length > txt.length || !termuxTxt.includes('"card_default_starter"') || (termuxTxt.match(/"id"\s*:\s*"card_/g) || []).length > 1) {
                               txt = termuxTxt;
-                              await appLocalWriteText(relPath, txt);
+                              if (!preferExternalTavern) {
+                                await appLocalWriteText(relPath, txt);
+                              }
                             }
                           }
                         }
                       } catch (_) {}
+                    }
+                    if (txt === null && preferExternalTavern) {
+                      txt = await appLocalReadText(relPath);
                     }
                     if (txt === null) {
                       return new Response("Not Found", { status: 404 });
@@ -117030,48 +117286,11 @@ ${specificRules}`;
                       headers: { "Content-Type": "application/json; charset=utf-8" }
                     });
                   } else {
-                    if (!window.__ephoneLocalMediaStemMapPromise) {
-                      window.__ephoneLocalMediaStemMapPromise = (async () => {
-                        const map = new Map();
-                        try {
-                          const files = await appLocalListFiles("media");
-                          if (Array.isArray(files)) {
-                            for (const f of files) {
-                              const name = String(f || "").replace(/^media\//, "");
-                              if (!name) continue;
-                              const full = "media/" + name;
-                              const stem = name.replace(/\.[a-zA-Z0-9]+$/, "");
-                              map.set(name, full);
-                              if (!map.has(stem) || name.endsWith(".epdat")) {
-                                map.set(stem, full);
-                              }
-                            }
-                          }
-                        } catch (_) {}
-                        window.__ephoneLocalMediaStemMap = map;
-                        return map;
-                      })();
-                    }
-                    const mediaStemMap = window.__ephoneLocalMediaStemMap || await window.__ephoneLocalMediaStemMapPromise;
                     const bareName = relPath.replace(/^media\//, "");
                     const bareStem = bareName.replace(/\.[a-zA-Z0-9]+$/, "");
-                    const mappedRelPath = (relPath.startsWith("media/") && mediaStemMap)
-                      ? (mediaStemMap.get(bareName) || mediaStemMap.get(bareStem) || null)
-                      : relPath;
-
-                    let bytes = null;
-                    if (mappedRelPath && !_appDeletedVaultRelPaths.has(mappedRelPath)) {
-                      bytes = await appLocalReadBytes(mappedRelPath);
-                    }
-                    if (!bytes && mappedRelPath !== relPath && !_appDeletedVaultRelPaths.has(relPath)) {
-                      bytes = await appLocalReadBytes(relPath);
-                    }
-                    if (!bytes && relPath.startsWith("media/") && (!mediaStemMap || mediaStemMap.size === 0)) {
-                      const stemPath = "media/" + bareStem + ".epdat";
-                      if (stemPath !== relPath && !_appDeletedVaultRelPaths.has(stemPath)) {
-                        bytes = await appLocalReadBytes(stemPath);
-                      }
-                    }
+                    let bytes = relPath.startsWith("media/")
+                      ? await readLocalMediaBytesByNameOrStem(bareName)
+                      : await appLocalReadBytes(relPath);
 
                     if (!bytes && !_appDeletedVaultRelPaths.has(relPath)) {
                       const nowTs = Date.now();
@@ -117103,7 +117322,8 @@ ${specificRules}`;
                               if (ab && ab.byteLength > 0) {
                                 bytes = new Uint8Array(ab);
                                 await appLocalWriteBytes(relPath, bytes);
-                                if (mediaStemMap) {
+                                const mediaStemMap = window.__ephoneLocalMediaStemMap;
+                                if (mediaStemMap instanceof Map) {
                                   mediaStemMap.set(bareName, relPath);
                                   mediaStemMap.set(bareStem, relPath);
                                 }
@@ -137809,6 +138029,23 @@ ${specificRules}`;
               const candidates = stealthName !== fileName ? [stealthName, fileName] : [fileName];
               const isFontFile = isFontVaultKey(fileName);
               try {
+                // 0. APP本机存储直读快速通道：直接从 EPhoneVault/media 按完整文件名、词干、哈希前缀或扩展名读取本地 3300+ 个媒体文件，不经过网络队列或超时中断
+                if (typeof window.__ephoneReadLocalMediaByFileName === "function") {
+                  try {
+                    const localRawBytes = await window.__ephoneReadLocalMediaByFileName(fileName);
+                    if (localRawBytes && localRawBytes.byteLength > 0 && !isHtmlFallbackResponse(localRawBytes, null)) {
+                      const cleanBytes = unwrapVaultBinary(localRawBytes);
+                      if (cleanBytes && cleanBytes.byteLength > 0) {
+                        const detectedMime = isFontFile ? mime : detectImageMimeFromBytes(cleanBytes, mime);
+                        const objUrl = URL.createObjectURL(new Blob([cleanBytes], { type: detectedMime }));
+                        setVaultBlobCache(fileName, objUrl);
+                        failedVaultResolveTimestamps.delete(fileName);
+                        return objUrl;
+                      }
+                    }
+                  } catch (_) {}
+                }
+
                 if (mode === "server" || mode === "folder" || mode === "apk") {
                   const baseUrl = String(cfg.url || "http://127.0.0.1:8765").replace(/\/+$/, "");
 
@@ -137820,7 +138057,7 @@ ${specificRules}`;
                     }
                     try {
                       const urlPrefixes = [baseUrl + "/media/", baseUrl + "/"];
-                      const fetchTimeoutMs = isFontFile ? 20000 : 3500;
+                      const fetchTimeoutMs = isFontFile ? 20000 : 8000;
                       for (const prefix of urlPrefixes) {
                         for (const candidate of candidates) {
                           try {
@@ -137836,7 +138073,8 @@ ${specificRules}`;
                               if (!isHtmlFallbackResponse(rawBytes, tRes)) {
                                 const cleanBytes = unwrapVaultBinary(rawBytes);
                                 if (cleanBytes && cleanBytes.byteLength > 0) {
-                                  const objUrl = URL.createObjectURL(new Blob([cleanBytes], { type: mime }));
+                                  const detectedMime = isFontFile ? mime : detectImageMimeFromBytes(cleanBytes, mime);
+                                  const objUrl = URL.createObjectURL(new Blob([cleanBytes], { type: detectedMime }));
                                   setVaultBlobCache(fileName, objUrl);
                                   failedVaultResolveTimestamps.delete(fileName);
                                   return objUrl;
@@ -138099,6 +138337,20 @@ ${specificRules}`;
               let fileName = "";
               if (refOrUrl.startsWith("vault://")) {
                 fileName = refOrUrl.slice("vault://".length).split("?")[0].trim();
+                if (typeof window.__ephoneReadLocalMediaByFileName === "function") {
+                  try {
+                    const localRaw = await window.__ephoneReadLocalMediaByFileName(fileName);
+                    if (localRaw && localRaw.byteLength > 0 && !isHtmlFallbackResponse(localRaw, null)) {
+                      const cleanBytes = unwrapVaultBinary(localRaw);
+                      if (cleanBytes && cleanBytes.byteLength > 0) {
+                        const fallbackMime = getMimeFromVaultFileName(fileName || "image.png");
+                        const mime = detectImageMimeFromBytes(cleanBytes, fallbackMime);
+                        return "data:" + mime + ";base64," + uint8ArrayToBase64(cleanBytes);
+                      }
+                    }
+                  } catch (_) {}
+                }
+                failedVaultResolveTimestamps.delete(fileName);
                 const resolved = await resolveVaultRefToUrl(refOrUrl);
                 if (typeof resolved === "string" && resolved.startsWith("data:")) {
                   return resolved;
@@ -139312,10 +139564,16 @@ ${specificRules}`;
             if (s.startsWith("vault://")) {
               const fn = s.slice("vault://".length).split("?")[0].trim();
               const stem = fn.replace(/\.[a-zA-Z0-9]+$/, "");
+              const hashPrefix = stem.replace(/_[0-9a-fA-F]+$/, "");
               if (!stem) return false;
+              const stemMap = window.__ephoneLocalMediaStemMap;
+              if (stemMap instanceof Map && (stemMap.has(fn) || stemMap.has(stem) || (hashPrefix && stemMap.has(hashPrefix)))) {
+                return true;
+              }
               if (_termuxMediaListSyncedOnce) {
                 return (
                   existingDiskMediaStems.has(stem) ||
+                  (hashPrefix && existingDiskMediaStems.has(hashPrefix)) ||
                   writtenVaultFiles.has(fn) ||
                   writtenVaultFiles.has(toStealthVaultFileName(fn))
                 );
@@ -139787,7 +140045,7 @@ ${specificRules}`;
             return merged;
           }
 
-          async function mergeNewerSnapshotAndTermuxIntoDb(preImportSnapshot = null) {
+          async function mergeNewerSnapshotAndTermuxIntoDb(preImportSnapshot = null, isExplicitImport = false) {
             let restoredItemsCount = 0;
             const prevSuspend = _suspendVaultAutoOffload;
             _suspendVaultAutoOffload = true;
@@ -139891,7 +140149,9 @@ ${specificRules}`;
                         } else {
                           const matchTs = Number(match.updatedAt) || 0;
                           const itemTs = Number(item.updatedAt) || 0;
-                          mergedRow = matchTs > itemTs ? { ...item, ...match, id: match.id } : { ...match, ...item, id: match.id };
+                          mergedRow = (isExplicitImport || matchTs >= itemTs)
+                            ? { ...item, ...match, id: match.id }
+                            : { ...match, ...item, id: match.id };
                         }
                         if ("avatar" in match || "avatar" in item) {
                           const bestAva = pickBestMergedAvatar(match.avatar, item.avatar);
@@ -140033,6 +140293,7 @@ ${specificRules}`;
                         "customAvatarFrames"
                       ];
                       for (const tName of auxTables) {
+                        if (isExplicitImport && tName === "qzoneSettings") continue;
                         const rows = cTables[tName];
                         if (!Array.isArray(rows) || rows.length === 0 || !db[tName]) continue;
                         const existingRows = await db[tName].toArray();
@@ -140053,7 +140314,7 @@ ${specificRules}`;
                             } else {
                               const mTs = Number(matchedRow.updatedAt) || 0;
                               const rTs = Number(row.updatedAt) || 0;
-                              const baseMerged = mTs > rTs
+                              const baseMerged = (isExplicitImport || mTs >= rTs)
                                 ? { ...row, ...matchedRow, id: matchedRow.id !== undefined ? matchedRow.id : row.id }
                                 : { ...matchedRow, ...row, id: matchedRow.id !== undefined ? matchedRow.id : row.id };
                               const mergedRow = preserveValidMediaFieldsDeep(matchedRow, baseMerged);
@@ -140136,6 +140397,10 @@ ${specificRules}`;
                           if (!recPath || !meta || meta.deleted) return;
                           const tName = meta.table;
                           if (!tName || !db[tName]) return;
+                          // 用户主动导入备份时，严禁让导入前旧的 globalSettings / qzoneSettings / apiConfigs 本地记录反过来覆盖刚导入的主屏幕壁纸、小组件与全局设置
+                          if (isExplicitImport && (tName === "globalSettings" || tName === "qzoneSettings" || tName === "apiConfigs")) {
+                            return;
+                          }
                           if (meta.id !== undefined && isRecordLocallyDeleted(tName, meta.id)) return;
                           try {
                             let recObj = null;
@@ -140189,7 +140454,12 @@ ${specificRules}`;
                                 } catch (_) {}
                               }
                               if (existingRow) {
-                                const safeRow = preserveValidMediaFieldsDeep(existingRow, recObj);
+                                const exTs = Number(existingRow.updatedAt) || 0;
+                                const recTs = Number(recObj.updatedAt) || 0;
+                                const baseMerged = (isExplicitImport || exTs >= recTs)
+                                  ? { ...recObj, ...existingRow, id: existingRow.id !== undefined ? existingRow.id : recObj.id }
+                                  : { ...existingRow, ...recObj, id: existingRow.id !== undefined ? existingRow.id : recObj.id };
+                                const safeRow = preserveValidMediaFieldsDeep(existingRow, baseMerged);
                                 await db[tName].put(safeRow);
                               } else {
                                 await db[tName].put(recObj);
@@ -141665,11 +141935,47 @@ ${specificRules}`;
               return;
             }
             _isVaultHeavyTaskRunning = true;
-            setVaultInfoText("正在扫描并清理数据库冗余副本与无主记录，所有图片均受保护不会删除...");
+            setVaultInfoText("正在扫描并清理无引用的本地冗余废图、多余副本与无主记录...");
             try {
               await runVaultHideGalleryImages(true);
 
-              // 仅检查数据库中已删除角色遗留的无主文字记录与无主模组章节，严禁删除任何本地图片文件
+              // 1. 扫描所有正在使用的有效图片引用（涵盖主数据库全表、主屏幕、微信头像、表情包、生图画师串与词典、酒馆以及跨端记录），绝不触碰外部 Termux 文件
+              let deletedLocalMediaCount = 0;
+              try {
+                const { refNames, refStems } = await collectAllReferencedVaultMediaStems(true);
+                const refHashPrefixes = new Set();
+                for (const st of refStems) {
+                  const hp = String(st || "").replace(/_[0-9a-fA-F]+$/, "");
+                  if (hp) refHashPrefixes.add(hp);
+                }
+                // 安全保护：仅当已识别到有效引用集合非空时，才清理 APP 本地目录 EPhoneVault/media 中确认无任何引用的废图
+                if (refStems.size > 0 && typeof window.__ephoneAppLocalListFiles === "function" && typeof window.__ephoneAppLocalDeleteFile === "function") {
+                  const localMediaInfo = await window.__ephoneAppLocalListFiles("media");
+                  const localFiles = Array.isArray(localMediaInfo && localMediaInfo.files) ? localMediaInfo.files : [];
+                  for (const rawFn of localFiles) {
+                    const fn = String(rawFn || "").split("/").pop().trim();
+                    if (!fn || fn === ".nomedia") continue;
+                    const stem = fn.replace(/\.[a-zA-Z0-9]+$/, "");
+                    const hashPrefix = stem.replace(/_[0-9a-fA-F]+$/, "");
+                    const isReferenced =
+                      refNames.has(fn) ||
+                      refNames.has(toStealthVaultFileName(fn)) ||
+                      (stem && refStems.has(stem)) ||
+                      (hashPrefix && (refStems.has(hashPrefix) || refHashPrefixes.has(hashPrefix)));
+                    if (!isReferenced) {
+                      await window.__ephoneAppLocalDeleteFile("media/" + fn);
+                      if (window.__ephoneLocalMediaStemMap instanceof Map) {
+                        window.__ephoneLocalMediaStemMap.delete(fn);
+                        if (stem) window.__ephoneLocalMediaStemMap.delete(stem);
+                      }
+                      removeStemAllVariantsFromWrittenSet(stem, fn);
+                      deletedLocalMediaCount++;
+                    }
+                  }
+                }
+              } catch (_) {}
+
+              // 2. 检查数据库中已删除角色遗留的无主文字记录与无主模组章节
               const orphanChapterIds = [];
               const orphanNavIds = [];
               const orphanCharTableDeletes = [];
@@ -141745,14 +142051,20 @@ ${specificRules}`;
                 try { await calculateAndRenderStorageBreakdown(); } catch (_) {}
               }
               setVaultInfoText(
-                "多余缓存与底层数据库瘦身完成 · 已释放内存缓存句柄 " + releasedRamBlobs + " 项，全部图片与正常数据完好保留"
+                "清理完成 · 已删除无主废图 " +
+                  deletedLocalMediaCount +
+                  " 张、释放内存缓存句柄 " +
+                  releasedRamBlobs +
+                  " 项，所有正在使用的图片完好保留"
               );
               if (typeof window.showCustomAlert === "function") {
                 window.showCustomAlert(
                   "清理完成",
-                  "已为您清除浏览器与软件内部多余的备份副本、模组临时底稿、底层数据库膨胀空壳" +
+                  "已为您清理本地无引用的废图 " +
+                    deletedLocalMediaCount +
+                    " 张、清除多余备份副本与底层数据库膨胀空壳" +
                     (orphanDbCount > 0 ? `以及 ${orphanDbCount} 条已删除角色的无主残留记录` : "") +
-                    "。您的所有图片、头像、表情包、角色、聊天记录与世界书均受保护，不会删除任何图片。"
+                    "。所有正在使用的主屏幕壁纸、图标、头像、表情包与画师串图片均受白名单保护完好保留。"
                 );
               }
             } catch (err) {
@@ -143826,10 +144138,22 @@ ${specificRules}`;
               }
             }, 10000);
 
+            try {
+              if (typeof applyGlobalWallpaper === "function") applyGlobalWallpaper();
+              if (typeof applyWidgetData === "function") applyWidgetData();
+              if (typeof applyAppIcons === "function") applyAppIcons();
+              if (typeof renderHomeScreenProfileFrame === "function") renderHomeScreenProfileFrame();
+            } catch (_) {}
             hydrateDomVaultImages();
             testVaultConnection(true);
             setTimeout(async () => {
               hookDatabaseAutoOffload();
+              try {
+                if (typeof applyGlobalWallpaper === "function") applyGlobalWallpaper();
+                if (typeof applyWidgetData === "function") applyWidgetData();
+                if (typeof applyAppIcons === "function") applyAppIcons();
+                if (typeof renderHomeScreenProfileFrame === "function") renderHomeScreenProfileFrame();
+              } catch (_) {}
               hydrateDomVaultImages();
               // 仅在 APP 端且当前数据库为空白初始状态时，才在启动阶段自动从本地目录恢复数据，避免每次启动同时解析几百兆文件导致闪退
               if (isNativeAppForCoreStore() && typeof db !== "undefined" && db.chats) {
