@@ -2612,7 +2612,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v35.7</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v35.8</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -43791,33 +43791,165 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           const text = String(rawPrompt || "").trim();
           if (!text) return { cleanScenePrompt: "", flatCleanPrompt: "", charCaptions: [] };
 
-          // 1. 捕捉 ｜第一个人：｜、｜第二个人：｜、|第3个人:| 等显式角色标记，不误伤普通单根竖线 |，且不限制角色人数上限
-          const pipePersonRegex = /[`'"]?[|｜]\s*(?:第\s*[一二三四五六七八九十百千万零两0-9]+\s*(?:个人物|个人|个角色|名角色|位角色|人|角色|位)|(?:角色|人物)\s*[一二三四五六七八九十百千万零两0-9A-Za-z]+)(?:\s*[-—–:：]\s*[^|｜:：]*)?\s*[:：]?\s*[|｜]\s*[:：]?[`'"]?\s*/gi;
-          if (pipePersonRegex.test(text)) {
-            pipePersonRegex.lastIndex = 0;
-            const parts = text.split(pipePersonRegex);
-            const basePart = String(parts[0] || "").replace(/^[\s,，]+|[\s,，]+$/g, "");
-            const charParts = parts
-              .slice(1)
-              .map((s) => String(s || "").replace(/^[\s,，]+|[\s,，]+$/g, ""))
-              .filter(Boolean);
-            if (charParts.length >= 1) {
-              const charCaptions = charParts.map((cp) => ({
-                prompt: cp,
-                uc: "",
-                x: 0.5,
-                y: 0.5,
-              }));
-              const combinedFlat = [basePart, ...charParts].filter(Boolean).join(", ");
+          // 辅助函数：将顶部主画面中的 chara / charb / charc 动作词提取并绑定到对应角色通道，同时确保多人画面主通道具备完整人数声明并剔除单人 solo 标签
+          const finalizeSceneAndCharChannels = (rawSceneStr, rawCharList) => {
+            const charCount = rawCharList.length;
+            if (charCount === 0) {
               return {
-                cleanScenePrompt: basePart,
-                flatCleanPrompt: combinedFlat,
-                charCaptions: charCaptions,
+                cleanScenePrompt: rawSceneStr,
+                flatCleanPrompt: rawSceneStr,
+                charCaptions: [],
               };
+            }
+
+            const charActionBuckets = Array.from({ length: charCount }, () => []);
+            const rawSceneTokens = String(rawSceneStr || "")
+              .split(/[,，]+/)
+              .map((t) => t.trim())
+              .filter(Boolean);
+
+            const cleanSceneTokens = [];
+            let activeCharSlot = -1;
+
+            const matchCharPrefix = (tokenStr) => {
+              const m = /^(?:char(?:acter)?[\s_-]*([a-f1-6])|角色[\s_-]*([一二三四五六1-6A-Fa-f]))(?:\s*[:：\-—–]\s*|\s+)(.+)$/i.exec(tokenStr);
+              if (!m) return null;
+              const rawKey = (m[1] || m[2] || "").toLowerCase();
+              const mapIdx = {
+                a: 0, "1": 0, "一": 0,
+                b: 1, "2": 1, "二": 1,
+                c: 2, "3": 2, "三": 2,
+                d: 3, "4": 3, "四": 3,
+                e: 4, "5": 4, "五": 4,
+                f: 5, "6": 5, "六": 5,
+              };
+              const idx = mapIdx[rawKey];
+              if (idx === undefined) return null;
+              const hasColon = /[:：]/.test(tokenStr);
+              return {
+                charIdx: idx,
+                actionTag: String(m[3] || "").trim(),
+                sticky: hasColon,
+              };
+            };
+
+            for (const tok of rawSceneTokens) {
+              if (charCount >= 2 && /^solo$/i.test(tok)) {
+                continue;
+              }
+              const pref = matchCharPrefix(tok);
+              if (pref) {
+                activeCharSlot = pref.sticky ? pref.charIdx : -1;
+                if (pref.actionTag) {
+                  if (pref.charIdx < charCount) {
+                    charActionBuckets[pref.charIdx].push(pref.actionTag);
+                  }
+                  cleanSceneTokens.push(pref.actionTag);
+                }
+              } else {
+                if (activeCharSlot >= 0 && activeCharSlot < charCount) {
+                  charActionBuckets[activeCharSlot].push(tok);
+                }
+                cleanSceneTokens.push(tok);
+              }
+            }
+
+            const cleanedCharPrompts = rawCharList.map((cp, idx) => {
+              let tags = String(cp || "")
+                .split(/[,，]+/)
+                .map((t) => t.trim())
+                .filter(Boolean);
+              if (charCount >= 2) {
+                tags = tags.filter((t) => !/^solo$/i.test(t));
+              }
+              const extraActions = charActionBuckets[idx] || [];
+              for (const act of extraActions) {
+                if (act && !tags.some((t) => t.toLowerCase() === act.toLowerCase())) {
+                  tags.push(act);
+                }
+              }
+              return tags.join(", ");
+            }).filter(Boolean);
+
+            if (cleanedCharPrompts.length >= 2) {
+              const joinedSceneLower = cleanSceneTokens.join(", ").toLowerCase();
+              const hasPeopleCount = /\b(?:[2-6]\s*people|multiple\s*(?:girls|boys|others)|2girls|2boys|3girls|3boys)\b/i.test(joinedSceneLower);
+              const hasBoyGirlPair = /\b1boy\b/i.test(joinedSceneLower) && /\b1girl\b/i.test(joinedSceneLower);
+              if (!hasPeopleCount && !hasBoyGirlPair) {
+                let boyCount = 0;
+                let girlCount = 0;
+                cleanedCharPrompts.forEach((cp) => {
+                  const low = cp.toLowerCase();
+                  if (/\b(?:1boy|boy|male|mature_male|man)\b/.test(low)) boyCount++;
+                  else if (/\b(?:1girl|girl|female|mature_female|woman)\b/.test(low)) girlCount++;
+                });
+                const headTags = [`${cleanedCharPrompts.length}people`];
+                if (boyCount === 1 && girlCount === 1) {
+                  headTags.push("1boy", "1girl");
+                } else if (girlCount >= 2 && boyCount === 0) {
+                  headTags.push(`${girlCount}girls`);
+                } else if (boyCount >= 2 && girlCount === 0) {
+                  headTags.push(`${boyCount}boys`);
+                }
+                for (let h = headTags.length - 1; h >= 0; h--) {
+                  const ht = headTags[h];
+                  if (!cleanSceneTokens.some((t) => t.toLowerCase() === ht.toLowerCase())) {
+                    cleanSceneTokens.unshift(ht);
+                  }
+                }
+              }
+            }
+
+            const finalSceneStr = cleanSceneTokens.join(", ");
+            const defaultCenters = cleanedCharPrompts.length === 2
+              ? [{ x: 0.3, y: 0.5 }, { x: 0.7, y: 0.5 }]
+              : cleanedCharPrompts.length === 3
+                ? [{ x: 0.2, y: 0.5 }, { x: 0.5, y: 0.5 }, { x: 0.8, y: 0.5 }]
+                : cleanedCharPrompts.map(() => ({ x: 0.5, y: 0.5 }));
+
+            const charCaptions = cleanedCharPrompts.map((cp, idx) => ({
+              prompt: cp,
+              uc: "",
+              x: defaultCenters[idx]?.x ?? 0.5,
+              y: defaultCenters[idx]?.y ?? 0.5,
+            }));
+
+            const combinedFlat = [finalSceneStr, ...cleanedCharPrompts].filter(Boolean).join(", ");
+            return {
+              cleanScenePrompt: finalSceneStr,
+              flatCleanPrompt: combinedFlat,
+              charCaptions: charCaptions,
+            };
+          };
+
+          // 1. 核心竖线包裹提取：支持 | 角色一外貌 | | 角色二外貌 |（两个角色中间两个竖线）以及 | 角色一外貌 | 角色二外貌 |（中间一个竖线），同时兼容旧式 ｜第一个人：｜ 标记
+          if (/[|｜]/.test(text)) {
+            const normalizedPipeText = text.replace(
+              /[`'"]?[|｜]\s*(?:第\s*[一二三四五六七八九十百千万零两0-9]+\s*(?:个人物|个人|个角色|名角色|位角色|人|角色|位)|(?:角色|人物)\s*[一二三四五六七八九十百千万零两0-9A-Za-z]+|char(?:acter)?\s*[a-z0-9])\s*(?:[-—–:：]\s*[^|｜:：]*)?\s*[:：]?\s*[|｜]\s*[:：]?[`'"]?/gi,
+              " | "
+            );
+            const startsWithPipe = /^[`'"\s,，]*[|｜]/.test(normalizedPipeText);
+            const rawSegments = normalizedPipeText
+              .split(/[|｜]+/)
+              .map((seg) =>
+                String(seg || "")
+                  .replace(/^[`'"\s,，:：]+|[`'"\s,，:：]+$/g, "")
+                  .replace(
+                    /^(?:第\s*[一二三四五六七八九十百千万零两0-9]+\s*(?:个人物|个人|个角色|名角色|位角色|人|角色|位)|(?:角色|人物)\s*[一二三四五六七八九十百千万零两0-9A-Za-z]+|char(?:acter)?\s*[a-z0-9])\s*[:：\-—–]\s*/i,
+                    ""
+                  )
+                  .replace(/^[`'"\s,，:：]+|[`'"\s,，:：]+$/g, "")
+              )
+              .filter(Boolean);
+
+            const basePart = startsWithPipe ? "" : (rawSegments[0] || "");
+            const charParts = startsWithPipe ? rawSegments : rawSegments.slice(1);
+            if (charParts.length >= 1) {
+              return finalizeSceneAndCharChannels(basePart, charParts);
             }
           }
 
-          // 2. 兼容原有的分段角色标记，同样不限制人数上限，仅剥离外层标记并送入角色独立通道
+          // 2. 兼容原有的括号分段角色标记，同样送入角色独立通道
           const segRegex = /[`'"]?\(\s*[A-Z0-9]+\s*[-—–:：]\s*[^):：]*[):：]+\s*[):：]*[`'"]?\s*/gi;
           if (segRegex.test(text)) {
             segRegex.lastIndex = 0;
@@ -43828,18 +43960,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               .map((s) => String(s || "").replace(/[`'"]/g, "").replace(/^[\s,，]+|[\s,，]+$/g, ""))
               .filter(Boolean);
             if (rawCharSegments.length >= 1) {
-              const charCaptions = rawCharSegments.map((seg) => ({
-                prompt: seg,
-                uc: "",
-                x: 0.5,
-                y: 0.5,
-              }));
-              const combinedFlat = [prefixScene, ...rawCharSegments].filter(Boolean).join(", ");
-              return {
-                cleanScenePrompt: prefixScene,
-                flatCleanPrompt: combinedFlat,
-                charCaptions: charCaptions,
-              };
+              return finalizeSceneAndCharChannels(prefixScene, rawCharSegments);
             }
           }
 
@@ -44195,6 +44316,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   }
                   naiResImgEl.src = imageUrl;
                 }
+                if (typeof window.recordEPhoneImageGenCount === "function") {
+                  try { window.recordEPhoneImageGenCount("测试", 1); } catch (_) {}
+                }
                 statusDiv.style.display = "none";
                 resultDiv.style.display = "block";
                 console.log("✅ 图片显示成功！");
@@ -44332,6 +44456,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
         async function callNovelAiDirect(prompt, options = {}) {
           const isIsolatedModule = Boolean(options && options.isolatedModuleNai);
+          const statSource = (options && typeof options.statSource === "string" && options.statSource.trim())
+            ? options.statSource.trim()
+            : (isIsolatedModule ? "生图" : "");
           const domKey = document.getElementById("novelai-api-key") ? document.getElementById("novelai-api-key").value.trim() : "";
           const localKey = localStorage.getItem("novelai-api-key") || "";
           const systemKey = domKey || localKey;
@@ -44369,7 +44496,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             throw new Error("请先在生图设置或系统设置中填写密钥");
           }
           const rawCharPrompts = Array.isArray(options.characterPrompts) ? options.characterPrompts : [];
-          const validChars = rawCharPrompts
+          let effectiveScenePrompt = String(prompt || "").trim();
+          let validChars = rawCharPrompts
             .filter((c) => c && c.enabled !== false && typeof c.prompt === "string" && c.prompt.trim())
             .slice(0, 6)
             .map((c) => {
@@ -44383,9 +44511,22 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 isManualCoord: Boolean(c.isManualCoord)
               };
             });
+          if (validChars.length === 0 && /[|｜]/.test(effectiveScenePrompt) && typeof window.normalizeAndSplitChatNaiPrompt === "function") {
+            const splitRes = window.normalizeAndSplitChatNaiPrompt(effectiveScenePrompt);
+            if (Array.isArray(splitRes.charCaptions) && splitRes.charCaptions.length > 0) {
+              effectiveScenePrompt = String(splitRes.cleanScenePrompt || "").trim();
+              validChars = splitRes.charCaptions.slice(0, 6).map((c) => ({
+                prompt: String(c.prompt || "").trim(),
+                uc: String(c.uc || "").trim(),
+                x: typeof c.x === "number" ? c.x : 0.5,
+                y: typeof c.y === "number" ? c.y : 0.5,
+                isManualCoord: false
+              }));
+            }
+          }
           const useCharCoords = validChars.some((c) => c.isManualCoord);
 
-          if ((!prompt || !prompt.trim()) && validChars.length === 0) {
+          if (!effectiveScenePrompt && validChars.length === 0) {
             throw new Error("提示词为空");
           }
 
@@ -44400,7 +44541,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           if (isIsolatedModule) {
             negativePrompt = String(options.negativePrompt !== undefined ? options.negativePrompt : "").trim();
             const modArtist = String(options.artist || "").trim();
-            const modPos = String(options.positivePrompt !== undefined ? options.positivePrompt : prompt).trim();
+            const modPos = String(options.positivePrompt !== undefined ? options.positivePrompt : effectiveScenePrompt).trim();
             const pieces = [];
             if (modArtist) pieces.push(modArtist);
             if (modPos && modPos !== modArtist) pieces.push(modPos);
@@ -44415,9 +44556,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             const defaultPos = (options.defaultPositive !== undefined ? options.defaultPositive : (domPos || settings.default_positive || "")).trim();
 
             let promptPieces = [];
-            if (artist && !prompt.includes(artist)) promptPieces.push(artist);
-            if (defaultPos && !prompt.includes(defaultPos)) promptPieces.push(defaultPos);
-            if (prompt && prompt.trim()) promptPieces.push(prompt.trim());
+            if (artist && !effectiveScenePrompt.includes(artist)) promptPieces.push(artist);
+            if (defaultPos && !effectiveScenePrompt.includes(defaultPos)) promptPieces.push(defaultPos);
+            if (effectiveScenePrompt) promptPieces.push(effectiveScenePrompt);
             finalPrompt = promptPieces.filter(Boolean).join(", ");
           }
 
@@ -44540,7 +44681,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               throw primaryErr;
             }
           }
-          const imageDataUrl = await parseNovelAiResponseToDataUrl(response);
+          const imageDataUrl = await parseNovelAiResponseToDataUrl(response, statSource);
 
           if (!imageDataUrl) {
             throw new Error("未能解析出图片数据，请检查NovelAI配置或网络");
@@ -49173,6 +49314,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   );
                   const rawDataUrl = await callNovelAiDirect(activePosVal, {
                     isolatedModuleNai: true,
+                    statSource: "生图",
                     artist: activeArtistVal,
                     defaultPositive: "",
                     negativePrompt: negVal,
@@ -63768,6 +63910,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   if (typeof window.callNovelAiDirect === "function") {
                     try {
                       b64 = await window.callNovelAiDirect(locPromptText, {
+                        statSource: "地图",
                         artist: fullArtistPrompt,
                         negativePrompt: defaultNeg,
                         resolution: naiSettings.resolution || "1024x1024",
@@ -64150,6 +64293,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 let b64 = "";
                 if (typeof window.callNovelAiDirect === "function") {
                   b64 = await window.callNovelAiDirect(locPromptText, {
+                    statSource: "地图",
                     artist: fullArtistPrompt,
                     negativePrompt: defaultNeg,
                     resolution: naiSettings.resolution || "1024x1024",
@@ -69379,7 +69523,7 @@ ${statusMember ? `- 输出系统状态栏: {"type": "system_status", "name": "${
 - 引用回复某人的消息: {"type": "quote_reply", "name": "角色名", "target_sender": "被引用者名字", "target_content": "被引用消息原文", "reply_content": "回复文本内容"}${isPeerGrpPrompt ? "。针对某个玩家做出的检定结果进行判定或回应时，AI必须使用引用回复引注该玩家的检定消息" : ""}
 ${isPeerGrpPrompt ? `- 无痕私密对话: 若某段话、私密线索或暗中传音只需让群里某一位特定玩家看到，可在消息对象中加上 "visibleTo": ["目标玩家群昵称"]，例如 {"type": "text", "name": "角色名", "content": "私密内容", "visibleTo": ["${myNickname}"]}\n` : ""}${isGroupMusicAllowed ? (typeof window.formatAiMusicInstruction === "function" ? window.formatAiMusicInstruction(chat?.settings?.aiMusicPreference) : "") : ""}- 发起进入战斗确认卡片: 当剧情推进到战斗爆发或遭遇强敌时，发送 {"type": "suggest_combat"}
 - 隐藏计数: 平时一般不用；仅当模组流程或特殊互动环节需要暗中累计某个条件次数或隐藏数值时，在你的文本消息末尾附带 [计数:名称+1]、[计数:名称-1] 或 [计数:名称=数值]，系统会自动无感记录并剥离该标记，不会显示在聊天气泡中；当模组结束或该计数事件完成结算不再需要时，附带 [计数:名称 清除] 即可停止追踪
-${groupModuleSwitchCmd}${chat.loadModuleImages && chat.activeModuleId ? `- 发送模组插图与CG: 模组正文中标记的【图1】、【图2】等插图节点，当带团推进到该节点所在位置时，直接在文本中原样输出该【图N】标记，系统会自动将其渲染为高清插图卡片。\n` : ""}${localStorage.getItem("novelai-enabled") === "true" ? `- NovelAI图片分享: {"type": "naiimag", "name": "你的角色名", "prompt": "纯英文Danbooru标签描述词，使用英文逗号分隔，严禁出现中文，包含1girl或1boy、18-22 years old、mature_female或mature_male、tall、long_legs、detailed_face、角色外貌特征、服装、动作、表情、光影与场景..."}${(() => { const cp = (chat.settings && chat.settings.keeperCharPrompts) || {}; const lines = Object.entries(cp).filter(([_, v]) => v && String(v).trim()).map(([k, v]) => `${k}: ${String(v).trim()}`); return lines.length > 0 ? `\n  生图角色固定外貌标签(若画面出现对应人物必须原样附带进prompt): ${lines.join(" | ")}` : ""; })()}\n` : ""}`);
+${groupModuleSwitchCmd}${chat.loadModuleImages && chat.activeModuleId ? `- 发送模组插图与CG: 模组正文中标记的【图1】、【图2】等插图节点，当带团推进到该节点所在位置时，直接在文本中原样输出该【图N】标记，系统会自动将其渲染为高清插图卡片。\n` : ""}${localStorage.getItem("novelai-enabled") === "true" ? `- NovelAI图片分享: {"type": "naiimag", "name": "你的角色名", "prompt": "纯英文Danbooru标签，严禁中文。写法规则：最前面写人数(如 2people, 1boy, 1girl)、背景环境、光影、互动以及每个人的动作与表情(第一个人动作写 chara 动作词，第二个人动作写 charb 动作词)；接着在后面用成对竖线 | 角色一纯外貌与服装词 | | 角色二纯外貌与服装词 | 分别包裹每个人的外貌与当前衣着，两个角色并列时中间自然有两个竖线 | |，竖线中间只准写外貌与服装，严禁把动作写进竖线内，也严禁在竖线里写第一个人等中文标题。示例: 2people, 1boy, 1girl, indoors, warm lighting, facing each other, chara sitting, chara holding cup, charb standing, charb smiling | 1boy, tall, black hair, red eyes, black coat | | 1girl, long blonde hair, blue eyes, white dress |"}${(() => { const cp = (chat.settings && chat.settings.keeperCharPrompts) || {}; const lines = Object.entries(cp).filter(([_, v]) => v && String(v).trim()).map(([k, v]) => `${k}: | ${String(v).trim().replace(/^[|｜]+|[|｜]+$/g, "").trim()} |`); return lines.length > 0 ? `\n  生图角色固定外貌标签(若画面出现对应人物必须将其外貌放在两根竖线 | ... | 中间原样附带进prompt): ${lines.join(" ")}` : ""; })()}\n` : ""}`);
 
               const groupWhisperRuleBlock = isPeerGrpPrompt
                 ? window.formatPromptSection("无痕私密对话规范", `当当前信息为某个人的侦查结果、聆听结果、某个HO位的秘密、只有特定PC能看见的画面时，则必须使用私密内容（在消息对象中加上 "visibleTo": ["目标玩家群昵称"]）。且私密内容的范围仅仅包含可以被称作隐私的、短小的信息，即在模组中有标注的或者是检定的结果。而像其他不属于隐私的内容，比如场景描写、共通的场景描写、对话细节动作等，如果要进行描写的话，需要再分一个公共的气泡，否则另一个人将完全不知道这个场景发生了什么，就会缺少开头和结果，所以绝对不能误判。`)
@@ -70096,7 +70240,7 @@ ${chat.settings?.innerVoiceEnabled ? `- 类型: JSON对象 {}。
 - 发送语音: {"type": "voice_message", "content": "语音的文字内容..."}
 - 发送表情: {"type": "sticker", "sticker_name": "表情的名字"}，表情名必须在表情列表中，禁止杜撰
 - 隐藏计数: 平时一般不用；仅当模组流程或特殊互动环节需要暗中累计某个条件次数或隐藏数值时，在你的文本消息末尾附带 [计数:名称+1]、[计数:名称-1] 或 [计数:名称=数值]，系统会自动无感记录并剥离该标记，不会显示在聊天气泡中；当模组结束或该计数事件完成结算不再需要时，附带 [计数:名称 清除] 即可停止追踪
-${(((typeof state !== 'undefined' && state.apiConfig && state.apiConfig.globalAiMusicEnabled !== undefined) ? (state.apiConfig.globalAiMusicEnabled !== false) : (localStorage.getItem("global_ai_music_enabled") !== "false")) && (chat?.settings?.aiMusicEnabled !== false)) ? (typeof window.formatAiMusicInstruction === "function" ? window.formatAiMusicInstruction(chat?.settings?.aiMusicPreference) : "") : ""}${singleModuleSwitchCmd}${chat.loadModuleImages && chat.activeModuleId ? `- 发送模组插图与CG: 模组正文中标记的【图1】、【图2】等插图节点，当带团推进到该节点所在位置时，直接在文本中原样输出该【图N】标记，系统会自动将其渲染为高清插图卡片。\n` : ""}${localStorage.getItem("novelai-enabled") === "true" ? `- NovelAI真实图片分享: {"type": "naiimag", "prompt": "纯英文Danbooru标签描述词，使用英文逗号分隔，严禁出现中文，包含1girl或1boy、18-22 years old、mature_female或mature_male、tall、long_legs、detailed_face、角色外貌特征、服装、动作、表情、光影与场景..."}${(() => { const cp = (chat.settings && chat.settings.keeperCharPrompts) || {}; const lines = Object.entries(cp).filter(([_, v]) => v && String(v).trim()).map(([k, v]) => `${k === "me" ? (chat.settings.myName || "我") : (chat.name || k)}: ${String(v).trim()}`); return lines.length > 0 ? `\n  生图角色固定外貌标签(若画面出现对应人物必须原样附带进prompt): ${lines.join(" | ")}` : ""; })()}` : ""}`);
+${(((typeof state !== 'undefined' && state.apiConfig && state.apiConfig.globalAiMusicEnabled !== undefined) ? (state.apiConfig.globalAiMusicEnabled !== false) : (localStorage.getItem("global_ai_music_enabled") !== "false")) && (chat?.settings?.aiMusicEnabled !== false)) ? (typeof window.formatAiMusicInstruction === "function" ? window.formatAiMusicInstruction(chat?.settings?.aiMusicPreference) : "") : ""}${singleModuleSwitchCmd}${chat.loadModuleImages && chat.activeModuleId ? `- 发送模组插图与CG: 模组正文中标记的【图1】、【图2】等插图节点，当带团推进到该节点所在位置时，直接在文本中原样输出该【图N】标记，系统会自动将其渲染为高清插图卡片。\n` : ""}${localStorage.getItem("novelai-enabled") === "true" ? `- NovelAI真实图片分享: {"type": "naiimag", "prompt": "纯英文Danbooru标签，严禁中文。写法规则：最前面写人数(如 2people, 1boy, 1girl)、背景环境、光影、互动以及每个人的动作与表情(第一个人动作写 chara 动作词，第二个人动作写 charb 动作词)；接着在后面用成对竖线 | 角色一纯外貌与服装词 | | 角色二纯外貌与服装词 | 分别包裹每个人的外貌与当前衣着，两个角色并列时中间自然有两个竖线 | |，竖线中间只准写外貌与服装，严禁把动作写进竖线内，也严禁在竖线里写第一个人等中文标题。示例: 2people, 1boy, 1girl, indoors, warm lighting, facing each other, chara sitting, chara holding cup, charb standing, charb smiling | 1boy, tall, black hair, red eyes, black coat | | 1girl, long blonde hair, blue eyes, white dress |"}${(() => { const cp = (chat.settings && chat.settings.keeperCharPrompts) || {}; const lines = Object.entries(cp).filter(([_, v]) => v && String(v).trim()).map(([k, v]) => `${k === "me" ? (chat.settings.myName || "我") : (chat.name || k)}: | ${String(v).trim().replace(/^[|｜]+|[|｜]+$/g, "").trim()} |`); return lines.length > 0 ? `\n  生图角色固定外貌标签(若画面出现对应人物必须将其外貌放在两根竖线 | ... | 中间原样附带进prompt): ${lines.join(" ")}` : ""; })()}` : ""}`);
 
               const singleMyPersonaBlock = window.formatPromptSection("我的人设", `
 对话者档案与COC面板:
@@ -94382,7 +94526,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
 【生图格式（严格遵守，任何一条违反都算失败）】
 输出且仅输出一个 JSON 对象，格式如下：
-{"type": "naiimag", "prompt": "masterpiece, ..."}
+{"type": "naiimag", "prompt": "masterpiece, best quality, ..."}
 字段要求：
 1. type 必须且只能是 "naiimag"（一个字母都不能错，不能写成 nai_image 或 novelai）；
 2. 数据字段名必须且只能是 "prompt"（不能写成 content，也不能留空）；
@@ -94396,25 +94540,35 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 3. 拆分时各自保留完整的角色特征、动作与当前状态，不得张冠李戴。
 
 【成年人画风修饰】
-1. 生图中出现的人物若为成年人（非幼年、非少年角色），必须在 prompt 中加入以下画风特征词：small face（小脸）、long slim eyes（细长眼睛）、long narrow face（细长脸）、beautiful（漂亮）等修饰词；
+1. 生图中出现的人物若为成年人（非幼年、非少年角色），必须在角色外貌词中加入以下画风特征词：small face、long slim eyes、long narrow face、beautiful 等修饰词；
 2. 未成年人角色禁止添加上述修饰，禁止任何性暗示内容。
 
 【角色既有提示词与衣装】
 1. 所生成的人物若在设定中已有写好的提示词（角色专属 prompt 词条），必须默认沿用这些提示词中的外貌，而性器官衣着自己看情况；
-2. 衣装以人物当前实际状态为准：若该角色在当前剧情中已经脱去衣物，则描写他【现在的穿着状态】（即当前实际穿着什么，如"赤裸上身""只着内衣"），而不是他原本的服饰。
-**视觉生成规范（NovelAI）**
-*   **强制生图**：回复前必须检查 \`naiimag\` 字段并生成图片。
-*   **Prompt撰写**：必须根据当前剧情的视觉焦点生成。
-    *   **镜头判定**：若焦点是物体（如信件、染血匕首），仅生成该物体，禁止人物入镜。若在肢体接触或情感爆发时，必须生成互动双人人物CG。
-▷若两人正在互动或者一起出去玩，一起待在家里，面对面坐着的时候，必须生成两个人同时在场的图，而禁止生成一个人的图
-    **权重隔离（防止乱炖）**：为了防止A的特征跑到B身上，**必须**使用分段隔离写法，并施加**大括号作为重要细节的权重**。
-   *强制格式*：
-      \`( A - [Name]:):  [完整外貌Tags], [当前动作], [当前表情] 
-      \`(以此类推）
-**【背景完善度锁】**：必须根据剧情提取3-5个背景环境词（如：\` \`depth of field, detailed background\` 确保背景不糊、不空。
-- **【色彩与光影质感】**：根据时间段加入朦胧、温馨的光源词（如：\`morning light, rim lighting\`）。
+2. 衣装以人物当前实际状态为准：若该角色在当前剧情中已经脱去衣物，则描写他现在的穿着状态，而不是他原本的服饰。
 
-- **【禁止崩坏】**`;
+【主画面动作区与竖线外貌通道隔离规范（最高优先级，严禁混写）】
+1. 整条 prompt 必须严格分为前後两部分：【顶部主画面与动作区】+【竖线角色纯外貌通道区】。
+2. 第一部分【顶部主画面与动作区】（写在最开头、第一个竖线 | 之前）：
+   - 必须先写画面总人数与性别数量（例如两人同框必须写 2people, 1boy, 1girl 或 2people, 2girls 或 2people, 2boys，严禁在两人同框时写 solo）；
+   - 接着写 3 到 5 个背景环境词（如 depth of field, detailed background, indoors, wooden table）与光影氛围词（如 morning light, warm lighting, rim lighting）；
+   - 紧接着在竖线之前写出在场每个人的动作、姿态、表情与双人互动：第一个人的动作一律用 chara 开头（如 chara sitting, chara holding cup, chara calm expression），第二个人的动作一律用 charb 开头（如 charb standing, charb smiling, charb looking at chara, facing each other）。所有动作与表情必须全部写在这最上面的主画面区！
+3. 第二部分【竖线角色纯外貌通道区】（写在主画面与动作区之后）：
+   - 每一个角色的外貌提示词必须夹在两根竖线 | ... | 的正中间！
+   - 当画面中有两个角色（角色一对应 chara、角色二对应 charb）写在一起时，因为每个角色左右两边各有一根竖线，所以两个角色中间自然会有两根竖线 | |，格式必须严格为：
+     | 角色一的纯外貌与当前服装词条 | | 角色二的纯外貌与当前服装词条 |
+   - 竖线 | ... | 里面只准写该角色的性别（1boy 或 1girl）、体型年龄、发型发色、瞳色、五官脸型以及当前服装，严禁在竖线里面写任何动作词，也严禁在竖线里面写“第一个人”“第二个人”等中文标签！
+4. 双人完整标准格式示例：
+   2people, 1boy, 1girl, indoors, tavern, wooden table, warm lighting, depth of field, detailed background, facing each other, chara sitting, chara holding cup, charb standing, charb smiling | 1boy, mature_male, tall, black hair, red eyes, small face, long slim eyes, long narrow face, black coat | | 1girl, mature_female, long blonde hair, blue eyes, small face, long slim eyes, long narrow face, beautiful, white dress |`;
+
+        function upgradeLegacyKeeperPromptText(rawText) {
+          const str = String(rawText || "");
+          if (!str) return str;
+          if (str.includes("( A - [Name]:):") || str.includes("｜第一个人：｜") || str.includes("|第一个人:|")) {
+            return DEFAULT_KEEPER_PROMPT;
+          }
+          return str;
+        }
 
         let tempKeeperCharPrompts = {};
         let editingKeeperCharId = null;
@@ -94425,7 +94579,14 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             const raw = localStorage.getItem("chat_keeper_prompt_presets");
             if (raw) {
               const parsed = JSON.parse(raw);
-              if (Array.isArray(parsed) && parsed.length > 0) localList = parsed;
+              if (Array.isArray(parsed) && parsed.length > 0) {
+                localList = parsed.map((p) => {
+                  if (p && p.id === "preset_default") {
+                    return { ...p, prompt: upgradeLegacyKeeperPromptText(p.prompt) || DEFAULT_KEEPER_PROMPT };
+                  }
+                  return p ? { ...p, prompt: upgradeLegacyKeeperPromptText(p.prompt) } : p;
+                });
+              }
             }
           } catch (e) {}
           if (localList.length === 0) {
@@ -94443,9 +94604,10 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           const merged = [...localList];
           sharedList.forEach((sp) => {
             if (!sp || !sp.id) return;
-            const idx = merged.findIndex((lp) => lp.id === sp.id);
+            const cleanSp = { ...sp, prompt: upgradeLegacyKeeperPromptText(sp.prompt) };
+            const idx = merged.findIndex((lp) => lp.id === cleanSp.id);
             if (idx === -1) {
-              merged.push(sp);
+              merged.push(cleanSp);
             }
           });
           return merged;
@@ -94534,6 +94696,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           const promptInput = document.getElementById("keeper-prompt-input");
           if (promptInput) {
             if (chat.settings.keeperPrompt) {
+              chat.settings.keeperPrompt = upgradeLegacyKeeperPromptText(chat.settings.keeperPrompt);
               promptInput.value = chat.settings.keeperPrompt;
             } else {
               const presets = getKeeperPresets(chat);
@@ -94768,15 +94931,16 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           throw lastErr || new Error("NovelAI 请求失败");
         }
 
-        async function finalizeGeneratedImageDataUrl(rawDataUrl) {
+        async function finalizeGeneratedImageDataUrl(rawDataUrl, sourceHint = "") {
           if (!rawDataUrl || typeof rawDataUrl !== "string" || !rawDataUrl.startsWith("data:image")) {
             return rawDataUrl;
           }
           if (typeof window.recordEPhoneImageGenCount === "function") {
             try {
-              const srcHint = typeof window.detectEPhoneImageGenSource === "function"
+              const explicitSrc = typeof sourceHint === "string" ? sourceHint.trim() : "";
+              const srcHint = explicitSrc || (typeof window.detectEPhoneImageGenSource === "function"
                 ? window.detectEPhoneImageGenSource()
-                : "";
+                : "");
               window.recordEPhoneImageGenCount(srcHint, 1);
             } catch (_) {}
           }
@@ -94797,7 +94961,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           return rawDataUrl;
         }
 
-        async function parseNovelAiResponseToDataUrl(res) {
+        async function parseNovelAiResponseToDataUrl(res, sourceHint = "") {
           const contentType = (res.headers.get("content-type") || "").toLowerCase();
           if (contentType.includes("text/event-stream") || contentType.includes("text/plain")) {
             const text = await res.text();
@@ -94812,7 +94976,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     const base64Data = jsonData.image || jsonData.data;
                     const isPNG = base64Data.startsWith("iVBORw0KGgo");
                     const rawUrl = (isPNG ? "data:image/png;base64," : "data:image/jpeg;base64,") + base64Data;
-                    return await finalizeGeneratedImageDataUrl(rawUrl);
+                    return await finalizeGeneratedImageDataUrl(rawUrl, sourceHint);
                   }
                 } catch (e) {}
               }
@@ -94827,7 +94991,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   if (base64Data && base64Data.length > 1000) {
                     const isPNG = base64Data.startsWith("iVBORw0KGgo");
                     const rawUrl = (isPNG ? "data:image/png;base64," : "data:image/jpeg;base64,") + base64Data;
-                    return await finalizeGeneratedImageDataUrl(rawUrl);
+                    return await finalizeGeneratedImageDataUrl(rawUrl, sourceHint);
                   }
                 } catch (e) {}
               }
@@ -94843,7 +95007,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 reader.onloadend = () => resolve(reader.result);
                 reader.readAsDataURL(blob);
               });
-              return await finalizeGeneratedImageDataUrl(rawUrl);
+              return await finalizeGeneratedImageDataUrl(rawUrl, sourceHint);
             }
             const zip = await JSZip.loadAsync(arrayBuffer);
             const imageFileName = Object.keys(zip.files).find((fn) => /\.(png|jpg|jpeg|webp)$/i.test(fn));
@@ -94854,7 +95018,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               reader.onloadend = () => resolve(reader.result);
               reader.readAsDataURL(imageBlob);
             });
-            return await finalizeGeneratedImageDataUrl(rawUrl);
+            return await finalizeGeneratedImageDataUrl(rawUrl, sourceHint);
           }
         }
 
@@ -94971,7 +95135,10 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     "Content-Type": "application/json",
                     Authorization: "Bearer " + apiKey,
                   }, buildRequestBody());
-                  imageDataUrl = await parseNovelAiResponseToDataUrl(response);
+                  imageDataUrl = await parseNovelAiResponseToDataUrl(
+                    response,
+                    customOpts && typeof customOpts.statSource === "string" ? customOpts.statSource : ""
+                  );
                   if (imageDataUrl) break;
                 } catch (err) {
                   lastErr = err;
@@ -95225,7 +95392,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     "Content-Type": "application/json",
                     Authorization: "Bearer " + apiKey,
                   }, buildRequestBody());
-                  imageDataUrl = await parseNovelAiResponseToDataUrl(response);
+                  imageDataUrl = await parseNovelAiResponseToDataUrl(response, "聊天");
                   if (imageDataUrl) break;
                 } catch (err) {
                   lastErr = err;
@@ -95435,7 +95602,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             }
 
             const res = await fetchNovelAiWithFallback(targetApiUrl, corsProxy, headers, requestBody);
-            const imageDataUrl = await parseNovelAiResponseToDataUrl(res);
+            const imageDataUrl = await parseNovelAiResponseToDataUrl(res, "聊天");
 
             if (!imageDataUrl) throw new Error("无法解析生成得到的图片数据");
 
@@ -95803,7 +95970,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             }
 
             const res = await fetchNovelAiWithFallback(targetApiUrl, corsProxy, headers, requestBody);
-            const imageDataUrl = await parseNovelAiResponseToDataUrl(res);
+            const imageDataUrl = await parseNovelAiResponseToDataUrl(res, "头像");
 
             if (!imageDataUrl) throw new Error("无法解析生成得到的图片数据");
 
@@ -96146,7 +96313,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             }
 
             // 5. 获取这个群聊公共的强制生图预设与指令
-            let groupKeeperPromptText = chat.settings.keeperPrompt;
+            let groupKeeperPromptText = upgradeLegacyKeeperPromptText(chat.settings.keeperPrompt);
             if (!groupKeeperPromptText) {
               const presets = getKeeperPresets(chat);
               const activePresetId = chat.settings.keeperActivePresetId || getDefaultKeeperPresetId();
@@ -96159,8 +96326,11 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 请根据当前最新剧情进展、场景环境描写、在场人数以及上方的生图指令规则，自主判断本轮需要生成几张图片（例如单张图填 1 个对象，若场景人数超过两人需要拆分或需要生成两张图，则输出包含多个生图对象的 JSON 数组）。
 【最高铁律】：
 1. 你的输出里只能包含生图 JSON 数据，除生图 JSON 外严禁输出任何解释、代码块标记、剧情正文或普通对话！
-2. 每个生图对象的格式必须严格为：
-{"type": "naiimag", "prompt": "masterpiece, best quality, ...英文Tag词条..."}
+2. 每个生图对象的 prompt 必须严格遵守【顶部主画面与动作区 + 竖线角色纯外貌通道区】结构：
+   - 第一个竖线 | 之前（最上面）：写人数与性别数量（如 2people, 1boy, 1girl）、背景环境、光影词条，以及每个人的动作与表情（第一个人的动作写 chara 动作词，第二个人的动作写 charb 动作词）；
+   - 后面用成对竖线 | 角色一纯外貌与服装词条 | | 角色二纯外貌与服装词条 | 包裹每个人的外貌与当前服装，两个角色写在一起时中间有两根竖线 | |，竖线中间只准写外貌与服装，严禁写动作，也严禁写“第一个人”等中文词！
+   - 标准示例：
+     {"type": "naiimag", "prompt": "masterpiece, best quality, 2people, 1boy, 1girl, indoors, tavern, wooden table, warm lighting, depth of field, detailed background, facing each other, chara sitting, chara holding cup, charb standing, charb smiling | 1boy, mature_male, tall, black hair, red eyes, small face, long slim eyes, black coat | | 1girl, mature_female, long blonde hair, blue eyes, small face, long slim eyes, white dress |"}
 3. 如果只需生成 1 张图，直接输出：
 [{"type": "naiimag", "prompt": "..."}]
 如果需要生成 2 张或多张图，输出多个对象：
@@ -96794,7 +96964,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     await new Promise((r) => setTimeout(r, 1200 * attempt));
                   }
                   const res = await fetchNovelAiWithFallback(targetApiUrl, corsProxy, headers, buildKeeperRequestBody());
-                  imageDataUrl = await parseNovelAiResponseToDataUrl(res);
+                  imageDataUrl = await parseNovelAiResponseToDataUrl(res, "聊天");
                   if (imageDataUrl) break;
                 } catch (errAttempt) {
                   lastErr = errAttempt;
@@ -114576,9 +114746,10 @@ ${specificRules}`;
           const recordPollGen = () => {
             if (typeof window.recordEPhoneImageGenCount === "function") {
               try {
-                const srcHint = typeof window.detectEPhoneImageGenSource === "function"
+                const explicitSrc = options && typeof options.statSource === "string" ? options.statSource.trim() : "";
+                const srcHint = explicitSrc || (typeof window.detectEPhoneImageGenSource === "function"
                   ? window.detectEPhoneImageGenSource()
-                  : "";
+                  : "");
                 window.recordEPhoneImageGenCount(srcHint, 1);
               } catch (_) {}
             }
@@ -144899,6 +145070,45 @@ ${specificRules}`;
 
         window.detectEPhoneImageGenSource = function () {
           try {
+            const isVisibleEl = (el) => Boolean(
+              el &&
+              (el.classList.contains("visible") ||
+                (el.style && el.style.display && el.style.display !== "none" && el.offsetParent !== null) ||
+                (!el.classList.contains("modal") && el.offsetParent !== null && getComputedStyle(el).display !== "none"))
+            );
+            if (isVisibleEl(document.getElementById("novelai-test-modal"))) return "测试";
+            if (isVisibleEl(document.getElementById("avatar-gen-modal"))) return "头像";
+            if (
+              isVisibleEl(document.getElementById("chat-map-modal")) ||
+              isVisibleEl(document.getElementById("chat-map-image-modal")) ||
+              isVisibleEl(document.getElementById("module-map-node-modal"))
+            ) {
+              return "地图";
+            }
+            if (
+              isVisibleEl(document.getElementById("inventory-modal")) ||
+              isVisibleEl(document.getElementById("inventory-edit-modal")) ||
+              isVisibleEl(document.getElementById("global-inventory-modal")) ||
+              isVisibleEl(document.getElementById("clue-reader-modal"))
+            ) {
+              return "道具";
+            }
+            const naiPanel = document.getElementById("module-nai-panel");
+            if (naiPanel && naiPanel.style.display !== "none" && naiPanel.offsetParent !== null) {
+              return "生图";
+            }
+            const modLibPanel = document.getElementById("module-library-panel");
+            const modWizPanel = document.getElementById("module-wizard-panel");
+            if (
+              (modLibPanel && modLibPanel.style.display !== "none" && modLibPanel.offsetParent !== null) ||
+              (modWizPanel && modWizPanel.style.display !== "none" && modWizPanel.offsetParent !== null)
+            ) {
+              const planMapView = document.getElementById("module-plan-map-view");
+              if (planMapView && planMapView.style.display !== "none" && planMapView.offsetParent !== null) {
+                return "地图";
+              }
+              return "模组";
+            }
             const activeScreen = document.querySelector(".screen.active");
             const id = activeScreen ? String(activeScreen.id || "") : "";
             if (id.includes("game-hall")) return "酒馆";
@@ -144914,6 +145124,7 @@ ${specificRules}`;
             if (id.includes("taobao") || id.includes("sandbox")) return "沙盘";
             if (id.includes("forum")) return "论坛";
             if (id.includes("kk") || id.includes("check")) return "查手机";
+            if (id.includes("tukey") || id.includes("accounting")) return "记账";
             if (id.includes("api-settings")) return "测试";
             if (id.includes("chat")) return "聊天";
           } catch (_) {}
@@ -145072,7 +145283,7 @@ ${specificRules}`;
               </svg>
             `;
 
-            const defaultOrder = ["生图", "聊天", "酒馆", "微博", "小剧场", "视野", "动态", "情侣", "心声", "团本", "沙盘", "论坛", "联机", "查手机", "测试"];
+            const defaultOrder = ["生图", "聊天", "地图", "道具", "酒馆", "头像", "模组", "微博", "小剧场", "视野", "动态", "情侣", "心声", "团本", "沙盘", "论坛", "联机", "查手机", "记账", "测试"];
             const mergedSourceMap = {};
             for (const name of defaultOrder) {
               const val = Number(rangeSources[name]) || 0;
