@@ -502,18 +502,7 @@ code, pre {
       const targetState = merged || backupObj;
       hasLoadedFromExternalOrIdb = true;
       applyLoadedTavernStateToMemory(targetState, prevChatsByCardId, prevArchivesByCardId, prevCardsById);
-      const copy = Object.assign({}, tavernState);
-      delete copy.activeDrawerId;
-      const serialized = JSON.stringify(copy);
-      let wroteLocal = false;
-      if (typeof window.__ephoneAppLocalWriteText === 'function') {
-        try {
-          wroteLocal = Boolean(await window.__ephoneAppLocalWriteText('tavern_store.json', serialized));
-        } catch (_) {}
-      }
-      if (!wroteLocal) {
-        await idbSet(TAVERN_STORE_KEY, serialized);
-      }
+      await performTavernStoreSaveNow();
       try {
         localStorage.setItem(TAVERN_STORE_KEY + '_meta', JSON.stringify({ updatedAt: Date.now() }));
       } catch (_) {}
@@ -1175,11 +1164,29 @@ code, pre {
           if (res && res.ok) {
             wrotePrimary = true;
             hasLoadedFromExternalOrIdb = true;
+            try {
+              await idbSet(TAVERN_STORE_KEY, '');
+            } catch (_) {}
           }
         } catch (_) {}
+        if (tavernState.activeCardId && activeSessNow) {
+          try {
+            const perCardPayload = JSON.stringify({
+              cardId: tavernState.activeCardId,
+              updatedAt: nowStamp,
+              activeSession: activeSessNow,
+              archives: (tavernState.chatArchivesByCardId && tavernState.chatArchivesByCardId[tavernState.activeCardId]) || []
+            });
+            window.__ephoneOrigWindowFetch(baseUrl + '/tavern_chats/' + encodeURIComponent(tavernState.activeCardId) + '.json', {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json; charset=utf-8' },
+              body: perCardPayload
+            }).catch(() => {});
+          } catch (_) {}
+        }
       }
 
-      if (!wrotePrimary) {
+      if (useInternal && !wrotePrimary) {
         if (typeof window.__ephoneAppLocalWriteText === 'function') {
           try {
             wrotePrimary = Boolean(await window.__ephoneAppLocalWriteText('tavern_store.json', serialized));
@@ -23593,13 +23600,44 @@ function buildFallbackCodeFromItem(drinkObj) {
 
       if (action === 'load-more-chat-floors') {
         const chatEl = document.getElementById('chat');
-        const oldScrollHeight = chatEl ? chatEl.scrollHeight : 0;
-        const oldScrollTop = chatEl ? chatEl.scrollTop : 0;
-        uiRuntime.visibleFloorCount = (Number(uiRuntime.visibleFloorCount) || 12) + 20;
-        renderTavernChatFloors(false);
-        if (chatEl) {
+        const firstMesEl = chatEl ? chatEl.querySelector('.mes[mesid]') : null;
+        const firstDisplayedMesId = firstMesEl ? Number(firstMesEl.getAttribute('mesid')) : NaN;
+        const sess = getActiveChatSession();
+        const messages = (sess && Array.isArray(sess.messages)) ? sess.messages : [];
+        const card = getActiveCard();
+        if (chatEl && firstMesEl && !Number.isNaN(firstDisplayedMesId) && firstDisplayedMesId > 0) {
+          const oldScrollHeight = chatEl.scrollHeight;
+          const oldScrollTop = chatEl.scrollTop;
+          const step = 20;
+          const newStartIdx = Math.max(0, firstDisplayedMesId - step);
+          uiRuntime.visibleFloorCount = messages.length - newStartIdx;
+          const frag = document.createDocumentFragment();
+          for (let idx = newStartIdx; idx < firstDisplayedMesId; idx++) {
+            const m = messages[idx];
+            if (!m) continue;
+            try {
+              const floorHtml = buildSingleFloorHtml(m, idx, messages, card);
+              const floorTemp = document.createElement('div');
+              floorTemp.innerHTML = floorHtml.trim();
+              const floorNode = floorTemp.firstElementChild;
+              if (floorNode) frag.appendChild(floorNode);
+            } catch (_) {}
+          }
+          chatEl.insertBefore(frag, firstMesEl);
+          const lazyBar = document.getElementById('tavern-lazy-load-bar');
+          if (newStartIdx <= 0) {
+            if (lazyBar) lazyBar.remove();
+          } else if (lazyBar) {
+            const infoEl = lazyBar.querySelector('.tavern-lazy-load-info');
+            const moreBtn = lazyBar.querySelector('[data-action="load-more-chat-floors"]');
+            if (infoEl) infoEl.textContent = `已隐藏早期 ${newStartIdx} 层对话以节省内存`;
+            if (moreBtn) moreBtn.textContent = `加载前${Math.min(30, newStartIdx)}层`;
+          }
           const newScrollHeight = chatEl.scrollHeight;
           chatEl.scrollTop = Math.max(0, oldScrollTop + (newScrollHeight - oldScrollHeight));
+        } else {
+          uiRuntime.visibleFloorCount = (Number(uiRuntime.visibleFloorCount) || 12) + 20;
+          renderTavernChatFloors(false);
         }
         await tavernEventSource.emit(TAVERN_EVENT_TYPES.MORE_MESSAGES_LOADED);
         return;
