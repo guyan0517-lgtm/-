@@ -530,9 +530,18 @@ code, pre {
 
   function isTavernInternalStorageEnabled() {
     try {
-      return localStorage.getItem('ephone_tavern_use_internal_storage') !== '0';
+      const explicit = localStorage.getItem('ephone_tavern_use_internal_storage');
+      if (explicit === '1') return true;
+      if (explicit === '0') return false;
+      const rawCfg = localStorage.getItem('ephone_local_vault_config') || localStorage.getItem('ephone_local_vault_config_v1');
+      if (rawCfg) {
+        const parsed = JSON.parse(rawCfg);
+        if (parsed && parsed.mode === 'server') return false;
+        if (parsed && parsed.mode === 'apk') return true;
+      }
+      return Boolean(window.Capacitor || window.EPhoneNativeBridge || window.androidBridge || window.cordova);
     } catch (_) {
-      return true;
+      return false;
     }
   }
   window.isTavernInternalStorageEnabled = isTavernInternalStorageEnabled;
@@ -1155,7 +1164,7 @@ code, pre {
       if (!useInternal && window.__ephoneOrigWindowFetch) {
         try {
           const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-          const tId = ctrl ? setTimeout(() => ctrl.abort(), 2500) : null;
+          const tId = ctrl ? setTimeout(() => ctrl.abort(), 12000) : null;
           const res = await window.__ephoneOrigWindowFetch(baseUrl + '/tavern_store.json', {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json; charset=utf-8' },
@@ -1666,7 +1675,7 @@ code, pre {
             let bodyTimerId = null;
             try {
               const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-              connTimerId = ctrl ? setTimeout(() => ctrl.abort(), 1200) : null;
+              connTimerId = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null;
               const res = await rawFetch(tUrl, {
                 method: 'GET',
                 cache: 'no-store',
@@ -1677,7 +1686,7 @@ code, pre {
                 connTimerId = null;
               }
               if (res && res.ok) {
-                bodyTimerId = ctrl ? setTimeout(() => ctrl.abort(), 12000) : null;
+                bodyTimerId = ctrl ? setTimeout(() => ctrl.abort(), 25000) : null;
                 let text = await res.text();
                 if (bodyTimerId) {
                   clearTimeout(bodyTimerId);
@@ -1721,29 +1730,15 @@ code, pre {
           return false;
         };
 
-        if (!useInternal) {
-          // 1. Termux direct mode: read directly from Termux in 1 second
-          await fetchFromTermuxDirect();
-          if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
-            await readFromLocalAppStorageOnce();
-          }
-        } else {
-          // 1. APP internal mode: read tavern_store.json ONCE from APP local storage and stop immediately if found
-          await readFromLocalAppStorageOnce();
-
-          // 2. Only if APP local file is missing or starter-only, check EPhoneTavernDB IndexedDB
-          if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
-            try {
-              let rawIdb = await idbGet(TAVERN_STORE_KEY);
-              if (rawIdb) {
-                const parsedIdb = unwrapTavernCandidate(rawIdb);
-                rawIdb = null;
-                if (parsedIdb) absorbCandidate(parsedIdb);
-              }
-            } catch (_) {}
-          }
-
-          // 3. Only if still starter-only, check legacy IDB keys and localStorage
+        const readFromIdbAndLegacyFallback = async () => {
+          try {
+            let rawIdb = await idbGet(TAVERN_STORE_KEY);
+            if (rawIdb) {
+              const parsedIdb = unwrapTavernCandidate(rawIdb);
+              rawIdb = null;
+              if (parsedIdb) absorbCandidate(parsedIdb);
+            }
+          } catch (_) {}
           if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
             for (const legacyKey of ['ephone_tavern_store_v2', 'tavern_state_v1', 'tavern_store.json']) {
               if (bestCandidate && !isDefaultStarterOnlyState(bestCandidate)) break;
@@ -1757,24 +1752,23 @@ code, pre {
               } catch (_) {}
             }
           }
+        };
 
-          // 4. Only if still starter-only, slice tavernStateBackup from local backup.json
+        if (!useInternal) {
+          // 1. Termux direct mode: read from Termux with generous 8s/25s timeout, and if Termux is unreachable or empty, fallback to APP local & IDB so cards are never missing
+          await fetchFromTermuxDirect();
           if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
-            try {
-              if (typeof window.__ephoneAppLocalReadText === 'function') {
-                let localBackupTxt = await window.__ephoneAppLocalReadText('backup.json');
-                if (localBackupTxt) {
-                  const tb = extractTavernBackupFromFullBackupText(localBackupTxt);
-                  localBackupTxt = null;
-                  if (tb && typeof tb === 'object' && !isDefaultStarterOnlyState(tb)) {
-                    absorbCandidate(tb);
-                  }
-                }
-              }
-            } catch (_) {}
+            await readFromLocalAppStorageOnce();
           }
-
-          // 5. Only if still starter-only, probe Termux
+          if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
+            await readFromIdbAndLegacyFallback();
+          }
+        } else {
+          // 1. APP internal mode: read tavern_store.json from APP local storage, then IDB/legacy/backup, then Termux
+          await readFromLocalAppStorageOnce();
+          if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
+            await readFromIdbAndLegacyFallback();
+          }
           if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
             await fetchFromTermuxDirect();
           }
@@ -1788,7 +1782,7 @@ code, pre {
           ensureActiveCardChatInitialized();
           syncWorldBooksAndPresetOnCardSwitch(getActiveCard(), { silent: true });
         }
-        if (isTavernActive()) {
+        if (isTavernActive() && !isOpeningTavernViaDirectCall) {
           hasRenderedTavernOnOpen = true;
           renderTavernShell({ deferHeavyWork: true });
           if (typeof window.hydrateDomVaultImages === 'function') {
@@ -10078,7 +10072,7 @@ code, pre {
       .replace(/function cR\(\)\{if\(ji\)return;const e=document\.getElementById\("chat"\);/g, 'function cR(){window.__bbsSyncFloorPanels=function(){try{cR();ar()}catch(_){}};const e=document.getElementById("chat");if(!e)return;if(ji&&window.__bbsObsChatEl===e)return;if(ji){try{ji.disconnect()}catch(_){}ji=null}window.__bbsObsChatEl=e;')
       .replace(/function uf\(\)\{if\(Li\)return;const e=document\.getElementById\("send_form"\);/g, 'function uf(){window.__bbsSyncOrb=function(){try{uf();ui()}catch(_){}};const e=document.getElementById("send_form");if(!e)return;if(Li&&window.__bbsObsFormEl===e)return;if(Li){try{Li.disconnect()}catch(_){}Li=null}window.__bbsObsFormEl=e;')
       .replace(/function Nn\(\)\{const e=de\(\);e\?\.saveChat&&\(Ks&&clearTimeout\(Ks\),Ks=setTimeout\(\(\)=>\{Ks=null,e\.saveChat\(\)\},1500\)\)\}/g, 'function Nn(){const e=de();e?.saveChat?.()}')
-      .replace(/function ur\(e,t\)\{if\(!e\|\|\(e\.mes=t,!Array\.isArray\(e\.swipes\)\)\)return;const n=typeof e\.swipe_id=="number"\?e\.swipe_id:0;n>=0&&n<e\.swipes\.length&&\(e\.swipes\[n\]=t\)\}/g, 'function ur(e,t){if(!e)return;e.mes=t;if(Array.isArray(e.swipes)){const n=typeof e.swipe_id=="number"?e.swipe_id:0;n>=0&&n<e.swipes.length&&(e.swipes[n]=t)}try{const ctx=de();if(ctx&&Array.isArray(ctx.chat)){const idx=ctx.chat.indexOf(e);if(idx>=0&&typeof ctx.updateMessageBlock==="function")ctx.updateMessageBlock(idx)}}catch(_){}}')
+      .replace(/function ur\(e,t\)\{if\(!e\|\|\(e\.mes=t,!Array\.isArray\(e\.swipes\)\)\)return;const n=typeof e\.swipe_id=="number"\?e\.swipe_id:0;n>=0&&n<e\.swipes\.length&&\(e\.swipes\[n\]=t\)\}/g, 'function ur(e,t){if(!e)return;const changed=(e.mes!==t);e.mes=t;if(Array.isArray(e.swipes)){const n=typeof e.swipe_id=="number"?e.swipe_id:0;n>=0&&n<e.swipes.length&&(e.swipes[n]=t)}if(!changed)return;try{const ctx=de();if(ctx&&Array.isArray(ctx.chat)){const idx=ctx.chat.indexOf(e);if(idx>=0&&typeof ctx.updateMessageBlock==="function")ctx.updateMessageBlock(idx,e,{skipMessageUpdatedEvent:true})}}catch(_){}}')
       .replace(/function Ue\(R\)\{Re\.running\|\|ye\.value!==null\|\|zm\(R\)\}/g, 'async function Ue(R){if(Re.running||ye.value!==null)return;await zm(R);if(Re.lastError&&typeof Oe==="function")Oe(Re.lastError,"error");else if(vt(de()?.chat?.[R])&&typeof Oe==="function")Oe("楼层 #"+R+" 摘要已生成","success")}')
       // ST-BaiBai-Image floor palette button & Vault image resolution: keep observer alive across #chat re-renders, resolve vault:// inside ShadowRoot cards, and mark truly missing images so the regenerate button appears
       .replace(/function kh\(\)\{if\(nl\)return!0;const e=document\.getElementById\("chat"\);/g, 'function kh(){window.__bbiSyncFloorButtons=lf;window.__bbiClickFloorBtn=kM;const e=document.getElementById("chat");if(!e)return!1;if(nl&&window.__bbiObsChatEl===e)return!0;if(nl){try{nl.disconnect()}catch(_){}nl=null}window.__bbiObsChatEl=e;')
@@ -12458,7 +12452,7 @@ code, pre {
           return evaluated === fullMacro ? fullMacro : escapeRegexLiteralForMacro(evaluated);
         });
       }
-      if (!isPrompt && !isUser && String(patternStr || '').includes('StatusPlaceHolderImpl') && !output.includes('<StatusPlaceHolderImpl/>')) {
+      if (!isPrompt && !isUser && (!hasDepthContext || numericDepth <= 1) && String(patternStr || '').includes('StatusPlaceHolderImpl') && !output.includes('<StatusPlaceHolderImpl/>')) {
         output = output + '\n<StatusPlaceHolderImpl/>';
       }
       const rx = parseFindRegexString(patternStr);
@@ -13992,6 +13986,18 @@ function buildFallbackCodeFromItem(drinkObj) {
 
     // 1. JS-Slash-Runner / SillyTavern 1-to-1: Extract fenced HTML blocks (```html ... ``` or ``` ... ```) into isolated sandboxed iframes using non-bridging (?:(?!```)[\s\S])*? so unclosed fences never swallow story text
     const isLastFloor = options && options.isLastFloor !== undefined ? Boolean(options.isLastFloor) : true;
+    const floorIdx = (options && typeof options.floorIndex === 'number') ? options.floorIndex : 0;
+    const currentDepth = (options && typeof options.depth === 'number') ? options.depth : 0;
+    const cfgRenderDepth = Number(tavernState.extensionSettings?.TavernHelper?.render_depth || 0);
+    const maxHeavyIframeDepth = cfgRenderDepth > 0 ? cfgRenderDepth : 2;
+    const forceExpandedForFloor = Boolean(uiRuntime._forceExpandFloorIframe && uiRuntime._forceExpandFloorIframe[floorIdx]);
+    const allowHeavyIframe = Boolean(isLastFloor || currentDepth < maxHeavyIframeDepth || forceExpandedForFloor);
+    const buildSmartIframeOrPlaceholder = (rawHtml) => {
+      if (allowHeavyIframe) {
+        return buildSandboxIframeHtml(rawHtml, { isLastFloor });
+      }
+      return `<div class="tavern-collapsed-html-card" data-action="expand-floor-html" data-mesid="${floorIdx}" style="margin:8px 0;padding:10px 14px;border-radius:10px;background:rgba(125,125,125,0.12);border:1px solid rgba(125,125,125,0.28);color:inherit;font-size:12px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;user-select:none;"><span>已折叠历史楼层状态栏与前端面板以加速渲染</span><span style="opacity:0.85;font-weight:600;">点击展开 #${floorIdx}</span></div>`;
+    };
     const protectedBlocks = [];
     const handleFencedHtmlCandidate = (full, inner) => {
       const trimmed = String(inner || '').trim();
@@ -14004,20 +14010,20 @@ function buildFallbackCodeFromItem(drinkObj) {
           .replace(/&gt;/g, '>')
           .replace(/&amp;/g, '&');
         const token = '___TAVERN_PROTECTED_BLOCK_' + protectedBlocks.length + '___';
-        protectedBlocks.push(buildSandboxIframeHtml(unescapedSrcdoc, { isLastFloor }));
+        protectedBlocks.push(buildSmartIframeOrPlaceholder(unescapedSrcdoc));
         return '\n' + token + '\n';
       }
       const isFullHtmlBlock = /^(?:<!DOCTYPE\s+html|<html\b|<head\b|<body\b|<style\b|<script\b)/i.test(trimmed) ||
         ['html>', '<head>', '<body'].some(tag => trimmed.toLowerCase().includes(tag));
       if (isFullHtmlBlock) {
         const token = '___TAVERN_PROTECTED_BLOCK_' + protectedBlocks.length + '___';
-        protectedBlocks.push(buildSandboxIframeHtml(trimmed, { isLastFloor }));
+        protectedBlocks.push(buildSmartIframeOrPlaceholder(trimmed));
         return '\n' + token + '\n';
       }
       if (/^(?:<div\b|<section\b|<main\b|<table\b|<form\b|<details\b|<svg\b|<iframe\b)/i.test(trimmed)) {
-        if (/<script\b/i.test(trimmed)) {
+        if (/<script\b|<style\b|<link\b/i.test(trimmed) || trimmed.length > 600) {
           const token = '___TAVERN_PROTECTED_BLOCK_' + protectedBlocks.length + '___';
-          protectedBlocks.push(buildSandboxIframeHtml(trimmed, { isLastFloor }));
+          protectedBlocks.push(buildSmartIframeOrPlaceholder(trimmed));
           return '\n' + token + '\n';
         }
         const token = '___TAVERN_PROTECTED_BLOCK_' + protectedBlocks.length + '___';
@@ -14042,17 +14048,17 @@ function buildFallbackCodeFromItem(drinkObj) {
         .replace(/&gt;/g, '>')
         .replace(/&amp;/g, '&');
       const token = '___TAVERN_PROTECTED_BLOCK_' + protectedBlocks.length + '___';
-      protectedBlocks.push(buildSandboxIframeHtml(unescapedSrcdoc, { isLastFloor }));
+      protectedBlocks.push(buildSmartIframeOrPlaceholder(unescapedSrcdoc));
       return '\n' + token + '\n';
     });
     working = working.replace(/(?:<!DOCTYPE\s+html[^>]*>\s*)?<html\b(?:(?!<html\b)[\s\S])*?<\/html>/gi, match => {
       const token = '___TAVERN_PROTECTED_BLOCK_' + protectedBlocks.length + '___';
-      protectedBlocks.push(buildSandboxIframeHtml(match, { isLastFloor }));
+      protectedBlocks.push(buildSmartIframeOrPlaceholder(match));
       return '\n' + token + '\n';
     });
     working = working.replace(/<body\b(?:(?!<body\b)[\s\S])*?<\/body>/gi, match => {
       const token = '___TAVERN_PROTECTED_BLOCK_' + protectedBlocks.length + '___';
-      protectedBlocks.push(buildSandboxIframeHtml(match, { isLastFloor }));
+      protectedBlocks.push(buildSmartIframeOrPlaceholder(match));
       return '\n' + token + '\n';
     });
     // Strip residual XML wrapper tags like <content>...</content> and single-line <bbs_start>/<bbs_end> if ST-BaiBai-Book plugin is disabled
@@ -14756,10 +14762,24 @@ function buildFallbackCodeFromItem(drinkObj) {
     // Universal compatibility guards for all SillyTavern themes
     rules.push(`
       #tavern-stage-root #chat {
+        display: block !important;
         background: transparent !important;
         border: none !important;
         box-shadow: none !important;
         border-radius: 0 !important;
+        -webkit-mask: none !important;
+        mask: none !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        -webkit-overflow-scrolling: touch !important;
+      }
+      #tavern-stage-root #chat > *,
+      #tavern-stage-root #chat .mes {
+        flex-shrink: 0 !important;
+      }
+      #tavern-stage-root #tavern-drawer-host:not(.active),
+      #tavern-stage-root #tavern-char-sprite-layer {
+        pointer-events: none !important;
       }
       #tavern-stage-root .mes .ch_name {
         z-index: 42;
@@ -15062,6 +15082,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         #game-hall-screen #tavern-stage-root #sheld #chat .mes[is_user="true"] {
           display: flex !important;
           flex-direction: column !important;
+          flex-shrink: 0 !important;
           position: relative !important;
           left: 0 !important;
           right: 0 !important;
@@ -17603,8 +17624,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         position: relative;
         z-index: 10;
         flex: 1 1 auto;
-        display: flex;
-        flex-direction: column;
+        display: block;
         width: 100%;
         min-height: 0;
         overflow-y: auto;
@@ -17625,6 +17645,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         position: relative;
         display: flex;
         flex-direction: row;
+        flex-shrink: 0;
         align-items: flex-start;
         box-sizing: border-box;
         width: 100%;
@@ -18762,7 +18783,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       <div id="tavern-stage-root">
         <div id="tavern-bg-layer" style="${bgStyle}"><div id="bg1"></div></div>
 
-        <!-- Native SillyTavern #top-bar with 9 Drawer Icons -->
+        <!-- Native SillyTavern #top-bar with 9 Drawer Icons + Direct Exit Button -->
         <div id="top-bar">
           <div id="top-settings-holder">
             ${TOP_BAR_DRAWERS.map(d => `
@@ -18772,6 +18793,13 @@ function buildFallbackCodeFromItem(drinkObj) {
                 </div>
               </div>
             `).join('')}
+            <div id="tavern-top-exit-drawer" class="drawer" data-action="exit-tavern-home" title="退出酒馆返回桌面" style="cursor:pointer;">
+              <div class="drawer-toggle drawer-header" data-action="exit-tavern-home" title="退出酒馆返回桌面">
+                <div id="tavern-top-exit-icon" class="drawer-icon interactable closedIcon" data-action="exit-tavern-home" style="display:flex;align-items:center;justify-content:center;">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -18878,6 +18906,19 @@ function buildFallbackCodeFromItem(drinkObj) {
     } catch (_) {}
     try {
       bindTavernStageEvents();
+      const exitDrawerBtn = document.getElementById('tavern-top-exit-drawer');
+      if (exitDrawerBtn && !exitDrawerBtn._directExitBound) {
+        exitDrawerBtn._directExitBound = true;
+        const doDirectExit = (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (typeof window.exitTavernToHome === 'function') {
+            window.exitTavernToHome();
+          }
+        };
+        exitDrawerBtn.addEventListener('click', doDirectExit, true);
+        exitDrawerBtn.addEventListener('touchend', doDirectExit, { capture: true, passive: false });
+      }
     } catch (_) {}
 
     if (pendingTavernHeavyRenderTimer) {
@@ -20108,11 +20149,18 @@ function buildFallbackCodeFromItem(drinkObj) {
           });
         }
       }
-      Promise.resolve().then(() => {
-        try {
-          tavernEventSource.emit(TAVERN_EVENT_TYPES.MESSAGE_UPDATED, idx);
-        } catch (_) {}
-      });
+      if (!uiRuntime._updatingFloorLock) uiRuntime._updatingFloorLock = new Set();
+      if (!uiRuntime._updatingFloorLock.has(idx)) {
+        uiRuntime._updatingFloorLock.add(idx);
+        Promise.resolve().then(() => {
+          try {
+            tavernEventSource.emit(TAVERN_EVENT_TYPES.MESSAGE_UPDATED, idx);
+          } catch (_) {}
+          setTimeout(() => {
+            if (uiRuntime._updatingFloorLock) uiRuntime._updatingFloorLock.delete(idx);
+          }, 120);
+        });
+      }
     }
   }
 
@@ -20133,11 +20181,11 @@ function buildFallbackCodeFromItem(drinkObj) {
     const activeChatId = sess ? (sess.chatId || sess.id || null) : null;
     if (uiRuntime.lazyFloorChatId !== activeChatId) {
       uiRuntime.lazyFloorChatId = activeChatId;
-      uiRuntime.visibleFloorCount = 30;
+      uiRuntime.visibleFloorCount = 12;
     }
 
     const lazyEnabled = tavernState.uiSettings?.enableFloorLazyLoad !== false;
-    const limit = Math.max(10, Number(uiRuntime.visibleFloorCount) || 30);
+    const limit = Math.max(6, Number(uiRuntime.visibleFloorCount) || 12);
     const startIdx = (lazyEnabled && messages.length > limit) ? (messages.length - limit) : 0;
     const hiddenCount = startIdx;
 
@@ -20202,13 +20250,17 @@ function buildFallbackCodeFromItem(drinkObj) {
     if (keepTopOnSingleFloor && messages.length <= 1) {
       chatEl.scrollTop = 0;
     } else if ((keepTopOnSingleFloor && messages.length > 1) || shouldScrollBottom) {
-      chatEl.scrollTop = chatEl.scrollHeight;
-      setTimeout(() => {
-        if (chatEl && !uiRuntime.userScrolledUpDuringStream) chatEl.scrollTop = chatEl.scrollHeight;
-      }, 80);
-      setTimeout(() => {
-        if (chatEl && !uiRuntime.userScrolledUpDuringStream) chatEl.scrollTop = chatEl.scrollHeight;
-      }, 260);
+      const scrollToLatestFloorCleanly = () => {
+        if (!chatEl || uiRuntime.userScrolledUpDuringStream) return;
+        const lastMesEl = chatEl.querySelector(`.mes[mesid="${messages.length - 1}"]`) || chatEl.lastElementChild;
+        if (lastMesEl && lastMesEl.offsetHeight > chatEl.clientHeight * 0.85) {
+          chatEl.scrollTop = Math.max(0, lastMesEl.offsetTop - 12);
+        } else {
+          chatEl.scrollTop = chatEl.scrollHeight;
+        }
+      };
+      scrollToLatestFloorCleanly();
+      setTimeout(scrollToLatestFloorCleanly, 80);
     } else {
       chatEl.scrollTop = prevScrollTop;
     }
@@ -23529,11 +23581,21 @@ function buildFallbackCodeFromItem(drinkObj) {
         return;
       }
 
+      if (action === 'expand-floor-html') {
+        const mesId = Number(actionEl.getAttribute('data-mesid'));
+        if (!Number.isNaN(mesId) && mesId >= 0) {
+          if (!uiRuntime._forceExpandFloorIframe) uiRuntime._forceExpandFloorIframe = {};
+          uiRuntime._forceExpandFloorIframe[mesId] = true;
+          appendOrUpdateSingleFloorDom(mesId, { skipMessageUpdatedEvent: true });
+        }
+        return;
+      }
+
       if (action === 'load-more-chat-floors') {
         const chatEl = document.getElementById('chat');
         const oldScrollHeight = chatEl ? chatEl.scrollHeight : 0;
         const oldScrollTop = chatEl ? chatEl.scrollTop : 0;
-        uiRuntime.visibleFloorCount = (Number(uiRuntime.visibleFloorCount) || 30) + 30;
+        uiRuntime.visibleFloorCount = (Number(uiRuntime.visibleFloorCount) || 12) + 20;
         renderTavernChatFloors(false);
         if (chatEl) {
           const newScrollHeight = chatEl.scrollHeight;
@@ -27825,16 +27887,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       activeEl.blur();
       return markSubLayerClosed();
     }
-    // 7. Cooldown guard: prevent rapid double-swipe from immediately exiting Tavern right after closing a sub-layer
-    if (now - lastTavernSubBackTs < 900) {
-      return markSubLayerClosed();
-    }
-    // 8. Require double-swipe confirmation on the main Tavern chat screen before exiting to the phone home screen
-    if (now - lastTavernExitConfirmTs > 2200) {
-      lastTavernExitConfirmTs = now;
-      showTavernToast('再滑一次返回退出酒馆回到桌面');
-      return true;
-    }
+    // 7. On the main Tavern chat screen: exit immediately to the phone home screen on back swipe
     lastTavernExitConfirmTs = 0;
     window.exitTavernToHome();
     return true;
