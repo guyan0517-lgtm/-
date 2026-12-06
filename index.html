@@ -53,7 +53,7 @@
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?v=36.2" defer></script>
+    <script src="game-hall.js?v=36.3" defer></script>
     <script src="forum.js" defer></script>
     <script src="lovers-space.js" defer></script>
     <script src="taobao.js" defer></script>
@@ -2612,7 +2612,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v36.2</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v36.3</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -116187,12 +116187,13 @@ ${specificRules}`;
                     if (!db.objectStoreNames.contains("files")) db.createObjectStore("files");
                   };
                   req.onsuccess = () => {
+                    const db = req.result;
                     try {
-                      const tx = req.result.transaction("files", "readwrite");
+                      const tx = db.transaction("files", "readwrite");
                       tx.objectStore("files").put(v, k);
-                      tx.oncomplete = () => resolve(true);
-                      tx.onerror = () => resolve(false);
-                    } catch (_) { resolve(false); }
+                      tx.oncomplete = () => { try { db.close(); } catch (_) {} resolve(true); };
+                      tx.onerror = () => { try { db.close(); } catch (_) {} resolve(false); };
+                    } catch (_) { try { db.close(); } catch (_) {} resolve(false); }
                   };
                   req.onerror = () => resolve(false);
                 } catch (_) { resolve(false); }
@@ -116206,12 +116207,17 @@ ${specificRules}`;
                     if (!db.objectStoreNames.contains("files")) db.createObjectStore("files");
                   };
                   req.onsuccess = () => {
+                    const db = req.result;
                     try {
-                      const tx = req.result.transaction("files", "readonly");
+                      const tx = db.transaction("files", "readonly");
                       const g = tx.objectStore("files").get(k);
-                      g.onsuccess = () => resolve(typeof g.result === "string" ? g.result : null);
-                      g.onerror = () => resolve(null);
-                    } catch (_) { resolve(null); }
+                      g.onsuccess = () => {
+                        const res = typeof g.result === "string" ? g.result : null;
+                        try { db.close(); } catch (_) {}
+                        resolve(res);
+                      };
+                      g.onerror = () => { try { db.close(); } catch (_) {} resolve(null); };
+                    } catch (_) { try { db.close(); } catch (_) {} resolve(null); }
                   };
                   req.onerror = () => resolve(null);
                 } catch (_) { resolve(null); }
@@ -116227,12 +116233,13 @@ ${specificRules}`;
                     if (!db.objectStoreNames.contains("files")) db.createObjectStore("files");
                   };
                   req.onsuccess = () => {
+                    const db = req.result;
                     try {
-                      const tx = req.result.transaction("files", "readwrite");
+                      const tx = db.transaction("files", "readwrite");
                       tx.objectStore("files").delete(k);
-                      tx.oncomplete = () => resolve(true);
-                      tx.onerror = () => resolve(false);
-                    } catch (_) { resolve(false); }
+                      tx.oncomplete = () => { try { db.close(); } catch (_) {} resolve(true); };
+                      tx.onerror = () => { try { db.close(); } catch (_) {} resolve(false); };
+                    } catch (_) { try { db.close(); } catch (_) {} resolve(false); }
                   };
                   req.onerror = () => resolve(false);
                 } catch (_) { resolve(false); }
@@ -116456,13 +116463,12 @@ ${specificRules}`;
                   if (pingRes && pingRes.ok) termuxReachable = true;
                 } catch (_) {}
 
-                // 1. 复制 Termux 中的 JSON 数据文件（包含小手机核心数据库 ephone_core_store.json、画师串 nai_collection_store.json、酒馆数据 tavern_store.json、全量备份 backup.json 等）
+                // 1. 复制 Termux 中的 JSON 数据文件（绝不把百兆级全量 backup.json 复制进浏览器/APP内部 OPFS，避免体积翻倍）
                 const jsonStoreFiles = [
                   "ephone_core_store.json",
                   "nai_collection_store.json",
                   "tavern_store.json",
                   "qqbot_store.json",
-                  "backup.json",
                   "load"
                 ];
                 if (termuxReachable) {
@@ -141353,37 +141359,33 @@ ${specificRules}`;
                 }
               } catch (_) {}
 
-              // 3. 物理重写酒馆独立数据库 EPhoneTavernDB，消除其底层 LevelDB 历史膨胀碎片
-              if (
-                typeof window.getTavernStateForFullBackup === "function" &&
-                typeof window.restoreTavernStateFromFullBackup === "function" &&
-                window.indexedDB
-              ) {
+              // 2b. 删除浏览器/APP 内部 OPFS 与 EPhoneAppVaultFallbackDB 中冗余的百兆 backup.json 副本与兜底重复库
+              if (typeof window.__ephoneAppLocalDeleteFile === "function") {
                 try {
-                  const tvSnap = await window.getTavernStateForFullBackup();
-                  if (tvSnap && typeof tvSnap === "object") {
-                    restoreVaultRefsInObjectDeep(tvSnap);
-                    await new Promise((resolve) => {
-                      let done = false;
-                      const finish = () => {
-                        if (!done) {
-                          done = true;
-                          resolve();
-                        }
-                      };
-                      const timer = setTimeout(finish, 1500);
-                      try {
-                        const delReq = window.indexedDB.deleteDatabase("EPhoneTavernDB");
-                        delReq.onsuccess = () => { clearTimeout(timer); finish(); };
-                        delReq.onerror = () => { clearTimeout(timer); finish(); };
-                        delReq.onblocked = () => { clearTimeout(timer); finish(); };
-                      } catch (_) {
-                        clearTimeout(timer);
-                        finish();
-                      }
-                    });
-                    await window.restoreTavernStateFromFullBackup(tvSnap);
+                  await window.__ephoneAppLocalDeleteFile("backup.json");
+                } catch (_) {}
+              }
+              if (window.indexedDB && typeof window.indexedDB.deleteDatabase === "function") {
+                await new Promise((resolve) => {
+                  let done = false;
+                  const finish = () => { if (!done) { done = true; resolve(); } };
+                  const timer = setTimeout(finish, 1200);
+                  try {
+                    const delFallback = window.indexedDB.deleteDatabase("EPhoneAppVaultFallbackDB");
+                    delFallback.onsuccess = () => { clearTimeout(timer); finish(); };
+                    delFallback.onerror = () => { clearTimeout(timer); finish(); };
+                    delFallback.onblocked = () => { clearTimeout(timer); finish(); };
+                  } catch (_) {
+                    clearTimeout(timer);
+                    finish();
                   }
+                });
+              }
+
+              // 3. 清理酒馆冗余数据库副本（Termux 模式下彻底删除浏览器内酒馆副本，内部模式下只保留单一存储并删除重复的 EPhoneTavernDB）
+              if (typeof window.cleanupTavernRedundantStorage === "function") {
+                try {
+                  await window.cleanupTavernRedundantStorage();
                 } catch (_) {}
               }
 
@@ -141482,6 +141484,16 @@ ${specificRules}`;
                   }
                 } catch (_) {}
               }
+              if (typeof window.__ephoneAppLocalListFiles === "function") {
+                try {
+                  const localMediaList = await window.__ephoneAppLocalListFiles("media");
+                  if (localMediaList && Array.isArray(localMediaList.fileDetails)) {
+                    localMediaList.fileDetails.forEach((f) => {
+                      if (f && f.name) recordDiskFile(f.name, Number(f.size) || 0);
+                    });
+                  }
+                } catch (_) {}
+              }
               try {
                 const savedHandle = await getSavedDirectoryHandle();
                 if (savedHandle && typeof savedHandle.entries === "function") {
@@ -141557,47 +141569,76 @@ ${specificRules}`;
                 }
               }
 
-              // 检查数据库中残留的无主模组章节或无主地点导航
+              // 检查数据库中残留的无主角色动态/微博/回忆/通话记录，以及无主模组章节或无主地点导航
               const orphanChapterIds = [];
               const orphanNavIds = [];
-              if (typeof db !== "undefined" && db.modules) {
+              const orphanCharTableDeletes = [];
+              if (typeof db !== "undefined") {
                 try {
-                  const mods = await db.modules.toArray();
-                  const validModIds = new Set(mods.map((m) => String(m.id)));
-                  if (db.moduleChapters) {
-                    const chs = await db.moduleChapters.toArray();
-                    chs.forEach((ch) => {
-                      if (ch && ch.moduleId !== undefined && !validModIds.has(String(ch.moduleId))) {
-                        orphanChapterIds.push(ch.id);
+                  if (db.chats) {
+                    const allChats = await db.chats.toArray();
+                    if (allChats.length > 0) {
+                      const validChatIds = new Set(allChats.map((c) => c.id));
+                      validChatIds.add("user");
+                      const charTables = [
+                        { name: "qzonePosts", idField: "authorId" },
+                        { name: "weiboPosts", idField: "authorId" },
+                        { name: "memories", idField: "chatId" },
+                        { name: "callRecords", idField: "chatId" }
+                      ];
+                      for (const tInfo of charTables) {
+                        const tbl = db[tInfo.name];
+                        if (!tbl) continue;
+                        const items = await tbl.toArray();
+                        const delIds = items
+                          .filter((it) => it && it[tInfo.idField] !== undefined && !validChatIds.has(it[tInfo.idField]))
+                          .map((it) => it.id)
+                          .filter((id) => id !== undefined);
+                        if (delIds.length > 0) {
+                          orphanCharTableDeletes.push({ table: tbl, ids: delIds });
+                        }
                       }
-                    });
+                    }
                   }
-                  if (db.moduleLocationNav) {
-                    const navs = await db.moduleLocationNav.toArray();
-                    navs.forEach((nv) => {
-                      if (nv && nv.moduleId !== undefined && !validModIds.has(String(nv.moduleId))) {
-                        orphanNavIds.push(nv.id);
-                      }
-                    });
+                  if (db.modules) {
+                    const mods = await db.modules.toArray();
+                    const validModIds = new Set(mods.map((m) => String(m.id)));
+                    if (db.moduleChapters) {
+                      const chs = await db.moduleChapters.toArray();
+                      chs.forEach((ch) => {
+                        if (ch && ch.moduleId !== undefined && !validModIds.has(String(ch.moduleId))) {
+                          orphanChapterIds.push(ch.id);
+                        }
+                      });
+                    }
+                    if (db.moduleLocationNav) {
+                      const navs = await db.moduleLocationNav.toArray();
+                      navs.forEach((nv) => {
+                        if (nv && nv.moduleId !== undefined && !validModIds.has(String(nv.moduleId))) {
+                          orphanNavIds.push(nv.id);
+                        }
+                      });
+                    }
                   }
                 } catch (_) {}
               }
-              const orphanDbCount = orphanChapterIds.length + orphanNavIds.length;
+              const orphanCharRecordCount = orphanCharTableDeletes.reduce((acc, cur) => acc + cur.ids.length, 0);
+              const orphanDbCount = orphanChapterIds.length + orphanNavIds.length + orphanCharRecordCount;
 
               if (orphanFiles.length === 0 && orphanDbCount === 0) {
                 await purgeBrowserOpfsMediaCacheIfExternalActive();
-                await compactAndRewriteLocalDatabaseShell("正在清理重写底层数据库残留空壳...");
+                await compactAndRewriteLocalDatabaseShell("正在清理多余副本并重写底层数据库残留空壳...");
                 const releasedRamBlobs = releaseUnusedBrowserBlobCache();
                 if (typeof calculateAndRenderStorageBreakdown === "function") {
                   try { await calculateAndRenderStorageBreakdown(); } catch (_) {}
                 }
                 setVaultInfoText(
-                  "清理与底层数据库重写完成 · 已释放缓存句柄 " + releasedRamBlobs + " 项，本地无残留废图"
+                  "清理多余副本与底层数据库重写完成 · 已释放缓存句柄 " + releasedRamBlobs + " 项，正常数据全部完好"
                 );
                 if (typeof window.showCustomAlert === "function") {
                   window.showCustomAlert(
-                    "提示",
-                    "扫描完成，当前所有本地图片均在正常使用中，没有发现残留废图，并已为您彻底重写清理了底层数据库翻倍残留空壳与运行内存缓存"
+                    "清理完成",
+                    "已为您彻底清除浏览器与软件内部多余的备份副本、酒馆重复数据库副本、底层数据库膨胀空壳与运行内存缓存。您正在使用的所有角色、聊天记录、酒馆角色卡、世界书与图片均受保护完好无损。"
                   );
                 }
                 return;
@@ -141606,11 +141647,11 @@ ${specificRules}`;
               const mbStr = (orphanBytes / (1024 * 1024)).toFixed(2);
               const confirmDesc =
                 `共扫描到 ${orphanFiles.length} 张已被替换或删除的残留废图，占用约 ${mbStr} MB` +
-                (orphanDbCount > 0 ? `，以及 ${orphanDbCount} 条无主残留数据` : "") +
-                "。正常使用中的头像、表情包、壁纸与聊天配图均受保护不会被删除。确定立即清理吗？";
+                (orphanDbCount > 0 ? `，以及 ${orphanDbCount} 条已删除角色的无主残留数据` : "") +
+                "，同时将一并清理内部多余的重复备份库与底层空壳。正常使用中的角色、聊天、酒馆卡、头像、表情包与配图均受保护不会被删除。确定立即清理吗？";
               const confirmed =
                 typeof window.showCustomConfirm === "function"
-                  ? await window.showCustomConfirm("确认清理残留数据", confirmDesc)
+                  ? await window.showCustomConfirm("确认清理多余数据", confirmDesc)
                   : confirm(confirmDesc);
               if (!confirmed) {
                 setVaultInfoText("已取消清理操作");
@@ -141619,6 +141660,9 @@ ${specificRules}`;
 
               if (orphanFiles.length > 0) {
                 await deleteVaultMediaFilesBatch(orphanFiles);
+              }
+              for (const group of orphanCharTableDeletes) {
+                try { await group.table.bulkDelete(group.ids); } catch (_) {}
               }
               if (orphanChapterIds.length > 0 && db.moduleChapters) {
                 for (const cid of orphanChapterIds) {
@@ -141631,10 +141675,10 @@ ${specificRules}`;
                 }
               }
               await purgeBrowserOpfsMediaCacheIfExternalActive();
-              await compactAndRewriteLocalDatabaseShell("正在清理重写底层数据库残留空壳...");
+              await compactAndRewriteLocalDatabaseShell("正在清理多余副本并重写底层数据库残留空壳...");
               releaseUnusedBrowserBlobCache();
 
-              setVaultInfoText(`已完成清理与底层数据库重写 · 共清除 ${orphanFiles.length} 张残留废图，释放约 ${mbStr} MB 空间`);
+              setVaultInfoText(`已完成多余数据清理与数据库瘦身 · 共清除 ${orphanFiles.length} 张废图与多余副本，释放约 ${mbStr} MB`);
               if (typeof calculateAndRenderStorageBreakdown === "function") {
                 try { await calculateAndRenderStorageBreakdown(); } catch (_) {}
               }
@@ -141642,8 +141686,8 @@ ${specificRules}`;
                 window.showCustomAlert(
                   "清理完成",
                   `已安全清除 ${orphanFiles.length} 张未被引用的残留废图` +
-                    (orphanDbCount > 0 ? `与 ${orphanDbCount} 条无主残留记录` : "") +
-                    `，释放约 ${mbStr} MB 存储空间，并已同步清空浏览器运行内存中的废旧图片缓存`
+                    (orphanDbCount > 0 ? `、${orphanDbCount} 条已删除角色的无主记录` : "") +
+                    `以及内部多余的备份副本与酒馆重复库，释放约 ${mbStr} MB 存储空间，正常数据全部完好保留`
                 );
               }
             } catch (err) {

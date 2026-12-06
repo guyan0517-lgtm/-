@@ -437,8 +437,9 @@ code, pre {
   }
 
   async function idbGet(key) {
+    let dbInstance = null;
     try {
-      const dbInstance = await openTavernIdb();
+      dbInstance = await openTavernIdb();
       return await new Promise((resolve, reject) => {
         const tx = dbInstance.transaction(TAVERN_DB_STORE, 'readonly');
         const req = tx.objectStore(TAVERN_DB_STORE).get(key);
@@ -447,20 +448,89 @@ code, pre {
       });
     } catch (_) {
       return null;
+    } finally {
+      if (dbInstance) {
+        try { dbInstance.close(); } catch (_) {}
+      }
     }
   }
 
   async function idbSet(key, val) {
+    let dbInstance = null;
     try {
-      const dbInstance = await openTavernIdb();
+      dbInstance = await openTavernIdb();
       await new Promise((resolve, reject) => {
         const tx = dbInstance.transaction(TAVERN_DB_STORE, 'readwrite');
         tx.objectStore(TAVERN_DB_STORE).put(val, key);
         tx.oncomplete = () => resolve(true);
         tx.onerror = () => reject(tx.error);
       });
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      if (dbInstance) {
+        try { dbInstance.close(); } catch (_) {}
+      }
+    }
   }
+
+  window.cleanupTavernRedundantStorage = async function () {
+    let cleanedCount = 0;
+    try {
+      if (!hasLoadedTavernStoreOnce || isDefaultStarterOnlyState(tavernState)) {
+        await loadTavernStore(true);
+      }
+      await performTavernStoreSaveNow();
+      const useInternal = isTavernInternalStorageEnabled();
+      if (!useInternal) {
+        if (typeof window.__ephoneAppLocalDeleteFile === 'function') {
+          try {
+            await window.__ephoneAppLocalDeleteFile('tavern_store.json');
+            cleanedCount++;
+          } catch (_) {}
+        }
+      }
+      if (typeof indexedDB !== 'undefined' && typeof indexedDB.deleteDatabase === 'function') {
+        await new Promise((resolve) => {
+          let finished = false;
+          const done = () => {
+            if (!finished) {
+              finished = true;
+              resolve();
+            }
+          };
+          const timer = setTimeout(done, 1200);
+          try {
+            const delReq = indexedDB.deleteDatabase(TAVERN_DB_NAME);
+            delReq.onsuccess = () => { clearTimeout(timer); cleanedCount++; done(); };
+            delReq.onerror = () => { clearTimeout(timer); done(); };
+            delReq.onblocked = () => { clearTimeout(timer); done(); };
+          } catch (_) {
+            clearTimeout(timer);
+            done();
+          }
+        });
+        if (useInternal && typeof window.__ephoneAppLocalReadText === 'function') {
+          const checkLocal = await window.__ephoneAppLocalReadText('tavern_store.json');
+          if (!checkLocal || !checkLocal.trim().startsWith('{')) {
+            const copy = Object.assign({}, tavernState);
+            delete copy.activeDrawerId;
+            await idbSet(TAVERN_STORE_KEY, JSON.stringify(copy));
+          }
+        }
+      }
+      if (resolvedVaultBlobMap.size > 0 && !isTavernActive()) {
+        for (const [, blobUrl] of resolvedVaultBlobMap.entries()) {
+          if (typeof blobUrl === 'string' && blobUrl.startsWith('blob:')) {
+            try { URL.revokeObjectURL(blobUrl); } catch (_) {}
+            cleanedCount++;
+          }
+        }
+        resolvedVaultBlobMap.clear();
+        pendingVaultResolutionSet.clear();
+      }
+    } catch (_) {}
+    return cleanedCount;
+  };
 
   window.getTavernStateForFullBackup = async function () {
     try {
@@ -1550,14 +1620,25 @@ code, pre {
           }
         };
         req.onsuccess = () => {
+          const db = req.result;
           try {
-            const db = req.result;
-            if (!db.objectStoreNames.contains('files')) return resolve(null);
+            if (!db.objectStoreNames.contains('files')) {
+              try { db.close(); } catch (_) {}
+              return resolve(null);
+            }
             const tx = db.transaction('files', 'readonly');
             const getReq = tx.objectStore('files').get(fileName);
-            getReq.onsuccess = () => resolve(typeof getReq.result === 'string' && getReq.result.length > 0 ? getReq.result : null);
-            getReq.onerror = () => resolve(null);
+            getReq.onsuccess = () => {
+              const resVal = typeof getReq.result === 'string' && getReq.result.length > 0 ? getReq.result : null;
+              try { db.close(); } catch (_) {}
+              resolve(resVal);
+            };
+            getReq.onerror = () => {
+              try { db.close(); } catch (_) {}
+              resolve(null);
+            };
           } catch (_) {
+            try { db.close(); } catch (_) {}
             resolve(null);
           }
         };
