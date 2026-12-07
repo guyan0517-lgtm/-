@@ -46,14 +46,14 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?v=36.8" />
+    <link rel="stylesheet" href="style.css?v=36.7" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?v=36.8" defer></script>
+    <script src="game-hall.js?v=36.7" defer></script>
     <script src="forum.js" defer></script>
     <script src="lovers-space.js" defer></script>
     <script src="taobao.js" defer></script>
@@ -2610,7 +2610,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v36.8</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v36.7</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -23933,16 +23933,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
         });
         document.addEventListener("keydown", ensureBackgroundKeepAlive, { passive: true });
         document.addEventListener("visibilitychange", () => {
-          if (document.hidden) {
-            if (_bgTaskKeepAliveCount > 0 || (window.state && window.state.globalSettings && window.state.globalSettings.alwaysKeepAlive)) {
-              ensureBackgroundKeepAlive(null, true);
-            }
-            if (typeof window.releaseUnusedBrowserBlobCache === "function") {
-              try { window.releaseUnusedBrowserBlobCache(); } catch (_) {}
-            }
-            return;
-          }
-          ensureBackgroundKeepAlive(null, false);
+          ensureBackgroundKeepAlive(null, true);
           if (!document.hidden) {
             requestScreenWakeLockIfNeeded();
             if (typeof window.recoverPendingNaiImagesInActiveChat === "function") {
@@ -136397,7 +136388,7 @@ ${specificRules}`;
           const liveSessionBlobUrls = new Set();
           window.blobUrlToVaultRefMap = blobUrlToVaultRefMap;
 
-          const MAX_BLOB_CACHE_ITEMS = 180;
+          const MAX_BLOB_CACHE_ITEMS = 1600;
           const VAULT_TRANSPARENT_PIXEL = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
           function isFontVaultKey(key) {
@@ -136430,7 +136421,7 @@ ${specificRules}`;
                   set.add(bUrl);
                 }
               }
-              const activeEls = document.querySelectorAll('img[src^="blob:"], img[data-vault-hydrated-src], [style*="blob:"], #module-nai-panel [data-vault-ref]');
+              const activeEls = document.querySelectorAll('img[src^="blob:"], img[data-vault-hydrated-src], [style*="blob:"]');
               for (let i = 0; i < activeEls.length; i++) {
                 const el = activeEls[i];
                 const s = el.getAttribute("src");
@@ -136441,12 +136432,6 @@ ${specificRules}`;
                 if (st.includes("blob:")) {
                   const m = st.match(/blob:[^\s"')]+/g);
                   if (m) m.forEach((u) => set.add(u));
-                }
-                const vRef = el.getAttribute("data-vault-ref");
-                if (vRef) {
-                  const cleanKey = vRef.startsWith("vault://") ? vRef.slice("vault://".length) : vRef;
-                  const mappedBlob = blobUrlMemoryCache.get(cleanKey);
-                  if (mappedBlob) set.add(mappedBlob);
                 }
               }
             } catch (_) {}
@@ -141825,68 +141810,42 @@ ${specificRules}`;
             return deletedCount;
           }
 
-          // 日常重Roll、删除消息、或者用新图片覆盖旧头像/壁纸时：合并队列防抖检查，绝不在每次操作时全库并发扫描撑爆内存，仅在前台空闲时一次性检查并删除真正无引用的旧图
-          const _pendingUnrefMediaDeleteQueue = new Set();
-          let _pendingUnrefMediaDeleteTimer = null;
-          let _isFlushingUnrefMediaQueue = false;
-
-          async function flushPendingUnreferencedMediaDeletes() {
-            if (_isFlushingUnrefMediaQueue || _pendingUnrefMediaDeleteQueue.size === 0) return;
-            if (document.hidden || document.visibilityState === "hidden") return;
-            _isFlushingUnrefMediaQueue = true;
-            try {
-              const candidates = Array.from(_pendingUnrefMediaDeleteQueue);
-              _pendingUnrefMediaDeleteQueue.clear();
-              const { refNames, refStems } = await collectAllReferencedVaultMediaStems(false);
-              const toDelete = [];
-              for (const fn of candidates) {
-                const stem = fn.replace(/\.[a-zA-Z0-9]+$/, "");
-                const hashPrefix = stem.replace(/_[0-9a-fA-F]+$/, "");
-                const stealthName = toStealthVaultFileName(fn);
-                const stillReferenced =
-                  refNames.has(fn) ||
-                  refNames.has(stealthName) ||
-                  (stem && refStems.has(stem)) ||
-                  (hashPrefix && refStems.has(hashPrefix));
-                if (!stillReferenced) {
-                  if (blobUrlMemoryCache.has(fn)) {
-                    const bUrl = blobUrlMemoryCache.get(fn);
-                    blobUrlMemoryCache.delete(fn);
-                    if (bUrl) {
-                      try { URL.revokeObjectURL(bUrl); } catch (_) {}
-                      liveSessionBlobUrls.delete(bUrl);
-                    }
-                  }
-                  toDelete.push(fn);
-                }
-              }
-              if (toDelete.length > 0) {
-                await deleteVaultMediaFilesBatch(toDelete);
-              }
-            } catch (_) {
-            } finally {
-              _isFlushingUnrefMediaQueue = false;
-            }
-          }
-
+          // 日常重Roll、删除消息、或者用新图片覆盖旧头像/壁纸时：先检查该旧图片是否还在任何其他地方被引用；如果确实已没有任何地方引用，则正常将其物理删除，同时 100% 保护所有仍在显示和引用的正常图片绝不丢失
           window.deleteVaultMediaRefIfUnreferenced = async function (vaultRef) {
             if (!vaultRef || typeof vaultRef !== "string") return false;
             const fn = vaultRef.replace(/^vault:\/\//, "").split("?")[0].split("/").pop().trim();
             if (!fn) return false;
-            _pendingUnrefMediaDeleteQueue.add(fn);
-            if (_pendingUnrefMediaDeleteTimer) {
-              clearTimeout(_pendingUnrefMediaDeleteTimer);
+            try {
+              const { refNames, refStems } = await collectAllReferencedVaultMediaStems(false);
+              const stem = fn.replace(/\.[a-zA-Z0-9]+$/, "");
+              const hashPrefix = stem.replace(/_[0-9a-fA-F]+$/, "");
+              const stealthName = toStealthVaultFileName(fn);
+              const stillReferenced =
+                refNames.has(fn) ||
+                refNames.has(stealthName) ||
+                (stem && refStems.has(stem)) ||
+                (hashPrefix && refStems.has(hashPrefix));
+              if (stillReferenced) {
+                return false;
+              }
+              if (blobUrlMemoryCache.has(fn)) {
+                const bUrl = blobUrlMemoryCache.get(fn);
+                blobUrlMemoryCache.delete(fn);
+                if (bUrl) {
+                  try { URL.revokeObjectURL(bUrl); } catch (_) {}
+                  liveSessionBlobUrls.delete(bUrl);
+                }
+              }
+              await deleteVaultMediaFilesBatch([fn]);
+              return true;
+            } catch (_) {
+              return false;
             }
-            _pendingUnrefMediaDeleteTimer = setTimeout(() => {
-              _pendingUnrefMediaDeleteTimer = null;
-              flushPendingUnreferencedMediaDeletes();
-            }, 3500);
-            return true;
           };
 
           window.deleteVaultMediaRef = async function (vaultRef) {
-            const queued = await window.deleteVaultMediaRefIfUnreferenced(vaultRef);
-            return queued ? 1 : 0;
+            const deleted = await window.deleteVaultMediaRefIfUnreferenced(vaultRef);
+            return deleted ? 1 : 0;
           };
 
           let _isCompactingDbShell = false;
@@ -143410,7 +143369,6 @@ ${specificRules}`;
 
           async function performEphoneCoreStoreSaveNow() {
             if (!isNativeAppForCoreStore()) return;
-            if (document.hidden || document.visibilityState === "hidden") return;
             if (_ephoneCoreStoreSaving) {
               _ephoneCoreStorePending = true;
               return;
@@ -143449,14 +143407,12 @@ ${specificRules}`;
               ];
               const tablesPayload = {};
               for (const tName of coreTableNames) {
-                if (document.hidden || document.visibilityState === "hidden") return;
                 if (!db[tName]) continue;
                 try {
                   const rows = tName === "chats" ? chatsArr : await db[tName].toArray();
                   tablesPayload[tName] = rows || [];
                 } catch (_) {}
               }
-              if (document.hidden || document.visibilityState === "hidden") return;
               let deletedChatIds = [];
               let deletedRecordKeys = [];
               try {
@@ -143489,22 +143445,40 @@ ${specificRules}`;
             } catch (_) {
             } finally {
               _ephoneCoreStoreSaving = false;
-              _ephoneCoreStorePending = false;
+              if (_ephoneCoreStorePending) {
+                _ephoneCoreStorePending = false;
+                scheduleAutoTermuxBackupSave(false);
+              }
             }
           }
 
-          // 日常聊天每条消息和单表记录已由 syncSingleRecordToTermuxIncrementally 增量实时保存，不再每 15 秒全量导出 14 张大表做 JSON.stringify，彻底消除后台内存暴涨导致切去别的软件再回来时被系统强杀重刷新的问题
           function scheduleAutoTermuxBackupSave(immediate = false) {
             if (!isNativeAppForCoreStore()) return;
             if (_ephoneCoreStoreDebounceTimer) {
               clearTimeout(_ephoneCoreStoreDebounceTimer);
               _ephoneCoreStoreDebounceTimer = null;
             }
-            if (immediate && !document.hidden && document.visibilityState !== "hidden") {
+            if (immediate) {
               performEphoneCoreStoreSaveNow();
+              return;
             }
+            _ephoneCoreStoreDebounceTimer = setTimeout(() => {
+              _ephoneCoreStoreDebounceTimer = null;
+              performEphoneCoreStoreSaveNow();
+            }, 15000);
           }
           window.scheduleAutoTermuxBackupSave = scheduleAutoTermuxBackupSave;
+
+          // 切后台时严禁全表导出14张表做JSON.stringify，防止后台瞬时内存暴涨被安卓系统强杀导致切回软件时重新刷新
+          if (typeof document !== "undefined" && !window._ephoneCoreStoreVisHooked && isNativeAppForCoreStore()) {
+            window._ephoneCoreStoreVisHooked = true;
+            document.addEventListener("visibilitychange", () => {
+              if (document.visibilityState === "hidden" && _ephoneCoreStoreDebounceTimer) {
+                clearTimeout(_ephoneCoreStoreDebounceTimer);
+                _ephoneCoreStoreDebounceTimer = null;
+              }
+            });
+          }
 
           window.getGlmTranslateConfig = function () {
             const urlEl = document.getElementById("glm-translate-url");

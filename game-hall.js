@@ -1329,16 +1329,10 @@ code, pre {
   const saveTavernState = saveTavernStore;
 
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') {
-      if (!isTavernActive() && resolvedVaultBlobMap.size > 0) {
-        for (const [, blobUrl] of resolvedVaultBlobMap.entries()) {
-          if (typeof blobUrl === 'string' && blobUrl.startsWith('blob:')) {
-            try { URL.revokeObjectURL(blobUrl); } catch (_) {}
-          }
-        }
-        resolvedVaultBlobMap.clear();
-        pendingVaultResolutionSet.clear();
-      }
+    if (document.visibilityState === 'hidden' && saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+      performTavernStoreSaveNow();
     }
   });
 
