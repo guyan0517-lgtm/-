@@ -46,14 +46,14 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?v=37.1" />
+    <link rel="stylesheet" href="style.css?v=37.2" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?v=37.1" defer></script>
+    <script src="game-hall.js?v=37.2" defer></script>
     <script src="forum.js" defer></script>
     <script src="lovers-space.js" defer></script>
     <script src="taobao.js" defer></script>
@@ -61,7 +61,7 @@
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
     <script src="studio.js" defer></script>
-    <script src="sw.js" defer></script>
+    <script src="sw.js?v=37.2" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/darkreader@4.9.84/darkreader.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
@@ -2610,7 +2610,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v37.1</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v37.2</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -145374,18 +145374,21 @@ ${specificRules}`;
           // 若当前处于未配备原生目录切换的旧版APK内，且同源热更新缓存中已有更高版本的 index.html，则交由 Service Worker 标准导航接管，禁止使用 document.write 原地覆写以免导致全局监听重复绑定与安卓输入法光标错乱
           (async function checkAndBootCachedHotUpdateOnApk() {
             try {
-              if (!isRunningInApkContainer()) return;
-              if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.applyHotUpdate === "function") return;
-              if (sessionStorage.getItem("__ephone_hot_sw_reloaded") === "1") return;
               if (!window.caches || typeof window.caches.open !== "function") return;
               const cache = await window.caches.open(HOT_UPDATE_CACHE_NAME);
-              const cachedRes = await cache.match("/index.html");
+              const cachedRes = await cache.match("/index.html", { ignoreSearch: true });
               if (!cachedRes) return;
               const cachedHtml = await cachedRes.text();
-              if (!cachedHtml || !cachedHtml.includes("api-settings-version-tag")) return;
               const curTagEl = document.getElementById("api-settings-version-tag");
               const curVer = curTagEl ? (parseFloat(String(curTagEl.textContent || "").replace(/[^0-9.]/g, "")) || 0) : 0;
               const cachedVer = extractVersionNumFromHtml(cachedHtml);
+              if (!cachedVer || cachedVer <= curVer) {
+                await window.caches.delete(HOT_UPDATE_CACHE_NAME);
+                return;
+              }
+              if (!isRunningInApkContainer()) return;
+              if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.applyHotUpdate === "function") return;
+              if (sessionStorage.getItem("__ephone_hot_sw_reloaded") === "1") return;
               if (cachedVer > curVer && navigator.serviceWorker && navigator.serviceWorker.controller) {
                 sessionStorage.setItem("__ephone_hot_sw_reloaded", "1");
                 window.location.reload();

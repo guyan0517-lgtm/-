@@ -1,5 +1,6 @@
-// Service Worker v37.1 - Push Notifications & Version-Safe Hot Update Cache
-const CACHE_NAME = "ephone-tuk-cache-v37.1";
+// Service Worker v37.2 - Push Notifications & Version-Safe Hot Update Cache
+const CACHE_NAME = "ephone-tuk-cache-v37.2";
+const CURRENT_SW_VERSION = 37.2;
 const HOT_UPDATE_CACHE = "ephone-hot-update-bundle-v1";
 let verifiedHotCacheState = 0; // 0 = unknown, 1 = valid, -1 = invalidated
 
@@ -16,10 +17,29 @@ if (typeof window === "undefined" && typeof self !== "undefined" && typeof self.
 
   self.addEventListener("activate", event => {
     event.waitUntil(
-      caches.keys().then(cacheNames => {
-        return Promise.all(
-          cacheNames.map(cache => {
-            if (cache === HOT_UPDATE_CACHE) return Promise.resolve();
+      caches.keys().then(async cacheNames => {
+        await Promise.all(
+          cacheNames.map(async cache => {
+            if (cache === HOT_UPDATE_CACHE) {
+              try {
+                const hotCache = await caches.open(HOT_UPDATE_CACHE);
+                const cachedIdx = await hotCache.match("/index.html", { ignoreSearch: true });
+                if (!cachedIdx) {
+                  verifiedHotCacheState = -1;
+                  return caches.delete(HOT_UPDATE_CACHE);
+                }
+                const cachedHtml = await cachedIdx.clone().text();
+                const cachedVer = extractHtmlVersion(cachedHtml);
+                if (!cachedVer || CURRENT_SW_VERSION >= cachedVer) {
+                  verifiedHotCacheState = -1;
+                  return caches.delete(HOT_UPDATE_CACHE);
+                }
+              } catch (_) {
+                verifiedHotCacheState = -1;
+                return caches.delete(HOT_UPDATE_CACHE);
+              }
+              return Promise.resolve();
+            }
             return caches.delete(cache);
           })
         );
@@ -39,6 +59,7 @@ if (typeof window === "undefined" && typeof self !== "undefined" && typeof self.
     if (urlObj.origin !== self.location.origin) return;
     if (urlObj.pathname.startsWith("/api/")) return;
     const normPath = (urlObj.pathname === "/" || urlObj.pathname === "") ? "/index.html" : urlObj.pathname;
+    const reqVersionParam = parseFloat(urlObj.searchParams.get("v") || "0") || 0;
     event.respondWith(
       caches.open(HOT_UPDATE_CACHE).then(async cache => {
         if (verifiedHotCacheState === -1) {
@@ -48,17 +69,20 @@ if (typeof window === "undefined" && typeof self !== "undefined" && typeof self.
         if (!cachedRes) {
           return fetch(req);
         }
-        if (normPath === "/index.html" || verifiedHotCacheState === 0) {
+        if (normPath === "/index.html" || verifiedHotCacheState === 0 || reqVersionParam > 0) {
           try {
             const cachedIdx = normPath === "/index.html" ? cachedRes : await cache.match("/index.html", { ignoreSearch: true });
+            const cachedHtml = cachedIdx ? await cachedIdx.clone().text() : "";
+            const cachedVer = extractHtmlVersion(cachedHtml);
+            if (!cachedVer || CURRENT_SW_VERSION >= cachedVer || (reqVersionParam > 0 && reqVersionParam >= cachedVer)) {
+              verifiedHotCacheState = -1;
+              await caches.delete(HOT_UPDATE_CACHE);
+              return fetch(req, { cache: "no-store" });
+            }
             const freshIdxRes = await fetch("/index.html", { cache: "no-store" });
-            if (freshIdxRes && freshIdxRes.ok && cachedIdx) {
-              const [freshHtml, cachedHtml] = await Promise.all([
-                freshIdxRes.clone().text(),
-                cachedIdx.clone().text()
-              ]);
+            if (freshIdxRes && freshIdxRes.ok) {
+              const freshHtml = await freshIdxRes.clone().text();
               const freshVer = extractHtmlVersion(freshHtml);
-              const cachedVer = extractHtmlVersion(cachedHtml);
               if (freshVer > 0 && freshVer >= cachedVer) {
                 verifiedHotCacheState = -1;
                 await caches.delete(HOT_UPDATE_CACHE);
