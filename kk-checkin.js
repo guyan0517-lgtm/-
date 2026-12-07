@@ -280,7 +280,7 @@ async function generateHouseData(charId, includeComputer = true) {
             console.log(`[${attempt}次尝试] 正在为“${description}”生成图片...`);
             let url = "";
             if (typeof window.generateNovelAiImageByPrompt === "function") {
-              url = await window.generateNovelAiImageByPrompt(prompt);
+              url = await window.generateNovelAiImageByPrompt(prompt, { statSource: "查手机" });
             } else if (typeof generateAndLoadImage === "function") {
               url = await generateAndLoadImage(prompt);
             }
@@ -2149,7 +2149,7 @@ async function generateClothingImage(prompt) {
   const enhancedPrompt = `clothing product photography, ${prompt}, white background, flat lay style, studio lighting, high quality, masterpiece, no human`;
   if (typeof window.generateNovelAiImageByPrompt === "function") {
     try {
-      const naiUrl = await window.generateNovelAiImageByPrompt(enhancedPrompt);
+      const naiUrl = await window.generateNovelAiImageByPrompt(enhancedPrompt, { statSource: "查手机" });
       if (naiUrl && typeof naiUrl === "string" && naiUrl.trim().length > 5) {
         return naiUrl;
       }

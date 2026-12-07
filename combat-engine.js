@@ -302,6 +302,7 @@
             try {
               const prompt = c.prompt || `${c.name} TRPG character portrait, detailed fantasy illustration, masterpiece, anime art style`;
               const imgUrl = await window.generatePollinationsImage(prompt, {
+                statSource: '团本',
                 width: 1024,
                 height: 1024,
                 model: 'flux',
@@ -1018,7 +1019,7 @@ ${recentMsgs || '无'}
           const hasNaiKey = !!(localStorage.getItem('novelai-api-key') || document.getElementById('novelai-api-key')?.value?.trim());
           if (hasNaiKey && typeof window.callNovelAiDirect === 'function') {
             try {
-              imgUrl = await window.callNovelAiDirect(finalPrompt, { resolution: '1024x1024' });
+              imgUrl = await window.callNovelAiDirect(finalPrompt, { statSource: '团本', resolution: '1024x1024' });
             } catch (naiErr) {
               console.warn('NovelAI 生图失败，切换备用生图:', naiErr);
             }
@@ -1027,6 +1028,7 @@ ${recentMsgs || '无'}
           // 若未配置 NovelAI 或生图失败，调用 Pollinations 备用
           if (!imgUrl && typeof window.generatePollinationsImage === 'function') {
             imgUrl = await window.generatePollinationsImage(finalPrompt, {
+              statSource: '团本',
               width: 1024,
               height: 1024,
               model: 'flux',
