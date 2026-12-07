@@ -46,14 +46,14 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?v=35.6" />
+    <link rel="stylesheet" href="style.css?v=36.8" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?v=36.4" defer></script>
+    <script src="game-hall.js?v=36.8" defer></script>
     <script src="forum.js" defer></script>
     <script src="lovers-space.js" defer></script>
     <script src="taobao.js" defer></script>
@@ -387,21 +387,19 @@
                 </div>
                 <span class="label">X社交</span>
               </div>
-              <div style="position: absolute; top: 100px; right: 85px; z-index: 65; pointer-events: auto;">
-                <div
-                  id="desktop-app-tavern"
-                  class="desktop-app-icon"
-                  onclick="window.openTavernApp ? window.openTavernApp() : showScreen('game-hall-screen')"
-                >
-                  <div class="icon-bg-desktop">
-                    <img
-                      id="icon-img-game-hall"
-                      src="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' rx='28' fill='%23ede6df'/%3E%3Cpath d='M36 44h48v28a24 24 0 0 1-48 0V44z' fill='%238c7a6b'/%3E%3Cpath d='M84 50h8a8 8 0 0 1 0 16h-8' fill='none' stroke='%238c7a6b' stroke-width='6' stroke-linecap='round'/%3E%3Crect x='34' y='36' width='52' height='10' rx='5' fill='%23fffaf5'/%3E%3C/svg%3E"
-                      alt="酒馆"
-                    />
-                  </div>
-                  <span class="label">酒馆</span>
+              <div
+                id="desktop-app-tavern"
+                class="desktop-app-icon"
+                onclick="window.openTavernApp ? window.openTavernApp() : showScreen('game-hall-screen')"
+              >
+                <div class="icon-bg-desktop">
+                  <img
+                    id="icon-img-game-hall"
+                    src="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' rx='28' fill='%23ede6df'/%3E%3Cpath d='M36 44h48v28a24 24 0 0 1-48 0V44z' fill='%238c7a6b'/%3E%3Cpath d='M84 50h8a8 8 0 0 1 0 16h-8' fill='none' stroke='%238c7a6b' stroke-width='6' stroke-linecap='round'/%3E%3Crect x='34' y='36' width='52' height='10' rx='5' fill='%23fffaf5'/%3E%3C/svg%3E"
+                    alt="酒馆"
+                  />
                 </div>
+                <span class="label">酒馆</span>
               </div>
             </div>
             <!-- === 新版响应式透明音乐组件 === -->
@@ -2612,7 +2610,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v36.5</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v36.8</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -23935,7 +23933,16 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
         });
         document.addEventListener("keydown", ensureBackgroundKeepAlive, { passive: true });
         document.addEventListener("visibilitychange", () => {
-          ensureBackgroundKeepAlive(null, true);
+          if (document.hidden) {
+            if (_bgTaskKeepAliveCount > 0 || (window.state && window.state.globalSettings && window.state.globalSettings.alwaysKeepAlive)) {
+              ensureBackgroundKeepAlive(null, true);
+            }
+            if (typeof window.releaseUnusedBrowserBlobCache === "function") {
+              try { window.releaseUnusedBrowserBlobCache(); } catch (_) {}
+            }
+            return;
+          }
+          ensureBackgroundKeepAlive(null, false);
           if (!document.hidden) {
             requestScreenWakeLockIfNeeded();
             if (typeof window.recoverPendingNaiImagesInActiveChat === "function") {
@@ -34267,6 +34274,13 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           if (screenId === "world-book-screen") {
             renderWorldBookScreen();
           }
+          if (screenId === "game-hall-screen" && !window._isInsideOpenTavernApp && typeof window.openTavernApp === "function") {
+            setTimeout(() => {
+              if (!window._isInsideOpenTavernApp && typeof window.openTavernApp === "function") {
+                window.openTavernApp();
+              }
+            }, 0);
+          }
 
           document
             .querySelectorAll(".screen")
@@ -41341,14 +41355,17 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   applyCustomFont(finalGlobalSettings.fontUrl, false);
                 }
               }
+              if (typeof window.scheduleAutoTermuxBackupSave === "function") {
+                window.scheduleAutoTermuxBackupSave(true);
+              }
               if (typeof loadNovelAISettings === "function") {
                 loadNovelAISettings();
               }
             } catch (_) {}
 
             await showCustomAlert(
-              "导入与合并成功",
-              "旧备份包与本地最新进度、人设、思维链、世界书及Termux本地图片已全部智能合并恢复！应用即将刷新。",
+              "导入成功",
+              "备份文件中的数据、主屏幕样式、人设、思维链、世界书及本地图片已全部恢复！应用即将刷新。",
             );
 
             setTimeout(() => {
@@ -115289,7 +115306,12 @@ ${specificRules}`;
               assignStableIds();
               for (const [id, pos] of Object.entries(layoutData)) {
                 const el = document.getElementById(id);
-                if (el) {
+                if (el && pos) {
+                  const leftNum = parseFloat(pos.left);
+                  const topNum = parseFloat(pos.top);
+                  if (id === "desktop-app-tavern" && (isNaN(leftNum) || isNaN(topNum) || (Math.abs(leftNum) < 5 && Math.abs(topNum) < 5))) {
+                    continue;
+                  }
                   el.style.position = "absolute";
                   el.style.left = pos.left;
                   el.style.top = pos.top;
@@ -136375,7 +136397,7 @@ ${specificRules}`;
           const liveSessionBlobUrls = new Set();
           window.blobUrlToVaultRefMap = blobUrlToVaultRefMap;
 
-          const MAX_BLOB_CACHE_ITEMS = 1600;
+          const MAX_BLOB_CACHE_ITEMS = 180;
           const VAULT_TRANSPARENT_PIXEL = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
           function isFontVaultKey(key) {
@@ -136408,7 +136430,7 @@ ${specificRules}`;
                   set.add(bUrl);
                 }
               }
-              const activeEls = document.querySelectorAll('img[src^="blob:"], img[data-vault-hydrated-src], [style*="blob:"]');
+              const activeEls = document.querySelectorAll('img[src^="blob:"], img[data-vault-hydrated-src], [style*="blob:"], #module-nai-panel [data-vault-ref]');
               for (let i = 0; i < activeEls.length; i++) {
                 const el = activeEls[i];
                 const s = el.getAttribute("src");
@@ -136419,6 +136441,12 @@ ${specificRules}`;
                 if (st.includes("blob:")) {
                   const m = st.match(/blob:[^\s"')]+/g);
                   if (m) m.forEach((u) => set.add(u));
+                }
+                const vRef = el.getAttribute("data-vault-ref");
+                if (vRef) {
+                  const cleanKey = vRef.startsWith("vault://") ? vRef.slice("vault://".length) : vRef;
+                  const mappedBlob = blobUrlMemoryCache.get(cleanKey);
+                  if (mappedBlob) set.add(mappedBlob);
                 }
               }
             } catch (_) {}
@@ -140105,7 +140133,7 @@ ${specificRules}`;
                 return globalDeletedRecordsSet.has(`${tName}::${sId}`);
               };
 
-              // 1. 先将 preImportSnapshot 中比旧备份包更新的会话、世界书、思维链、人设、表情包合并回 db，同时严格保留导入备份中的有效头像
+              // 1. 全量智能合并 preImportSnapshot（新消息覆盖旧消息，旧消息绝不覆盖新消息，缺失的角色/聊天/预设/图片自动补回）
               if (preImportSnapshot && typeof db !== "undefined") {
                 try {
                   if (Array.isArray(preImportSnapshot.chats) && preImportSnapshot.chats.length > 0 && db.chats) {
@@ -140149,9 +140177,11 @@ ${specificRules}`;
                         } else {
                           const matchTs = Number(match.updatedAt) || 0;
                           const itemTs = Number(item.updatedAt) || 0;
-                          mergedRow = (isExplicitImport || matchTs >= itemTs)
+                          const baseMerged = (matchTs >= itemTs)
                             ? { ...item, ...match, id: match.id }
                             : { ...match, ...item, id: match.id };
+                          mergedRow = preserveValidMediaFieldsDeep(match, baseMerged);
+                          mergedRow = preserveValidMediaFieldsDeep(item, mergedRow);
                         }
                         if ("avatar" in match || "avatar" in item) {
                           const bestAva = pickBestMergedAvatar(match.avatar, item.avatar);
@@ -140162,10 +140192,11 @@ ${specificRules}`;
                           if (bestUrl) mergedRow.url = bestUrl;
                         }
                         await db[tableName].put(mergedRow);
+                        restoredItemsCount++;
                       } else {
                         await db[tableName].put(item);
+                        restoredItemsCount++;
                       }
-                      restoredItemsCount++;
                     }
                   };
                   await mergeTableByIdOrName("worldBooks", preImportSnapshot.worldBooks);
@@ -140179,7 +140210,7 @@ ${specificRules}`;
                 }
               }
 
-              // 2. 从 Termux 本地服务与 APP 本地目录逆向提取并合并最新增量数据
+              // 2. 从 Termux 本地服务与 APP 本地目录提取并智能合并最新增量数据与缺失项
               let qqStore = null;
               let tavernStore = null;
               const termuxReachable = rawTermuxReachable || (await checkTermuxEndpointReachable(baseUrl, true));
@@ -140210,7 +140241,7 @@ ${specificRules}`;
                   }
                 }
 
-                // 1.9 仅在 APP 端优先读取并合并照抄酒馆 tavern_store.json 机制的 ephone_core_store.json，手机网页版完全保持原有逻辑不启用此机制
+                // 1.9 读取并智能合并 ephone_core_store.json（新数据覆盖旧数据，旧数据不覆盖新数据，缺失项自动补回）
                 const isNativeAppEnv = Boolean(
                   window.EPhoneNativeBridge ||
                   (window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform()) ||
@@ -140242,21 +140273,23 @@ ${specificRules}`;
 
                     for (const coreStore of coreStoresToMerge) {
                       if (!coreStore || typeof coreStore.tables !== "object" || !coreStore.tables) continue;
-                      if (Array.isArray(coreStore.deletedChatIds)) {
-                        coreStore.deletedChatIds.forEach((x) => {
-                          globalDeletedChatsSet.add(String(x));
-                          globalDeletedRecordsSet.add(`chats::${String(x)}`);
-                        });
-                      }
-                      if (Array.isArray(coreStore.deletedRecordKeys)) {
-                        coreStore.deletedRecordKeys.forEach((x) => globalDeletedRecordsSet.add(String(x)));
-                      }
-                      if (globalDeletedChatsSet.size > 0 && db.chats) {
-                        for (const delCid of globalDeletedChatsSet) {
-                          try {
-                            await db.chats.delete(delCid);
-                            if (!isNaN(Number(delCid))) await db.chats.delete(Number(delCid));
-                          } catch (_) {}
+                      if (!isExplicitImport) {
+                        if (Array.isArray(coreStore.deletedChatIds)) {
+                          coreStore.deletedChatIds.forEach((x) => {
+                            globalDeletedChatsSet.add(String(x));
+                            globalDeletedRecordsSet.add(`chats::${String(x)}`);
+                          });
+                        }
+                        if (Array.isArray(coreStore.deletedRecordKeys)) {
+                          coreStore.deletedRecordKeys.forEach((x) => globalDeletedRecordsSet.add(String(x)));
+                        }
+                        if (globalDeletedChatsSet.size > 0 && db.chats) {
+                          for (const delCid of globalDeletedChatsSet) {
+                            try {
+                              await db.chats.delete(delCid);
+                              if (!isNaN(Number(delCid))) await db.chats.delete(Number(delCid));
+                            } catch (_) {}
+                          }
                         }
                       }
                       const cTables = coreStore.tables;
@@ -140269,10 +140302,11 @@ ${specificRules}`;
                           if (matched) {
                             const mergedC = mergeChatObjectsKeepNewest(matched, diskChat);
                             await db.chats.put(mergedC);
+                            restoredItemsCount++;
                           } else {
                             await db.chats.put(diskChat);
+                            restoredItemsCount++;
                           }
-                          restoredItemsCount++;
                         }
                       }
                       const auxTables = [
@@ -140293,7 +140327,6 @@ ${specificRules}`;
                         "customAvatarFrames"
                       ];
                       for (const tName of auxTables) {
-                        if (isExplicitImport && tName === "qzoneSettings") continue;
                         const rows = cTables[tName];
                         if (!Array.isArray(rows) || rows.length === 0 || !db[tName]) continue;
                         const existingRows = await db[tName].toArray();
@@ -140314,23 +140347,25 @@ ${specificRules}`;
                             } else {
                               const mTs = Number(matchedRow.updatedAt) || 0;
                               const rTs = Number(row.updatedAt) || 0;
-                              const baseMerged = (isExplicitImport || mTs >= rTs)
+                              const baseMerged = (mTs >= rTs)
                                 ? { ...row, ...matchedRow, id: matchedRow.id !== undefined ? matchedRow.id : row.id }
                                 : { ...matchedRow, ...row, id: matchedRow.id !== undefined ? matchedRow.id : row.id };
-                              const mergedRow = preserveValidMediaFieldsDeep(matchedRow, baseMerged);
+                              let mergedRow = preserveValidMediaFieldsDeep(matchedRow, baseMerged);
+                              mergedRow = preserveValidMediaFieldsDeep(row, mergedRow);
                               await db[tName].put(mergedRow);
                             }
+                            restoredItemsCount++;
                           } else {
                             await db[tName].put(row);
+                            restoredItemsCount++;
                           }
-                          restoredItemsCount++;
                         }
                       }
                     }
                   } catch (_) {}
                 }
 
-                // 2.0 读取并合并增量同步到 Termux 和 APP 本地的 /records/_index.json
+                // 2.0 读取并智能合并增量同步到 Termux 和 APP 本地的 /records/_index.json（新覆盖旧，旧不覆盖新，缺失项补回）
                 if (typeof db !== "undefined") {
                   try {
                     const combinedFileMap = {};
@@ -140397,10 +140432,6 @@ ${specificRules}`;
                           if (!recPath || !meta || meta.deleted) return;
                           const tName = meta.table;
                           if (!tName || !db[tName]) return;
-                          // 用户主动导入备份时，严禁让导入前旧的 globalSettings / qzoneSettings / apiConfigs 本地记录反过来覆盖刚导入的主屏幕壁纸、小组件与全局设置
-                          if (isExplicitImport && (tName === "globalSettings" || tName === "qzoneSettings" || tName === "apiConfigs")) {
-                            return;
-                          }
                           if (meta.id !== undefined && isRecordLocallyDeleted(tName, meta.id)) return;
                           try {
                             let recObj = null;
@@ -140456,10 +140487,11 @@ ${specificRules}`;
                               if (existingRow) {
                                 const exTs = Number(existingRow.updatedAt) || 0;
                                 const recTs = Number(recObj.updatedAt) || 0;
-                                const baseMerged = (isExplicitImport || exTs >= recTs)
+                                const baseMerged = (exTs >= recTs)
                                   ? { ...recObj, ...existingRow, id: existingRow.id !== undefined ? existingRow.id : recObj.id }
                                   : { ...existingRow, ...recObj, id: existingRow.id !== undefined ? existingRow.id : recObj.id };
-                                const safeRow = preserveValidMediaFieldsDeep(existingRow, baseMerged);
+                                let safeRow = preserveValidMediaFieldsDeep(existingRow, baseMerged);
+                                safeRow = preserveValidMediaFieldsDeep(recObj, safeRow);
                                 await db[tName].put(safeRow);
                               } else {
                                 await db[tName].put(recObj);
@@ -141538,7 +141570,7 @@ ${specificRules}`;
           }
           window.overwriteVaultMediaWithDataUrl = overwriteVaultMediaWithDataUrl;
 
-          async function collectAllReferencedVaultMediaStems(includeTermuxBackups = true) {
+          async function collectAllReferencedVaultMediaStems(includeStaleBackupMirrors = false) {
             const refNames = new Set();
             const refStems = new Set();
             const registerMediaFileName = (rawFn) => {
@@ -141593,13 +141625,18 @@ ${specificRules}`;
               }
             };
 
-            // 1. 扫描当前页面 DOM 中正在挂载的所有图片引用（不再把 blobUrlToVaultRefMap 历史会话缓存算作有效引用，确保用户删除消息或头像后能物理删除对应本地文件）
+            // 1. 扫描当前页面 DOM 中正在挂载的所有图片、背景与样式引用
             try {
-              const domEls = document.querySelectorAll("[data-vault-ref], [data-vault-bg-ref], img[src]");
+              const domEls = document.querySelectorAll("[data-vault-ref], [data-vault-bg-ref], img[src], [style*='vault://']");
               domEls.forEach((el) => {
                 addVaultStr(el.getAttribute("data-vault-ref") || "");
                 addVaultStr(el.getAttribute("data-vault-bg-ref") || "");
                 addVaultStr(el.getAttribute("src") || "");
+                addVaultStr(el.getAttribute("style") || "");
+              });
+              const styleEls = document.querySelectorAll("style");
+              styleEls.forEach((stEl) => {
+                if (stEl && stEl.textContent) addVaultStr(stEl.textContent);
               });
             } catch (_) {}
 
@@ -141610,7 +141647,7 @@ ${specificRules}`;
               }
             } catch (_) {}
 
-            // 3. 扫描当前端 IndexedDB 全表（只读扫描，绝不在扫描中途改写数据库）
+            // 3. 扫描当前端 IndexedDB 全表
             if (typeof db !== "undefined" && Array.isArray(db.tables)) {
               for (const table of db.tables) {
                 try {
@@ -141620,7 +141657,7 @@ ${specificRules}`;
               }
             }
 
-            // 4. 扫描 localStorage、酒馆数据库与生图收藏夹
+            // 4. 扫描 localStorage、酒馆数据库与生图收藏夹及词典
             try {
               for (let i = 0; i < localStorage.length; i++) {
                 const k = localStorage.key(i);
@@ -141642,53 +141679,25 @@ ${specificRules}`;
               } catch (_) {}
             }
 
-            // 5. 跨端保护（防止在软件APP端点击清理时把网页端保存在 Termux 里的角色头像和图片当成无主废图删掉，反之亦然）
-            if (includeTermuxBackups) {
-              try {
-                const cfg = loadVaultConfig();
-                const baseUrl = String(cfg.url || "http://127.0.0.1:8765").replace(/\/+$/, "");
-                if (cachedTermuxOk || (await checkTermuxEndpointReachable(baseUrl))) {
-                  const termuxJsonPaths = ["/ephone_core_store.json", "/backup.json", "/load", "/tavern_store.json", "/nai_collection_store.json"];
-                  for (const p of termuxJsonPaths) {
-                    try {
-                      const r = await fetch(baseUrl + p, { cache: "no-store" });
-                      if (r && r.ok) {
-                        const txt = await r.text();
-                        if (txt) addVaultStr(txt);
-                      }
-                    } catch (_) {}
-                  }
+            // 5. 扫描磁盘上的活跃独立仓库（酒馆 tavern_store.json、生图 nai_collection_store.json、群控 /load）；清理模式下绝不把旧 backup.json 或未清理前的旧镜像塞进白名单
+            try {
+              const cfg = loadVaultConfig();
+              const baseUrl = String(cfg.url || "http://127.0.0.1:8765").replace(/\/+$/, "");
+              if (cachedTermuxOk || (await checkTermuxEndpointReachable(baseUrl))) {
+                const activeStorePaths = includeStaleBackupMirrors
+                  ? ["/ephone_core_store.json", "/backup.json", "/load", "/tavern_store.json", "/nai_collection_store.json"]
+                  : ["/load", "/tavern_store.json", "/nai_collection_store.json"];
+                for (const p of activeStorePaths) {
                   try {
-                    const idxRes = await fetch(baseUrl + "/records/_index.json", { cache: "no-store" });
-                    if (idxRes && idxRes.ok) {
-                      const idxData = await idxRes.json();
-                      const fileMap = (idxData && typeof idxData.files === "object" && idxData.files) ? idxData.files : {};
-                      const recFiles = Object.keys(fileMap);
-                      for (let rIdx = 0; rIdx < recFiles.length; rIdx++) {
-                        const rf = recFiles[rIdx];
-                        const fMeta = fileMap[rf];
-                        if (!rf || (fMeta && fMeta.deleted)) continue;
-                        try {
-                          if (fMeta && fMeta.isIncrementalFolder && fMeta.chatFolder) {
-                            const mr = await fetch(baseUrl + "/" + fMeta.chatFolder + "/meta.json", { cache: "no-store" });
-                            if (mr && mr.ok) {
-                              const mTxt = await mr.text();
-                              if (mTxt) addVaultStr(mTxt);
-                              continue;
-                            }
-                          }
-                          const rr = await fetch(baseUrl + "/records/" + encodeURIComponent(rf), { cache: "no-store" });
-                          if (rr && rr.ok) {
-                            const rTxt = await rr.text();
-                            if (rTxt) addVaultStr(rTxt);
-                          }
-                        } catch (_) {}
-                      }
+                    const r = await fetch(baseUrl + p, { cache: "no-store" });
+                    if (r && r.ok) {
+                      const txt = await r.text();
+                      if (txt) addVaultStr(txt);
                     }
                   } catch (_) {}
                 }
-              } catch (_) {}
-            }
+              }
+            } catch (_) {}
 
             return { refNames, refStems };
           }
@@ -141719,6 +141728,11 @@ ${specificRules}`;
               allTargets.add(stealth);
               removeStemAllVariantsFromWrittenSet(stem, fn);
               writtenVaultFiles.delete(stealth);
+              if (window.__ephoneLocalMediaStemMap instanceof Map) {
+                window.__ephoneLocalMediaStemMap.delete(fn);
+                window.__ephoneLocalMediaStemMap.delete(stealth);
+                if (stem) window.__ephoneLocalMediaStemMap.delete(stem);
+              }
               revokeCachedFileKey(fn);
               revokeCachedFileKey(stealth);
               if (stem) {
@@ -141730,6 +141744,20 @@ ${specificRules}`;
             const targetList = Array.from(allTargets);
             if (targetList.length === 0) return 0;
             let deletedCount = 0;
+            if (typeof window.__ephoneAppLocalDeleteFile === "function") {
+              for (const nm of targetList) {
+                try {
+                  const okDel = await window.__ephoneAppLocalDeleteFile("media/" + nm);
+                  if (okDel) deletedCount++;
+                } catch (_) {}
+              }
+            } else if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.vaultDeleteFile === "function") {
+              for (const nm of targetList) {
+                try {
+                  if (window.EPhoneNativeBridge.vaultDeleteFile("media/" + nm)) deletedCount++;
+                } catch (_) {}
+              }
+            }
             const cfg = loadVaultConfig();
             const baseUrl = String(cfg.url || "http://127.0.0.1:8765").replace(/\/+$/, "");
             try {
@@ -141797,22 +141825,68 @@ ${specificRules}`;
             return deletedCount;
           }
 
-          window.deleteVaultMediaRef = async function (vaultRef) {
-            if (!vaultRef || typeof vaultRef !== "string") return 0;
-            return await deleteVaultMediaFilesBatch([vaultRef]);
-          };
+          // 日常重Roll、删除消息、或者用新图片覆盖旧头像/壁纸时：合并队列防抖检查，绝不在每次操作时全库并发扫描撑爆内存，仅在前台空闲时一次性检查并删除真正无引用的旧图
+          const _pendingUnrefMediaDeleteQueue = new Set();
+          let _pendingUnrefMediaDeleteTimer = null;
+          let _isFlushingUnrefMediaQueue = false;
+
+          async function flushPendingUnreferencedMediaDeletes() {
+            if (_isFlushingUnrefMediaQueue || _pendingUnrefMediaDeleteQueue.size === 0) return;
+            if (document.hidden || document.visibilityState === "hidden") return;
+            _isFlushingUnrefMediaQueue = true;
+            try {
+              const candidates = Array.from(_pendingUnrefMediaDeleteQueue);
+              _pendingUnrefMediaDeleteQueue.clear();
+              const { refNames, refStems } = await collectAllReferencedVaultMediaStems(false);
+              const toDelete = [];
+              for (const fn of candidates) {
+                const stem = fn.replace(/\.[a-zA-Z0-9]+$/, "");
+                const hashPrefix = stem.replace(/_[0-9a-fA-F]+$/, "");
+                const stealthName = toStealthVaultFileName(fn);
+                const stillReferenced =
+                  refNames.has(fn) ||
+                  refNames.has(stealthName) ||
+                  (stem && refStems.has(stem)) ||
+                  (hashPrefix && refStems.has(hashPrefix));
+                if (!stillReferenced) {
+                  if (blobUrlMemoryCache.has(fn)) {
+                    const bUrl = blobUrlMemoryCache.get(fn);
+                    blobUrlMemoryCache.delete(fn);
+                    if (bUrl) {
+                      try { URL.revokeObjectURL(bUrl); } catch (_) {}
+                      liveSessionBlobUrls.delete(bUrl);
+                    }
+                  }
+                  toDelete.push(fn);
+                }
+              }
+              if (toDelete.length > 0) {
+                await deleteVaultMediaFilesBatch(toDelete);
+              }
+            } catch (_) {
+            } finally {
+              _isFlushingUnrefMediaQueue = false;
+            }
+          }
 
           window.deleteVaultMediaRefIfUnreferenced = async function (vaultRef) {
-            if (!vaultRef || typeof vaultRef !== "string" || !vaultRef.startsWith("vault://")) return false;
-            const fn = vaultRef.slice("vault://".length).split("?")[0].trim();
+            if (!vaultRef || typeof vaultRef !== "string") return false;
+            const fn = vaultRef.replace(/^vault:\/\//, "").split("?")[0].split("/").pop().trim();
             if (!fn) return false;
-            const stem = fn.replace(/\.[a-zA-Z0-9]+$/, "");
-            const { refNames, refStems } = await collectAllReferencedVaultMediaStems();
-            if (refNames.has(fn) || refNames.has(toStealthVaultFileName(fn)) || (stem && refStems.has(stem))) {
-              return false;
+            _pendingUnrefMediaDeleteQueue.add(fn);
+            if (_pendingUnrefMediaDeleteTimer) {
+              clearTimeout(_pendingUnrefMediaDeleteTimer);
             }
-            await deleteVaultMediaFilesBatch([fn]);
+            _pendingUnrefMediaDeleteTimer = setTimeout(() => {
+              _pendingUnrefMediaDeleteTimer = null;
+              flushPendingUnreferencedMediaDeletes();
+            }, 3500);
             return true;
+          };
+
+          window.deleteVaultMediaRef = async function (vaultRef) {
+            const queued = await window.deleteVaultMediaRefIfUnreferenced(vaultRef);
+            return queued ? 1 : 0;
           };
 
           let _isCompactingDbShell = false;
@@ -141939,53 +142013,37 @@ ${specificRules}`;
             try {
               await runVaultHideGalleryImages(true);
 
-              // 1. 扫描所有正在使用的有效图片引用（涵盖主数据库全表、主屏幕、微信头像、表情包、生图画师串与词典、酒馆以及跨端记录），绝不触碰外部 Termux 文件
-              let deletedLocalMediaCount = 0;
-              try {
-                const { refNames, refStems } = await collectAllReferencedVaultMediaStems(true);
-                const refHashPrefixes = new Set();
-                for (const st of refStems) {
-                  const hp = String(st || "").replace(/_[0-9a-fA-F]+$/, "");
-                  if (hp) refHashPrefixes.add(hp);
-                }
-                // 安全保护：仅当已识别到有效引用集合非空时，才清理 APP 本地目录 EPhoneVault/media 中确认无任何引用的废图
-                if (refStems.size > 0 && typeof window.__ephoneAppLocalListFiles === "function" && typeof window.__ephoneAppLocalDeleteFile === "function") {
-                  const localMediaInfo = await window.__ephoneAppLocalListFiles("media");
-                  const localFiles = Array.isArray(localMediaInfo && localMediaInfo.files) ? localMediaInfo.files : [];
-                  for (const rawFn of localFiles) {
-                    const fn = String(rawFn || "").split("/").pop().trim();
-                    if (!fn || fn === ".nomedia") continue;
-                    const stem = fn.replace(/\.[a-zA-Z0-9]+$/, "");
-                    const hashPrefix = stem.replace(/_[0-9a-fA-F]+$/, "");
-                    const isReferenced =
-                      refNames.has(fn) ||
-                      refNames.has(toStealthVaultFileName(fn)) ||
-                      (stem && refStems.has(stem)) ||
-                      (hashPrefix && (refStems.has(hashPrefix) || refHashPrefixes.has(hashPrefix)));
-                    if (!isReferenced) {
-                      await window.__ephoneAppLocalDeleteFile("media/" + fn);
-                      if (window.__ephoneLocalMediaStemMap instanceof Map) {
-                        window.__ephoneLocalMediaStemMap.delete(fn);
-                        if (stem) window.__ephoneLocalMediaStemMap.delete(stem);
-                      }
-                      removeStemAllVariantsFromWrittenSet(stem, fn);
-                      deletedLocalMediaCount++;
-                    }
-                  }
-                }
-              } catch (_) {}
-
-              // 2. 检查数据库中已删除角色遗留的无主文字记录与无主模组章节
+              // 1. 先清理数据库中已删除角色遗留的无主记录（动态、微博、回忆、通话记录）、已删模组旧章节与重复内联字段，避免已删除记录继续占用图片白名单
               const orphanChapterIds = [];
               const orphanNavIds = [];
               const orphanCharTableDeletes = [];
+              const activeRecordKeySet = new Set();
+              const activeChatSafeIds = new Set();
               if (typeof db !== "undefined") {
                 try {
                   if (db.chats) {
                     const allChats = await db.chats.toArray();
                     if (allChats.length > 0) {
                       const validChatIds = new Set(allChats.map((c) => c.id));
+                      const validChatIdStrs = new Set(allChats.map((c) => String(c.id)));
                       validChatIds.add("user");
+                      validChatIdStrs.add("user");
+                      for (const c of allChats) {
+                        if (!c || c.id === undefined) continue;
+                        const safeCid = String(c.id).replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80) || "record";
+                        activeChatSafeIds.add(safeCid);
+                        if (
+                          c.isGroup &&
+                          c.activeLineMode !== "solo" &&
+                          Array.isArray(c.mainLineHistory) &&
+                          c.mainLineHistory.length > 0 &&
+                          Array.isArray(c.history) &&
+                          c.history.length > 0
+                        ) {
+                          c.mainLineHistory = [];
+                          try { await db.chats.put(c); } catch (_) {}
+                        }
+                      }
                       const charTables = [
                         { name: "qzonePosts", idField: "authorId" },
                         { name: "weiboPosts", idField: "authorId" },
@@ -141997,7 +142055,7 @@ ${specificRules}`;
                         if (!tbl) continue;
                         const items = await tbl.toArray();
                         const delIds = items
-                          .filter((it) => it && it[tInfo.idField] !== undefined && !validChatIds.has(it[tInfo.idField]))
+                          .filter((it) => it && it[tInfo.idField] !== undefined && !validChatIds.has(it[tInfo.idField]) && !validChatIdStrs.has(String(it[tInfo.idField])))
                           .map((it) => it.id)
                           .filter((id) => id !== undefined);
                         if (delIds.length > 0) {
@@ -142026,10 +142084,25 @@ ${specificRules}`;
                       });
                     }
                   }
+                  if (db.globalSettings) {
+                    const gs = await db.globalSettings.get("main");
+                    if (gs && typeof gs === "object") {
+                      let gsCleaned = false;
+                      for (const redundantKey of ["naiBookmarksCollection", "naiLexiconCollection", "naiLexiconFolders", "naiPresetsStore", "naiPanelState"]) {
+                        if (redundantKey in gs) {
+                          delete gs[redundantKey];
+                          gsCleaned = true;
+                        }
+                      }
+                      if (gsCleaned) {
+                        await db.globalSettings.put(gs);
+                      }
+                    }
+                  }
                 } catch (_) {}
               }
               const orphanCharRecordCount = orphanCharTableDeletes.reduce((acc, cur) => acc + cur.ids.length, 0);
-              const orphanDbCount = orphanChapterIds.length + orphanNavIds.length + orphanCharRecordCount;
+              let orphanDbCount = orphanChapterIds.length + orphanNavIds.length + orphanCharRecordCount;
 
               for (const group of orphanCharTableDeletes) {
                 try { await group.table.bulkDelete(group.ids); } catch (_) {}
@@ -142045,26 +142118,218 @@ ${specificRules}`;
                 }
               }
 
+              // 2. 清理本地磁盘中已删除记录的冗余增量文件与旧 backup.json 镜像，并立即刷新干净的 ephone_core_store.json
+              if (typeof db !== "undefined" && Array.isArray(db.tables)) {
+                for (const tbl of db.tables) {
+                  if (!tbl || !tbl.name) continue;
+                  try {
+                    const rows = await tbl.toArray();
+                    for (const r of rows) {
+                      if (!r || typeof r !== "object") continue;
+                      const rawId = r.id !== undefined ? r.id : (r.key !== undefined ? r.key : "main");
+                      const safeId = String(rawId).replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80) || "record";
+                      activeRecordKeySet.add(`${tbl.name}_${safeId}.json`);
+                    }
+                  } catch (_) {}
+                }
+              }
+              if (typeof window.__ephoneAppLocalDeleteFile === "function") {
+                try { await window.__ephoneAppLocalDeleteFile("backup.json"); } catch (_) {}
+              }
+              try {
+                const cfg = loadVaultConfig();
+                const baseUrl = String(cfg.url || "http://127.0.0.1:8765").replace(/\/+$/, "");
+                if (activeRecordKeySet.size > 0) {
+                  if (typeof window.__ephoneAppLocalListFiles === "function" && typeof window.__ephoneAppLocalDeleteFile === "function") {
+                    try {
+                      const recListInfo = await window.__ephoneAppLocalListFiles("records");
+                      const recFiles = Array.isArray(recListInfo && recListInfo.files) ? recListInfo.files : [];
+                      for (const rawRf of recFiles) {
+                        const rf = String(rawRf || "").split("/").pop().trim();
+                        if (!rf || rf === "_index.json" || rf === ".nomedia") continue;
+                        if (!activeRecordKeySet.has(rf)) {
+                          await window.__ephoneAppLocalDeleteFile("records/" + rf);
+                          orphanDbCount++;
+                        }
+                      }
+                    } catch (_) {}
+                  }
+                  try {
+                    const idxObj = await ensureTermuxRecordsIndexLoaded(baseUrl);
+                    if (idxObj && idxObj.files && typeof idxObj.files === "object") {
+                      let idxChanged = false;
+                      for (const fKey of Object.keys(idxObj.files)) {
+                        if (!activeRecordKeySet.has(fKey)) {
+                          delete idxObj.files[fKey];
+                          idxChanged = true;
+                        }
+                      }
+                      if (idxChanged) {
+                        scheduleFlushTermuxRecordsIndex(baseUrl);
+                      }
+                    }
+                  } catch (_) {}
+                }
+                await performEphoneCoreStoreSaveNow();
+              } catch (_) {}
+
+              // 3. 扫描当前所有真正正在被使用的有效图片引用（涵盖 DOM、主数据库全表、主屏幕、微信头像、表情包、朋友圈、微博、生图画师串与词典、酒馆）
+              let deletedLocalMediaCount = 0;
+              try {
+                const { refNames, refStems } = await collectAllReferencedVaultMediaStems(false);
+                const refHashPrefixes = new Set();
+                for (const st of refStems) {
+                  const hp = String(st || "").replace(/_[0-9a-fA-F]+$/, "");
+                  if (hp) refHashPrefixes.add(hp);
+                }
+
+                // 安全保护：仅当已识别到有效引用集合非空时，才全方位扫描所有媒体目录并彻底物理删除未被引用的冗余图片
+                if (refStems.size > 0) {
+                  const allCandidateMediaFiles = new Set();
+                  const addCandidateFile = (rawName) => {
+                    const fn = String(rawName || "").split("?")[0].split("/").pop().trim();
+                    if (!fn || fn === ".nomedia" || fn.endsWith(".json")) return;
+                    allCandidateMediaFiles.add(fn);
+                  };
+
+                  if (typeof window.__ephoneAppLocalListFiles === "function") {
+                    try {
+                      const localMediaInfo = await window.__ephoneAppLocalListFiles("media");
+                      if (localMediaInfo && Array.isArray(localMediaInfo.files)) {
+                        localMediaInfo.files.forEach(addCandidateFile);
+                      }
+                    } catch (_) {}
+                  }
+                  if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.vaultListFiles === "function") {
+                    try {
+                      const rawJson = window.EPhoneNativeBridge.vaultListFiles("media");
+                      if (rawJson && typeof rawJson === "string") {
+                        const arr = JSON.parse(rawJson);
+                        if (Array.isArray(arr)) {
+                          arr.forEach((f) => {
+                            if (f && f.name && !f.isDir) addCandidateFile(f.name);
+                          });
+                        }
+                      }
+                    } catch (_) {}
+                  }
+                  const cfg = loadVaultConfig();
+                  const baseUrl = String(cfg.url || "http://127.0.0.1:8765").replace(/\/+$/, "");
+                  try {
+                    if (cachedTermuxOk || (await checkTermuxEndpointReachable(baseUrl))) {
+                      const mRes = await fetch(baseUrl + "/media-list", { cache: "no-store" });
+                      if (mRes && mRes.ok) {
+                        const mData = await mRes.json();
+                        if (mData && Array.isArray(mData.files)) {
+                          mData.files.forEach(addCandidateFile);
+                        }
+                      }
+                    }
+                  } catch (_) {}
+                  try {
+                    const savedHandle = await getSavedDirectoryHandle();
+                    if (savedHandle && typeof savedHandle.entries === "function") {
+                      const mDir = await savedHandle.getDirectoryHandle("media", { create: false }).catch(() => null);
+                      if (mDir && typeof mDir.entries === "function") {
+                        for await (const [eName, eHandle] of mDir.entries()) {
+                          if (eHandle && eHandle.kind === "file") addCandidateFile(eName);
+                        }
+                      }
+                    }
+                  } catch (_) {}
+                  try {
+                    const opfsRoot = await getAutoOpfsDirectoryHandle();
+                    if (opfsRoot && typeof opfsRoot.entries === "function") {
+                      const omDir = await opfsRoot.getDirectoryHandle("media", { create: false }).catch(() => null);
+                      if (omDir && typeof omDir.entries === "function") {
+                        for await (const [eName, eHandle] of omDir.entries()) {
+                          if (eHandle && eHandle.kind === "file") addCandidateFile(eName);
+                        }
+                      }
+                    }
+                  } catch (_) {}
+                  if (!isStaticPagesHost() && _builtInServerAvailable === true) {
+                    try {
+                      const sRes = await fetch("/api/local-vault/list", { cache: "no-store" });
+                      if (sRes && sRes.ok) {
+                        const sData = await sRes.json();
+                        if (sData && Array.isArray(sData.files)) {
+                          sData.files.forEach(addCandidateFile);
+                        }
+                      }
+                    } catch (_) {}
+                  }
+
+                  const unreferencedFiles = [];
+                  const filesByStem = new Map();
+                  for (const fn of allCandidateMediaFiles) {
+                    const stem = fn.replace(/\.[a-zA-Z0-9]+$/, "");
+                    const hashPrefix = stem.replace(/_[0-9a-fA-F]+$/, "");
+                    const isReferenced =
+                      refNames.has(fn) ||
+                      refNames.has(toStealthVaultFileName(fn)) ||
+                      (stem && refStems.has(stem)) ||
+                      (hashPrefix && (refStems.has(hashPrefix) || refHashPrefixes.has(hashPrefix)));
+                    if (!isReferenced) {
+                      unreferencedFiles.push(fn);
+                    } else if (stem) {
+                      if (!filesByStem.has(stem)) {
+                        filesByStem.set(stem, []);
+                      }
+                      filesByStem.get(stem).push(fn);
+                    }
+                  }
+
+                  // 针对多次导入备份造成的同一张图片存在多份不同后缀冗余副本（例如同时存在 .epdat 与 .png/.jpg/.webp），只保留当前优先使用的一份，清理多余重复副本
+                  for (const [, sameStemList] of filesByStem.entries()) {
+                    if (sameStemList.length > 1) {
+                      sameStemList.sort((a, b) => {
+                        const aExact = refNames.has(a) ? 1 : 0;
+                        const bExact = refNames.has(b) ? 1 : 0;
+                        if (aExact !== bExact) return bExact - aExact;
+                        const aEpdat = a.endsWith(".epdat") ? 1 : 0;
+                        const bEpdat = b.endsWith(".epdat") ? 1 : 0;
+                        return bEpdat - aEpdat;
+                      });
+                      for (let k = 1; k < sameStemList.length; k++) {
+                        unreferencedFiles.push(sameStemList[k]);
+                      }
+                    }
+                  }
+
+                  if (unreferencedFiles.length > 0) {
+                    const DEL_BATCH = 200;
+                    for (let i = 0; i < unreferencedFiles.length; i += DEL_BATCH) {
+                      const batch = unreferencedFiles.slice(i, i + DEL_BATCH);
+                      await deleteVaultMediaFilesBatch(batch);
+                    }
+                    deletedLocalMediaCount = unreferencedFiles.length;
+                  }
+                }
+              } catch (_) {}
+
               await compactAndRewriteLocalDatabaseShell("正在清理多余副本并重写底层数据库残留空壳...");
               const releasedRamBlobs = releaseUnusedBrowserBlobCache();
               if (typeof calculateAndRenderStorageBreakdown === "function") {
                 try { await calculateAndRenderStorageBreakdown(); } catch (_) {}
               }
               setVaultInfoText(
-                "清理完成 · 已删除无主废图 " +
+                "清理完成 · 已删除无主冗余图片 " +
                   deletedLocalMediaCount +
-                  " 张、释放内存缓存句柄 " +
+                  " 张、清理无主冗余记录 " +
+                  orphanDbCount +
+                  " 条、释放内存缓存句柄 " +
                   releasedRamBlobs +
-                  " 项，所有正在使用的图片完好保留"
+                  " 项"
               );
               if (typeof window.showCustomAlert === "function") {
                 window.showCustomAlert(
                   "清理完成",
-                  "已为您清理本地无引用的废图 " +
+                  "已为您清理无引用的冗余图片 " +
                     deletedLocalMediaCount +
                     " 张、清除多余备份副本与底层数据库膨胀空壳" +
-                    (orphanDbCount > 0 ? `以及 ${orphanDbCount} 条已删除角色的无主残留记录` : "") +
-                    "。所有正在使用的主屏幕壁纸、图标、头像、表情包与画师串图片均受白名单保护完好保留。"
+                    (orphanDbCount > 0 ? `以及 ${orphanDbCount} 条无主冗余记录` : "") +
+                    "。所有正在被引用的主屏幕图片、头像、聊天图片、表情包、画师串与酒馆图片均完好保留。"
                 );
               }
             } catch (err) {
@@ -143145,6 +143410,7 @@ ${specificRules}`;
 
           async function performEphoneCoreStoreSaveNow() {
             if (!isNativeAppForCoreStore()) return;
+            if (document.hidden || document.visibilityState === "hidden") return;
             if (_ephoneCoreStoreSaving) {
               _ephoneCoreStorePending = true;
               return;
@@ -143183,12 +143449,14 @@ ${specificRules}`;
               ];
               const tablesPayload = {};
               for (const tName of coreTableNames) {
+                if (document.hidden || document.visibilityState === "hidden") return;
                 if (!db[tName]) continue;
                 try {
                   const rows = tName === "chats" ? chatsArr : await db[tName].toArray();
                   tablesPayload[tName] = rows || [];
                 } catch (_) {}
               }
+              if (document.hidden || document.visibilityState === "hidden") return;
               let deletedChatIds = [];
               let deletedRecordKeys = [];
               try {
@@ -143221,39 +143489,22 @@ ${specificRules}`;
             } catch (_) {
             } finally {
               _ephoneCoreStoreSaving = false;
-              if (_ephoneCoreStorePending) {
-                _ephoneCoreStorePending = false;
-                scheduleAutoTermuxBackupSave(false);
-              }
+              _ephoneCoreStorePending = false;
             }
           }
 
+          // 日常聊天每条消息和单表记录已由 syncSingleRecordToTermuxIncrementally 增量实时保存，不再每 15 秒全量导出 14 张大表做 JSON.stringify，彻底消除后台内存暴涨导致切去别的软件再回来时被系统强杀重刷新的问题
           function scheduleAutoTermuxBackupSave(immediate = false) {
             if (!isNativeAppForCoreStore()) return;
             if (_ephoneCoreStoreDebounceTimer) {
               clearTimeout(_ephoneCoreStoreDebounceTimer);
               _ephoneCoreStoreDebounceTimer = null;
             }
-            if (immediate) {
+            if (immediate && !document.hidden && document.visibilityState !== "hidden") {
               performEphoneCoreStoreSaveNow();
-              return;
             }
-            _ephoneCoreStoreDebounceTimer = setTimeout(() => {
-              _ephoneCoreStoreDebounceTimer = null;
-              performEphoneCoreStoreSaveNow();
-            }, 15000);
           }
-
-          // 切后台时严禁全表导出14张表做JSON.stringify，防止后台瞬时内存暴涨被安卓系统强杀导致切回软件时重新刷新
-          if (typeof document !== "undefined" && !window._ephoneCoreStoreVisHooked && isNativeAppForCoreStore()) {
-            window._ephoneCoreStoreVisHooked = true;
-            document.addEventListener("visibilitychange", () => {
-              if (document.visibilityState === "hidden" && _ephoneCoreStoreDebounceTimer) {
-                clearTimeout(_ephoneCoreStoreDebounceTimer);
-                _ephoneCoreStoreDebounceTimer = null;
-              }
-            });
-          }
+          window.scheduleAutoTermuxBackupSave = scheduleAutoTermuxBackupSave;
 
           window.getGlmTranslateConfig = function () {
             const urlEl = document.getElementById("glm-translate-url");
