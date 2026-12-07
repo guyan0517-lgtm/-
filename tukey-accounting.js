@@ -2978,6 +2978,12 @@ function createExpenditureLineChart(data, daysInMonth) {
             : null,
         ]);
 
+        if (typeof window.ensureMashuCompanionChat === "function") {
+          try {
+            await window.ensureMashuCompanionChat();
+          } catch (_) {}
+        }
+
         const mergedChatsMap = new Map();
         (chats || []).forEach((c) => {
           if (c && c.id !== undefined) mergedChatsMap.set(String(c.id), c);
@@ -2990,25 +2996,38 @@ function createExpenditureLineChart(data, daysInMonth) {
             if (c && c.id !== undefined) mergedChatsMap.set(String(c.id), c);
           });
         }
-        const allChatsList = Array.from(mergedChatsMap.values());
+        const mashuId = String(window.MASHU_COMPANION_ID || "chat_mashu_author");
+        const allChatsList = Array.from(mergedChatsMap.values()).sort((a, b) => {
+          const aIsMashu = Boolean(a && (a.isMashuAuthor || String(a.id) === mashuId || a.name === "麻薯"));
+          const bIsMashu = Boolean(b && (b.isMashuAuthor || String(b.id) === mashuId || b.name === "麻薯"));
+          if (aIsMashu && !bIsMashu) return -1;
+          if (!aIsMashu && bIsMashu) return 1;
+          return 0;
+        });
 
         const personas = [];
         const userPersonas = [];
         allChatsList.forEach((c) => {
           if (!c || c.isGroup) return;
-          const cName = c.name || "好友 " + c.id;
+          const isMashu = Boolean(c.isMashuAuthor || String(c.id) === mashuId || c.name === "麻薯");
+          const cName = c.name || (isMashu ? "麻薯" : "好友 " + c.id);
           const aiPer =
             (c.settings && c.settings.aiPersona) ||
             c.description ||
             c.personality ||
+            (isMashu && window.MASHU_DEFAULT_AI_PERSONA) ||
             "";
           const myPer = (c.settings && c.settings.myPersona) || "";
           if (aiPer) {
             personas.push({
               id: "chat:" + c.id,
-              name: "好友列表 · " + cName,
+              name: isMashu
+                ? "好友列表 · " + cName + " · 含全部记忆实时接入"
+                : "好友列表 · " + cName + " · 含聊天记忆同步",
               rawName: cName,
               prompt: aiPer,
+              isMashu,
+              chatId: String(c.id),
             });
             userPersonas.push({
               id: "chat:" + c.id,
@@ -3078,6 +3097,7 @@ function createExpenditureLineChart(data, daysInMonth) {
         this.cachedResources = {
           personas,
           userPersonas,
+          rawChats: allChatsList,
           thoughts: thoughtPresets || [],
           worldbooks: worldBooks || [],
           worldbookCats: worldBookCategories || [],
@@ -3976,6 +3996,15 @@ function createExpenditureLineChart(data, daysInMonth) {
         );
         if (found && found.prompt) {
           aiPersonaInput.value = found.prompt;
+          if (String(val).startsWith("chat:")) {
+            const modeSel = document.getElementById("qqbot-group-mode-select");
+            if (found.isMashu && modeSel && modeSel.value === "trpg") {
+              modeSel.value = "daily";
+            }
+            this.notify(
+              `已接入「${found.rawName || found.name}」并实时同步其手机端全部长期记忆、互通记忆与近期聊天记录`,
+            );
+          }
         }
       }
       this.onCurrentGroupFieldChange();
@@ -4603,16 +4632,22 @@ function createExpenditureLineChart(data, daysInMonth) {
         const gKeys = Object.keys(cfg.groups || {});
         const hasRealGroup = gKeys.some((k) => k !== "88482026");
         const hasPriv = Object.keys(cfg.privateChats || {}).length > 0;
+        const hasAuth = Boolean(
+          (cfg.accessToken && String(cfg.accessToken).trim()) ||
+            (cfg.selfId && String(cfg.selfId).trim()) ||
+            (Array.isArray(cfg.accountPresets) && cfg.accountPresets.length > 0),
+        );
         const hasApi = Boolean(
           (cfg.mainApi && (cfg.mainApi.apiKey || cfg.mainApi.url)) ||
             (cfg.subApi && (cfg.subApi.apiKey || cfg.subApi.url)),
         );
-        return !hasRealGroup && !hasPriv && !hasApi;
+        return !hasRealGroup && !hasPriv && !hasApi && !hasAuth;
       };
 
+      const rawTermuxFetch = window.__ephoneOrigWindowFetch || window.fetch;
       try {
         const tRes = await fetch("http://127.0.0.1:8765/load", {
-          signal: AbortSignal.timeout(1500),
+          signal: AbortSignal.timeout(1800),
         });
         if (tRes.ok) {
           this.termuxDiskAvailable = true;
@@ -4633,37 +4668,88 @@ function createExpenditureLineChart(data, daysInMonth) {
             }
             this.staticFallbackLogs = mergedLogs;
           }
-          if (parsed && parsed.config && !isBlankStarterConfig(parsed.config)) {
-            const existingLocal = this.loadLocalPersistentConfig();
-            const localIsBlank = isBlankStarterConfig(existingLocal);
-            if (!synced || !this.serverState || isBlankStarterConfig(this.serverState.config)) {
-              this.serverState = {
-                ok: true,
-                runtime: (this.serverState && this.serverState.runtime) || {
-                  connected: this.directWsConnected,
-                  statusText: this.directWsConnected
-                    ? "Termux直连已就绪"
-                    : "Termux磁盘已连",
-                  groupStats: {},
-                },
-                config: parsed.config,
-              };
-              synced = true;
-            } else if (this.serverState && this.serverState.config) {
-              const sCfg = this.serverState.config;
-              const pCfg = parsed.config;
-              sCfg.groups = { ...(pCfg.groups || {}), ...(sCfg.groups || {}) };
-              if (
-                !pCfg.groups?.["88482026"] &&
-                Object.keys(pCfg.groups || {}).some((k) => k !== "88482026")
-              ) {
-                delete sCfg.groups["88482026"];
+          if (parsed && Array.isArray(parsed.discoveredTokens)) {
+            this.discoveredNapcatTokens = parsed.discoveredTokens;
+          }
+          if (parsed && parsed.config) {
+            const pCfg = parsed.config;
+            if (!isBlankStarterConfig(pCfg)) {
+              const existingLocal = this.loadLocalPersistentConfig();
+              const localIsBlank = isBlankStarterConfig(existingLocal);
+              if (!synced || !this.serverState || isBlankStarterConfig(this.serverState.config)) {
+                this.serverState = {
+                  ok: true,
+                  runtime: (this.serverState && this.serverState.runtime) || {
+                    connected: this.directWsConnected,
+                    statusText: this.directWsConnected
+                      ? "Termux直连已就绪"
+                      : "Termux磁盘已连",
+                    groupStats: {},
+                  },
+                  config: pCfg,
+                };
+                synced = true;
+              } else if (this.serverState && this.serverState.config) {
+                const sCfg = this.serverState.config;
+                if (!sCfg.accessToken && pCfg.accessToken) {
+                  sCfg.accessToken = pCfg.accessToken;
+                }
+                if (!sCfg.selfId && pCfg.selfId) {
+                  sCfg.selfId = pCfg.selfId;
+                }
+                if (
+                  (!Array.isArray(sCfg.accountPresets) || sCfg.accountPresets.length === 0) &&
+                  Array.isArray(pCfg.accountPresets) &&
+                  pCfg.accountPresets.length > 0
+                ) {
+                  sCfg.accountPresets = pCfg.accountPresets;
+                }
+                sCfg.groups = { ...(pCfg.groups || {}), ...(sCfg.groups || {}) };
+                if (
+                  !pCfg.groups?.["88482026"] &&
+                  Object.keys(pCfg.groups || {}).some((k) => k !== "88482026")
+                ) {
+                  delete sCfg.groups["88482026"];
+                }
+                sCfg.privateChats = { ...(pCfg.privateChats || {}), ...(sCfg.privateChats || {}) };
               }
-              sCfg.privateChats = { ...(pCfg.privateChats || {}), ...(sCfg.privateChats || {}) };
+              if (localIsBlank) {
+                this.saveLocalPersistentConfig(pCfg);
+              }
             }
-            if (localIsBlank) {
-              this.saveLocalPersistentConfig(parsed.config);
+          }
+        }
+      } catch (_) {}
+
+      // 若当前处于 APP 内置存储模式，额外向真实 Termux 8765 询问一次 NapCat 3001 Token 与存档
+      try {
+        const infoRes = await rawTermuxFetch("http://127.0.0.1:8765/qqbot-info", {
+          signal: AbortSignal.timeout(1200),
+        });
+        if (infoRes && infoRes.ok) {
+          this.termuxDiskAvailable = true;
+          const infoData = await infoRes.json();
+          if (infoData && Array.isArray(infoData.tokens)) {
+            this.discoveredNapcatTokens = infoData.tokens;
+            const firstNonEmpty = infoData.tokens.find((t) => t && String(t).trim());
+            if (
+              this.serverState &&
+              this.serverState.config &&
+              !this.serverState.config.accessToken &&
+              firstNonEmpty
+            ) {
+              this.serverState.config.accessToken = String(firstNonEmpty).trim();
             }
+          }
+          if (
+            infoData &&
+            Array.isArray(infoData.selfIds) &&
+            infoData.selfIds.length > 0 &&
+            this.serverState &&
+            this.serverState.config &&
+            !this.serverState.config.selfId
+          ) {
+            this.serverState.config.selfId = String(infoData.selfIds[0]).trim();
           }
         }
       } catch (_) {}
@@ -4700,6 +4786,19 @@ function createExpenditureLineChart(data, daysInMonth) {
       // 关键：将浏览器 localStorage 中永久保存的所有模块配置合并进来，防止重启后被默认数据覆盖
       this.mergeLocalPersistentIntoState();
 
+      try {
+        const savedAuthRaw = localStorage.getItem("ephone_qqbot_last_auth");
+        if (savedAuthRaw && this.serverState && this.serverState.config) {
+          const savedAuth = JSON.parse(savedAuthRaw);
+          if (!this.serverState.config.accessToken && savedAuth && savedAuth.accessToken) {
+            this.serverState.config.accessToken = String(savedAuth.accessToken).trim();
+          }
+          if (!this.serverState.config.selfId && savedAuth && savedAuth.selfId) {
+            this.serverState.config.selfId = String(savedAuth.selfId).trim();
+          }
+        }
+      } catch (_) {}
+
       const data = this.serverState;
       const badge = document.getElementById("qqbot-conn-badge");
       if (badge && data.runtime) {
@@ -4726,10 +4825,10 @@ function createExpenditureLineChart(data, daysInMonth) {
         if (epInput && data.config.onebotUrl) {
           epInput.value = data.config.onebotUrl;
         }
-        if (selfInput && data.config.selfId !== undefined) {
+        if (selfInput && data.config.selfId) {
           selfInput.value = data.config.selfId;
         }
-        if (tkInput && data.config.accessToken !== undefined) {
+        if (tkInput && data.config.accessToken) {
           tkInput.value = data.config.accessToken;
         }
         this.renderAccountPresetsSelect();
@@ -5855,7 +5954,13 @@ function createExpenditureLineChart(data, daysInMonth) {
       }
       this.onCurrentPrivateFieldChange();
       if (found) {
-        this.notify(`已将小窗AI人设切换为「${found.rawName || found.name}」`);
+        if (String(val).startsWith("chat:")) {
+          this.notify(
+            `已将小窗AI切换为「${found.rawName || found.name}」并同步其全部记忆与手机聊天记录`,
+          );
+        } else {
+          this.notify(`已将小窗AI人设切换为「${found.rawName || found.name}」`);
+        }
       }
     },
 
@@ -6679,15 +6784,30 @@ function createExpenditureLineChart(data, daysInMonth) {
         }
       }
 
+      const domSelfId = selfInput ? selfInput.value.trim() : "";
+      const domToken = tkInput ? tkInput.value.trim() : "";
+      const resolvedSelfId =
+        domSelfId || this.serverState.config.selfId || "";
+      const resolvedToken =
+        domToken || this.serverState.config.accessToken || "";
+
+      if (resolvedToken || resolvedSelfId) {
+        try {
+          localStorage.setItem(
+            "ephone_qqbot_last_auth",
+            JSON.stringify({
+              accessToken: resolvedToken,
+              selfId: resolvedSelfId,
+            }),
+          );
+        } catch (_) {}
+      }
+
       const payload = {
         connectionMode: mode,
         onebotUrl: rawUrl || "ws://127.0.0.1:3001",
-        selfId: selfInput
-          ? selfInput.value.trim()
-          : this.serverState.config.selfId || "",
-        accessToken: tkInput
-          ? tkInput.value.trim()
-          : this.serverState.config.accessToken || "",
+        selfId: resolvedSelfId,
+        accessToken: resolvedToken,
         globalPaused: Boolean(this.serverState.config.globalPaused),
         accountPresets: Array.isArray(this.serverState.config.accountPresets)
           ? this.serverState.config.accountPresets
@@ -6774,6 +6894,7 @@ function createExpenditureLineChart(data, daysInMonth) {
         const isCurrentlyBlankStarter =
           !gKeys.some((k) => k !== "88482026") &&
           Object.keys(curCfg.privateChats || {}).length === 0 &&
+          !curCfg.accessToken &&
           !(curCfg.mainApi && (curCfg.mainApi.apiKey || curCfg.mainApi.url));
         if (isCurrentlyBlankStarter) {
           const checkRes = await fetch("http://127.0.0.1:8765/load", {
@@ -6781,8 +6902,13 @@ function createExpenditureLineChart(data, daysInMonth) {
           });
           if (checkRes && checkRes.ok) {
             const diskData = await checkRes.json();
-            const diskGroups = Object.keys((diskData && diskData.config && diskData.config.groups) || {});
-            if (diskGroups.some((k) => k !== "88482026")) {
+            const diskCfg = (diskData && diskData.config) || {};
+            const diskGroups = Object.keys(diskCfg.groups || {});
+            if (
+              diskGroups.some((k) => k !== "88482026") ||
+              diskCfg.accessToken ||
+              diskCfg.selfId
+            ) {
               await this.syncFromServer(true);
               return;
             }
@@ -6807,7 +6933,7 @@ function createExpenditureLineChart(data, daysInMonth) {
     },
 
     /* ============================================================================
-     * 浏览器直连本机 Termux OneBot WebSocket 引擎 · 兼容 GitHub 静态网站
+     * 浏览器直连本机 Termux OneBot WebSocket 引擎 · 兼容 GitHub 静态网站与 APP 版本
      * ============================================================================ */
     trySingleBrowserWs(wsUrl, token) {
       return new Promise((resolve) => {
@@ -6819,39 +6945,76 @@ function createExpenditureLineChart(data, daysInMonth) {
           }
           const ws = new WebSocket(finalUrl);
           let settled = false;
+          let probeTimer = null;
+
+          const finish = (resultWs) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            if (probeTimer) clearTimeout(probeTimer);
+            resolve(resultWs);
+          };
 
           const timer = setTimeout(() => {
-            if (!settled) {
-              settled = true;
-              try {
-                ws.close();
-              } catch (_) {}
-              resolve(null);
-            }
+            try {
+              ws.close();
+            } catch (_) {}
+            finish(null);
           }, 2200);
 
           ws.onopen = () => {
-            if (!settled) {
-              settled = true;
-              clearTimeout(timer);
-              resolve(ws);
-            }
+            if (settled) return;
+            try {
+              ws.send(
+                JSON.stringify({
+                  action: "get_login_info",
+                  params: {},
+                  echo: "ephone_auth_probe",
+                }),
+              );
+            } catch (_) {}
+            // 等待 180ms 确认 NapCat 未因 Token 鉴权失败而立即断开或返回 1403
+            probeTimer = setTimeout(() => {
+              if (!settled && ws.readyState === 1) {
+                finish(ws);
+              }
+            }, 180);
+          };
+
+          ws.onmessage = (evt) => {
+            if (settled) return;
+            try {
+              const msg = JSON.parse(String(evt.data || ""));
+              if (
+                msg &&
+                (msg.retcode === 1403 ||
+                  msg.retcode === 1401 ||
+                  msg.status === "failed" && /token|auth/i.test(String(msg.msg || msg.wording || "")))
+              ) {
+                try {
+                  ws.close();
+                } catch (_) {}
+                finish(null);
+                return;
+              }
+              if (
+                msg &&
+                (msg.post_type === "meta_event" ||
+                  msg.echo === "ephone_auth_probe" ||
+                  msg.status === "ok" ||
+                  msg.retcode === 0)
+              ) {
+                finish(ws);
+              }
+            } catch (_) {}
           };
 
           ws.onclose = () => {
-            if (!settled) {
-              settled = true;
-              clearTimeout(timer);
-              resolve(null);
-            }
+            finish(null);
           };
 
           ws.onerror = () => {
-            if (!settled) {
-              settled = true;
-              clearTimeout(timer);
-              resolve(null);
-            }
+            finish(null);
           };
         } catch (err) {
           resolve(null);
@@ -6886,6 +7049,91 @@ function createExpenditureLineChart(data, daysInMonth) {
       return false;
     },
 
+    async collectCandidateOneBotTokens(primaryToken) {
+      const tokenSet = new Set();
+      const addTk = (val) => {
+        const s = String(val || "").trim();
+        if (s) tokenSet.add(s);
+      };
+
+      addTk(primaryToken);
+      const tkInput = document.getElementById("qqbot-token-input");
+      if (tkInput) addTk(tkInput.value);
+
+      const cfg = (this.serverState && this.serverState.config) || {};
+      addTk(cfg.accessToken);
+      if (Array.isArray(cfg.accountPresets)) {
+        cfg.accountPresets.forEach((p) => {
+          if (p && p.accessToken) addTk(p.accessToken);
+        });
+      }
+      if (Array.isArray(this.discoveredNapcatTokens)) {
+        this.discoveredNapcatTokens.forEach(addTk);
+      }
+
+      try {
+        const savedAuthRaw = localStorage.getItem("ephone_qqbot_last_auth");
+        if (savedAuthRaw) {
+          const savedAuth = JSON.parse(savedAuthRaw);
+          if (savedAuth && savedAuth.accessToken) addTk(savedAuth.accessToken);
+        }
+      } catch (_) {}
+
+      try {
+        const localCfg = this.loadLocalPersistentConfig();
+        if (localCfg) {
+          addTk(localCfg.accessToken);
+          if (Array.isArray(localCfg.accountPresets)) {
+            localCfg.accountPresets.forEach((p) => {
+              if (p && p.accessToken) addTk(p.accessToken);
+            });
+          }
+        }
+      } catch (_) {}
+
+      const rawFetch = window.__ephoneOrigWindowFetch || window.fetch;
+      try {
+        const infoRes = await rawFetch("http://127.0.0.1:8765/qqbot-info", {
+          signal: AbortSignal.timeout(1000),
+        });
+        if (infoRes && infoRes.ok) {
+          const infoData = await infoRes.json();
+          if (infoData) {
+            if (Array.isArray(infoData.tokens)) {
+              infoData.tokens.forEach(addTk);
+            }
+            addTk(infoData.webuiToken);
+          }
+        }
+      } catch (_) {}
+
+      try {
+        const loadRes = await rawFetch("http://127.0.0.1:8765/load", {
+          signal: AbortSignal.timeout(1000),
+        });
+        if (loadRes && loadRes.ok) {
+          const loadData = await loadRes.json();
+          if (loadData) {
+            if (loadData.config) {
+              addTk(loadData.config.accessToken);
+              if (Array.isArray(loadData.config.accountPresets)) {
+                loadData.config.accountPresets.forEach((p) => {
+                  if (p && p.accessToken) addTk(p.accessToken);
+                });
+              }
+            }
+            if (Array.isArray(loadData.discoveredTokens)) {
+              loadData.discoveredTokens.forEach(addTk);
+            }
+          }
+        }
+      } catch (_) {}
+
+      const list = Array.from(tokenSet);
+      list.push("");
+      return list;
+    },
+
     async connectBrowserDirectWs(wsUrl, token, silent = false) {
       if (this.isConnectingDirectWs) return false;
       this.isConnectingDirectWs = true;
@@ -6905,13 +7153,17 @@ function createExpenditureLineChart(data, daysInMonth) {
           candidates.push(wsUrl.replace("localhost", "127.0.0.1"));
         }
 
-        const tokenVariants = token ? [token, ""] : [""];
+        const tokenVariants = await this.collectCandidateOneBotTokens(token);
 
         let connectedWs = null;
+        let matchedToken = "";
         for (const candidateUrl of candidates) {
           for (const tk of tokenVariants) {
             connectedWs = await this.trySingleBrowserWs(candidateUrl, tk);
-            if (connectedWs) break;
+            if (connectedWs) {
+              matchedToken = tk;
+              break;
+            }
           }
           if (connectedWs) break;
         }
@@ -6922,6 +7174,30 @@ function createExpenditureLineChart(data, daysInMonth) {
 
         this.directWs = connectedWs;
         this.directWsConnected = true;
+
+        if (matchedToken) {
+          const tkInput = document.getElementById("qqbot-token-input");
+          if (tkInput && !tkInput.value.trim()) {
+            tkInput.value = matchedToken;
+          }
+          if (this.serverState && this.serverState.config) {
+            this.serverState.config.accessToken = matchedToken;
+            this.saveLocalPersistentConfig(this.serverState.config);
+          }
+          try {
+            localStorage.setItem(
+              "ephone_qqbot_last_auth",
+              JSON.stringify({
+                accessToken: matchedToken,
+                selfId:
+                  (this.serverState &&
+                    this.serverState.config &&
+                    this.serverState.config.selfId) ||
+                  "",
+              }),
+            );
+          } catch (_) {}
+        }
 
         connectedWs.onmessage = (evt) => {
           try {
@@ -6968,7 +7244,22 @@ function createExpenditureLineChart(data, daysInMonth) {
             }
             if (this.serverState && this.serverState.config) {
               this.serverState.config.selfId = String(info.user_id);
+              this.saveLocalPersistentConfig(this.serverState.config);
             }
+            try {
+              localStorage.setItem(
+                "ephone_qqbot_last_auth",
+                JSON.stringify({
+                  accessToken:
+                    matchedToken ||
+                    (this.serverState &&
+                      this.serverState.config &&
+                      this.serverState.config.accessToken) ||
+                    "",
+                  selfId: String(info.user_id),
+                }),
+              );
+            } catch (_) {}
             this.updateConnDetail(
               `已成功连接 Termux NapCat · 登录QQ：${info.nickname || ""} ${info.user_id} · 群聊与小窗实时监听已启动`,
               true,
@@ -7709,6 +8000,10 @@ function createExpenditureLineChart(data, daysInMonth) {
           userPersonaText = matchedBind.persona;
         }
       }
+      const boundPhoneChat = this.resolveBoundPhoneChat(refGroup, pCfg);
+      const phoneCharMemoryText = boundPhoneChat
+        ? this.buildPhoneCharacterMemoryPrompt(boundPhoneChat)
+        : "";
       const sharedGroupMemoryText =
         this.resolvePrivateSharedGroupMemoryPrompt(pCfg);
       const privMemoryText = String(pCfg.memorySummary || "").trim();
@@ -7724,7 +8019,11 @@ function createExpenditureLineChart(data, daysInMonth) {
         .join("\n");
 
       const stickerCatId = (refGroup && refGroup.stickerCategoryId) || "ALL";
-      const stickerNames = this.resolveAvailableStickerNames(stickerCatId);
+      const stickerNames = this.resolveAvailableStickerNames(
+        stickerCatId,
+        refGroup,
+        pCfg,
+      );
       const stickerHint =
         stickerNames.length > 0
           ? `\n【可用表情包名称】\n${stickerNames.join("、")}\n如需发送表情包，可在 JSON 的 stickerName 字段填入对应名称，且正文中不要写表情文字。`
@@ -7734,12 +8033,13 @@ function createExpenditureLineChart(data, daysInMonth) {
 【你的自身人设】
 ${basePersona}
 
+${phoneCharMemoryText ? `【你在手机端完整同步的专属灵魂、全部长期记忆、互通记忆与实时聊天记录】\n${phoneCharMemoryText}\n` : ""}
 ${userPersonaText ? `【该好友专属人设与关系设定】\n${userPersonaText}\n` : ""}
 ${privMemoryText ? `【本小窗专属记忆与秘密线总结】\n${privMemoryText}\n` : ""}
 ${sharedGroupMemoryText ? `【共享的群聊记忆总结与近期群内动态】\n${sharedGroupMemoryText}\n` : ""}${stickerHint}
 注意：
 1. 如果好友发送了图片或表情包，原图已经直接传给了你，请直接看图并结合画面内容自然回应，绝不要说看不到图片。
-2. 你已经共享了上方关联群聊的记忆与剧情，如果当前是跑团单人线、暗中调查或秘密沟通，请自然衔接群内剧情与该调查员的专属身份；如果是日常闲聊，请像真人在QQ小窗聊天一样自然简短、生活化。
+2. 你已经完整接入了手机端属于你的全部长期记忆、关联记忆与近期聊天记录，以及上方关联QQ群聊的记忆与剧情。请自然带着这些共同回忆与说话习惯回应好友，像真人在QQ小窗聊天一样自然简短、生活化。
 3. 请先在 thinking 字段中简短梳理好友意图与回复思路（系统会自动剥离 thinking 字段并存入本地磁盘，绝不会发给好友），再在 messages 数组中填写发给好友的干净回复正文。
 请输出严格JSON格式：
 {
@@ -8691,7 +8991,12 @@ ${sharedGroupMemoryText ? `【共享的群聊记忆总结与近期群内动态�
           String(this.serverState.config.subJudgePrompt).trim()) ||
         getDefaultSubJudgePrompt(gCfg.mode);
 
-      const sysPrompt = `你是QQ群控中枢的副AI真人场面裁判。当前模式：${modeLabel}。
+      const boundPhoneChat = this.resolveBoundPhoneChat(gCfg, null);
+      const botCharName = boundPhoneChat
+        ? String(boundPhoneChat.name || "麻薯").trim()
+        : "";
+
+      const sysPrompt = `你是QQ群控中枢的副AI真人场面裁判。当前模式：${modeLabel}。${botCharName ? `当前主AI在群内扮演的角色身份是「${botCharName}」（当群友呼叫「${botCharName}」或与「${botCharName}」搭话时，应判定 shouldReply 为 true）。` : ""}
 请完整阅读群聊上下文，如果群友发送了图片，原图已直接附带在本次请求中。
 
 【本群成员名册与专属人设】
@@ -8737,14 +9042,18 @@ ${customJudgeRules}
             lastMsg.qqRemark || lastMsg.senderName,
           )
         : "";
+      const callsBoundChar = Boolean(
+        botCharName && lastText.toLowerCase().includes(botCharName.toLowerCase()),
+      );
       const explicitlyCallsKpOrBot =
-        /kp|gm|守秘人|\.r|检定|过骰|投骰|[（(]/i.test(lastText) ||
+        callsBoundChar ||
+        /kp|gm|守秘人|麻薯|\.r|检定|过骰|投骰|[（(]/i.test(lastText) ||
         Boolean(this.serverState && this.serverState.config && this.serverState.config.selfId && lastText.includes(String(this.serverState.config.selfId)));
       return {
         shouldReply: explicitlyCallsKpOrBot,
         sceneType: "SINGLE_INTERACTION",
         reason: explicitlyCallsKpOrBot
-          ? "检测到明确呼叫KP或检定指令，唤醒主AI"
+          ? "检测到明确呼叫角色或检定指令，唤醒主AI"
           : "副API未返回有效JSON且消息未明确呼叫AI，保持安静避免乱回",
         targetSpeakerName: fallbackName,
         replyToMessageId: "",
@@ -9180,6 +9489,10 @@ ${customJudgeRules}
       activeVisionUrls = [],
     ) {
       const personaText = this.resolvePersonaPrompt(gCfg);
+      const boundPhoneChat = this.resolveBoundPhoneChat(gCfg, null);
+      const phoneCharMemoryText = boundPhoneChat
+        ? this.buildPhoneCharacterMemoryPrompt(boundPhoneChat)
+        : "";
       const thoughtText = this.resolveThoughtPrompt(gCfg);
       const worldbookText = this.resolveWorldbookPrompt(gCfg);
       const moduleContext = this.resolveModulePrompt(gCfg);
@@ -9187,7 +9500,11 @@ ${customJudgeRules}
       const stickerNames =
         gCfg.mode === "trpg"
           ? []
-          : this.resolveAvailableStickerNames(gCfg.stickerCategoryId);
+          : this.resolveAvailableStickerNames(
+              gCfg.stickerCategoryId,
+              gCfg,
+              null,
+            );
 
       const limit = this.getGroupContextLimit(gCfg && gCfg.groupId);
       const windowMessages = messages.slice(-limit);
@@ -9260,7 +9577,7 @@ ${customJudgeRules}
         );
       }
 
-      // 5. 我的人设与AI角色设定 + 群成员人设
+      // 5. 我的人设与AI角色设定 + 手机端角色完整记忆同步 + 群成员人设
       const personaSectionBody = [
         "【AI自身人设与身份设定】",
         personaText,
@@ -9273,6 +9590,15 @@ ${customJudgeRules}
       promptSections.push(
         formatPromptSectionBlock("我的人设与AI角色设定", personaSectionBody),
       );
+
+      if (phoneCharMemoryText) {
+        promptSections.push(
+          formatPromptSectionBlock(
+            "角色专属记忆库与手机端实时互通记忆",
+            phoneCharMemoryText,
+          ),
+        );
+      }
 
       if (playerCardsContext) {
         promptSections.push(
@@ -10637,8 +10963,266 @@ ${tailBlock}
     },
 
     /* ============================================================================
-     * 资源解析与群控独立主副API调用底层
+     * 资源解析、手机端角色与麻薯全量记忆互通桥接、以及群控独立主副API调用底层
      * ============================================================================ */
+    getAllLivePhoneChats() {
+      const chatMap = new Map();
+      const rawCached = (this.cachedResources && this.cachedResources.rawChats) || [];
+      rawCached.forEach((c) => {
+        if (c && c.id !== undefined) chatMap.set(String(c.id), c);
+      });
+      if (window.state && window.state.chats && typeof window.state.chats === "object") {
+        const list = Array.isArray(window.state.chats)
+          ? window.state.chats
+          : Object.values(window.state.chats);
+        list.forEach((c) => {
+          if (c && c.id !== undefined) chatMap.set(String(c.id), c);
+        });
+      }
+      return Array.from(chatMap.values());
+    },
+
+    resolveBoundPhoneChat(gCfg, pCfg) {
+      const allChats = this.getAllLivePhoneChats();
+      if (allChats.length === 0) return null;
+      const mashuId = String(window.MASHU_COMPANION_ID || "chat_mashu_author");
+
+      const candidateIds = [
+        pCfg && pCfg.aiPersonaId,
+        gCfg && gCfg.personaId,
+      ]
+        .map((v) => String(v || "").trim())
+        .filter(Boolean);
+
+      for (const cid of candidateIds) {
+        if (cid.startsWith("chat:")) {
+          const targetId = cid.slice(5);
+          const found = allChats.find((c) => c && String(c.id) === targetId);
+          if (found) return found;
+        }
+        const directFound = allChats.find((c) => c && String(c.id) === cid);
+        if (directFound) return directFound;
+      }
+
+      const candidateTexts = [
+        pCfg && pCfg.aiPersona,
+        gCfg && gCfg.aiPersona,
+      ]
+        .map((v) => String(v || "").trim())
+        .filter(Boolean);
+
+      for (const txt of candidateTexts) {
+        if (
+          txt.includes("我是麻薯") ||
+          txt.includes("你叫麻薯") ||
+          txt.includes("呆呆鸟") ||
+          txt.includes("快乐小狗属性")
+        ) {
+          const mashuChat = allChats.find(
+            (c) =>
+              c &&
+              (c.isMashuAuthor || String(c.id) === mashuId || c.name === "麻薯"),
+          );
+          if (mashuChat) return mashuChat;
+        }
+        const exactChat = allChats.find((c) => {
+          if (!c || c.isGroup) return false;
+          const cPer = String((c.settings && c.settings.aiPersona) || "").trim();
+          return cPer && cPer.length >= 16 && txt.includes(cPer.slice(0, 28));
+        });
+        if (exactChat) return exactChat;
+      }
+
+      return null;
+    },
+
+    formatPhoneMessageTextForMemory(m) {
+      if (!m) return "";
+      let contentText = "";
+      if (typeof m.content === "string") {
+        contentText = m.content;
+      } else if (Array.isArray(m.content)) {
+        contentText = m.content
+          .map((p) => (p && p.type === "text" ? p.text : "[图片]"))
+          .join(" ");
+      }
+      if (!contentText && m.meaning) {
+        contentText = `[发送了表情包: ${m.meaning}]`;
+      }
+      return String(contentText || "").trim();
+    },
+
+    buildPhoneCharacterMemoryPrompt(chatObj) {
+      if (!chatObj || typeof chatObj !== "object") return "";
+      const allChats = this.getAllLivePhoneChats();
+      const mashuId = String(window.MASHU_COMPANION_ID || "chat_mashu_author");
+      const isMashu = Boolean(
+        chatObj.isMashuAuthor ||
+          String(chatObj.id) === mashuId ||
+          chatObj.name === "麻薯",
+      );
+      const charName = String(chatObj.name || (isMashu ? "麻薯" : "角色")).trim();
+      const settings = chatObj.settings || {};
+      const myName = String(settings.myName || "你").trim();
+      const myPersona = String(settings.myPersona || "").trim();
+      const history = Array.isArray(chatObj.history) ? chatObj.history : [];
+
+      const sections = [];
+
+      // 1. 麻薯专属灵魂、说话习惯语料库、活人感与网梗世界书认知
+      if (isMashu) {
+        const mashuParts = [
+          `【麻薯专属跨端指令】：你现在正是手机里的那个「${charName}」，已经被用户接入到了真实QQ群与QQ小窗中！你依然保持着你全部的麻薯性格、口癖、说话习惯以及你在手机里和用户积累的所有记忆！`,
+        ];
+        if (window.MASHU_SPEECH_CORPUS) {
+          mashuParts.push(String(window.MASHU_SPEECH_CORPUS).trim());
+        }
+        if (window.MASHU_WORLDBOOK_COGNITION) {
+          mashuParts.push(String(window.MASHU_WORLDBOOK_COGNITION).trim());
+        }
+        if (typeof window.getMashuActiveInspection === "function") {
+          try {
+            const activeInsp = window.getMashuActiveInspection(chatObj);
+            if (activeInsp && activeInsp.snapshotText) {
+              mashuParts.push(
+                `【麻薯刚才变成小老鼠去视察过的聊天现场记忆（视察对象：${activeInsp.targetName || "其他窗口"}）】：\n${activeInsp.snapshotText}`,
+              );
+            }
+          } catch (_) {}
+        }
+        sections.push(mashuParts.join("\n\n"));
+      } else {
+        sections.push(
+          `【手机端角色跨端同步说明】：你正在以手机好友列表中的角色「${charName}」身份接入QQ，以下为你与用户在手机端积累的全部记忆与设定，请在QQ聊天中自然延续这些共同记忆。`,
+        );
+      }
+
+      // 2. 手机端该角色窗口里绑定的用户人设与称呼
+      if (myName || myPersona) {
+        sections.push(
+          `【你在手机端与主人的关系及主人设定】\n主人名字/称呼：${myName}\n${myPersona ? `主人人设与相处背景：${myPersona}` : ""}`.trim(),
+        );
+      }
+
+      // 3. 手机端该角色绑定的专属世界书
+      const linkedWbIds = Array.isArray(settings.linkedWorldBookIds)
+        ? settings.linkedWorldBookIds.map(String)
+        : [];
+      if (linkedWbIds.length > 0) {
+        const allWbs =
+          (window.state && Array.isArray(window.state.worldBooks)
+            ? window.state.worldBooks
+            : this.cachedResources.worldbooks) || [];
+        const matchedWbs = allWbs.filter(
+          (wb) => wb && linkedWbIds.includes(String(wb.id)),
+        );
+        if (matchedWbs.length > 0) {
+          sections.push(
+            `【${charName}在手机端挂载的专属世界书设定】\n` +
+              matchedWbs
+                .map((w) => `《${w.name || "设定"}》：\n${w.content || ""}`)
+                .join("\n\n"),
+          );
+        }
+      }
+
+      // 4. 手机端该角色的全部长期记忆总结（type === "summary"）
+      const summaryMsgs = history.filter(
+        (m) => m && m.type === "summary" && m.content && String(m.content).trim(),
+      );
+      if (summaryMsgs.length > 0) {
+        const summaryLines = summaryMsgs
+          .map(
+            (m, idx) =>
+              `[长期记忆条目 ${idx + 1}]：\n${String(m.content).trim()}`,
+          )
+          .join("\n\n");
+        sections.push(
+          `【${charName}在手机里的全部长期记忆总结（共 ${summaryMsgs.length} 条，全部真实发生过）】\n${summaryLines}`,
+        );
+      }
+
+      // 5. 手机端该角色关联互通的其他聊天窗口记忆（settings.linkedMemories）
+      const linkedMemories = Array.isArray(settings.linkedMemories)
+        ? settings.linkedMemories
+        : [];
+      if (linkedMemories.length > 0) {
+        const linkedBlocks = [];
+        for (const link of linkedMemories) {
+          if (!link || !link.chatId) continue;
+          const targetChat = allChats.find(
+            (c) => c && String(c.id) === String(link.chatId),
+          );
+          if (!targetChat) continue;
+          const tHistory = Array.isArray(targetChat.history)
+            ? targetChat.history
+            : [];
+          const tName = targetChat.name || String(link.chatId);
+          const tSummaries = tHistory
+            .filter((m) => m && m.type === "summary" && m.content)
+            .slice(-5)
+            .map((m) => String(m.content).trim())
+            .join("\n");
+          const depth = Math.max(5, Math.min(80, Number(link.depth) || 20));
+          const tRecent = tHistory
+            .filter((m) => m && !m.isHidden && m.type !== "summary")
+            .slice(-depth)
+            .map((m) => {
+              const txt = this.formatPhoneMessageTextForMemory(m);
+              if (!txt) return "";
+              const sender =
+                m.role === "user"
+                  ? (targetChat.settings && targetChat.settings.myName) || myName
+                  : m.senderName || tName;
+              return `[${sender}]: ${txt}`;
+            })
+            .filter(Boolean)
+            .join("\n");
+          if (tSummaries || tRecent) {
+            linkedBlocks.push(
+              `--- 来自手机端关联窗口「${tName}」的互通记忆 ---\n` +
+                (tSummaries ? `长期记忆摘要：\n${tSummaries}\n` : "") +
+                (tRecent ? `近期对话记录：\n${tRecent}` : ""),
+            );
+          }
+        }
+        if (linkedBlocks.length > 0) {
+          sections.push(
+            `【${charName}在手机里关联互通的其他聊天窗口记忆】\n${linkedBlocks.join("\n\n")}`,
+          );
+        }
+      }
+
+      // 6. 手机端与该角色聊天窗口中的最近实时对话记录
+      const recentChatMsgs = history
+        .filter(
+          (m) =>
+            m &&
+            !m.isHidden &&
+            m.type !== "summary" &&
+            (m.role === "user" || m.role === "assistant"),
+        )
+        .slice(-36);
+      if (recentChatMsgs.length > 0) {
+        const recentTranscript = recentChatMsgs
+          .map((m) => {
+            const txt = this.formatPhoneMessageTextForMemory(m);
+            if (!txt) return "";
+            const spk = m.role === "user" ? myName : charName;
+            return `[${spk}]: ${txt}`;
+          })
+          .filter(Boolean)
+          .join("\n");
+        if (recentTranscript) {
+          sections.push(
+            `【${charName}与主人在手机聊天窗口中的最近实时聊天记录】\n${recentTranscript}`,
+          );
+        }
+      }
+
+      return sections.filter(Boolean).join("\n\n");
+    },
+
     resolvePersonaPrompt(gCfg) {
       if (gCfg && gCfg.aiPersona && String(gCfg.aiPersona).trim()) {
         return String(gCfg.aiPersona).trim();
@@ -10842,7 +11426,35 @@ ${tailBlock}
         .join("\n");
     },
 
-    resolveAvailableStickerNames(catId) {
+    getMashuCloudStickersForBot(gCfg, pCfg) {
+      if (typeof window.getMashuEnabledCloudStickers !== "function") return [];
+      const bound = this.resolveBoundPhoneChat(
+        gCfg || this.getCurrentGroupConfig(),
+        pCfg || this.getCurrentPrivateConfig(),
+      );
+      const mashuId = String(window.MASHU_COMPANION_ID || "chat_mashu_author");
+      const isMashu = Boolean(
+        bound &&
+          (bound.isMashuAuthor ||
+            String(bound.id) === mashuId ||
+            bound.name === "麻薯"),
+      );
+      if (!isMashu) return [];
+      try {
+        const cloudList = window.getMashuEnabledCloudStickers() || [];
+        return cloudList.map((s) => ({
+          id: "mashu_stk_" + (s.name || ""),
+          name: s.name || "",
+          meaning: s.name || "",
+          url: s.url || "",
+          categoryId: "MASHU",
+        }));
+      } catch (_) {
+        return [];
+      }
+    },
+
+    resolveAvailableStickerNames(catId, gCfg = null, pCfg = null) {
       if (catId === "NONE") return [];
       const customList =
         this.serverState &&
@@ -10850,27 +11462,33 @@ ${tailBlock}
         Array.isArray(this.serverState.config.customStickers)
           ? this.serverState.config.customStickers
           : [];
+      const mashuStickers = this.getMashuCloudStickersForBot(gCfg, pCfg);
       if (catId === "CUSTOM") {
-        return customList
-          .slice(0, 30)
+        return [...mashuStickers, ...customList]
+          .slice(0, 35)
           .map((s) => s.name || s.meaning || "")
           .filter(Boolean);
       }
-      let list = [...customList, ...(this.cachedResources.stickers || [])];
+      let list = [
+        ...mashuStickers,
+        ...customList,
+        ...(this.cachedResources.stickers || []),
+      ];
       if (catId && catId !== "ALL") {
         list = list.filter(
           (s) =>
             String(s.categoryId) === String(catId) ||
-            String(s.categoryId) === "CUSTOM",
+            String(s.categoryId) === "CUSTOM" ||
+            String(s.categoryId) === "MASHU",
         );
       }
       return list
-        .slice(0, 30)
+        .slice(0, 35)
         .map((s) => s.name || s.meaning || "")
         .filter(Boolean);
     },
 
-    pickMatchedStickerUrl(catId, keyword) {
+    pickMatchedStickerUrl(catId, keyword, gCfg = null, pCfg = null) {
       if (catId === "NONE") return "";
       const customList =
         this.serverState &&
@@ -10878,15 +11496,21 @@ ${tailBlock}
         Array.isArray(this.serverState.config.customStickers)
           ? this.serverState.config.customStickers
           : [];
+      const mashuStickers = this.getMashuCloudStickersForBot(gCfg, pCfg);
       let list =
         catId === "CUSTOM"
-          ? [...customList]
-          : [...customList, ...(this.cachedResources.stickers || [])];
+          ? [...mashuStickers, ...customList]
+          : [
+              ...mashuStickers,
+              ...customList,
+              ...(this.cachedResources.stickers || []),
+            ];
       if (catId && catId !== "ALL" && catId !== "CUSTOM") {
         const filtered = list.filter(
           (s) =>
             String(s.categoryId) === String(catId) ||
-            String(s.categoryId) === "CUSTOM",
+            String(s.categoryId) === "CUSTOM" ||
+            String(s.categoryId) === "MASHU",
         );
         if (filtered.length > 0) list = filtered;
       }

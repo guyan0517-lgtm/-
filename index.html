@@ -46,14 +46,14 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?v=37.0" />
+    <link rel="stylesheet" href="style.css?v=37.1" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?v=37.0" defer></script>
+    <script src="game-hall.js?v=37.1" defer></script>
     <script src="forum.js" defer></script>
     <script src="lovers-space.js" defer></script>
     <script src="taobao.js" defer></script>
@@ -2610,7 +2610,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v37.0</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v37.1</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -117191,6 +117191,17 @@ ${specificRules}`;
                   return origWindowFetch(urlObj.toString(), init);
                 }
 
+                if (pathname.startsWith("/qqbot-info")) {
+                  try {
+                    const extInfoRes = await origWindowFetch(urlObj.toString(), init);
+                    if (extInfoRes && extInfoRes.ok) return extInfoRes;
+                  } catch (_) {}
+                  return new Response(JSON.stringify({ ok: false, tokens: [], selfIds: [] }), {
+                    status: 200,
+                    headers: { "Content-Type": "application/json" }
+                  });
+                }
+
                 // 统一映射文件路径到 APP 本地隐藏目录 EPhoneVault
                 let relPath = pathname.replace(/^\/+/, "");
                 if (relPath.startsWith("files/")) {
@@ -117215,12 +117226,43 @@ ${specificRules}`;
                   _appDeletedVaultRelPaths.delete(relPath);
                   const isJsonPath = relPath.endsWith(".json") || pathname === "/full-backup" || pathname === "/save";
                   if (isJsonPath) {
-                    const txt = await extractRequestBodyText(init);
+                    let txt = await extractRequestBodyText(init);
                     if (relPath === "tavern_store.json" && localStorage.getItem("ephone_tavern_use_internal_storage") === "0") {
                       try {
                         const extRes = await origWindowFetch(urlObj.toString(), init);
                         if (extRes && extRes.ok) return extRes;
                       } catch (_) {}
+                    }
+                    if (relPath === "qqbot_store.json") {
+                      try {
+                        const prevTxt = await appLocalReadText(relPath);
+                        if (prevTxt && txt) {
+                          const prevObj = JSON.parse(prevTxt);
+                          const nextObj = JSON.parse(txt);
+                          const prevCfg = (prevObj && prevObj.config) || {};
+                          const nextCfg = (nextObj && nextObj.config) || {};
+                          if (!nextCfg.accessToken && prevCfg.accessToken) {
+                            nextCfg.accessToken = prevCfg.accessToken;
+                          }
+                          if (!nextCfg.selfId && prevCfg.selfId) {
+                            nextCfg.selfId = prevCfg.selfId;
+                          }
+                          if (
+                            (!Array.isArray(nextCfg.accountPresets) || nextCfg.accountPresets.length === 0) &&
+                            Array.isArray(prevCfg.accountPresets) &&
+                            prevCfg.accountPresets.length > 0
+                          ) {
+                            nextCfg.accountPresets = prevCfg.accountPresets;
+                          }
+                          nextObj.config = nextCfg;
+                          txt = JSON.stringify(nextObj);
+                        }
+                      } catch (_) {}
+                      origWindowFetch("http://127.0.0.1:8765/save", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: txt
+                      }).catch(() => {});
                     }
                     await appLocalWriteText(relPath, txt);
                   } else {
@@ -117253,16 +117295,65 @@ ${specificRules}`;
                     const preferExternalTavern = (relPath === "tavern_store.json" && localStorage.getItem("ephone_tavern_use_internal_storage") === "0");
                     let txt = preferExternalTavern ? null : await appLocalReadText(relPath);
                     const isLocalTavernStarterOnly = (relPath === "tavern_store.json" && txt && txt.includes('"card_default_starter"') && !txt.includes('"worldBooks":[{') && (txt.match(/"id"\s*:\s*"card_/g) || []).length <= 1);
-                    if ((txt === null || isLocalTavernStarterOnly) && !_appDeletedVaultRelPaths.has(relPath)) {
+                    const isQqbotStore = relPath === "qqbot_store.json";
+                    if ((txt === null || isLocalTavernStarterOnly || isQqbotStore) && !_appDeletedVaultRelPaths.has(relPath)) {
                       try {
                         const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-                        const tId = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null;
+                        const tId = ctrl ? setTimeout(() => ctrl.abort(), isQqbotStore ? 2200 : 8000) : null;
                         const tr = await origWindowFetch(urlObj.toString(), { method: "GET", signal: ctrl ? ctrl.signal : undefined });
                         if (tId) clearTimeout(tId);
                         if (tr && tr.ok) {
                           const termuxTxt = await tr.text();
                           if (termuxTxt && termuxTxt.trim().startsWith("{")) {
-                            if (txt === null || termuxTxt.length > txt.length || !termuxTxt.includes('"card_default_starter"') || (termuxTxt.match(/"id"\s*:\s*"card_/g) || []).length > 1) {
+                            if (isQqbotStore) {
+                              if (!txt) {
+                                txt = termuxTxt;
+                                await appLocalWriteText(relPath, txt);
+                              } else {
+                                try {
+                                  const locObj = JSON.parse(txt);
+                                  const extObj = JSON.parse(termuxTxt);
+                                  const locCfg = (locObj && locObj.config) || {};
+                                  const extCfg = (extObj && extObj.config) || {};
+                                  let changed = false;
+                                  if (!locCfg.accessToken && extCfg.accessToken) {
+                                    locCfg.accessToken = extCfg.accessToken;
+                                    changed = true;
+                                  }
+                                  if (!locCfg.selfId && extCfg.selfId) {
+                                    locCfg.selfId = extCfg.selfId;
+                                    changed = true;
+                                  }
+                                  if (Array.isArray(extCfg.accountPresets) && extCfg.accountPresets.length > 0) {
+                                    const curPresets = Array.isArray(locCfg.accountPresets) ? locCfg.accountPresets : [];
+                                    const seenPresetIds = new Set(curPresets.map((p) => String((p && p.id) || "")));
+                                    extCfg.accountPresets.forEach((ep) => {
+                                      if (ep && !seenPresetIds.has(String(ep.id || ""))) {
+                                        curPresets.push(ep);
+                                        changed = true;
+                                      }
+                                    });
+                                    locCfg.accountPresets = curPresets;
+                                  }
+                                  if (extCfg.groups && typeof extCfg.groups === "object") {
+                                    if (!locCfg.groups || typeof locCfg.groups !== "object") {
+                                      locCfg.groups = {};
+                                    }
+                                    Object.keys(extCfg.groups).forEach((gid) => {
+                                      if (!locCfg.groups[gid]) {
+                                        locCfg.groups[gid] = extCfg.groups[gid];
+                                        changed = true;
+                                      }
+                                    });
+                                  }
+                                  if (changed) {
+                                    locObj.config = locCfg;
+                                    txt = JSON.stringify(locObj);
+                                    await appLocalWriteText(relPath, txt);
+                                  }
+                                } catch (_) {}
+                              }
+                            } else if (txt === null || termuxTxt.length > txt.length || !termuxTxt.includes('"card_default_starter"') || (termuxTxt.match(/"id"\s*:\s*"card_/g) || []).length > 1) {
                               txt = termuxTxt;
                               if (!preferExternalTavern) {
                                 await appLocalWriteText(relPath, txt);
@@ -142477,8 +142568,62 @@ ${specificRules}`;
               "    tasks.pop(tid,None)",
               "   out=json.dumps(t,ensure_ascii=False).encode('utf-8')",
               "   s.send_response(200); s._c(len(out),'application/json'); s.end_headers(); s.wfile.write(out); return",
-              "  if s.path.startswith('/load'):",
+              "  if s.path.startswith('/qqbot-info') or s.path.startswith('/load'):",
+              "   nc_roots=['/data/data/com.termux/files/usr/var/lib/proot-distro/installed-rootfs/napcat/root/Napcat/opt/QQ/resources/app/app_launcher/napcat/config','/data/data/com.termux/files/usr/var/lib/proot-distro/installed-rootfs/napcat/root/.config/QQ/NapCat/config','/data/data/com.termux/files/usr/var/lib/proot-distro/installed-rootfs/napcat/root','/root/Napcat/opt/QQ/resources/app/app_launcher/napcat/config','/root/.config/QQ/NapCat/config']",
+              "   tks=[]; sids=[]; wtk=''",
+              "   for nr in nc_roots:",
+              "    if not os.path.isdir(nr): continue",
+              "    for dp,dn,fns in os.walk(nr):",
+              "     for fn in fns:",
+              "      fp=os.path.join(dp,fn)",
+              "      if fn=='webui.json' and not wtk:",
+              "       try:",
+              "        wd=json.load(open(fp,'r',encoding='utf-8'))",
+              "        wtk=str(wd.get('token','')).strip()",
+              "       except Exception: pass",
+              "      elif fn.startswith('onebot11') and fn.endswith('.json'):",
+              "       m_qq=fn.replace('onebot11_','').replace('onebot11','').replace('.json','').strip('_- ')",
+              "       if m_qq.isdigit() and m_qq not in sids: sids.append(m_qq)",
+              "       try:",
+              "        od=json.load(open(fp,'r',encoding='utf-8'))",
+              "        nw=od.get('network')",
+              "        if not isinstance(nw,dict): nw={}; od['network']=nw",
+              "        wss=nw.get('websocketServers')",
+              "        if not isinstance(wss,list): wss=[]; nw['websocketServers']=wss",
+              "        has3001=False",
+              "        for ws_item in wss:",
+              "         if isinstance(ws_item,dict) and int(ws_item.get('port',0) or 0)==3001:",
+              "          has3001=True",
+              "          if not ws_item.get('enable'):",
+              "           ws_item['enable']=True",
+              "           try: json.dump(od,open(fp,'w',encoding='utf-8'),ensure_ascii=False,indent=2)",
+              "           except Exception: pass",
+              "          tk_val=str(ws_item.get('token','')).strip()",
+              "          if tk_val not in tks: tks.append(tk_val)",
+              "        if not has3001:",
+              "         wss.append({'name':'EPhone3001','enable':True,'host':'0.0.0.0','port':3001,'messagePostFormat':'array','reportSelfMessage':False,'token':wtk or '','enableForcePushEvent':True,'debug':False,'heartInterval':30000})",
+              "         try: json.dump(od,open(fp,'w',encoding='utf-8'),ensure_ascii=False,indent=2)",
+              "         except Exception: pass",
+              "         if (wtk or '') not in tks: tks.append(wtk or '')",
+              "       except Exception: pass",
+              "   if s.path.startswith('/qqbot-info'):",
+              "    out=json.dumps({'ok':True,'tokens':tks,'selfIds':sids,'webuiToken':wtk}).encode('utf-8')",
+              "    s.send_response(200); s._c(len(out),'application/json'); s.end_headers(); s.wfile.write(out); return",
               "   d=open(qstore,'rb').read() if os.path.isfile(qstore) else b'{}'",
+              "   try:",
+              "    qobj=json.loads(d.decode('utf-8','replace')) if d else {}",
+              "    if not isinstance(qobj,dict): qobj={}",
+              "    qcfg=qobj.get('config')",
+              "    if not isinstance(qcfg,dict): qcfg={}; qobj['config']=qcfg",
+              "    non_empty_tks=[x for x in tks if x]",
+              "    if not qcfg.get('accessToken') and non_empty_tks:",
+              "     qcfg['accessToken']=non_empty_tks[0]",
+              "    if not qcfg.get('selfId') and sids:",
+              "     qcfg['selfId']=sids[0]",
+              "    qobj['discoveredTokens']=tks",
+              "    qobj['discoveredSelfIds']=sids",
+              "    d=json.dumps(qobj,ensure_ascii=False).encode('utf-8')",
+              "   except Exception: pass",
               "   s.send_response(200); s._c(len(d),'application/json'); s.end_headers(); s.wfile.write(d); return",
               "  rel=urllib.request.unquote(s.path.split('?')[0].lstrip('/'))",
               "  fn=os.path.basename(rel)",
@@ -142494,6 +142639,17 @@ ${specificRules}`;
               " def do_POST(s):",
               "  n=int(s.headers.get('Content-Length',0)); b=s.rfile.read(n)",
               "  if s.path.startswith('/save'):",
+              "   try:",
+              "    if os.path.isfile(qstore):",
+              "     old_obj=json.loads(open(qstore,'r',encoding='utf-8').read())",
+              "     new_obj=json.loads(b.decode('utf-8','replace'))",
+              "     old_cfg=old_obj.get('config') if isinstance(old_obj,dict) else {}",
+              "     new_cfg=new_obj.get('config') if isinstance(new_obj,dict) else {}",
+              "     if isinstance(old_cfg,dict) and isinstance(new_cfg,dict):",
+              "      if not new_cfg.get('accessToken') and old_cfg.get('accessToken'): new_cfg['accessToken']=old_cfg.get('accessToken')",
+              "      if not new_cfg.get('selfId') and old_cfg.get('selfId'): new_cfg['selfId']=old_cfg.get('selfId')",
+              "      b=json.dumps(new_obj,ensure_ascii=False).encode('utf-8')",
+              "   except Exception: pass",
               "   with open(qstore,'wb') as f: f.write(b)",
               "   s.send_response(200); s._c(2); s.end_headers(); s.wfile.write(b'ok'); return",
               "  if s.path.startswith('/media-delete'):",
@@ -142592,11 +142748,12 @@ ${specificRules}`;
               "print('========================================')",
               "print('  [3] NapCat 6099登录密钥与3001接口信息')",
               "print('========================================')",
-              "shown=set()",
+              "shown=set(); wtk_first=''",
               "for p in wf:",
               " try:",
               "  d=json.load(open(p,'r',encoding='utf-8'))",
               "  tk=str(d.get('token','')).strip(); pt=d.get('port',6099)",
+              "  if tk and not wtk_first: wtk_first=tk",
               "  if tk and tk not in shown:",
               "   shown.add(tk)",
               "   print('  6099网页地址: http://127.0.0.1:'+str(pt)+'/webui/')",
@@ -142610,14 +142767,29 @@ ${specificRules}`;
               "for p in of:",
               " try:",
               "  d=json.load(open(p,'r',encoding='utf-8'))",
-              "  nw=d.get('network',{})",
-              "  if isinstance(nw,dict):",
-              "   for s in nw.get('websocketServers',[]):",
-              "    if isinstance(s,dict): wt.append((s.get('port',3001),str(s.get('token','')).strip()))",
+              "  nw=d.get('network')",
+              "  if not isinstance(nw,dict): nw={}; d['network']=nw",
+              "  wss=nw.get('websocketServers')",
+              "  if not isinstance(wss,list): wss=[]; nw['websocketServers']=wss",
+              "  has3001=False",
+              "  for s in wss:",
+              "   if isinstance(s,dict):",
+              "    if int(s.get('port',0) or 0)==3001:",
+              "     has3001=True",
+              "     if not s.get('enable'):",
+              "      s['enable']=True",
+              "      try: json.dump(d,open(p,'w',encoding='utf-8'),ensure_ascii=False,indent=2)",
+              "      except Exception: pass",
+              "    wt.append((s.get('port',3001),str(s.get('token','')).strip()))",
+              "  if not has3001:",
+              "   wss.append({'name':'EPhone3001','enable':True,'host':'0.0.0.0','port':3001,'messagePostFormat':'array','reportSelfMessage':False,'token':wtk_first,'enableForcePushEvent':True,'debug':False,'heartInterval':30000})",
+              "   try: json.dump(d,open(p,'w',encoding='utf-8'),ensure_ascii=False,indent=2)",
+              "   except Exception: pass",
+              "   wt.append((3001,wtk_first))",
               " except Exception: pass",
               "if wt:",
               " for pt,tk in wt: print('  端口 '+str(pt)+' 密钥: '+(tk if tk else '无密钥，群控密钥框留空即可'))",
-              "else: print('  3001接口密钥: 请在6099后台网络配置中新建3001端口查看')",
+              "else: print('  3001接口密钥: 请先输入 2 登录QQ后自动生成3001端口配置')",
               "print('========================================')",
             ].join("\n");
 
@@ -142663,7 +142835,17 @@ ${specificRules}`;
                 "  echo '  [已彻底关闭本地后台服务]'",
                 "}",
                 "ephone_napcat_start() {",
-                "  proot-distro login napcat -- bash -c 'xvfb-run -a /root/Napcat/opt/QQ/qq --no-sandbox'",
+                "  termux-wake-lock 2>/dev/null || true",
+                "  if ! pgrep -f '[.]ephone_vault[.]py' >/dev/null 2>&1; then",
+                "    nohup python3 ~/.ephone_vault.py --force >/dev/null 2>&1 &",
+                "  fi",
+                "  python3 ~/.ephone_qqbot_info.py >/dev/null 2>&1 || true",
+                "  pkill -9 -f '/opt/QQ/qq' 2>/dev/null || true",
+                "  pkill -9 -f 'Xvfb' 2>/dev/null || true",
+                "  rm -rf /data/data/com.termux/files/usr/var/lib/proot-distro/installed-rootfs/napcat/tmp/.X*-lock 2>/dev/null || true",
+                "  rm -rf /data/data/com.termux/files/usr/var/lib/proot-distro/installed-rootfs/napcat/tmp/.X11-unix/* 2>/dev/null || true",
+                "  rm -rf /data/data/com.termux/files/usr/var/lib/proot-distro/installed-rootfs/napcat/root/.config/QQ/Singleton* 2>/dev/null || true",
+                "  proot-distro login napcat -- bash -c 'rm -rf /tmp/.X*-lock /tmp/.X11-unix/* /root/.config/QQ/Singleton* 2>/dev/null || true; xvfb-run -a /root/Napcat/opt/QQ/qq --no-sandbox'",
                 "}",
                 "ephone_qqbot_info() {",
                 "  python3 ~/.ephone_qqbot_info.py",
@@ -142685,11 +142867,11 @@ ${specificRules}`;
               ].join("\n");
               const b64Panel = btoa(unescape(encodeURIComponent(bashPanel)));
               const setupPy = [
-                "import base64,os,re",
+                "import base64,os,re,stat",
                 `open(os.path.expanduser('~/.ephone_vault.py'),'w',encoding='utf-8').write(base64.b64decode('${b64Script}').decode('utf-8'))`,
                 `open(os.path.expanduser('~/.ephone_qqbot_info.py'),'w',encoding='utf-8').write(base64.b64decode('${b64Info}').decode('utf-8'))`,
                 `nt=base64.b64decode('${b64Panel}').decode('utf-8')`,
-                "files=['~/.bashrc','~/.bash_profile','~/.profile','~/.bash_login','~/.zshrc','/data/data/com.termux/files/usr/etc/bash.bashrc','/data/data/com.termux/files/usr/etc/profile','/data/data/com.termux/files/usr/var/lib/proot-distro/installed-rootfs/napcat/root/.bashrc']",
+                "files=['~/.bashrc','~/.bash_profile','~/.profile','~/.bash_login','~/.zshrc','/data/data/com.termux/files/usr/etc/bash.bashrc','/data/data/com.termux/files/usr/etc/profile']",
                 "bad=re.compile(r'(EPhone|ephone_|\\.ephone_vault|反代转发|实时反代|8765|6099|3001|proot-distro\\s+login\\s+napcat|xvfb-run.*qq|napcat_run\\.log|termux-wake-lock|alias\\s+[012345]=)',re.I)",
                 "for fp in files:",
                 "  p=os.path.expanduser(fp)",
@@ -142702,6 +142884,8 @@ ${specificRules}`;
                 "    clean='\\n'.join(lines).strip()",
                 "    if p==os.path.expanduser('~/.bashrc'):",
                 "      clean=(clean+'\\n\\n'+nt+'\\n').lstrip()",
+                "    elif p in (os.path.expanduser('~/.bash_profile'),os.path.expanduser('~/.profile')) and '.bashrc' not in clean:",
+                "      clean=(clean+'\\n[ -f ~/.bashrc ] && . ~/.bashrc\\n').lstrip()",
                 "    else:",
                 "      clean=clean+'\\n' if clean else ''",
                 "    open(p,'w',encoding='utf-8').write(clean)",
@@ -142709,6 +142893,22 @@ ${specificRules}`;
                 "bashrc=os.path.expanduser('~/.bashrc')",
                 "if not os.path.exists(bashrc):",
                 "  open(bashrc,'w',encoding='utf-8').write(nt+'\\n')",
+                "bindir='/data/data/com.termux/files/usr/bin'",
+                "if os.path.isdir(bindir):",
+                "  cmds={",
+                "    '1':'#!/data/data/com.termux/files/usr/bin/bash\\n. ~/.bashrc >/dev/null 2>&1\\nephone_vault_start\\n',",
+                "    '2':'#!/data/data/com.termux/files/usr/bin/bash\\n. ~/.bashrc >/dev/null 2>&1\\nephone_napcat_start\\n',",
+                "    '3':'#!/data/data/com.termux/files/usr/bin/bash\\npython3 ~/.ephone_qqbot_info.py\\n',",
+                "    '4':'#!/data/data/com.termux/files/usr/bin/bash\\ntail -n 35 ~/napcat_run.log 2>/dev/null || echo \"暂无日志，请先输入 2 启动 NapCat\"\\n',",
+                "    '5':'#!/data/data/com.termux/files/usr/bin/bash\\ntail -n 30 ~/ephone_vault.log 2>/dev/null || echo \"暂无本地后台日志，请先输入 1 启动本地后台\"\\n',",
+                "    '0':'#!/data/data/com.termux/files/usr/bin/bash\\npkill -9 -f ephone_vault 2>/dev/null || true\\necho \"  [已彻底关闭本地后台服务]\"\\n'",
+                "  }",
+                "  for k,v in cmds.items():",
+                "    try:",
+                "      bp=os.path.join(bindir,k)",
+                "      open(bp,'w',encoding='utf-8').write(v)",
+                "      os.chmod(bp,0o755)",
+                "    except Exception: pass",
                 "print('\\n========================================')",
                 "print('  已成功更新为手动后台面板 绝不再开机自启')",
                 "print('========================================')"
