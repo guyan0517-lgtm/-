@@ -11498,9 +11498,7 @@ button, input, select, textarea, .moe-btn, .moe-btn-mini, .moe-btn-secondary, .d
 }
 
 #desktop-app-tavern {
-  position: absolute;
-  top: 100px;
-  right: 85px;
+  position: relative;
   z-index: 65 !important;
   pointer-events: auto !important;
   cursor: pointer;

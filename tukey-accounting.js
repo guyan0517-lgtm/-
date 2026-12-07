@@ -10053,7 +10053,7 @@ ${tailBlock}
             "主AI正文已送达QQ，后台正在调用NovelAI极速生成现场插图...",
           );
           window
-            .callNovelAiDirect(finalNaiTags, { statSource: "记账" })
+            .callNovelAiDirect(finalNaiTags)
             .then(async (imgDataUrl) => {
               if (imgDataUrl) {
                 await this.sendBotMessage({

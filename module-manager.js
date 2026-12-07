@@ -8017,7 +8017,6 @@ ${chap.content}
           if (!imgDataUrl) {
             if (typeof window.callNovelAiDirect === 'function') {
               imgDataUrl = await window.callNovelAiDirect(locPromptText, {
-                statSource: '地图',
                 artist: fullArtistPrompt,
                 negativePrompt: defaultNeg,
                 resolution: naiSettings.resolution || '1024x1024',
@@ -8269,7 +8268,6 @@ ${chap.content}
             }
 
             let imgDataUrl = await window.callNovelAiDirect(locPromptText, {
-              statSource: '地图',
               artist: fullArtistPrompt,
               negativePrompt: defaultNeg,
               resolution: naiSettings.resolution || '1024x1024',

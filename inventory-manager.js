@@ -584,7 +584,6 @@
     if (promptToUse && typeof window.callNovelAiDirect === "function") {
       // 异步调用，默认640x640小方图，生成后即时压缩至0.4
       window.callNovelAiDirect(promptToUse, {
-        statSource: "道具",
         resolution: "640x640",
         seed: Math.floor(Math.random() * 4294967295),
       }).then(async (b64) => {
@@ -2648,7 +2647,6 @@ HTML设计与排版核心规范：
       let b64 = "";
       if (typeof window.callNovelAiDirect === "function") {
         b64 = await window.callNovelAiDirect(prompt, {
-          statSource: "道具",
           resolution: "640x640",
           seed: Math.floor(Math.random() * 4294967295),
         });
@@ -2875,7 +2873,6 @@ HTML设计与排版核心规范：
           if (typeof renderGlobalInventoryList === "function") renderGlobalInventoryList();
         } else if (cluePrompt && typeof window.callNovelAiDirect === "function") {
           window.callNovelAiDirect(cluePrompt, {
-            statSource: "道具",
             resolution: "640x640",
             seed: Math.floor(Math.random() * 4294967295),
           }).then(async (b64) => {

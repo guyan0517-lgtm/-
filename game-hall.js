@@ -437,9 +437,8 @@ code, pre {
   }
 
   async function idbGet(key) {
-    let dbInstance = null;
     try {
-      dbInstance = await openTavernIdb();
+      const dbInstance = await openTavernIdb();
       return await new Promise((resolve, reject) => {
         const tx = dbInstance.transaction(TAVERN_DB_STORE, 'readonly');
         const req = tx.objectStore(TAVERN_DB_STORE).get(key);
@@ -448,111 +447,20 @@ code, pre {
       });
     } catch (_) {
       return null;
-    } finally {
-      if (dbInstance) {
-        try { dbInstance.close(); } catch (_) {}
-      }
     }
   }
 
   async function idbSet(key, val) {
-    let dbInstance = null;
     try {
-      dbInstance = await openTavernIdb();
+      const dbInstance = await openTavernIdb();
       await new Promise((resolve, reject) => {
         const tx = dbInstance.transaction(TAVERN_DB_STORE, 'readwrite');
         tx.objectStore(TAVERN_DB_STORE).put(val, key);
         tx.oncomplete = () => resolve(true);
         tx.onerror = () => reject(tx.error);
       });
-    } catch (_) {
-    } finally {
-      if (dbInstance) {
-        try { dbInstance.close(); } catch (_) {}
-      }
-    }
-  }
-
-  window.cleanupTavernRedundantStorage = async function () {
-    let cleanedCount = 0;
-    try {
-      if (!hasLoadedTavernStoreOnce || isDefaultStarterOnlyState(tavernState)) {
-        await loadTavernStore(true);
-      }
-      await performTavernStoreSaveNow();
-      const useInternal = isTavernInternalStorageEnabled();
-      let termuxHasValidCopy = false;
-      if (!useInternal && window.__ephoneOrigWindowFetch) {
-        try {
-          const baseUrl = getTermuxBaseUrl();
-          const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-          const tId = ctrl ? setTimeout(() => ctrl.abort(), 1500) : null;
-          const checkRes = await window.__ephoneOrigWindowFetch(baseUrl + '/tavern_store.json', {
-            method: 'GET',
-            cache: 'no-store',
-            signal: ctrl ? ctrl.signal : undefined
-          });
-          if (tId) clearTimeout(tId);
-          if (checkRes && checkRes.ok) {
-            const checkTxt = await checkRes.text();
-            if (checkTxt && checkTxt.trim().startsWith('{') && checkTxt.length > 50) {
-              termuxHasValidCopy = true;
-            }
-          }
-        } catch (_) {}
-      }
-      let localFileHasValidCopy = false;
-      if (typeof window.__ephoneAppLocalReadText === 'function') {
-        try {
-          const checkLocal = await window.__ephoneAppLocalReadText('tavern_store.json');
-          if (checkLocal && checkLocal.trim().startsWith('{') && checkLocal.length > 50) {
-            localFileHasValidCopy = true;
-          }
-        } catch (_) {}
-      }
-      if (!useInternal && termuxHasValidCopy) {
-        if (typeof window.__ephoneAppLocalDeleteFile === 'function') {
-          try {
-            await window.__ephoneAppLocalDeleteFile('tavern_store.json');
-            localFileHasValidCopy = false;
-            cleanedCount++;
-          } catch (_) {}
-        }
-      }
-      if ((termuxHasValidCopy || localFileHasValidCopy) && typeof indexedDB !== 'undefined' && typeof indexedDB.deleteDatabase === 'function') {
-        await new Promise((resolve) => {
-          let finished = false;
-          const done = () => {
-            if (!finished) {
-              finished = true;
-              resolve();
-            }
-          };
-          const timer = setTimeout(done, 1200);
-          try {
-            const delReq = indexedDB.deleteDatabase(TAVERN_DB_NAME);
-            delReq.onsuccess = () => { clearTimeout(timer); cleanedCount++; done(); };
-            delReq.onerror = () => { clearTimeout(timer); done(); };
-            delReq.onblocked = () => { clearTimeout(timer); done(); };
-          } catch (_) {
-            clearTimeout(timer);
-            done();
-          }
-        });
-      }
-      if (resolvedVaultBlobMap.size > 0 && !isTavernActive()) {
-        for (const [, blobUrl] of resolvedVaultBlobMap.entries()) {
-          if (typeof blobUrl === 'string' && blobUrl.startsWith('blob:')) {
-            try { URL.revokeObjectURL(blobUrl); } catch (_) {}
-            cleanedCount++;
-          }
-        }
-        resolvedVaultBlobMap.clear();
-        pendingVaultResolutionSet.clear();
-      }
     } catch (_) {}
-    return cleanedCount;
-  };
+  }
 
   window.getTavernStateForFullBackup = async function () {
     try {
@@ -594,7 +502,18 @@ code, pre {
       const targetState = merged || backupObj;
       hasLoadedFromExternalOrIdb = true;
       applyLoadedTavernStateToMemory(targetState, prevChatsByCardId, prevArchivesByCardId, prevCardsById);
-      await performTavernStoreSaveNow();
+      const copy = Object.assign({}, tavernState);
+      delete copy.activeDrawerId;
+      const serialized = JSON.stringify(copy);
+      let wroteLocal = false;
+      if (typeof window.__ephoneAppLocalWriteText === 'function') {
+        try {
+          wroteLocal = Boolean(await window.__ephoneAppLocalWriteText('tavern_store.json', serialized));
+        } catch (_) {}
+      }
+      if (!wroteLocal) {
+        await idbSet(TAVERN_STORE_KEY, serialized);
+      }
       try {
         localStorage.setItem(TAVERN_STORE_KEY + '_meta', JSON.stringify({ updatedAt: Date.now() }));
       } catch (_) {}
@@ -611,23 +530,9 @@ code, pre {
 
   function isTavernInternalStorageEnabled() {
     try {
-      const explicit = localStorage.getItem('ephone_tavern_use_internal_storage');
-      if (explicit === '1') return true;
-      if (explicit === '0') return false;
-      const rawCfg = localStorage.getItem('ephone_local_vault_config') || localStorage.getItem('ephone_local_vault_config_v1');
-      if (rawCfg) {
-        const parsed = JSON.parse(rawCfg);
-        if (parsed && parsed.mode === 'apk') return true;
-      }
-      if (window.Capacitor || window.EPhoneNativeBridge || window.androidBridge || window.cordova) {
-        return true;
-      }
-      if (typeof window.__ephoneAppLocalWriteText === 'function') {
-        return true;
-      }
-      return false;
+      return localStorage.getItem('ephone_tavern_use_internal_storage') !== '0';
     } catch (_) {
-      return false;
+      return true;
     }
   }
   window.isTavernInternalStorageEnabled = isTavernInternalStorageEnabled;
@@ -1261,26 +1166,8 @@ code, pre {
           if (res && res.ok) {
             wrotePrimary = true;
             hasLoadedFromExternalOrIdb = true;
-            try {
-              await idbSet(TAVERN_STORE_KEY, '');
-            } catch (_) {}
           }
         } catch (_) {}
-        if (wrotePrimary && tavernState.activeCardId && activeSessNow) {
-          try {
-            const perCardPayload = JSON.stringify({
-              cardId: tavernState.activeCardId,
-              updatedAt: nowStamp,
-              activeSession: activeSessNow,
-              archives: (tavernState.chatArchivesByCardId && tavernState.chatArchivesByCardId[tavernState.activeCardId]) || []
-            });
-            window.__ephoneOrigWindowFetch(baseUrl + '/tavern_chats/' + encodeURIComponent(tavernState.activeCardId) + '.json', {
-              method: 'PUT',
-              headers: { 'Content-Type': 'application/json; charset=utf-8' },
-              body: perCardPayload
-            }).catch(() => {});
-          } catch (_) {}
-        }
       }
 
       if (!wrotePrimary) {
@@ -1647,25 +1534,14 @@ code, pre {
           }
         };
         req.onsuccess = () => {
-          const db = req.result;
           try {
-            if (!db.objectStoreNames.contains('files')) {
-              try { db.close(); } catch (_) {}
-              return resolve(null);
-            }
+            const db = req.result;
+            if (!db.objectStoreNames.contains('files')) return resolve(null);
             const tx = db.transaction('files', 'readonly');
             const getReq = tx.objectStore('files').get(fileName);
-            getReq.onsuccess = () => {
-              const resVal = typeof getReq.result === 'string' && getReq.result.length > 0 ? getReq.result : null;
-              try { db.close(); } catch (_) {}
-              resolve(resVal);
-            };
-            getReq.onerror = () => {
-              try { db.close(); } catch (_) {}
-              resolve(null);
-            };
+            getReq.onsuccess = () => resolve(typeof getReq.result === 'string' && getReq.result.length > 0 ? getReq.result : null);
+            getReq.onerror = () => resolve(null);
           } catch (_) {
-            try { db.close(); } catch (_) {}
             resolve(null);
           }
         };
@@ -1845,15 +1721,29 @@ code, pre {
           return false;
         };
 
-        const readFromIdbAndLegacyFallback = async () => {
-          try {
-            let rawIdb = await idbGet(TAVERN_STORE_KEY);
-            if (rawIdb) {
-              const parsedIdb = unwrapTavernCandidate(rawIdb);
-              rawIdb = null;
-              if (parsedIdb) absorbCandidate(parsedIdb);
-            }
-          } catch (_) {}
+        if (!useInternal) {
+          // 1. Termux direct mode: read directly from Termux in 1 second
+          await fetchFromTermuxDirect();
+          if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
+            await readFromLocalAppStorageOnce();
+          }
+        } else {
+          // 1. APP internal mode: read tavern_store.json ONCE from APP local storage and stop immediately if found
+          await readFromLocalAppStorageOnce();
+
+          // 2. Only if APP local file is missing or starter-only, check EPhoneTavernDB IndexedDB
+          if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
+            try {
+              let rawIdb = await idbGet(TAVERN_STORE_KEY);
+              if (rawIdb) {
+                const parsedIdb = unwrapTavernCandidate(rawIdb);
+                rawIdb = null;
+                if (parsedIdb) absorbCandidate(parsedIdb);
+              }
+            } catch (_) {}
+          }
+
+          // 3. Only if still starter-only, check legacy IDB keys and localStorage
           if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
             for (const legacyKey of ['ephone_tavern_store_v2', 'tavern_state_v1', 'tavern_store.json']) {
               if (bestCandidate && !isDefaultStarterOnlyState(bestCandidate)) break;
@@ -1867,19 +1757,24 @@ code, pre {
               } catch (_) {}
             }
           }
-        };
 
-        if (!useInternal) {
-          await fetchFromTermuxDirect();
-          await readFromLocalAppStorageOnce();
+          // 4. Only if still starter-only, slice tavernStateBackup from local backup.json
           if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
-            await readFromIdbAndLegacyFallback();
+            try {
+              if (typeof window.__ephoneAppLocalReadText === 'function') {
+                let localBackupTxt = await window.__ephoneAppLocalReadText('backup.json');
+                if (localBackupTxt) {
+                  const tb = extractTavernBackupFromFullBackupText(localBackupTxt);
+                  localBackupTxt = null;
+                  if (tb && typeof tb === 'object' && !isDefaultStarterOnlyState(tb)) {
+                    absorbCandidate(tb);
+                  }
+                }
+              }
+            } catch (_) {}
           }
-        } else {
-          await readFromLocalAppStorageOnce();
-          if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
-            await readFromIdbAndLegacyFallback();
-          }
+
+          // 5. Only if still starter-only, probe Termux
           if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
             await fetchFromTermuxDirect();
           }
@@ -1893,7 +1788,7 @@ code, pre {
           ensureActiveCardChatInitialized();
           syncWorldBooksAndPresetOnCardSwitch(getActiveCard(), { silent: true });
         }
-        if (isTavernActive() && !isOpeningTavernViaDirectCall) {
+        if (isTavernActive()) {
           hasRenderedTavernOnOpen = true;
           renderTavernShell({ deferHeavyWork: true });
           if (typeof window.hydrateDomVaultImages === 'function') {
@@ -10183,7 +10078,7 @@ code, pre {
       .replace(/function cR\(\)\{if\(ji\)return;const e=document\.getElementById\("chat"\);/g, 'function cR(){window.__bbsSyncFloorPanels=function(){try{cR();ar()}catch(_){}};const e=document.getElementById("chat");if(!e)return;if(ji&&window.__bbsObsChatEl===e)return;if(ji){try{ji.disconnect()}catch(_){}ji=null}window.__bbsObsChatEl=e;')
       .replace(/function uf\(\)\{if\(Li\)return;const e=document\.getElementById\("send_form"\);/g, 'function uf(){window.__bbsSyncOrb=function(){try{uf();ui()}catch(_){}};const e=document.getElementById("send_form");if(!e)return;if(Li&&window.__bbsObsFormEl===e)return;if(Li){try{Li.disconnect()}catch(_){}Li=null}window.__bbsObsFormEl=e;')
       .replace(/function Nn\(\)\{const e=de\(\);e\?\.saveChat&&\(Ks&&clearTimeout\(Ks\),Ks=setTimeout\(\(\)=>\{Ks=null,e\.saveChat\(\)\},1500\)\)\}/g, 'function Nn(){const e=de();e?.saveChat?.()}')
-      .replace(/function ur\(e,t\)\{if\(!e\|\|\(e\.mes=t,!Array\.isArray\(e\.swipes\)\)\)return;const n=typeof e\.swipe_id=="number"\?e\.swipe_id:0;n>=0&&n<e\.swipes\.length&&\(e\.swipes\[n\]=t\)\}/g, 'function ur(e,t){if(!e)return;const changed=(e.mes!==t);e.mes=t;if(Array.isArray(e.swipes)){const n=typeof e.swipe_id=="number"?e.swipe_id:0;n>=0&&n<e.swipes.length&&(e.swipes[n]=t)}if(!changed)return;try{const ctx=de();if(ctx&&Array.isArray(ctx.chat)){const idx=ctx.chat.indexOf(e);if(idx>=0&&typeof ctx.updateMessageBlock==="function")ctx.updateMessageBlock(idx,e,{skipMessageUpdatedEvent:true})}}catch(_){}}')
+      .replace(/function ur\(e,t\)\{if\(!e\|\|\(e\.mes=t,!Array\.isArray\(e\.swipes\)\)\)return;const n=typeof e\.swipe_id=="number"\?e\.swipe_id:0;n>=0&&n<e\.swipes\.length&&\(e\.swipes\[n\]=t\)\}/g, 'function ur(e,t){if(!e)return;e.mes=t;if(Array.isArray(e.swipes)){const n=typeof e.swipe_id=="number"?e.swipe_id:0;n>=0&&n<e.swipes.length&&(e.swipes[n]=t)}try{const ctx=de();if(ctx&&Array.isArray(ctx.chat)){const idx=ctx.chat.indexOf(e);if(idx>=0&&typeof ctx.updateMessageBlock==="function")ctx.updateMessageBlock(idx)}}catch(_){}}')
       .replace(/function Ue\(R\)\{Re\.running\|\|ye\.value!==null\|\|zm\(R\)\}/g, 'async function Ue(R){if(Re.running||ye.value!==null)return;await zm(R);if(Re.lastError&&typeof Oe==="function")Oe(Re.lastError,"error");else if(vt(de()?.chat?.[R])&&typeof Oe==="function")Oe("楼层 #"+R+" 摘要已生成","success")}')
       // ST-BaiBai-Image floor palette button & Vault image resolution: keep observer alive across #chat re-renders, resolve vault:// inside ShadowRoot cards, and mark truly missing images so the regenerate button appears
       .replace(/function kh\(\)\{if\(nl\)return!0;const e=document\.getElementById\("chat"\);/g, 'function kh(){window.__bbiSyncFloorButtons=lf;window.__bbiClickFloorBtn=kM;const e=document.getElementById("chat");if(!e)return!1;if(nl&&window.__bbiObsChatEl===e)return!0;if(nl){try{nl.disconnect()}catch(_){}nl=null}window.__bbiObsChatEl=e;')
@@ -12563,7 +12458,7 @@ code, pre {
           return evaluated === fullMacro ? fullMacro : escapeRegexLiteralForMacro(evaluated);
         });
       }
-      if (!isPrompt && !isUser && (!hasDepthContext || numericDepth <= 1) && String(patternStr || '').includes('StatusPlaceHolderImpl') && !output.includes('<StatusPlaceHolderImpl/>')) {
+      if (!isPrompt && !isUser && String(patternStr || '').includes('StatusPlaceHolderImpl') && !output.includes('<StatusPlaceHolderImpl/>')) {
         output = output + '\n<StatusPlaceHolderImpl/>';
       }
       const rx = parseFindRegexString(patternStr);
@@ -14097,18 +13992,6 @@ function buildFallbackCodeFromItem(drinkObj) {
 
     // 1. JS-Slash-Runner / SillyTavern 1-to-1: Extract fenced HTML blocks (```html ... ``` or ``` ... ```) into isolated sandboxed iframes using non-bridging (?:(?!```)[\s\S])*? so unclosed fences never swallow story text
     const isLastFloor = options && options.isLastFloor !== undefined ? Boolean(options.isLastFloor) : true;
-    const floorIdx = (options && typeof options.floorIndex === 'number') ? options.floorIndex : 0;
-    const currentDepth = (options && typeof options.depth === 'number') ? options.depth : 0;
-    const cfgRenderDepth = Number(tavernState.extensionSettings?.TavernHelper?.render_depth || 0);
-    const maxHeavyIframeDepth = cfgRenderDepth > 0 ? cfgRenderDepth : 2;
-    const forceExpandedForFloor = Boolean(uiRuntime._forceExpandFloorIframe && uiRuntime._forceExpandFloorIframe[floorIdx]);
-    const allowHeavyIframe = Boolean(isLastFloor || currentDepth < maxHeavyIframeDepth || forceExpandedForFloor);
-    const buildSmartIframeOrPlaceholder = (rawHtml) => {
-      if (allowHeavyIframe) {
-        return buildSandboxIframeHtml(rawHtml, { isLastFloor });
-      }
-      return `<div class="tavern-collapsed-html-card" data-action="expand-floor-html" data-mesid="${floorIdx}" style="margin:8px 0;padding:10px 14px;border-radius:10px;background:rgba(125,125,125,0.12);border:1px solid rgba(125,125,125,0.28);color:inherit;font-size:12px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;user-select:none;"><span>已折叠历史楼层状态栏与前端面板以加速渲染</span><span style="opacity:0.85;font-weight:600;">点击展开 #${floorIdx}</span></div>`;
-    };
     const protectedBlocks = [];
     const handleFencedHtmlCandidate = (full, inner) => {
       const trimmed = String(inner || '').trim();
@@ -14121,20 +14004,20 @@ function buildFallbackCodeFromItem(drinkObj) {
           .replace(/&gt;/g, '>')
           .replace(/&amp;/g, '&');
         const token = '___TAVERN_PROTECTED_BLOCK_' + protectedBlocks.length + '___';
-        protectedBlocks.push(buildSmartIframeOrPlaceholder(unescapedSrcdoc));
+        protectedBlocks.push(buildSandboxIframeHtml(unescapedSrcdoc, { isLastFloor }));
         return '\n' + token + '\n';
       }
       const isFullHtmlBlock = /^(?:<!DOCTYPE\s+html|<html\b|<head\b|<body\b|<style\b|<script\b)/i.test(trimmed) ||
         ['html>', '<head>', '<body'].some(tag => trimmed.toLowerCase().includes(tag));
       if (isFullHtmlBlock) {
         const token = '___TAVERN_PROTECTED_BLOCK_' + protectedBlocks.length + '___';
-        protectedBlocks.push(buildSmartIframeOrPlaceholder(trimmed));
+        protectedBlocks.push(buildSandboxIframeHtml(trimmed, { isLastFloor }));
         return '\n' + token + '\n';
       }
       if (/^(?:<div\b|<section\b|<main\b|<table\b|<form\b|<details\b|<svg\b|<iframe\b)/i.test(trimmed)) {
-        if (/<script\b|<style\b|<link\b/i.test(trimmed) || trimmed.length > 600) {
+        if (/<script\b/i.test(trimmed)) {
           const token = '___TAVERN_PROTECTED_BLOCK_' + protectedBlocks.length + '___';
-          protectedBlocks.push(buildSmartIframeOrPlaceholder(trimmed));
+          protectedBlocks.push(buildSandboxIframeHtml(trimmed, { isLastFloor }));
           return '\n' + token + '\n';
         }
         const token = '___TAVERN_PROTECTED_BLOCK_' + protectedBlocks.length + '___';
@@ -14159,17 +14042,17 @@ function buildFallbackCodeFromItem(drinkObj) {
         .replace(/&gt;/g, '>')
         .replace(/&amp;/g, '&');
       const token = '___TAVERN_PROTECTED_BLOCK_' + protectedBlocks.length + '___';
-      protectedBlocks.push(buildSmartIframeOrPlaceholder(unescapedSrcdoc));
+      protectedBlocks.push(buildSandboxIframeHtml(unescapedSrcdoc, { isLastFloor }));
       return '\n' + token + '\n';
     });
     working = working.replace(/(?:<!DOCTYPE\s+html[^>]*>\s*)?<html\b(?:(?!<html\b)[\s\S])*?<\/html>/gi, match => {
       const token = '___TAVERN_PROTECTED_BLOCK_' + protectedBlocks.length + '___';
-      protectedBlocks.push(buildSmartIframeOrPlaceholder(match));
+      protectedBlocks.push(buildSandboxIframeHtml(match, { isLastFloor }));
       return '\n' + token + '\n';
     });
     working = working.replace(/<body\b(?:(?!<body\b)[\s\S])*?<\/body>/gi, match => {
       const token = '___TAVERN_PROTECTED_BLOCK_' + protectedBlocks.length + '___';
-      protectedBlocks.push(buildSmartIframeOrPlaceholder(match));
+      protectedBlocks.push(buildSandboxIframeHtml(match, { isLastFloor }));
       return '\n' + token + '\n';
     });
     // Strip residual XML wrapper tags like <content>...</content> and single-line <bbs_start>/<bbs_end> if ST-BaiBai-Book plugin is disabled
@@ -14873,24 +14756,10 @@ function buildFallbackCodeFromItem(drinkObj) {
     // Universal compatibility guards for all SillyTavern themes
     rules.push(`
       #tavern-stage-root #chat {
-        display: block !important;
         background: transparent !important;
         border: none !important;
         box-shadow: none !important;
         border-radius: 0 !important;
-        -webkit-mask: none !important;
-        mask: none !important;
-        overflow-y: auto !important;
-        overflow-x: hidden !important;
-        -webkit-overflow-scrolling: touch !important;
-      }
-      #tavern-stage-root #chat > *,
-      #tavern-stage-root #chat .mes {
-        flex-shrink: 0 !important;
-      }
-      #tavern-stage-root #tavern-drawer-host:not(.active),
-      #tavern-stage-root #tavern-char-sprite-layer {
-        pointer-events: none !important;
       }
       #tavern-stage-root .mes .ch_name {
         z-index: 42;
@@ -15193,7 +15062,6 @@ function buildFallbackCodeFromItem(drinkObj) {
         #game-hall-screen #tavern-stage-root #sheld #chat .mes[is_user="true"] {
           display: flex !important;
           flex-direction: column !important;
-          flex-shrink: 0 !important;
           position: relative !important;
           left: 0 !important;
           right: 0 !important;
@@ -17735,7 +17603,8 @@ function buildFallbackCodeFromItem(drinkObj) {
         position: relative;
         z-index: 10;
         flex: 1 1 auto;
-        display: block;
+        display: flex;
+        flex-direction: column;
         width: 100%;
         min-height: 0;
         overflow-y: auto;
@@ -17756,7 +17625,6 @@ function buildFallbackCodeFromItem(drinkObj) {
         position: relative;
         display: flex;
         flex-direction: row;
-        flex-shrink: 0;
         align-items: flex-start;
         box-sizing: border-box;
         width: 100%;
@@ -18894,7 +18762,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       <div id="tavern-stage-root">
         <div id="tavern-bg-layer" style="${bgStyle}"><div id="bg1"></div></div>
 
-        <!-- Native SillyTavern #top-bar with 9 Drawer Icons + Direct Exit Button -->
+        <!-- Native SillyTavern #top-bar with 9 Drawer Icons -->
         <div id="top-bar">
           <div id="top-settings-holder">
             ${TOP_BAR_DRAWERS.map(d => `
@@ -18904,13 +18772,6 @@ function buildFallbackCodeFromItem(drinkObj) {
                 </div>
               </div>
             `).join('')}
-            <div id="tavern-top-exit-drawer" class="drawer" data-action="exit-tavern-home" title="退出酒馆返回桌面" style="cursor:pointer;">
-              <div class="drawer-toggle drawer-header" data-action="exit-tavern-home" title="退出酒馆返回桌面">
-                <div id="tavern-top-exit-icon" class="drawer-icon interactable closedIcon" data-action="exit-tavern-home" style="display:flex;align-items:center;justify-content:center;">
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
-                </div>
-              </div>
-            </div>
           </div>
         </div>
 
@@ -19017,19 +18878,6 @@ function buildFallbackCodeFromItem(drinkObj) {
     } catch (_) {}
     try {
       bindTavernStageEvents();
-      const exitDrawerBtn = document.getElementById('tavern-top-exit-drawer');
-      if (exitDrawerBtn && !exitDrawerBtn._directExitBound) {
-        exitDrawerBtn._directExitBound = true;
-        const doDirectExit = (ev) => {
-          ev.preventDefault();
-          ev.stopPropagation();
-          if (typeof window.exitTavernToHome === 'function') {
-            window.exitTavernToHome();
-          }
-        };
-        exitDrawerBtn.addEventListener('click', doDirectExit, true);
-        exitDrawerBtn.addEventListener('touchend', doDirectExit, { capture: true, passive: false });
-      }
     } catch (_) {}
 
     if (pendingTavernHeavyRenderTimer) {
@@ -20260,18 +20108,11 @@ function buildFallbackCodeFromItem(drinkObj) {
           });
         }
       }
-      if (!uiRuntime._updatingFloorLock) uiRuntime._updatingFloorLock = new Set();
-      if (!uiRuntime._updatingFloorLock.has(idx)) {
-        uiRuntime._updatingFloorLock.add(idx);
-        Promise.resolve().then(() => {
-          try {
-            tavernEventSource.emit(TAVERN_EVENT_TYPES.MESSAGE_UPDATED, idx);
-          } catch (_) {}
-          setTimeout(() => {
-            if (uiRuntime._updatingFloorLock) uiRuntime._updatingFloorLock.delete(idx);
-          }, 120);
-        });
-      }
+      Promise.resolve().then(() => {
+        try {
+          tavernEventSource.emit(TAVERN_EVENT_TYPES.MESSAGE_UPDATED, idx);
+        } catch (_) {}
+      });
     }
   }
 
@@ -20292,11 +20133,11 @@ function buildFallbackCodeFromItem(drinkObj) {
     const activeChatId = sess ? (sess.chatId || sess.id || null) : null;
     if (uiRuntime.lazyFloorChatId !== activeChatId) {
       uiRuntime.lazyFloorChatId = activeChatId;
-      uiRuntime.visibleFloorCount = 12;
+      uiRuntime.visibleFloorCount = 30;
     }
 
     const lazyEnabled = tavernState.uiSettings?.enableFloorLazyLoad !== false;
-    const limit = Math.max(6, Number(uiRuntime.visibleFloorCount) || 12);
+    const limit = Math.max(10, Number(uiRuntime.visibleFloorCount) || 30);
     const startIdx = (lazyEnabled && messages.length > limit) ? (messages.length - limit) : 0;
     const hiddenCount = startIdx;
 
@@ -20361,17 +20202,13 @@ function buildFallbackCodeFromItem(drinkObj) {
     if (keepTopOnSingleFloor && messages.length <= 1) {
       chatEl.scrollTop = 0;
     } else if ((keepTopOnSingleFloor && messages.length > 1) || shouldScrollBottom) {
-      const scrollToLatestFloorCleanly = () => {
-        if (!chatEl || uiRuntime.userScrolledUpDuringStream) return;
-        const lastMesEl = chatEl.querySelector(`.mes[mesid="${messages.length - 1}"]`) || chatEl.lastElementChild;
-        if (lastMesEl && lastMesEl.offsetHeight > chatEl.clientHeight * 0.85) {
-          chatEl.scrollTop = Math.max(0, lastMesEl.offsetTop - 12);
-        } else {
-          chatEl.scrollTop = chatEl.scrollHeight;
-        }
-      };
-      scrollToLatestFloorCleanly();
-      setTimeout(scrollToLatestFloorCleanly, 80);
+      chatEl.scrollTop = chatEl.scrollHeight;
+      setTimeout(() => {
+        if (chatEl && !uiRuntime.userScrolledUpDuringStream) chatEl.scrollTop = chatEl.scrollHeight;
+      }, 80);
+      setTimeout(() => {
+        if (chatEl && !uiRuntime.userScrolledUpDuringStream) chatEl.scrollTop = chatEl.scrollHeight;
+      }, 260);
     } else {
       chatEl.scrollTop = prevScrollTop;
     }
@@ -23692,56 +23529,15 @@ function buildFallbackCodeFromItem(drinkObj) {
         return;
       }
 
-      if (action === 'expand-floor-html') {
-        const mesId = Number(actionEl.getAttribute('data-mesid'));
-        if (!Number.isNaN(mesId) && mesId >= 0) {
-          if (!uiRuntime._forceExpandFloorIframe) uiRuntime._forceExpandFloorIframe = {};
-          uiRuntime._forceExpandFloorIframe[mesId] = true;
-          appendOrUpdateSingleFloorDom(mesId, { skipMessageUpdatedEvent: true });
-        }
-        return;
-      }
-
       if (action === 'load-more-chat-floors') {
         const chatEl = document.getElementById('chat');
-        const firstMesEl = chatEl ? chatEl.querySelector('.mes[mesid]') : null;
-        const firstDisplayedMesId = firstMesEl ? Number(firstMesEl.getAttribute('mesid')) : NaN;
-        const sess = getActiveChatSession();
-        const messages = (sess && Array.isArray(sess.messages)) ? sess.messages : [];
-        const card = getActiveCard();
-        if (chatEl && firstMesEl && !Number.isNaN(firstDisplayedMesId) && firstDisplayedMesId > 0) {
-          const oldScrollHeight = chatEl.scrollHeight;
-          const oldScrollTop = chatEl.scrollTop;
-          const step = 20;
-          const newStartIdx = Math.max(0, firstDisplayedMesId - step);
-          uiRuntime.visibleFloorCount = messages.length - newStartIdx;
-          const frag = document.createDocumentFragment();
-          for (let idx = newStartIdx; idx < firstDisplayedMesId; idx++) {
-            const m = messages[idx];
-            if (!m) continue;
-            try {
-              const floorHtml = buildSingleFloorHtml(m, idx, messages, card);
-              const floorTemp = document.createElement('div');
-              floorTemp.innerHTML = floorHtml.trim();
-              const floorNode = floorTemp.firstElementChild;
-              if (floorNode) frag.appendChild(floorNode);
-            } catch (_) {}
-          }
-          chatEl.insertBefore(frag, firstMesEl);
-          const lazyBar = document.getElementById('tavern-lazy-load-bar');
-          if (newStartIdx <= 0) {
-            if (lazyBar) lazyBar.remove();
-          } else if (lazyBar) {
-            const infoEl = lazyBar.querySelector('.tavern-lazy-load-info');
-            const moreBtn = lazyBar.querySelector('[data-action="load-more-chat-floors"]');
-            if (infoEl) infoEl.textContent = `已隐藏早期 ${newStartIdx} 层对话以节省内存`;
-            if (moreBtn) moreBtn.textContent = `加载前${Math.min(30, newStartIdx)}层`;
-          }
+        const oldScrollHeight = chatEl ? chatEl.scrollHeight : 0;
+        const oldScrollTop = chatEl ? chatEl.scrollTop : 0;
+        uiRuntime.visibleFloorCount = (Number(uiRuntime.visibleFloorCount) || 30) + 30;
+        renderTavernChatFloors(false);
+        if (chatEl) {
           const newScrollHeight = chatEl.scrollHeight;
           chatEl.scrollTop = Math.max(0, oldScrollTop + (newScrollHeight - oldScrollHeight));
-        } else {
-          uiRuntime.visibleFloorCount = (Number(uiRuntime.visibleFloorCount) || 12) + 20;
-          renderTavernChatFloors(false);
         }
         await tavernEventSource.emit(TAVERN_EVENT_TYPES.MORE_MESSAGES_LOADED);
         return;
@@ -27789,10 +27585,6 @@ function buildFallbackCodeFromItem(drinkObj) {
       } catch (_) {}
       if (!hasLoadedTavernStoreOnce || inflightTavernLoadPromise || isDefaultStarterOnlyState(tavernState)) {
         injectTavernShellCss();
-        if (!document.getElementById('tavern-stage-root')) {
-          hasRenderedTavernOnOpen = true;
-          renderTavernShell({ deferHeavyWork: true });
-        }
         await loadTavernStore(isDefaultStarterOnlyState(tavernState));
         if (isTavernActive()) {
           hasRenderedTavernOnOpen = true;
@@ -28033,7 +27825,16 @@ function buildFallbackCodeFromItem(drinkObj) {
       activeEl.blur();
       return markSubLayerClosed();
     }
-    // 7. On the main Tavern chat screen: exit immediately to the phone home screen on back swipe
+    // 7. Cooldown guard: prevent rapid double-swipe from immediately exiting Tavern right after closing a sub-layer
+    if (now - lastTavernSubBackTs < 900) {
+      return markSubLayerClosed();
+    }
+    // 8. Require double-swipe confirmation on the main Tavern chat screen before exiting to the phone home screen
+    if (now - lastTavernExitConfirmTs > 2200) {
+      lastTavernExitConfirmTs = now;
+      showTavernToast('再滑一次返回退出酒馆回到桌面');
+      return true;
+    }
     lastTavernExitConfirmTs = 0;
     window.exitTavernToHome();
     return true;
@@ -28096,13 +27897,12 @@ function buildFallbackCodeFromItem(drinkObj) {
   let lastOpenTavernCallTs = 0;
   window.openTavernApp = async function () {
     const now = Date.now();
-    if (now - lastOpenTavernCallTs < 120 && isTavernActive() && document.getElementById('tavern-stage-root')) return;
+    if (now - lastOpenTavernCallTs < 120 && isTavernActive()) return;
     lastOpenTavernCallTs = now;
     if (!hasInitializedTavernApp) {
       try { initTavernApp(); } catch (_) {}
     }
     isOpeningTavernViaDirectCall = true;
-    window._isInsideOpenTavernApp = true;
     try {
       injectTavernShellCss();
       try {
@@ -28116,14 +27916,6 @@ function buildFallbackCodeFromItem(drinkObj) {
         targetScreen.classList.add('active');
       }
 
-      // 1. 立即同步渲染酒馆主壳，做到点击图标零延迟秒开界面，绝不因为等待存储读取而卡住白屏或打不开
-      hasRenderedTavernOnOpen = true;
-      renderTavernShell({ deferHeavyWork: true });
-      if (typeof window.hydrateDomVaultImages === 'function') {
-        try { window.hydrateDomVaultImages(); } catch (_) {}
-      }
-
-      // 2. 异步加载最新酒馆存档，加载完成后立即刷新渲染最新角色卡与聊天记录
       const shouldReloadFromStorage =
         !hasLoadedTavernStoreOnce ||
         Boolean(inflightTavernLoadPromise) ||
@@ -28131,21 +27923,18 @@ function buildFallbackCodeFromItem(drinkObj) {
         !hasNonStarterCardsOrChats(tavernState);
 
       if (shouldReloadFromStorage) {
-        loadTavernStore(true).then(() => {
-          if (isTavernActive()) {
-            renderTavernShell({ deferHeavyWork: true });
-            if (typeof window.hydrateDomVaultImages === 'function') {
-              try { window.hydrateDomVaultImages(); } catch (_) {}
-            }
-          }
-        }).catch(() => {});
+        await loadTavernStore(true);
       }
 
+      hasRenderedTavernOnOpen = true;
+      renderTavernShell({ deferHeavyWork: true });
+      if (typeof window.hydrateDomVaultImages === 'function') {
+        try { window.hydrateDomVaultImages(); } catch (_) {}
+      }
       setTimeout(() => {
         tavernEventSource.emit(TAVERN_EVENT_TYPES.APP_READY);
       }, 20);
     } finally {
-      window._isInsideOpenTavernApp = false;
       setTimeout(() => {
         isOpeningTavernViaDirectCall = false;
       }, 60);
