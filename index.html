@@ -46,14 +46,14 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?v=37.2" />
+    <link rel="stylesheet" href="style.css?v=37.3" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?v=37.2" defer></script>
+    <script src="game-hall.js?v=37.3" defer></script>
     <script src="forum.js" defer></script>
     <script src="lovers-space.js" defer></script>
     <script src="taobao.js" defer></script>
@@ -61,7 +61,7 @@
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
     <script src="studio.js" defer></script>
-    <script src="sw.js?v=37.2" defer></script>
+    <script src="sw.js?v=37.3" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/darkreader@4.9.84/darkreader.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
@@ -2610,7 +2610,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v37.2</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v37.3</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -39297,6 +39297,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             return;
           }
 
+          const frag = document.createDocumentFragment();
           for (const item of items) {
             const card = document.createElement("div");
             card.className = "favorite-item-card";
@@ -39321,7 +39322,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 authorNickname = state.chats[post.authorId].name;
               }
 
-              headerHtml = `<img src="${authorAvatar}" class="avatar"><div class="info"><div class="name">${authorNickname}</div></div>`;
+              headerHtml = `<img src="${authorAvatar}" class="avatar" decoding="async"><div class="info"><div class="name">${authorNickname}</div></div>`;
 
               const publicTextHtml = post.publicText
                 ? `<div class="post-content">${post.publicText.replace(/\n/g, "<br>")}</div>`
@@ -39330,27 +39331,23 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 contentHtml = `<div class="post-content">${post.content.replace(/\n/g, "<br>")}</div>`;
               } else if (post.type === "image_post" && post.imageUrl) {
                 contentHtml = publicTextHtml
-                  ? `${publicTextHtml}<div style="margin-top:10px;"><img src="${post.imageUrl}" class="chat-image"></div>`
-                  : `<img src="${post.imageUrl}" class="chat-image">`;
+                  ? `${publicTextHtml}<div style="margin-top:10px;"><img src="${post.imageUrl}" class="chat-image" decoding="async"></div>`
+                  : `<img src="${post.imageUrl}" class="chat-image" decoding="async">`;
               } else if (post.type === "text_image") {
                 contentHtml = publicTextHtml
-                  ? `${publicTextHtml}<div style="margin-top:10px;"><img src="https://i.postimg.cc/KYr2qRCK/1.jpg" class="chat-image" style="cursor: pointer;" data-hidden-text="${post.hiddenContent}"></div>`
-                  : `<img src="https://i.postimg.cc/KYr2qRCK/1.jpg" class="chat-image" style="cursor: pointer;" data-hidden-text="${post.hiddenContent}">`;
+                  ? `${publicTextHtml}<div style="margin-top:10px;"><img src="https://i.postimg.cc/KYr2qRCK/1.jpg" class="chat-image" style="cursor: pointer;" data-hidden-text="${post.hiddenContent}" decoding="async"></div>`
+                  : `<img src="https://i.postimg.cc/KYr2qRCK/1.jpg" class="chat-image" style="cursor: pointer;" data-hidden-text="${post.hiddenContent}" decoding="async">`;
               } else if (post.type === "realimag") {
-                // RealImag真实图片动态渲染（支持多图布局）
                 const imageUrls =
                   post.imageUrls || (post.imageUrl ? [post.imageUrl] : []);
 
                 if (imageUrls.length > 0) {
                   const imageCount = imageUrls.length;
-                  let imagesHtml = "";
-
-                  // 使用统一的多图布局（包括单张图片）
-                  imagesHtml = `<div class="post-images-grid grid-${imageCount}">`;
+                  let imagesHtml = `<div class="post-images-grid grid-${imageCount}">`;
                   imageUrls.forEach((url, index) => {
                     imagesHtml += `<img src="${url}" class="realimag-image" alt="图片${
                       index + 1
-                    }" loading="lazy" onerror="this.src='https://i.postimg.cc/KYr2qRCK/1.jpg'; this.alt='图片加载失败';">`;
+                    }" loading="lazy" decoding="async" onerror="this.src='https://i.postimg.cc/KYr2qRCK/1.jpg'; this.alt='图片加载失败';">`;
                   });
                   imagesHtml += "</div>";
 
@@ -39359,20 +39356,16 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     : imagesHtml;
                 }
               } else if (post.type === "naiimag") {
-                // NovelAI图片动态渲染（支持多图布局，最多2张）
                 const imageUrls =
                   post.imageUrls || (post.imageUrl ? [post.imageUrl] : []);
 
                 if (imageUrls.length > 0) {
                   const imageCount = imageUrls.length;
-                  let imagesHtml = "";
-
-                  // 使用统一的多图布局（包括单张图片）
-                  imagesHtml = `<div class="post-images-grid grid-${imageCount}">`;
+                  let imagesHtml = `<div class="post-images-grid grid-${imageCount}">`;
                   imageUrls.forEach((url, index) => {
                     imagesHtml += `<img src="${url}" class="naiimag-image" alt="图片${
                       index + 1
-                    }" loading="lazy" onerror="this.src='https://i.postimg.cc/KYr2qRCK/1.jpg'; this.alt='图片加载失败';">`;
+                    }" loading="lazy" decoding="async" onerror="this.src='https://i.postimg.cc/KYr2qRCK/1.jpg'; this.alt='图片加载失败';">`;
                   });
                   imagesHtml += "</div>";
 
@@ -39382,11 +39375,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 }
               }
 
-              // 1. 构造点赞区域的HTML
               let likesHtml = "";
-              // 检查 post 对象中是否存在 likes 数组并且不为空
               if (post.likes && post.likes.length > 0) {
-                // 如果存在，就创建点赞区域的 div
                 likesHtml = `
 			                    <div class="post-likes-section">
 			                        <svg class="like-icon" viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
@@ -39394,11 +39384,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 			                    </div>`;
               }
 
-              // 2. 构造评论区域的HTML
               let commentsHtml = "";
-              // 检查 post 对象中是否存在 comments 数组并且不为空
               if (post.comments && post.comments.length > 0) {
-                // 如果存在，就创建评论容器，并遍历每一条评论
                 commentsHtml = '<div class="post-comments-container">';
                 post.comments.forEach((comment) => {
                   commentsHtml += `
@@ -39410,7 +39397,6 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 commentsHtml += "</div>";
               }
 
-              // 3. 将点赞和评论的HTML组合到 footerHtml 中
               footerHtml = `${likesHtml}${commentsHtml}`;
             } else if (item.type === "chat_message") {
               const msg = item.content;
@@ -39422,7 +39408,6 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               let senderName, senderAvatar;
 
               if (isUser) {
-                // 用户消息的逻辑保持不变
                 senderName = chat.isGroup
                   ? chat.settings.myNickname || "我"
                   : "我";
@@ -39430,7 +39415,6 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   chat.settings.myAvatar ||
                   (chat.isGroup ? defaultMyGroupAvatar : defaultAvatar);
               } else {
-                // AI/成员消息
                 if (chat.isGroup) {
                   const member = (chat.members || []).find(
                     (m) => m.originalName === msg.senderName,
@@ -39449,31 +39433,28 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 }
               }
 
-              headerHtml = `<img src="${senderAvatar}" class="avatar"><div class="info"><div class="name">${senderName}</div></div>`;
+              headerHtml = `<img src="${senderAvatar}" class="avatar" decoding="async"><div class="info"><div class="name">${senderName}</div></div>`;
 
               if (msg.type === "naiimag" || (msg.imageUrl && !msg.content)) {
-                contentHtml = `<img src="${msg.imageUrl}" class="chat-image" style="max-width: 100%; border-radius: 8px;">`;
+                contentHtml = `<img src="${msg.imageUrl}" class="chat-image" decoding="async" style="max-width: 100%; border-radius: 8px;">`;
               } else if (
                 typeof msg.content === "string" &&
                 STICKER_REGEX.test(msg.content)
               ) {
-                contentHtml = `<img src="${msg.content}" class="sticker-image" style="max-width: 80px; max-height: 80px;">`;
+                contentHtml = `<img src="${msg.content}" class="sticker-image" decoding="async" style="max-width: 80px; max-height: 80px;">`;
               } else if (
                 Array.isArray(msg.content) &&
                 msg.content[0]?.type === "image_url"
               ) {
-                contentHtml = `<img src="${msg.content[0].image_url.url}" class="chat-image">`;
+                contentHtml = `<img src="${msg.content[0].image_url.url}" class="chat-image" decoding="async">`;
               } else {
                 const messageText = String(msg.content || "");
-                // 侦测格式：[sticker:名字]
                 const stickerMatch = messageText.match(
                   /\[sticker:\s*(.+?)\s*\]/i,
                 );
 
                 if (stickerMatch) {
-                  // 如果匹配成功，提取出名字
                   const stickerName = stickerMatch[1].trim();
-                  // 在所有可能的表情库里查找（用户的、角色的专属、角色的通用）
                   const allStickers = [
                     ...state.userStickers,
                     ...state.charStickers,
@@ -39484,12 +39465,11 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   );
 
                   if (foundSticker) {
-                    contentHtml = `<img src="${foundSticker.url}" alt="${foundSticker.name}" class="sticker-image">`;
+                    contentHtml = `<img src="${foundSticker.url}" alt="${foundSticker.name}" class="sticker-image" decoding="async">`;
                   } else {
                     contentHtml = messageText.replace(/\n/g, "<br>");
                   }
                 } else {
-                  // 如果包含HTML标签，直接展示HTML，不强制用<br>替换标签内部的换行；如果不含HTML标签，将\n转换为<br>
                   const hasHtmlTags = /<[a-z][\s\S]*>/i.test(messageText);
                   if (hasHtmlTags) {
                     contentHtml = messageText;
@@ -39512,10 +39492,12 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 			            <div class="fav-card-content">${contentHtml}</div>
 			            ${footerHtml}`;
 
-            // 为每个收藏卡片绑定长按事件
             addLongPressListener(card, () => handleFavoriteLongPress(item.id));
-
-            listEl.appendChild(card);
+            frag.appendChild(card);
+          }
+          listEl.appendChild(frag);
+          if (typeof window.hydrateDomVaultImages === "function") {
+            window.hydrateDomVaultImages(listEl);
           }
         }
 
@@ -44954,7 +44936,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
           const NAI_TRANSPARENT_PIXEL = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
-          function bindNaiVaultAwareImage(imgEl, rawSrcUrl, fallbackCoverIdx) {
+          function bindNaiVaultAwareImage(imgEl, rawSrcUrl, fallbackCoverIdx, deferVaultResolve = false) {
             if (!imgEl) return;
             const srcStr = String(rawSrcUrl || "").trim();
             if (!srcStr) {
@@ -45009,16 +44991,24 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 : null;
               if (fastCached) {
                 predecodeResolvedUrl(fastCached);
+                imgEl._naiActiveResolveStarted = true;
                 imgEl.removeAttribute("data-vault-pending");
                 imgEl.removeAttribute("data-vault-fallback-shown");
                 imgEl.setAttribute("data-vault-hydrated-src", fastCached);
-                imgEl.src = fastCached;
+                if (imgEl.getAttribute("src") !== fastCached) {
+                  imgEl.src = fastCached;
+                }
                 return;
               }
               imgEl.setAttribute("data-vault-pending", "1");
               if (!imgEl.getAttribute("src") || imgEl.getAttribute("src").startsWith("vault://")) {
                 imgEl.src = NAI_TRANSPARENT_PIXEL;
               }
+              if (deferVaultResolve) {
+                imgEl._naiActiveResolveStarted = false;
+                return;
+              }
+              imgEl._naiActiveResolveStarted = true;
               const tryResolveWithRetries = (attempt) => {
                 if (imgEl._naiTargetVaultRef !== srcStr) return;
                 const cachedNow = typeof window.getCachedVaultBlobUrl === "function"
@@ -45031,7 +45021,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   imgEl.removeAttribute("data-vault-dead");
                   imgEl.setAttribute("data-vault-ref", srcStr);
                   imgEl.setAttribute("data-vault-hydrated-src", cachedNow);
-                  imgEl.src = cachedNow;
+                  if (imgEl.getAttribute("src") !== cachedNow) {
+                    imgEl.src = cachedNow;
+                  }
                   return;
                 }
                 if (typeof window.resolveVaultRefToUrl !== "function") {
@@ -45056,7 +45048,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     imgEl.removeAttribute("data-vault-dead");
                     imgEl.setAttribute("data-vault-ref", srcStr);
                     imgEl.setAttribute("data-vault-hydrated-src", resolved);
-                    imgEl.src = resolved;
+                    if (imgEl.getAttribute("src") !== resolved) {
+                      imgEl.src = resolved;
+                    }
                   } else if (attempt < 8) {
                     setTimeout(() => tryResolveWithRetries(attempt + 1), 400 * (attempt + 1));
                   } else {
@@ -45084,6 +45078,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               tryResolveWithRetries(0);
             } else {
               imgEl._naiTargetVaultRef = "";
+              imgEl._naiActiveResolveStarted = true;
               imgEl.removeAttribute("data-vault-ref");
               imgEl.removeAttribute("data-vault-pending");
               imgEl.removeAttribute("data-vault-fallback-shown");
@@ -45120,10 +45115,10 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     }
                   };
 
-                  // 1. 当前可见页的卡片最先按顺序解压
-                  const allMountedImgs = Array.from(
-                    document.querySelectorAll("#mod-nai-col-grid-container img[data-vault-ref]")
-                  );
+                  const gridContainer = document.getElementById("mod-nai-col-grid-container");
+                  const allMountedImgs = gridContainer
+                    ? Array.from(gridContainer.querySelectorAll("img[data-vault-ref]"))
+                    : [];
                   for (const imgEl of allMountedImgs) {
                     const cardEl = imgEl.closest(".mod-nai-trace-item");
                     if (!cardEl || cardEl.style.display !== "none") {
@@ -45131,12 +45126,10 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     }
                   }
 
-                  // 2. 当前网格里已挂载的其余全部页面按页码顺序依次排入队列
                   for (const imgEl of allMountedImgs) {
                     pushRef(imgEl.getAttribute("data-vault-ref"));
                   }
 
-                  // 3. 将词典分组封面、词典条目、收藏夹条目中全部八百张图片按顺序排入队列
                   const collectItemRefs = (arr) => {
                     if (!Array.isArray(arr)) return;
                     for (const it of arr) {
@@ -45152,22 +45145,26 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   collectItemRefs(memoryLexiconList);
                   collectItemRefs(memoryBookmarksList);
 
-                  // 按顺序逐张高速解压到内存 Blob 缓存，不并发挤爆内存，并仅对当前可见页与前两页调用位图预解码，杜绝八百张大图同时解开位图导致闪退
+                  let cachedStepsSinceYield = 0;
                   for (let i = 0; i < orderedRefs.length; i++) {
                     if (currentMode !== "collection") break;
                     const ref = orderedRefs[i];
                     let resolved = typeof window.getCachedVaultBlobUrl === "function"
                       ? window.getCachedVaultBlobUrl(ref)
                       : null;
+                    let didAsyncFetch = false;
                     if (!resolved) {
+                      didAsyncFetch = true;
                       resolved = await window.resolveVaultRefToUrl(ref).catch(() => null);
                     }
                     if (resolved && !resolved.startsWith("vault://")) {
-                      const matchingImgs = document.querySelectorAll(
-                        `#mod-nai-col-grid-container img[data-vault-ref="${ref.replace(/"/g, '\\"')}"]`
-                      );
+                      const liveGrid = document.getElementById("mod-nai-col-grid-container");
+                      const matchingImgs = liveGrid
+                        ? liveGrid.querySelectorAll(`img[data-vault-ref="${ref.replace(/"/g, '\\"')}"]`)
+                        : [];
                       for (let j = 0; j < matchingImgs.length; j++) {
                         const imgEl = matchingImgs[j];
+                        imgEl._naiActiveResolveStarted = true;
                         imgEl.removeAttribute("data-vault-pending");
                         imgEl.removeAttribute("data-vault-fallback-shown");
                         imgEl.removeAttribute("data-vault-dead");
@@ -45175,11 +45172,16 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                         if (imgEl.getAttribute("src") !== resolved) {
                           imgEl.src = resolved;
                         }
-                        const cardEl = imgEl.closest(".mod-nai-trace-item");
-                        const isCardVisible = !cardEl || cardEl.style.display !== "none";
-                        if ((isCardVisible || i < 16) && typeof imgEl.decode === "function") {
-                          imgEl.decode().catch(() => {});
-                        }
+                      }
+                    }
+                    if (didAsyncFetch) {
+                      cachedStepsSinceYield = 0;
+                      await new Promise((r) => setTimeout(r, 8));
+                    } else {
+                      cachedStepsSinceYield++;
+                      if (cachedStepsSinceYield >= 24) {
+                        cachedStepsSinceYield = 0;
+                        await new Promise((r) => setTimeout(r, 4));
                       }
                     }
                   }
@@ -51956,7 +51958,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             }
           }
 
-          function buildTraceCardElement(item, itemIdx, slotIdx, isEmptyGuide, folderCardMeta) {
+          function buildTraceCardElement(item, itemIdx, slotIdx, isEmptyGuide, folderCardMeta, deferVaultResolve = false) {
             const isLex = isLexiconCategory();
             const isFolderCard = Boolean(folderCardMeta && folderCardMeta.isFolderCard);
             const traceEl = document.createElement("div");
@@ -52037,7 +52039,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             artBox.className = "mod-nai-trace-art-box";
             const img = document.createElement("img");
             img.loading = "eager";
-            img.decoding = "sync";
+            img.decoding = "async";
             const defaultFallbackIdx = itemIdx >= 0 ? itemIdx : slotIdx;
             let coverSrc = "";
             let isDefaultCover = false;
@@ -52055,7 +52057,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             img.alt = isFolderCard
               ? (folderCardMeta.folderName || "分组")
               : ((item && item.name) || "片段");
-            bindNaiVaultAwareImage(img, coverSrc, defaultFallbackIdx);
+            bindNaiVaultAwareImage(img, coverSrc, defaultFallbackIdx, deferVaultResolve);
             artBox.appendChild(img);
             frame.appendChild(artBox);
             frameWrap.appendChild(frame);
@@ -52107,16 +52109,11 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             }
           }
 
+          let _colBgPageMountTimer = null;
           function clearMountedCollectionPages(gridEl) {
-            for (const [, pageEntry] of colMountedPagesMap.entries()) {
-              if (pageEntry && Array.isArray(pageEntry.cards)) {
-                pageEntry.cards.forEach((cEl) => {
-                  const imgs = cEl.querySelectorAll ? cEl.querySelectorAll("img") : [];
-                  imgs.forEach((imgEl) => {
-                    imgEl.removeAttribute("src");
-                  });
-                });
-              }
+            if (_colBgPageMountTimer) {
+              clearTimeout(_colBgPageMountTimer);
+              _colBgPageMountTimer = null;
             }
             colMountedPagesMap.clear();
             if (gridEl) {
@@ -52131,6 +52128,10 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           }
 
           function applySlidingWindowPagesToGrid(gridEl, curPage, totalPages, buildPageCardsFn) {
+            if (_colBgPageMountTimer) {
+              clearTimeout(_colBgPageMountTimer);
+              _colBgPageMountTimer = null;
+            }
             for (const [pageNum, pageEntry] of Array.from(colMountedPagesMap.entries())) {
               if (pageNum < 1 || pageNum > totalPages) {
                 if (pageEntry && Array.isArray(pageEntry.cards)) {
@@ -52144,10 +52145,10 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               }
             }
 
-            const mountOnePageIfMissing = (p) => {
+            const mountOnePageIfMissing = (p, deferVaultResolve) => {
               if (colMountedPagesMap.has(p)) return;
               const frag = document.createDocumentFragment();
-              const cards = buildPageCardsFn(p);
+              const cards = buildPageCardsFn(p, Boolean(deferVaultResolve));
               const refs = [];
               cards.forEach((cEl) => {
                 cEl.style.display = p === curPage ? "" : "none";
@@ -52162,13 +52163,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               gridEl.appendChild(frag);
             };
 
-            // 先确保当前页优先挂载并显示，紧接着按顺序把第一页到最后一页全部挂入网格并保持图片地址不卸载，实现翻页零白屏
-            mountOnePageIfMissing(curPage);
-            for (let p = 1; p <= totalPages; p++) {
-              if (p !== curPage) {
-                mountOnePageIfMissing(p);
-              }
-            }
+            // 1. 当前可见页立即同步挂载并优先解析图片，保证点击打开或翻页零延迟
+            mountOnePageIfMissing(curPage, false);
 
             for (const [pageNum, pageEntry] of colMountedPagesMap.entries()) {
               const isVisiblePage = pageNum === curPage;
@@ -52178,35 +52174,61 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   if (cEl.style.display !== targetDisplay) {
                     cEl.style.display = targetDisplay;
                   }
-                  const imgEl = cEl.querySelector("img[data-vault-ref]");
-                  if (imgEl) {
-                    const vRef = imgEl.getAttribute("data-vault-ref") || "";
-                    const curSrc = imgEl.getAttribute("src") || "";
-                    const fastCached = vRef && typeof window.getCachedVaultBlobUrl === "function"
-                      ? window.getCachedVaultBlobUrl(vRef)
-                      : null;
-                    if (fastCached && curSrc !== fastCached) {
-                      imgEl.removeAttribute("data-vault-pending");
-                      imgEl.removeAttribute("data-vault-fallback-shown");
-                      imgEl.removeAttribute("data-vault-dead");
-                      imgEl.setAttribute("data-vault-hydrated-src", fastCached);
-                      imgEl.src = fastCached;
-                    } else if (
-                      isVisiblePage &&
-                      vRef &&
-                      vRef.startsWith("vault://") &&
-                      (imgEl.getAttribute("data-vault-fallback-shown") === "1" ||
-                        !curSrc ||
-                        curSrc === NAI_TRANSPARENT_PIXEL ||
-                        curSrc.includes("assets/trace/"))
-                    ) {
-                      bindNaiVaultAwareImage(imgEl, vRef, imgEl._naiFallbackCoverIdx);
+                  if (isVisiblePage) {
+                    const imgEl = cEl.querySelector("img[data-vault-ref]");
+                    if (imgEl) {
+                      const vRef = imgEl.getAttribute("data-vault-ref") || "";
+                      const curSrc = imgEl.getAttribute("src") || "";
+                      const fastCached = vRef && typeof window.getCachedVaultBlobUrl === "function"
+                        ? window.getCachedVaultBlobUrl(vRef)
+                        : null;
+                      if (fastCached && curSrc !== fastCached) {
+                        imgEl._naiActiveResolveStarted = true;
+                        imgEl.removeAttribute("data-vault-pending");
+                        imgEl.removeAttribute("data-vault-fallback-shown");
+                        imgEl.removeAttribute("data-vault-dead");
+                        imgEl.setAttribute("data-vault-hydrated-src", fastCached);
+                        imgEl.src = fastCached;
+                      } else if (
+                        vRef &&
+                        vRef.startsWith("vault://") &&
+                        (!imgEl._naiActiveResolveStarted ||
+                          imgEl.getAttribute("data-vault-fallback-shown") === "1" ||
+                          !curSrc ||
+                          curSrc === NAI_TRANSPARENT_PIXEL ||
+                          curSrc.includes("assets/trace/"))
+                      ) {
+                        bindNaiVaultAwareImage(imgEl, vRef, imgEl._naiFallbackCoverIdx, false);
+                      }
                     }
                   }
                 });
               }
             }
 
+            // 2. 其余页面按每帧两页在空闲帧渐进挂入网格并保持图片永不卸载，彻底消除一次性同步创建上百页DOM导致的主线程卡死
+            let nextBgPage = 1;
+            const mountNextBackgroundPagesChunk = () => {
+              _colBgPageMountTimer = null;
+              if (currentMode !== "collection") return;
+              let mountedInChunk = 0;
+              while (nextBgPage <= totalPages && mountedInChunk < 2) {
+                if (!colMountedPagesMap.has(nextBgPage)) {
+                  mountOnePageIfMissing(nextBgPage, true);
+                  mountedInChunk++;
+                }
+                nextBgPage++;
+              }
+              if (nextBgPage <= totalPages) {
+                _colBgPageMountTimer = setTimeout(mountNextBackgroundPagesChunk, 12);
+              } else {
+                preloadAllNaiCollectionVaultImages();
+              }
+            };
+
+            if (colMountedPagesMap.size < totalPages) {
+              _colBgPageMountTimer = setTimeout(mountNextBackgroundPagesChunk, 16);
+            }
             if (currentMode === "collection") {
               preloadAllNaiCollectionVaultImages();
             }
@@ -52262,21 +52284,51 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               if (colLexiconFolderRootPage < 1) colLexiconFolderRootPage = 1;
               const curPage = colLexiconFolderRootPage;
 
+              // 单次遍历预计算每个分组的词条数量与首张图片，避免多分组乘以八百条目的重复全量扫描
+              const folderCountMap = new Map();
+              const folderFirstImgMap = new Map();
+              for (let i = 0; i < allLexItems.length; i++) {
+                const it = allLexItems[i];
+                if (!it || typeof it !== "object") continue;
+                const fn = getItemLexiconFolderName(it);
+                folderCountMap.set(fn, (folderCountMap.get(fn) || 0) + 1);
+                if (!folderFirstImgMap.has(fn)) {
+                  const imgs = getBookmarkImagesArray(it);
+                  if (imgs.length > 0) {
+                    folderFirstImgMap.set(fn, imgs[0]);
+                  }
+                }
+              }
+
+              const getFastFolderCover = (folderObj, fallbackIdx) => {
+                if (folderObj && typeof folderObj.coverImage === "string" && folderObj.coverImage.trim()) {
+                  return { src: folderObj.coverImage.trim(), isDefault: false };
+                }
+                const targetName = (folderObj && folderObj.name) ? String(folderObj.name).trim() : DEFAULT_LEXICON_FOLDER_NAME;
+                const firstImg = folderFirstImgMap.get(targetName);
+                if (firstImg) {
+                  return { src: firstImg, isDefault: false };
+                }
+                const covers = LEXICON_DEFAULT_COVERS;
+                const safeIdx = Math.abs(typeof fallbackIdx === "number" ? fallbackIdx : 0) % covers.length;
+                return { src: covers[safeIdx], isDefault: true };
+              };
+
               const folderItemsSig = folders
                 .map((f, idx) => {
                   const fn = (f && f.name) || DEFAULT_LEXICON_FOLDER_NAME;
-                  const c = allLexItems.filter((it) => getItemLexiconFolderName(it) === fn).length;
-                  const cov = getLexiconFolderDisplayCover(f, allLexItems, idx);
+                  const c = folderCountMap.get(fn) || 0;
+                  const cov = getFastFolderCover(f, idx);
                   return `${fn}:${c}:${cov.src}`;
                 })
                 .join("|");
-              const contextKey = `folder_root|${colScope}|${colSortSourceIndex}|${totalFolders}|${allLexItems.length}|${colGridDataRevision}|${folderItemsSig}`;
+              const contextKey = `folder_root|${colScope}|${colSortSourceIndex}|${totalFolders}|${allLexItems.length}|${folderItemsSig}`;
               if (colLastGridContextKey !== contextKey) {
                 clearMountedCollectionPages(gridEl);
                 colLastGridContextKey = contextKey;
               }
 
-              applySlidingWindowPagesToGrid(gridEl, curPage, totalPages, (pageNum) => {
+              applySlidingWindowPagesToGrid(gridEl, curPage, totalPages, (pageNum, deferVaultResolve) => {
                 const startIdx = (pageNum - 1) * ITEMS_PER_PAGE;
                 const endIdx = startIdx + ITEMS_PER_PAGE;
                 const pageSlice = folders.slice(startIdx, endIdx);
@@ -52284,15 +52336,15 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 pageSlice.forEach((folderObj, slotIdx) => {
                   const absIdx = startIdx + slotIdx;
                   const folderName = folderObj.name || DEFAULT_LEXICON_FOLDER_NAME;
-                  const count = allLexItems.filter((it) => getItemLexiconFolderName(it) === folderName).length;
-                  const coverInfo = getLexiconFolderDisplayCover(folderObj, allLexItems, absIdx);
+                  const count = folderCountMap.get(folderName) || 0;
+                  const coverInfo = getFastFolderCover(folderObj, absIdx);
                   const cardEl = buildTraceCardElement(null, absIdx, slotIdx, false, {
                     isFolderCard: true,
                     folderName: folderName,
                     count: count,
                     coverSrc: coverInfo.src,
                     isDefaultCover: coverInfo.isDefault
-                  });
+                  }, deferVaultResolve);
                   cardEl.addEventListener("click", () => {
                     if (colScope === "local" && colSortSourceIndex !== -1) {
                       handleTraceIndexReorderClick(absIdx);
@@ -52382,13 +52434,20 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               }
             }
 
-            const contextKey = `items|${colCategory}|${colScope}|${isInsideFolder ? colLexiconActiveFolder : ""}|${activeSearchKw}|${colSortSourceIndex}|${totalItems}|${colGridDataRevision}`;
+            const itemsListSig = indexedList
+              .map((entry) => {
+                const it = entry.item || {};
+                const imgs = getBookmarkImagesArray(it);
+                return `${it.id || entry.realIdx}:${it.name || ""}:${it.modelTag || ""}:${imgs[0] || ""}`;
+              })
+              .join("|");
+            const contextKey = `items|${colCategory}|${colScope}|${isInsideFolder ? colLexiconActiveFolder : ""}|${activeSearchKw}|${colSortSourceIndex}|${totalItems}|${itemsListSig}`;
             if (colLastGridContextKey !== contextKey) {
               clearMountedCollectionPages(gridEl);
               colLastGridContextKey = contextKey;
             }
 
-            applySlidingWindowPagesToGrid(gridEl, curPage, totalPages, (pageNum) => {
+            applySlidingWindowPagesToGrid(gridEl, curPage, totalPages, (pageNum, deferVaultResolve) => {
               if (indexedList.length === 0) {
                 if (activeSearchKw) {
                   const emptySearchEl = document.createElement("div");
@@ -52396,7 +52455,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   emptySearchEl.textContent = "无对应标题";
                   return [emptySearchEl];
                 }
-                const emptyCard = buildTraceCardElement(null, 0, 0, true);
+                const emptyCard = buildTraceCardElement(null, 0, 0, true, null, deferVaultResolve);
                 if (!isShared) {
                   emptyCard.addEventListener("click", () => {
                     openCreateNewBookmarkEditView();
@@ -52410,7 +52469,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               const cards = [];
               pageSlice.forEach((entry, slotIdx) => {
                 const subIdx = startIdx + slotIdx;
-                const cardEl = buildTraceCardElement(entry.item, subIdx, slotIdx, false);
+                const cardEl = buildTraceCardElement(entry.item, subIdx, slotIdx, false, null, deferVaultResolve);
                 cardEl.addEventListener("click", () => {
                   if (!activeSearchKw && colScope === "local" && colSortSourceIndex !== -1) {
                     handleTraceIndexReorderClick(subIdx);
@@ -54085,12 +54144,15 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
             if (closeBtn) {
               closeBtn.addEventListener("click", () => {
+                if (_colBgPageMountTimer) {
+                  clearTimeout(_colBgPageMountTimer);
+                  _colBgPageMountTimer = null;
+                }
                 switchCollectionSubView("grid");
                 applyModeView("generate");
                 const st = loadPanelState();
                 st.mode = "generate";
                 savePanelState(st);
-                destroyNaiCollectionGalleryMemory();
               });
             }
 
@@ -54112,8 +54174,6 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 colSortSourceIndex = -1;
                 setColStatus("");
                 applyModeView("collection");
-                renderCollectionGrid(true);
-                preloadAllNaiCollectionVaultImages();
                 const st = loadPanelState();
                 st.mode = "collection";
                 savePanelState(st);
@@ -54144,8 +54204,11 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   colSortSourceIndex = -1;
                   setColStatus("");
                   switchCollectionSubView("grid");
-                  applyModeView("collection");
-                  renderCollectionGrid();
+                  if (currentMode !== "collection") {
+                    applyModeView("collection");
+                  } else {
+                    renderCollectionGrid();
+                  }
                 }
               });
             }
@@ -55832,9 +55895,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               }
 
               colGridDataRevision++;
-              colLastGridContextKey = "";
               if (currentMode === "collection") {
-                renderCollectionGrid(true);
+                renderCollectionGrid(false);
                 preloadAllNaiCollectionVaultImages();
               }
             })().finally(() => {
@@ -55847,10 +55909,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             try {
               if (!_termuxNaiStoreLoadedOnce) {
                 loadNaiStoreFromTermux();
-              } else {
-                colGridDataRevision++;
-                colLastGridContextKey = "";
-                renderCollectionGrid(true);
+              } else if (currentMode === "collection") {
+                renderCollectionGrid(false);
                 preloadAllNaiCollectionVaultImages();
               }
               const naiVaultImgs = document.querySelectorAll("#module-nai-panel img[data-vault-ref]");
@@ -55865,7 +55925,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     curSrc === NAI_TRANSPARENT_PIXEL ||
                     curSrc.includes("assets/trace/"))
                 ) {
-                  bindNaiVaultAwareImage(imgEl, vRef, imgEl._naiFallbackCoverIdx);
+                  const cardEl = imgEl.closest(".mod-nai-trace-item");
+                  const isHiddenCard = Boolean(cardEl && cardEl.style.display === "none");
+                  bindNaiVaultAwareImage(imgEl, vRef, imgEl._naiFallbackCoverIdx, isHiddenCard);
                 }
               });
             } catch (_) {}
@@ -136459,11 +136521,13 @@ ${specificRules}`;
           let dirHandleCache = null;
           let opfsHandleCache = null;
           const blobUrlMemoryCache = new Map();
+          const blobUrlCreatedAtMap = new Map();
           const blobUrlToVaultRefMap = new Map();
           const liveSessionBlobUrls = new Set();
           window.blobUrlToVaultRefMap = blobUrlToVaultRefMap;
 
-          const MAX_BLOB_CACHE_ITEMS = 180;
+          const MAX_BLOB_CACHE_ITEMS = 2400;
+          let _lastBlobCachePruneTime = 0;
           const VAULT_TRANSPARENT_PIXEL = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
           function isFontVaultKey(key) {
@@ -136591,10 +136655,12 @@ ${specificRules}`;
               window._pinnedFontBlobUrlsSet = window._pinnedFontBlobUrlsSet || new Set();
               window._pinnedFontBlobUrlsSet.add(objUrl);
             }
+            const nowTs = Date.now();
             if (blobUrlMemoryCache.has(cleanName)) {
               const prevUrl = blobUrlMemoryCache.get(cleanName);
               if (prevUrl && prevUrl !== objUrl) {
                 blobUrlMemoryCache.delete(cleanName);
+                blobUrlCreatedAtMap.delete(cleanName);
                 if (!isBlobUrlMountedInDom(prevUrl) && !isFontVaultKey(cleanName)) {
                   try {
                     URL.revokeObjectURL(prevUrl);
@@ -136604,15 +136670,20 @@ ${specificRules}`;
               }
             }
             blobUrlMemoryCache.set(cleanName, objUrl);
+            blobUrlCreatedAtMap.set(cleanName, nowTs);
             blobUrlToVaultRefMap.set(objUrl, "vault://" + cleanName);
             liveSessionBlobUrls.add(objUrl);
-            if (blobUrlMemoryCache.size > MAX_BLOB_CACHE_ITEMS) {
+            if (blobUrlMemoryCache.size > MAX_BLOB_CACHE_ITEMS && nowTs - _lastBlobCachePruneTime > 4000) {
+              _lastBlobCachePruneTime = nowTs;
               const mountedSet = collectMountedDomBlobUrlsSet();
               for (const [oldestKey, oldUrl] of Array.from(blobUrlMemoryCache.entries())) {
                 if (blobUrlMemoryCache.size <= MAX_BLOB_CACHE_ITEMS) break;
                 if (oldestKey === cleanName || isFontVaultKey(oldestKey) || isPinnedFontBlobUrl(oldUrl)) continue;
+                const createdTs = blobUrlCreatedAtMap.get(oldestKey) || 0;
+                if (nowTs - createdTs < 60000) continue;
                 if (!oldUrl || !mountedSet.has(oldUrl)) {
                   blobUrlMemoryCache.delete(oldestKey);
+                  blobUrlCreatedAtMap.delete(oldestKey);
                   if (oldUrl) {
                     try {
                       URL.revokeObjectURL(oldUrl);
