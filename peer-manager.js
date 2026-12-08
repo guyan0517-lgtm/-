@@ -3485,7 +3485,15 @@
             });
           }
         } else {
-          const cAiAva = await this.compressAvatarForWire(m.avatar);
+          const isMashuMem = Boolean(
+            m.isMashuAuthor ||
+            m.roleType === "mashu" ||
+            (window.MASHU_COMPANION_ID && String(m.id) === String(window.MASHU_COMPANION_ID)) ||
+            m.originalName === "麻薯"
+          );
+          const cAiAva = isMashuMem
+            ? (window.MASHU_AVATAR_URL || await this.compressAvatarForWire(m.avatar))
+            : await this.compressAvatarForWire(m.avatar);
           aiMembers.push({
             id: m.id,
             originalName: m.originalName || m.groupNickname || "角色",
@@ -3497,7 +3505,8 @@
             birthday: m.birthday || "",
             gender: m.gender || "",
             genderNote: m.genderNote || "",
-            roleType: m.roleType || "",
+            roleType: isMashuMem ? "mashu" : (m.roleType || ""),
+            isMashuAuthor: isMashuMem || undefined,
             triggerMode: m.triggerMode || "always",
             addedByPeerCode: m.addedByPeerCode || groupChat.ownerPeerCode || myCode,
             isPrivate: Boolean(m.isPrivate),
@@ -3683,6 +3692,7 @@
 
     onMembersAddedToPeerGroup: async function (groupChat, newlyAddedMembers, invitedPeerMembers) {
       if (!groupChat || !groupChat.isGroup) return;
+      groupChat.isPeerGroup = true;
       const myCode = this.getOrCreateMyPeerCode();
       const snap = await this.buildGroupSyncSnapshot(groupChat);
       if (window.db && window.db.chats) {
@@ -3694,13 +3704,18 @@
       const myAva = await this.compressAvatarForWire(this.resolveBestMyAvatar(groupChat));
 
       const inviteList = Array.isArray(invitedPeerMembers) ? invitedPeerMembers : (newlyAddedMembers || []);
+      const newlyInvitedPeerCodes = new Set();
       for (const m of inviteList) {
-        if ((m.isPeerMember || m.roleType === "peer" || m.peerCode) && m.peerCode && m.peerCode !== myCode) {
+        if (!m) continue;
+        const resolvedCode = this.normalizePeerCode(m.peerCode || (this.getChatPeerCode ? this.getChatPeerCode(m) : ""));
+        if ((m.isPeerMember || m.roleType === "peer" || resolvedCode) && resolvedCode && resolvedCode !== this.normalizePeerCode(myCode)) {
+          m.peerCode = resolvedCode;
+          newlyInvitedPeerCodes.add(resolvedCode);
           const invitePayload = {
             type: "group_invite",
             eventId: "ginv_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8),
             fromCode: myCode,
-            toCode: m.peerCode,
+            toCode: resolvedCode,
             fromName: myNick,
             fromAvatar: myAva,
             groupId: snap.sharedGroupId,
@@ -3710,11 +3725,12 @@
             aiMembers: snap.aiMembers,
             timestamp: Date.now()
           };
-          this.dispatchPacketToNetwork(m.peerCode, invitePayload, "/api/peer/send", false);
+          this.dispatchPacketToNetwork(resolvedCode, invitePayload, "/api/peer/send", false);
         }
       }
 
-      await this.syncGroupSettingsToPeers(groupChat);
+      // 仅向已经在群里的其他密友同步成员变动，不要立刻向刚刚受邀、尚未点击同意进群的密友发送巨型 group_member_update 包，以免覆盖或阻塞 group_invite 邀请包（受邀密友点击加入后会在 receiveGroupJoinAccept 中收到完整设置同步）
+      await this.syncGroupSettingsToPeers(groupChat, newlyInvitedPeerCodes);
     },
 
     receiveGroupInvite: async function (data) {
@@ -4044,7 +4060,7 @@
 
     _syncGroupSettingsTimers: new Map(),
 
-    syncGroupSettingsToPeers: function (groupChat) {
+    syncGroupSettingsToPeers: function (groupChat, excludePeerCodes) {
       if (!groupChat || !groupChat.isGroup || !groupChat.isPeerGroup) return Promise.resolve();
       const key = String(groupChat.peerGroupId || groupChat.id || "default");
       if (!this._syncGroupSettingsTimers) {
@@ -4058,7 +4074,7 @@
         const timerId = setTimeout(async () => {
           self._syncGroupSettingsTimers.delete(key);
           try {
-            await self._doSyncGroupSettingsToPeers(groupChat);
+            await self._doSyncGroupSettingsToPeers(groupChat, excludePeerCodes);
           } catch (e) {}
           resolve();
         }, 180);
@@ -4066,10 +4082,13 @@
       });
     },
 
-    _doSyncGroupSettingsToPeers: async function (groupChat) {
+    _doSyncGroupSettingsToPeers: async function (groupChat, excludePeerCodes) {
       if (!groupChat || !groupChat.isGroup || !groupChat.isPeerGroup) return;
       const myCode = this.getOrCreateMyPeerCode();
       const snap = await this.buildGroupSyncSnapshot(groupChat);
+      const excludeSet = excludePeerCodes instanceof Set
+        ? excludePeerCodes
+        : (Array.isArray(excludePeerCodes) ? new Set(excludePeerCodes.map((c) => this.normalizePeerCode(c))) : new Set());
 
       const peerMemberFrames = {};
       for (const m of groupChat.members || []) {
@@ -4079,7 +4098,8 @@
       }
 
       for (const m of groupChat.members || []) {
-        if ((m.isPeerMember || m.roleType === "peer") && m.peerCode && m.peerCode !== myCode) {
+        const normTargetCode = this.normalizePeerCode(m && m.peerCode);
+        if ((m.isPeerMember || m.roleType === "peer" || normTargetCode) && normTargetCode && normTargetCode !== this.normalizePeerCode(myCode) && !excludeSet.has(normTargetCode)) {
           const pkt = {
             type: "group_member_update",
             eventId: "gmup_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8),

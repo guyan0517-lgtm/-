@@ -743,6 +743,8 @@
 
     saveDraft() {
       try {
+        const nowTs = Date.now();
+        this._lastDraftSaveTs = nowTs;
         const draftObj = {
           currentStep: this.currentStep,
           activeSubPanel: this.activeSubPanel,
@@ -759,7 +761,7 @@
           isCuttingPaused: this.isCuttingPaused !== false,
           isAnalyzing: Boolean(this.isAnalyzing),
           analysisStatusText: this.analysisStatusText || '',
-          timestamp: Date.now()
+          timestamp: nowTs
         };
 
         // 1. 优先存入持久化 IndexedDB（无配额瓶颈，确保万字模组与已切出的全部章节实时完整落地）
@@ -772,7 +774,7 @@
             fileName: this.currentParsedData?.moduleName || '模组草稿',
             fileType: 'draft',
             wordCount: this.currentParsedData?.wordCount || 0,
-            uploadedAt: Date.now(),
+            uploadedAt: nowTs,
             draftData: draftObj
           }).catch(() => {});
         }
@@ -780,7 +782,7 @@
         // 3. 完整草稿已存入 IndexedDB，不在 localStorage 堆积大体积副本，避免挤占浏览器 5MB 配额导致其他预设无法保存
         try {
           localStorage.removeItem(DRAFT_STORAGE_KEY);
-          localStorage.setItem(DRAFT_STORAGE_KEY + '_has_idb', String(Date.now()));
+          localStorage.setItem(DRAFT_STORAGE_KEY + '_has_idb', String(nowTs));
         } catch (lsErr) {}
       } catch (e) {
         console.warn('[模组] 草稿保存提示', e);
@@ -789,6 +791,7 @@
 
     applyDraft(draft) {
       if (!draft || !draft.currentParsedData) return false;
+      this._lastDraftSaveTs = draft.timestamp || Date.now();
       this.currentStep = draft.currentStep || 1;
       let savedSubPanel = '';
       try { savedSubPanel = localStorage.getItem('ephone_module_active_subpanel_v1') || ''; } catch (_) {}
@@ -801,10 +804,13 @@
       this.globalOpinion = draft.globalOpinion || '';
       this.globalAuditReport = draft.globalAuditReport || '';
       this.cutChaptersBySegment = Array.isArray(draft.cutChaptersBySegment) ? draft.cutChaptersBySegment : [];
-      if (this.cutChaptersBySegment.length > 0) {
+      if (this.cutChaptersBySegment.length > 0 && this.cutChaptersBySegment.some(seg => Array.isArray(seg) && seg.length > 0)) {
         this.cutChapters = this.rebuildCutChaptersFromSegments();
       } else {
         this.cutChapters = Array.isArray(draft.cutChapters) ? draft.cutChapters : [];
+        if (this.cutChapters.length > 0) {
+          this.syncSegmentsFromCutChapters();
+        }
       }
       this.cuttingCurrentIndex = typeof draft.cuttingCurrentIndex === 'number' ? draft.cuttingCurrentIndex : this.cutChapters.length;
       this.isCuttingRunning = false;
@@ -941,6 +947,9 @@
 
     async loadDraftAsync() {
       try {
+        if (this.isCuttingRunning || this.isAnalyzing || this.isFixingRunning) {
+          return false;
+        }
         let idbDraft = await this._loadDraftFromIDB();
         if (!idbDraft && typeof db !== 'undefined' && db && db.moduleRawFiles) {
           const rec = await db.moduleRawFiles.get('__module_cutter_draft__');
@@ -949,11 +958,17 @@
           }
         }
         if (idbDraft && idbDraft.currentParsedData) {
+          if (this.isCuttingRunning || this.isAnalyzing || this.isFixingRunning) {
+            return false;
+          }
+          if (this.currentParsedData && this._lastDraftSaveTs && idbDraft.timestamp && this._lastDraftSaveTs > idbDraft.timestamp) {
+            return false;
+          }
           await this.restoreMissingImagesFromRawFile(idbDraft.currentParsedData, true);
           const currentCount = this.cutChapters ? this.cutChapters.length : 0;
           const idbCount = (idbDraft.cutChapters ? idbDraft.cutChapters.length : 0) ||
             (idbDraft.cutChaptersBySegment ? idbDraft.cutChaptersBySegment.flat().length : 0);
-          if (!this.currentParsedData || idbCount >= currentCount) {
+          if (!this.currentParsedData || (!this._lastDraftSaveTs && idbCount >= currentCount)) {
             this.applyDraft(idbDraft);
             return true;
           }
@@ -3546,6 +3561,7 @@
     resetImportUI() {
       this.currentParsedData = null;
       this.currentPlan = null;
+      this._currentSavedModuleId = null;
       this.cutChapters = [];
       this.cutChaptersBySegment = [];
       this.batchSegmentsCompleted = 0;
@@ -3574,6 +3590,7 @@
       this.currentParsedData = data;
       if (!isRestore) {
         this.currentPlan = null;
+        this._currentSavedModuleId = null;
         this.cutChapters = [];
         this.cutChaptersBySegment = [];
         this.batchSegmentsCompleted = 0;
@@ -3734,12 +3751,17 @@
       if (!this.cutChaptersBySegment || this.cutChaptersBySegment.length === 0) {
         return this.cutChapters || [];
       }
+      const totalSegs = this.getCuttingSplitParts();
+      const limitSegs = Math.min(totalSegs, this.cutChaptersBySegment.length);
       const flattened = [];
-      for (let s = 0; s < this.cutChaptersBySegment.length; s++) {
+      for (let s = 0; s < limitSegs; s++) {
         const segChaps = this.cutChaptersBySegment[s];
         if (Array.isArray(segChaps)) {
           segChaps.forEach(c => {
-            flattened.push(c);
+            if (c) {
+              c.segIdx = s;
+              flattened.push(c);
+            }
           });
         }
       }
@@ -3748,6 +3770,49 @@
         chap.sortOrder = idx + 1;
       });
       return flattened;
+    },
+
+    syncSegmentsFromCutChapters() {
+      if (!Array.isArray(this.cutChapters) || this.cutChapters.length === 0) {
+        this.cutChaptersBySegment = [];
+        return;
+      }
+      const totalSegs = this.getCuttingSplitParts();
+      if (totalSegs <= 1) {
+        this.cutChapters.forEach((c, idx) => {
+          if (c) {
+            c.segIdx = 0;
+            c.sortOrder = idx + 1;
+          }
+        });
+        this.cutChaptersBySegment = [[...this.cutChapters]];
+        return;
+      }
+      const grouped = Array.from({ length: totalSegs }, () => []);
+      const allChunks = this.currentPlan?.chunks || [];
+      this.cutChapters.forEach((c, idx) => {
+        if (!c) return;
+        let sIdx = typeof c.segIdx === 'number' && c.segIdx >= 0 && c.segIdx < totalSegs ? c.segIdx : -1;
+        if (sIdx === -1) {
+          if (allChunks.length > 0) {
+            let acc = 0;
+            for (let s = 0; s < totalSegs; s++) {
+              const assigned = this.getAssignedChunksForSegment(s, totalSegs);
+              if (idx < acc + assigned.length || s === totalSegs - 1) {
+                sIdx = s;
+                break;
+              }
+              acc += assigned.length;
+            }
+          } else {
+            sIdx = Math.min(totalSegs - 1, Math.floor((idx / Math.max(1, this.cutChapters.length)) * totalSegs));
+          }
+        }
+        c.segIdx = sIdx;
+        c.sortOrder = idx + 1;
+        grouped[sIdx].push(c);
+      });
+      this.cutChaptersBySegment = grouped;
     },
 
     splitTextIntoBalancedSegments(text, numParts) {
@@ -5451,7 +5516,7 @@ ${cuttingPrompt}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 【三、单次输出与章节分隔符标准格式（必须严格遵循）】
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-请按大纲顺序输出章节。每一个章节必须用标准起止标记严格包裹，格式如下：
+请按大纲顺序连续输出本卷负责的全部 ${assignedChunks.length} 个章节。每一个章节必须用标准起止标记严格包裹，格式如下：
 
 ===CHAPTER_START: 章节名称 | 分类===
 【该章节的整理文本内容】
@@ -5459,17 +5524,18 @@ ${cuttingPrompt}
 ===CHAPTER_END===
 
 【核心硬性原则】：
-1. 【各章节边界清晰，绝无主观臆造与脑补】：
+1. 【严禁只输出第一章就停笔】：上方『至此本小章节结束……』仅是写给守秘人带团时看的章节末尾固定句，绝不是让你停止输出的指令！写完第 1 个章节的 ===CHAPTER_END=== 后，必须立刻换行继续输出第 2 个章节的 ===CHAPTER_START: ...===，直到把本次分配的 ${assignedChunks.length} 个章节全部完整输出完毕！
+2. 【各章节边界清晰，绝无主观臆造与脑补】：
    - 导入：仅开场玩家剧情，绝无NPC数值/真相/人设；
    - 幕后真相/KP信息：仅守秘人背景机制，绝无主观心理/恋爱哲学，绝无从正文挪走的剧情；若原文只有KP信息，直接归为KP信息，绝不重复生成多处；
    - HO专属秘密：仅属于该HO的专属私密线索与背景；
    - NPC/猫人设：仅正文外的属性与背景，绝无正文剧情对话抄录，绝无行为模式指南；
    - 主线正文/地点/事件：仅公开剧情与对白，一字不改，严禁在段落间插入分析点评！
-2. 【标签合并同类项】：
+3. 【标签合并同类项】：
    连续同类内容（如连续几段都是KP信息或都是正文剧情）只在该块的首段开头打上【KP信息】或【正文】，后续相同类别的自然段不需要每行重复打标！直到出现秘密、检定、插图或切换类型时才打新标签！
-3. 【禁止作者前言废话与页码】：作者推荐人数、页码、横线等一律彻底剔除！
-4. 【章节标题净化】：章节名称严禁重复附加模组名称！直接使用纯净章节名。
-5. 【分卷严格执行边界】：${isSegmented && assignedChunks.length > 0 ? `你当前正在执行第 ${segIdx + 1} / ${totalSegs} 卷的任务！总大纲提供全部章节是为了让你通读全局、防止跨章重复归类人设与真相；但你本次输出必须且仅能输出本卷指定的 ${assignedChunks.length} 个章节（从第 ${startChapNum} 章到第 ${endChapNum} 章），严禁编写其他卷的章节，严禁多切或拆出额外章节，严禁漏写本卷分配的任何一章！` : `直接按规划大纲严格输出全部 ${allChunks.length} 个章节，严禁多切拆分或漏写。`}`;
+4. 【禁止作者前言废话与页码】：作者推荐人数、页码、横线等一律彻底剔除！
+5. 【章节标题净化】：章节名称严禁重复附加模组名称！直接使用纯净章节名。
+6. 【分卷严格执行边界】：${isSegmented && assignedChunks.length > 0 ? `你当前正在执行第 ${segIdx + 1} / ${totalSegs} 卷的任务！总大纲提供全部章节是为了让你通读全局、防止跨章重复归类人设与真相；但你本次输出必须且仅能输出本卷指定的 ${assignedChunks.length} 个章节（从第 ${startChapNum} 章到第 ${endChapNum} 章），严禁编写其他卷的章节，严禁多切或拆出额外章节，严禁漏写本卷分配的任何一章！` : `直接按规划大纲严格输出全部 ${allChunks.length} 个章节，严禁多切拆分或漏写。`}`;
 
       const userPrompt = `【全模组完整目录与分析规划章节大纲（全局视野底图，包含全部章节、起止范围与散落信息备注）】：
 ${planOutline}
@@ -5479,107 +5545,218 @@ ${this.globalOpinion ? `\n【用户全局修改意见】：\n${this.globalOpinio
 【全模组完整参考原文（拥有全篇全局能见度，请精准定位归纳本卷负责章节）】：
 ${fullText}`;
 
-      const parseChaptersFromRawOutput = (rawOut, targetChunks, baseIndexOffset = 0, isFinalAttempt = false) => {
+      const buildChapterItem = (rawTitle, rawCategory, rawContent, orderNum) => {
+        const content = (rawContent || '').trim();
+        const words = this.countWords(content);
+        const fallbackChunk = Array.isArray(assignedChunks) && assignedChunks[orderNum - 1]
+          ? assignedChunks[orderNum - 1]
+          : null;
+        const resolvedTitle = rawTitle && !/^CHAPTER[_\s]/i.test(rawTitle)
+          ? rawTitle
+          : (fallbackChunk?.name || `第${orderNum}章`);
+        const resolvedCat = rawCategory || fallbackChunk?.category || '正文';
+        const cleanTitle = this.cleanChapterTitle(resolvedTitle, this.currentParsedData?.moduleName);
+        return {
+          id: 'chap_' + Date.now() + '_' + orderNum + '_' + Math.random().toString(36).slice(2, 5),
+          moduleId: this.currentParsedData?.moduleName || '跑团模组',
+          title: cleanTitle,
+          category: resolvedCat,
+          wordCount: words,
+          content: content,
+          segIdx: typeof segIdx === 'number' ? segIdx : 0,
+          fixCount: 0,
+          stats: {
+            mainTextCount: (content.match(/【正文】/g) || []).length,
+            kpInfoCount: (content.match(/【KP信息】/g) || []).length,
+            secretCount: (content.match(/【秘密/g) || []).length,
+            totalWords: words
+          },
+          sortOrder: orderNum
+        };
+      };
+
+      const splitBlockByEndingNotesOrHeaders = (blockText, targetChunks, startOrderOffset = 0) => {
+        const subList = [];
+        const text = (blockText || '').trim();
+        if (!text) return subList;
+
+        const endingNoteRegex = /(至此本小章节结束[^\n]*?走向[』】”]?\s*(?:\n+={2,}\s*(?:CHAPTER_END|章节结束)\s*={2,})?)/g;
+        const parts = text.split(endingNoteRegex);
+        if (parts.length >= 3) {
+          const combinedPieces = [];
+          for (let i = 0; i < parts.length; i += 2) {
+            const bodyPart = (parts[i] || '').trim();
+            const notePart = (parts[i + 1] || '').trim();
+            const merged = [bodyPart, notePart].filter(Boolean).join('\n').trim();
+            if (merged && merged.replace(/={2,}\s*(?:CHAPTER_END|章节结束)\s*={2,}/gi, '').trim().length > 20) {
+              combinedPieces.push(merged.replace(/={2,}\s*(?:CHAPTER_END|章节结束)\s*={2,}/gi, '').trim());
+            }
+          }
+          if (combinedPieces.length > 1) {
+            combinedPieces.forEach((piece, idx) => {
+              let pieceTitle = '';
+              let pieceCat = '';
+              let pieceBody = piece;
+              const headerMatch = piece.match(/^(?:={2,}|#{1,4}|【)?\s*(?:CHAPTER_START\s*[:：]?\s*|章节开始\s*[:：]?\s*)?([^|\n=】｜]+?)(?:\s*[|｜]\s*([^=\n】]+?))?\s*(?:={2,}|】)?\s*\n([\s\S]*)$/i);
+              if (headerMatch && headerMatch[3] && headerMatch[3].trim().length > 20 && headerMatch[1].trim().length <= 45 && !headerMatch[1].includes('【正文】') && !headerMatch[1].includes('【KP信息】')) {
+                pieceTitle = headerMatch[1].trim();
+                pieceCat = (headerMatch[2] || '').trim();
+                pieceBody = headerMatch[3].trim();
+              }
+              const chunkHint = Array.isArray(targetChunks) ? targetChunks[startOrderOffset + idx] : null;
+              subList.push(
+                buildChapterItem(
+                  pieceTitle || chunkHint?.name || `第${startOrderOffset + idx + 1}章`,
+                  pieceCat || chunkHint?.category || '正文',
+                  pieceBody,
+                  startOrderOffset + idx + 1
+                )
+              );
+            });
+            return subList;
+          }
+        }
+        return subList;
+      };
+
+      const parseChaptersFromRawOutput = (rawOut, targetChunks, baseIndexOffset = 0) => {
+        let cleanedRaw = (rawOut || '').trim();
+        if (cleanedRaw.startsWith('```') && cleanedRaw.endsWith('```')) {
+          cleanedRaw = cleanedRaw.replace(/^```[^\n]*\n?/, '').replace(/\n?```$/, '').trim();
+        }
         const list = [];
-        const regexPrimary = /===CHAPTER_START:\s*([^|\n]+?)(?:\s*\|\s*([^=\n]+?))?===\s*([\s\S]*?)(===CHAPTER_END===|(?====CHAPTER_START)|$)/g;
+        const regexPrimary = /(?:={2,}|【)\s*(?:CHAPTER_START|章节开始)\s*[:：]?\s*([^|\n=】｜]+?)(?:\s*[|｜]\s*([^=\n】]+?))?\s*(?:={2,}|】)\s*([\s\S]*?)(?:(?:={2,}|【)\s*(?:CHAPTER_END|章节结束)\s*(?:={2,}|】)|(?=(?:={2,}|【)\s*(?:CHAPTER_START|章节开始))|$)/gi;
         let match;
         let localIdx = 0;
         const matches = [];
-        while ((match = regexPrimary.exec(rawOut)) !== null) {
+        while ((match = regexPrimary.exec(cleanedRaw)) !== null) {
           matches.push(match);
         }
 
         for (let mIdx = 0; mIdx < matches.length; mIdx++) {
           const m = matches[mIdx];
           const rawTitle = (m[1] || '').trim();
-          const category = (m[2] || '正文').trim();
+          const category = (m[2] || '').trim();
           const content = (m[3] || '').trim();
           if (content.length > 20) {
-            localIdx++;
-            const globalOrder = baseIndexOffset + localIdx;
-            const words = this.countWords(content);
-            const cleanTitle = this.cleanChapterTitle(rawTitle || `第${globalOrder}章`, this.currentParsedData?.moduleName);
-            list.push({
-              id: 'chap_' + Date.now() + '_' + globalOrder + '_' + Math.random().toString(36).slice(2, 5),
-              moduleId: this.currentParsedData?.moduleName || '跑团模组',
-              title: cleanTitle,
-              category: category,
-              wordCount: words,
-              content: content,
-              segIdx: typeof segIdx === 'number' ? segIdx : 0,
-              fixCount: 0,
-              stats: {
-                mainTextCount: (content.match(/【正文】/g) || []).length,
-                kpInfoCount: (content.match(/【KP信息】/g) || []).length,
-                secretCount: (content.match(/【秘密/g) || []).length,
-                totalWords: words
-              },
-              sortOrder: globalOrder
-            });
+            // 如果单个块内部其实包含多个以“至此本小章节结束”分隔的章节，自动拆开避免后面章节被吞进第一章
+            const subSplit = (matches.length < (targetChunks?.length || 0))
+              ? splitBlockByEndingNotesOrHeaders(content, targetChunks, baseIndexOffset + localIdx)
+              : [];
+            if (subSplit.length > 1) {
+              subSplit[0].title = this.cleanChapterTitle(rawTitle || subSplit[0].title, this.currentParsedData?.moduleName);
+              if (category) subSplit[0].category = category;
+              subSplit.forEach(item => {
+                localIdx++;
+                item.sortOrder = baseIndexOffset + localIdx;
+                list.push(item);
+              });
+            } else {
+              localIdx++;
+              const globalOrder = baseIndexOffset + localIdx;
+              const planHint = Array.isArray(targetChunks) ? targetChunks[localIdx - 1] : null;
+              list.push(
+                buildChapterItem(
+                  rawTitle || planHint?.name || `第${globalOrder}章`,
+                  category || planHint?.category || '正文',
+                  content,
+                  globalOrder
+                )
+              );
+            }
           }
         }
 
-        if (list.length === 0) {
-          const regexSecondary = /(?:^|\n)#{2,4}\s*([^|\n]+?)(?:\s*\|\s*([^=\n]+?))?\n([\s\S]*?)(?=(?:\n#{2,4}\s+)|$)/g;
-          while ((match = regexSecondary.exec(rawOut)) !== null) {
-            const rawTitle = (match[1] || '').trim();
-            const category = (match[2] || '正文').trim();
-            const content = (match[3] || '').trim();
-            if (content.length > 20) {
-              localIdx++;
-              const globalOrder = baseIndexOffset + localIdx;
-              const words = this.countWords(content);
-              const cleanTitle = this.cleanChapterTitle(rawTitle || `第${globalOrder}章`, this.currentParsedData?.moduleName);
-              list.push({
-                id: 'chap_' + Date.now() + '_' + globalOrder + '_' + Math.random().toString(36).slice(2, 5),
-                moduleId: this.currentParsedData?.moduleName || '跑团模组',
-                title: cleanTitle,
-                category: category,
-                wordCount: words,
-                content: content,
-                segIdx: typeof segIdx === 'number' ? segIdx : 0,
-                fixCount: 0,
-                stats: {
-                  mainTextCount: (content.match(/【正文】/g) || []).length,
-                  kpInfoCount: (content.match(/【KP信息】/g) || []).length,
-                  secretCount: (content.match(/【秘密/g) || []).length,
-                  totalWords: words
-                },
-                sortOrder: globalOrder
-              });
+        // 如果 CHAPTER_START 只匹配到了第 1 章，但后面其实还有未加 CHAPTER_START 的其余章节，检查剩余尾部文本
+        if (list.length === 1 && Array.isArray(targetChunks) && targetChunks.length > 1) {
+          const endMarkerIdx = cleanedRaw.search(/={2,}\s*(?:CHAPTER_END|章节结束)\s*={2,}/i);
+          if (endMarkerIdx !== -1) {
+            const afterFirstEnd = cleanedRaw
+              .slice(endMarkerIdx)
+              .replace(/^={2,}\s*(?:CHAPTER_END|章节结束)\s*={2,}\s*/i, '')
+              .trim();
+            if (afterFirstEnd.length > 40 && !/(?:CHAPTER_START|章节开始)/i.test(afterFirstEnd)) {
+              const tailSplit = splitBlockByEndingNotesOrHeaders(afterFirstEnd, targetChunks, baseIndexOffset + 1);
+              if (tailSplit.length > 0) {
+                tailSplit.forEach(item => {
+                  localIdx++;
+                  item.sortOrder = baseIndexOffset + localIdx;
+                  list.push(item);
+                });
+              }
             }
           }
         }
 
         if (list.length === 0) {
-          const sections = rawOut.split(/(?:^|\n)===+\s*/);
+          const regexEqualsHeader = /(?:^|\n)={2,}\s*([^|\n=｜]+?)(?:\s*[|｜]\s*([^=\n]+?))?\s*={2,}\s*\n([\s\S]*?)(?=(?:\n={2,}\s*[^=\n]+?\s*={2,}\s*\n)|$)/g;
+          while ((match = regexEqualsHeader.exec(cleanedRaw)) !== null) {
+            const rawTitle = (match[1] || '').trim();
+            if (/^(?:CHAPTER_END|章节结束)$/i.test(rawTitle)) continue;
+            const category = (match[2] || '').trim();
+            const content = (match[3] || '').replace(/={2,}\s*(?:CHAPTER_END|章节结束)\s*={2,}/gi, '').trim();
+            if (content.length > 20) {
+              localIdx++;
+              const globalOrder = baseIndexOffset + localIdx;
+              const planHint = Array.isArray(targetChunks) ? targetChunks[localIdx - 1] : null;
+              list.push(
+                buildChapterItem(
+                  rawTitle.replace(/^(?:CHAPTER_START|章节开始)\s*[:：]?\s*/i, '') || planHint?.name || `第${globalOrder}章`,
+                  category || planHint?.category || '正文',
+                  content,
+                  globalOrder
+                )
+              );
+            }
+          }
+        }
+
+        if (list.length === 0) {
+          const regexSecondary = /(?:^|\n)#{2,4}\s*([^|\n｜]+?)(?:\s*[|｜]\s*([^=\n]+?))?\n([\s\S]*?)(?=(?:\n#{2,4}\s+)|$)/g;
+          while ((match = regexSecondary.exec(cleanedRaw)) !== null) {
+            const rawTitle = (match[1] || '').trim();
+            const category = (match[2] || '').trim();
+            const content = (match[3] || '').trim();
+            if (content.length > 20) {
+              localIdx++;
+              const globalOrder = baseIndexOffset + localIdx;
+              const planHint = Array.isArray(targetChunks) ? targetChunks[localIdx - 1] : null;
+              list.push(
+                buildChapterItem(
+                  rawTitle || planHint?.name || `第${globalOrder}章`,
+                  category || planHint?.category || '正文',
+                  content,
+                  globalOrder
+                )
+              );
+            }
+          }
+        }
+
+        if (list.length === 0) {
+          const byEndingNote = splitBlockByEndingNotesOrHeaders(cleanedRaw, targetChunks, baseIndexOffset);
+          if (byEndingNote.length > 1) {
+            list.push(...byEndingNote);
+          }
+        }
+
+        if (list.length === 0) {
+          const sections = cleanedRaw.split(/(?:^|\n)===+\s*/);
           sections.forEach((sec, idx) => {
             if (!sec.trim() || sec.trim().length < 20) return;
             const firstLineEnd = sec.indexOf('\n');
             const firstLine = firstLineEnd !== -1 ? sec.substring(0, firstLineEnd).trim() : sec.trim();
             const rest = firstLineEnd !== -1 ? sec.substring(firstLineEnd).trim() : '';
             const planChunk = targetChunks[idx] || { name: firstLine || `第${baseIndexOffset + idx + 1}章`, category: '正文' };
-            const words = this.countWords(rest || sec);
-            const cleanTitle = this.cleanChapterTitle(planChunk.name, this.currentParsedData?.moduleName);
             const globalOrder = baseIndexOffset + idx + 1;
-
-            list.push({
-              id: 'chap_' + Date.now() + '_' + globalOrder + '_' + Math.random().toString(36).slice(2, 5),
-              moduleId: this.currentParsedData?.moduleName || '跑团模组',
-              title: cleanTitle,
-              category: planChunk.category,
-              wordCount: words,
-              content: rest || sec,
-              segIdx: typeof segIdx === 'number' ? segIdx : 0,
-              fixCount: 0,
-              stats: {
-                mainTextCount: ((rest || sec).match(/【正文】/g) || []).length,
-                kpInfoCount: ((rest || sec).match(/【KP信息】/g) || []).length,
-                secretCount: ((rest || sec).match(/【秘密/g) || []).length,
-                totalWords: words
-              },
-              sortOrder: globalOrder
-            });
+            list.push(
+              buildChapterItem(
+                planChunk.name,
+                planChunk.category || '正文',
+                rest || sec,
+                globalOrder
+              )
+            );
           });
         }
 
@@ -5607,7 +5784,7 @@ ${fullText}`;
         throw new Error('AI 全篇返回内容为空');
       }
 
-      const parsedChapters = parseChaptersFromRawOutput(generated, assignedChunks, 0, true);
+      const parsedChapters = parseChaptersFromRawOutput(generated, assignedChunks, 0);
       return parsedChapters;
     },
 
@@ -5660,7 +5837,7 @@ ${fullText}`;
     createChapterCardElement(chapterObj, idx) {
       const CIRCLED_NUMBERS = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩', '⑪', '⑫', '⑬', '⑭', '⑮', '⑯', '⑰', '⑱', '⑲', '⑳'];
       const fixCount = chapterObj.fixCount || 0;
-      const statusText = fixCount > 0 ? `已修复·${CIRCLED_NUMBERS[fixCount - 1] || fixCount}` : '已生成';
+      const statusText = fixCount > 0 ? `已更新·${CIRCLED_NUMBERS[fixCount - 1] || fixCount}` : '已生成';
       const isRepaired = fixCount > 0;
       const numParts = this.getEffectiveSplitParts();
       const segBadge = (numParts > 1 || typeof chapterObj.segIdx === 'number')
@@ -5691,6 +5868,7 @@ ${fullText}`;
         </div>
         <div class="module-cut-card-actions">
           <button type="button" class="module-mini-btn btn-view-chapter" data-chapter-index="${idx}">查看内容</button>
+          <button type="button" class="module-mini-btn btn-regen-chapter" data-chapter-index="${idx}" ${this.isCuttingRunning ? 'disabled' : ''}>重生</button>
           <button type="button" class="module-mini-btn btn-audit-chapter" data-chapter-index="${idx}">校验</button>
           <button type="button" class="module-mini-btn btn-fix-chapter" data-chapter-index="${idx}">修复</button>
         </div>
@@ -5698,6 +5876,10 @@ ${fullText}`;
 
       cutCard.querySelector('.btn-view-chapter')?.addEventListener('click', () => {
         this.showChapterPreviewModal(chapterObj);
+      });
+      cutCard.querySelector('.btn-regen-chapter')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.regenerateSingleChapter(chapterObj, idx);
       });
       cutCard.querySelector('.btn-audit-chapter')?.addEventListener('click', () => {
         this.auditSingleChapter(chapterObj);
@@ -5808,8 +5990,10 @@ ${fullText}`;
             const assigned = this.getAssignedChunksForSegment(s, numParts);
             const segItem = document.createElement('div');
             segItem.style.cssText = 'display:flex; align-items:center; gap:6px; background:var(--card-bg); border:1px solid var(--border-color); border-radius:6px; padding:4px 8px; font-size:12px; color:var(--text-primary);';
-            const isDone = segChaps.length > 0;
-            const statusText = isDone ? `${segChaps.length}章 已成` : `待切 ${assigned.length}章`;
+            const isDone = segChaps.length >= assigned.length && assigned.length > 0;
+            const statusText = isDone
+              ? `${segChaps.length}章 已成`
+              : (segChaps.length > 0 ? `已成 ${segChaps.length}/${assigned.length}章` : `待切 ${assigned.length}章`);
             segItem.innerHTML = `
               <span style="font-weight:600;">卷${s + 1}</span>
               <span style="font-size:11px; color:var(--text-secondary);">${statusText}</span>
@@ -5936,6 +6120,7 @@ ${fullText}`;
         };
 
         this.cutChapters.push(chapterObj);
+        this.syncSegmentsFromCutChapters();
         this.cuttingCurrentIndex = this.cutChapters.length;
 
         if (this.currentStep === 3 && cardList) {
@@ -5963,14 +6148,11 @@ ${fullText}`;
         this.renderCutChaptersUI();
       }
 
+      this.syncSegmentsFromCutChapters();
       this.saveDraft();
     },
 
-    async executeCuttingWorkflow() {
-      if (!this.currentPlan || !this.currentPlan.chunks) {
-        throw new Error('切割方案未生成');
-      }
-
+    syncPromptInputsFromDOM() {
       const cuttingPromptEl = document.getElementById('module-cutting-prompt-textarea');
       if (cuttingPromptEl && cuttingPromptEl.value.trim() && this.currentParsedData) {
         this.currentParsedData.cuttingPrompt = cuttingPromptEl.value.trim();
@@ -5980,6 +6162,22 @@ ${fullText}`;
         this.currentParsedData.analysisPrompt = promptEl.value.trim();
         this.currentParsedData.prompt = promptEl.value.trim();
       }
+      const opinionEl = document.getElementById('module-global-opinion-textarea');
+      if (opinionEl) {
+        this.globalOpinion = opinionEl.value.trim();
+      }
+      const improvementEl = document.getElementById('module-global-improvement-textarea');
+      if (improvementEl && improvementEl.value.trim() && !improvementEl.value.includes('AI 正在') && !improvementEl.value.includes('可在上方输入')) {
+        this.globalAuditReport = improvementEl.value.trim();
+      }
+    },
+
+    async executeCuttingWorkflow() {
+      if (!this.currentPlan || !this.currentPlan.chunks) {
+        throw new Error('切割方案未生成');
+      }
+
+      this.syncPromptInputsFromDOM();
 
       this._batchCallInProgress = false;
       this.isCuttingRunning = true;
@@ -6007,14 +6205,86 @@ ${fullText}`;
       }
     },
 
+    async completeRemainingChunksForSegment(segIdx, totalSegs, assignedChunks, existingSegChapters, fullText) {
+      const progressText = document.getElementById('module-progress-text');
+      const progressBar = document.getElementById('module-progress-bar');
+      const allChunks = this.currentPlan?.chunks || [];
+      const totalPlanCount = allChunks.length || assignedChunks.length || 1;
+      const resultList = Array.isArray(existingSegChapters) ? [...existingSegChapters] : [];
+
+      for (let mIdx = resultList.length; mIdx < assignedChunks.length; mIdx++) {
+        if (this.isCuttingCancelled) {
+          break;
+        }
+        while (this.isCuttingPaused) {
+          await new Promise(r => setTimeout(r, 300));
+          if (this.isCuttingCancelled) {
+            break;
+          }
+        }
+        if (this.isCuttingCancelled) {
+          break;
+        }
+
+        const missingChunk = assignedChunks[mIdx];
+        const globalIdx = allChunks.indexOf(missingChunk);
+        const globalChapNum = globalIdx >= 0 ? (globalIdx + 1) : (mIdx + 1);
+        this.cuttingCurrentIndex = Math.max(0, globalChapNum - 1);
+
+        if (progressText) {
+          progressText.textContent = totalSegs > 1
+            ? `第 ${segIdx + 1}/${totalSegs} 卷：正在生成第 ${globalChapNum}/${totalPlanCount} 章: ${missingChunk.name}...`
+            : `正在生成第 ${globalChapNum}/${totalPlanCount} 章: ${missingChunk.name}...`;
+        }
+        if (progressBar) {
+          progressBar.style.width = `${Math.round(((globalChapNum - 1) / totalPlanCount) * 100)}%`;
+        }
+
+        const singleContent = await this.generateSingleChapterWithAI(missingChunk, fullText);
+        if (this.isCuttingCancelled) {
+          break;
+        }
+
+        const words = this.countWords(singleContent);
+        const cleanTitle = this.cleanChapterTitle(missingChunk.name, this.currentParsedData?.moduleName);
+        const newChap = {
+          id: 'chap_' + Date.now() + '_' + globalChapNum + '_' + Math.random().toString(36).slice(2, 5),
+          moduleId: this.currentParsedData?.moduleName || '跑团模组',
+          title: cleanTitle,
+          category: missingChunk.category || '正文',
+          wordCount: words,
+          content: singleContent.trim(),
+          segIdx: segIdx,
+          fixCount: 0,
+          stats: {
+            mainTextCount: (singleContent.match(/【正文】/g) || []).length,
+            kpInfoCount: (singleContent.match(/【KP信息】/g) || []).length,
+            secretCount: (singleContent.match(/【秘密/g) || []).length,
+            totalWords: words
+          },
+          sortOrder: globalChapNum
+        };
+
+        resultList.push(newChap);
+        if (!this.cutChaptersBySegment) this.cutChaptersBySegment = [];
+        this.cutChaptersBySegment[segIdx] = [...resultList];
+        this.cutChapters = this.rebuildCutChaptersFromSegments();
+        this.cuttingCurrentIndex = this.cutChapters.length;
+        this.saveDraft();
+        this.syncOngoingCuttingUI();
+      }
+
+      return resultList;
+    },
+
     async executeBatchCuttingSingleCall() {
       if (this._batchCallInProgress) return;
       this._batchCallInProgress = true;
       try {
+        this.syncPromptInputsFromDOM();
         const fullText = this.currentParsedData?.text || '';
         const progressText = document.getElementById('module-progress-text');
         const progressBar = document.getElementById('module-progress-bar');
-        const cardList = document.getElementById('module-cut-card-list');
         const pauseBtn = document.getElementById('module-pause-btn');
         const resumeBtn = document.getElementById('module-resume-btn');
         const cancelBtn = document.getElementById('module-cancel-btn');
@@ -6033,8 +6303,10 @@ ${fullText}`;
           this.cutChaptersBySegment = [];
         }
         for (let segIdx = 0; segIdx < totalSegs; segIdx++) {
-          // 如果该分卷已有切好的章节，说明已经切好，严禁重复切割！
-          if (this.cutChaptersBySegment[segIdx] && this.cutChaptersBySegment[segIdx].length > 0) {
+          const assignedChunks = this.getAssignedChunksForSegment(segIdx, totalSegs);
+          const existingSegChaps = Array.isArray(this.cutChaptersBySegment[segIdx]) ? this.cutChaptersBySegment[segIdx] : [];
+          // 只有当该分卷已生成的章节数量达到本卷分配的章节数时才跳过
+          if (existingSegChaps.length >= assignedChunks.length && assignedChunks.length > 0) {
             continue;
           }
           if (this.isCuttingCancelled) {
@@ -6058,12 +6330,15 @@ ${fullText}`;
               : `正在整理输出全篇所有章节...`;
           }
           if (progressBar) {
-            progressBar.style.width = `${Math.round((segIdx / totalSegs) * 100)}%`;
+            const totalPlan = this.currentPlan?.chunks?.length || totalSegs || 1;
+            progressBar.style.width = `${Math.round((this.cutChapters.length / totalPlan) * 100)}%`;
           }
 
           try {
-            const assignedChunks = this.getAssignedChunksForSegment(segIdx, totalSegs);
-            const parsed = await this.generateBatchAllChaptersWithAI(fullText, segIdx, totalSegs, assignedChunks);
+            let parsed = existingSegChaps;
+            if (parsed.length === 0) {
+              parsed = await this.generateBatchAllChaptersWithAI(fullText, segIdx, totalSegs, assignedChunks);
+            }
             if (this.isCuttingCancelled) {
               this.isCuttingRunning = false;
               this.saveDraft();
@@ -6076,6 +6351,22 @@ ${fullText}`;
                 chap.sortOrder = chap.sortOrder || (cIdx + 1);
                 chap.title = this.cleanChapterTitle(chap.title, this.currentParsedData?.moduleName);
               });
+              this.cutChaptersBySegment[segIdx] = [...parsed];
+              this.cutChapters = this.rebuildCutChaptersFromSegments();
+              this.cuttingCurrentIndex = this.cutChapters.length;
+              this.saveDraft();
+              this.syncOngoingCuttingUI();
+
+              // 如果单次批量返回只生成了第1章或少于本卷应有章节数，自动接力逐章补齐剩余章节
+              if (parsed.length < assignedChunks.length) {
+                parsed = await this.completeRemainingChunksForSegment(segIdx, totalSegs, assignedChunks, parsed, fullText);
+                if (this.isCuttingCancelled) {
+                  this.isCuttingRunning = false;
+                  this.saveDraft();
+                  return;
+                }
+              }
+
               this.cutChaptersBySegment[segIdx] = parsed;
               this.cutChapters = this.rebuildCutChaptersFromSegments();
               this.batchSegmentsCompleted = segIdx + 1;
@@ -6083,7 +6374,18 @@ ${fullText}`;
               this.saveDraft();
               this.syncOngoingCuttingUI();
             } else {
-              throw new Error(`第 ${segIdx + 1} 卷未解析出有效章节`);
+              // 如果整卷解析为空，直接切换为按本卷分配章节逐章生成，确保绝不卡死
+              const fallbackParsed = await this.completeRemainingChunksForSegment(segIdx, totalSegs, assignedChunks, [], fullText);
+              if (fallbackParsed && fallbackParsed.length > 0) {
+                this.cutChaptersBySegment[segIdx] = fallbackParsed;
+                this.cutChapters = this.rebuildCutChaptersFromSegments();
+                this.batchSegmentsCompleted = segIdx + 1;
+                this.cuttingCurrentIndex = this.cutChapters.length;
+                this.saveDraft();
+                this.syncOngoingCuttingUI();
+              } else {
+                throw new Error(`第 ${segIdx + 1} 卷未解析出有效章节`);
+              }
             }
           } catch (err) {
             console.warn('[模组] 分卷整理提示:', err);
@@ -6118,9 +6420,86 @@ ${fullText}`;
         }
         if (progressBar) progressBar.style.width = '100%';
         this.updateBottomActionBar();
+        this.renderCutChaptersUI();
         this.saveDraft();
       } finally {
         this._batchCallInProgress = false;
+      }
+    },
+
+    async regenerateSingleChapter(chapterObj, idx) {
+      if (this.isCuttingRunning || this.isFixingRunning) {
+        if (typeof global.showCustomAlert === 'function') {
+          global.showCustomAlert('提示', '当前有生成任务正在运行，请稍候');
+        }
+        return;
+      }
+      if (!chapterObj) return;
+
+      this.syncPromptInputsFromDOM();
+      const fullText = this.currentParsedData?.text || '';
+      const allChunks = this.currentPlan?.chunks || [];
+      const matchedChunk = allChunks[idx] || allChunks.find(c => c && (c.name === chapterObj.title || this.cleanChapterTitle(c.name, this.currentParsedData?.moduleName) === chapterObj.title)) || {
+        name: chapterObj.title || `第${idx + 1}章`,
+        category: chapterObj.category || '正文',
+        reason: '按带团逻辑与内容性质精准提取与整理',
+        userInstruction: chapterObj.userFixInstruction || ''
+      };
+
+      const progressText = document.getElementById('module-progress-text');
+      this.isCuttingRunning = true;
+      if (progressText) {
+        progressText.textContent = `正在重新生成第 ${idx + 1} 章: ${chapterObj.title}...`;
+      }
+      this.renderCutChaptersUI();
+
+      try {
+        const newContent = await this.generateSingleChapterWithAI(matchedChunk, fullText);
+        const trimmed = (newContent || '').trim();
+        if (!trimmed) {
+          throw new Error('AI 返回内容为空');
+        }
+        const words = this.countWords(trimmed);
+        chapterObj.title = this.cleanChapterTitle(matchedChunk.name || chapterObj.title, this.currentParsedData?.moduleName);
+        chapterObj.category = matchedChunk.category || chapterObj.category || '正文';
+        chapterObj.content = trimmed;
+        chapterObj.wordCount = words;
+        chapterObj.fixCount = (chapterObj.fixCount || 0) + 1;
+        chapterObj.stats = {
+          mainTextCount: (trimmed.match(/【正文】/g) || []).length,
+          kpInfoCount: (trimmed.match(/【KP信息】/g) || []).length,
+          secretCount: (trimmed.match(/【秘密/g) || []).length,
+          totalWords: words
+        };
+
+        if (this.cutChapters && this.cutChapters[idx]) {
+          this.cutChapters[idx] = chapterObj;
+        }
+        this.syncSegmentsFromCutChapters();
+        this.saveDraft();
+
+        const previewModal = document.getElementById('module-chapter-preview-modal');
+        const previewBody = document.getElementById('module-preview-modal-body');
+        const previewTitle = document.getElementById('module-preview-modal-title');
+        if (previewModal && previewModal.style.display === 'flex' && previewBody && previewTitle && previewTitle.textContent === chapterObj.title) {
+          previewBody.textContent = chapterObj.content;
+        }
+
+        if (progressText) {
+          progressText.textContent = `第 ${idx + 1} 章【${chapterObj.title}】已重新生成并覆盖保存`;
+        }
+        if (typeof global.showCustomAlert === 'function') {
+          global.showCustomAlert('重新生成完成', `第 ${idx + 1} 章【${chapterObj.title}】已重新生成并覆盖原内容`);
+        }
+      } catch (err) {
+        console.warn('[模组] 单章重新生成异常:', err);
+        if (typeof global.showCustomAlert === 'function') {
+          global.showCustomAlert('重新生成失败', `第 ${idx + 1} 章重新生成遇到问题：${err.message || err}`);
+        }
+      } finally {
+        this.isCuttingRunning = false;
+        this.updateBottomActionBar();
+        this.renderCutChaptersUI();
       }
     },
 
@@ -6131,12 +6510,24 @@ ${fullText}`;
         }
         return;
       }
+      this.syncPromptInputsFromDOM();
       const fullText = this.currentParsedData?.text || '';
       const totalSegs = this.getCuttingSplitParts();
       if (segIdx < 0 || segIdx >= totalSegs) return;
 
       const progressText = document.getElementById('module-progress-text');
       const assignedChunks = this.getAssignedChunksForSegment(segIdx, totalSegs);
+
+      if (!this.cutChaptersBySegment) {
+        this.cutChaptersBySegment = [];
+      }
+      if (this.cutChaptersBySegment.length > totalSegs) {
+        this.cutChaptersBySegment.length = totalSegs;
+      }
+      // 先清空该分卷的旧章节，确保新生成内容完整覆盖旧内容
+      this.cutChaptersBySegment[segIdx] = [];
+      this.cutChapters = this.rebuildCutChaptersFromSegments();
+      this.saveDraft();
 
       this.isCuttingRunning = true;
       this.isCuttingPaused = false;
@@ -6147,26 +6538,49 @@ ${fullText}`;
       this.renderCutChaptersUI();
 
       try {
-        const parsed = await this.generateBatchAllChaptersWithAI(fullText, segIdx, totalSegs, assignedChunks);
+        let parsed = await this.generateBatchAllChaptersWithAI(fullText, segIdx, totalSegs, assignedChunks);
         if (parsed && parsed.length > 0) {
-          if (!this.cutChaptersBySegment) this.cutChaptersBySegment = [];
           parsed.forEach((chap, cIdx) => {
             chap.segIdx = segIdx;
             chap.sortOrder = chap.sortOrder || (cIdx + 1);
             chap.title = this.cleanChapterTitle(chap.title, this.currentParsedData?.moduleName);
+            chap.fixCount = (chap.fixCount || 0) + 1;
           });
+          this.cutChaptersBySegment[segIdx] = [...parsed];
+          this.cutChapters = this.rebuildCutChaptersFromSegments();
+          this.saveDraft();
+          this.syncOngoingCuttingUI();
+
+          if (parsed.length < assignedChunks.length) {
+            parsed = await this.completeRemainingChunksForSegment(segIdx, totalSegs, assignedChunks, parsed, fullText);
+          }
+
           this.cutChaptersBySegment[segIdx] = parsed;
           this.cutChapters = this.rebuildCutChaptersFromSegments();
           this.saveDraft();
           this.renderCutChaptersUI();
           if (progressText) {
-            progressText.textContent = `第 ${segIdx + 1} 卷重新生成完成 共 ${parsed.length} 章`;
+            progressText.textContent = `第 ${segIdx + 1} 卷重新生成完成 共 ${parsed.length} 章 已覆盖保存`;
           }
           if (typeof global.showCustomAlert === 'function') {
-            global.showCustomAlert('成功', `第 ${segIdx + 1} 卷已独立重新生成完毕，章节已更新！`);
+            global.showCustomAlert('成功', `第 ${segIdx + 1} 卷已重新生成并覆盖原有章节，共 ${parsed.length} 章`);
           }
         } else {
-          throw new Error('未解析出有效章节');
+          const fallbackParsed = await this.completeRemainingChunksForSegment(segIdx, totalSegs, assignedChunks, [], fullText);
+          if (fallbackParsed && fallbackParsed.length > 0) {
+            this.cutChaptersBySegment[segIdx] = fallbackParsed;
+            this.cutChapters = this.rebuildCutChaptersFromSegments();
+            this.saveDraft();
+            this.renderCutChaptersUI();
+            if (progressText) {
+              progressText.textContent = `第 ${segIdx + 1} 卷重新生成完成 共 ${fallbackParsed.length} 章 已覆盖保存`;
+            }
+            if (typeof global.showCustomAlert === 'function') {
+              global.showCustomAlert('成功', `第 ${segIdx + 1} 卷已重新生成并覆盖原有章节，共 ${fallbackParsed.length} 章`);
+            }
+          } else {
+            throw new Error('未解析出有效章节');
+          }
         }
       } catch (err) {
         console.warn('[模组] 单卷重切异常:', err);
@@ -6233,8 +6647,13 @@ ${fullText}`;
           const assigned = this.getAssignedChunksForSegment(s, numParts);
           const segItem = document.createElement('div');
           segItem.style.cssText = 'display:flex; align-items:center; gap:6px; background:var(--card-bg); border:1px solid var(--border-color); border-radius:6px; padding:4px 8px; font-size:12px; color:var(--text-primary);';
-          const isDone = segChaps.length > 0;
-          const statusText = isDone ? `${segChaps.length}章 已成` : `待切 ${assigned.length}章`;
+          const isDone = segChaps.length >= assigned.length && assigned.length > 0;
+          const isPartial = !isDone && segChaps.length > 0;
+          const statusText = isDone
+            ? `${segChaps.length}/${assigned.length}章 已成`
+            : isPartial
+              ? `${segChaps.length}/${assigned.length}章 未完`
+              : `待切 ${assigned.length}章`;
           segItem.innerHTML = `
             <span style="font-weight:600;">卷${s + 1}</span>
             <span style="font-size:11px; color:var(--text-secondary);">${statusText}</span>
@@ -6425,6 +6844,7 @@ ${this.activeAuditChapter.content}
             totalWords: this.activeAuditChapter.wordCount
           };
           this.activeAuditChapter.auditReport = '已按最新要求完成针对性修复与清理。';
+          this.syncSegmentsFromCutChapters();
           this.saveDraft();
           this.renderCutChaptersUI();
 
@@ -6586,6 +7006,7 @@ ${chap.content}
           console.warn(`[模组] 修复第 ${i + 1} 章提示:`, err);
         }
 
+        this.syncSegmentsFromCutChapters();
         this.renderCutChaptersUI();
         this.saveDraft();
       }
@@ -6665,6 +7086,7 @@ ${chap.content}
         if (statusEl) {
           statusEl.textContent = `第 ${targetIdx + 1} 章已完成修复`;
         }
+        this.syncSegmentsFromCutChapters();
         this.renderCutChaptersUI();
         this.saveDraft();
       }
@@ -10587,6 +11009,9 @@ ${chaptersDigest}
       if (this._isSavingToLibrary) return;
       this._isSavingToLibrary = true;
       try {
+        if ((!this.cutChapters || this.cutChapters.length === 0) && Array.isArray(this.cutChaptersBySegment) && this.cutChaptersBySegment.length > 0) {
+          this.cutChapters = this.rebuildCutChaptersFromSegments();
+        }
         if (!this.cutChapters || this.cutChapters.length === 0) {
           if (typeof global.showCustomAlert === "function") {
             global.showCustomAlert("提示", "暂无已重构好的章节数据");
@@ -10594,20 +11019,24 @@ ${chaptersDigest}
           return;
         }
 
-        const modName = this.currentParsedData?.moduleName || "跑团模组";
+        const modName = (this.currentParsedData?.moduleName || "跑团模组").trim() || "跑团模组";
         let moduleId = this._currentSavedModuleId || null;
+        let existingMatchedMod = null;
 
-        if (!moduleId) {
-          const database = this.getDB();
-          if (database && database.modules) {
-            try {
-              const existingMods = await database.modules.toArray();
-              const matchedMod = existingMods.find(m => (m.name || "").trim().toLowerCase() === modName.trim().toLowerCase());
-              if (matchedMod) {
-                moduleId = matchedMod.id;
+        const database = this.getDB();
+        if (database && database.modules) {
+          try {
+            const existingMods = await database.modules.toArray();
+            if (moduleId) {
+              existingMatchedMod = existingMods.find(m => m && m.id === moduleId) || null;
+            }
+            if (!existingMatchedMod) {
+              existingMatchedMod = existingMods.find(m => (m.name || "").trim().toLowerCase() === modName.toLowerCase()) || null;
+              if (existingMatchedMod) {
+                moduleId = existingMatchedMod.id;
               }
-            } catch (e) {}
-          }
+            }
+          } catch (e) {}
         }
 
         if (!moduleId) {
@@ -10679,24 +11108,26 @@ ${chaptersDigest}
       const realTotalWords = chaptersToSave.reduce((sum, c) => sum + (c.wordCount || 0), 0) + tocWords + mapWords + imgWords;
 
       const moduleRecord = {
+        ...(existingMatchedMod || {}),
         id: moduleId,
-        name: this.currentParsedData?.moduleName || "跑团模组",
-        type: this.currentPlan?.moduleType || "线性",
-        ruleSystem: this.currentPlan?.ruleSystem || "coc",
-        scaleType: this.currentPlan?.scaleType || "1v1",
-        summary: this.currentPlan?.summary || "无剧透模组概览",
+        name: modName,
+        type: this.currentPlan?.moduleType || existingMatchedMod?.type || "线性",
+        ruleSystem: this.currentPlan?.ruleSystem || existingMatchedMod?.ruleSystem || "coc",
+        scaleType: this.currentPlan?.scaleType || existingMatchedMod?.scaleType || "1v1",
+        summary: this.currentPlan?.summary || existingMatchedMod?.summary || "无剧透模组概览",
         bgTag: bgTag,
         endingTag: endingTag,
         contentTags: contentTags,
         customTags: customTags,
         tags: allTags,
         mapNodes: sourceNodes,
-        group: "默认分组",
+        group: existingMatchedMod?.group || "默认分组",
         wordCount: realTotalWords,
         chapterCount: chaptersToSave.length,
         status: "ready",
-        githubSync: false,
-        createdAt: Date.now()
+        githubSync: existingMatchedMod?.githubSync || false,
+        createdAt: existingMatchedMod?.createdAt || Date.now(),
+        updatedAt: Date.now()
       };
 
       const dbSuccess = await this.safeDBOperation("保存模组到数据库", async (db) => {
@@ -12810,9 +13241,6 @@ ${chaptersDigest}
         } else if (this.currentStep === 2) {
           if (this.isCuttingRunning) {
             this.setWizardStep(3);
-          } else if (this.cutChapters && this.cutChapters.length > 0) {
-            this.setWizardStep(3);
-            this.renderCutChaptersUI();
           } else {
             this.executeCuttingWorkflow();
           }
@@ -12856,9 +13284,6 @@ ${chaptersDigest}
         step2CutBtn.addEventListener('click', () => {
           if (this.isCuttingRunning) {
             this.setWizardStep(3);
-          } else if (this.cutChapters && this.cutChapters.length > 0) {
-            this.setWizardStep(3);
-            this.renderCutChaptersUI();
           } else {
             this.executeCuttingWorkflow();
           }
@@ -12919,6 +13344,8 @@ ${chaptersDigest}
       if (finishBtn) {
         finishBtn.addEventListener('click', () => {
           this.cutChapters = [];
+          this.cutChaptersBySegment = [];
+          this.batchSegmentsCompleted = 0;
           this.cuttingCurrentIndex = 0;
           this.isCuttingRunning = false;
           this.isCuttingPaused = false;

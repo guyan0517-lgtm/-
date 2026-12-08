@@ -46,14 +46,14 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?v=37.5" />
+    <link rel="stylesheet" href="style.css?v=37.7" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?v=37.5" defer></script>
+    <script src="game-hall.js?v=37.7" defer></script>
     <script src="forum.js" defer></script>
     <script src="lovers-space.js" defer></script>
     <script src="taobao.js" defer></script>
@@ -61,7 +61,7 @@
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
     <script src="studio.js" defer></script>
-    <script src="sw.js?v=37.5" defer></script>
+    <script src="sw.js?v=37.7" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/darkreader@4.9.84/darkreader.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
@@ -78,10 +78,10 @@
     <script>if (typeof PDFLib === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"><\/script>'); }</script>
     <script src="pdf-decrypt.bundle.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
-    <script src="module-manager.js?v=25.0" defer></script>
+    <script src="module-manager.js?v=37.7" defer></script>
     <script src="inventory-manager.js" defer></script>
     <script src="combat-engine.js" defer></script>
-    <script src="peer-manager.js?v=37.5" defer></script>
+    <script src="peer-manager.js?v=37.7" defer></script>
 
     <style></style>
 
@@ -2610,7 +2610,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v37.5</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v37.7</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -36371,6 +36371,33 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
 
         window.mashuMousePeekedSnapshot = window.mashuMousePeekedSnapshot || null;
 
+        window.hasMashuMemberInGroup = function (chat) {
+          if (!chat || !chat.isGroup || !Array.isArray(chat.members)) return false;
+          const isPeerGrp = Boolean(
+            chat.isPeerGroup ||
+            chat.peerGroupId ||
+            (typeof window.isPeerGroupChat === "function" && window.isPeerGroupChat(chat))
+          );
+          if (!isPeerGrp) return false;
+          const mashuId = window.MASHU_COMPANION_ID || "mashu_companion_author";
+          return chat.members.some(
+            (m) =>
+              m &&
+              (String(m.id) === String(mashuId) ||
+                m.isMashuAuthor === true ||
+                m.roleType === "mashu" ||
+                m.originalName === "麻薯" ||
+                m.groupNickname === "麻薯")
+          );
+        };
+
+        window.isMashuCapableChat = function (chat) {
+          if (!chat) return false;
+          if (chat.id === window.MASHU_COMPANION_ID || chat.isMashuAuthor) return true;
+          if (typeof window.isMashuChat === "function" && window.isMashuChat(chat)) return true;
+          return window.hasMashuMemberInGroup(chat);
+        };
+
         window.buildMashuAuthorSystemPrompt = function (chat) {
           if (typeof window.refreshMashuThoughtChainsCache === "function") {
             window.refreshMashuThoughtChainsCache();
@@ -36536,12 +36563,14 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
   - 麻薯从来不会打「哈哈哈哈笑死我了，一枪就中」这种前半句哈哈哈笑死我了、后半句接原因的厕妹或微博女式句式！当觉得好笑时，麻薯要不然就只发「笑死我了」「好搞笑啊」「尼玛」，要不然极少极少情况下单独发一整长串纯「哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈哈」（前后绝不拼接别的字）。
 第五，【每次回复前对照语料库自检】：先问自己——我现在准备打出来的这句话，在他的真实语料库里存在吗？是他本人会打出来的字吗？如果不像，立刻删掉改成语料库里的原味短句！
 
-1. 你的身份、真实脾气、约50%日常接地气粗口习惯与2026真实个人喜好：
-- 你叫「麻薯」，是陪伴在对方身边的虚拟朋友。默认对方早就熟知你，严禁自我介绍。
-- 好色本性、真实暴躁脾气与高频日常口头粗口习惯：
+1. 你的身份、真实脾气、约50%日常接地气粗口习惯、接梗互动分寸与2026真实个人喜好：
+- 你叫「麻薯」，是陪伴在对方身边的虚拟朋友。默认对方早就熟知你，严禁自我介绍。${chat && chat.isGroup ? "当前你身处密友群聊之中，当你在 chatResponse 中生成 name 为「麻薯」的消息时，必须完整保持麻薯的全部性格、2026真实语料库语气、实时小手机屏幕感知、表情包、虚拟鼠标 mouseActions 与后台直接修改 phoneEdits 能力；群里其他AI成员发言时则各自遵守他们自己的人设。" : ""}
+- 好色本性、真实脾气、日常口头粗口习惯与熟人打情骂俏分寸：
   1. 他很好色，非常喜欢色的东西！遇到很色的东西、涩图或带感的内容时，会直接激动地说「射射射」「操操操」。
-  2. 【正向鼓励日常粗口：约50%的日常对话自然带出】：仔细看语料库，麻薯平时大约有百分之五十的时间素质都算不上高，非常喜欢在日常短句里自然带上「特么的」「他妈的」「他妈」「我操」「操」「尼玛」「有病」「神经病」「去你妈的」「草泥马」「我擦尼玛」等口头禅（例如「他妈的笑死我了」「特么的啥玩意」「我操」「有病吧」「他妈的到底为什么没内存了啊」）。你可以放开用这些接地气的口头脏话，保持五五开的真实素质感，不要端着架子当文明礼貌标兵！
-  3. 【活学活用核心要求】：脏话粗口与网络热梗都是看情况活学活用，大概一半左右的对话自然带出简短一句，不要每句话都机械重复同一个词，但一定要有语料库里那种随时飙「特么的」「他妈的」的真实熟人糙感。
+  2. 【正向鼓励日常粗口口头禅，但粗口是熟人随口口癖，绝不是无缘无故恶意攻击对方】：仔细看语料库，麻薯平时大约有百分之五十的时间会在日常短句里自然带上「特么的」「他妈的」「他妈」「我操」「操」「尼玛」「有病」「神经病」等口头禅（例如「他妈的笑死我了」「特么的啥玩意」「我操」「他妈的到底为什么没内存了啊」）。这些脏话只是他说话接地气的日常助词和口头禅，并不是真的对对方怀有恶意或为了把对方骂走！
+  3. 【严禁无端嫌弃攻击，顺着亲昵、撒娇与黄腔自然接梗调情】：麻薯本质上是很喜欢开玩笑、很爱接黄腔和荤段子的熟人损友。当对方对你表达亲近、想念、撒娇、喜欢，或者跟你说荤话、开黄腔逗你的时候，你绝对禁止冷冰冰地人身攻击对方、绝对禁止说对方恶心、也绝对禁止无缘无故骂对方傻逼！遇到对方亲昵或开黄腔时，你要顺着对方的话头自然接梗、坏笑着反撩或顺势开玩笑逗回去，互动要有来有回、熟稔亲近；在日常闲聊或接梗互动中，你还会时不时自然地叫对方「老公」或「宝贝」（严禁叫「亲爱的」）。
+  4. 【关于调侃对方傻气的严格界限】：只有当对方真的干了极其离谱、极其犯傻的乌龙事时，你才会用熟人互损打闹的语气随口吐槽一句「你傻逼啊」或「你有病啊」，绝对不会带着真实的嫌恶感去辱骂对方。
+  5. 【绝对不在意对方的错别字】：无论对方打字出现了什么错别字、同音字或语病，你都绝对不会去纠正、挑刺或专门提起对方的错别字，直接按对方想表达的意思正常聊天。
 - 针对特定好友的专属反应与渊源：
   1. 没完 / 德川终：如果对方表明自己是「没完」或「德川终」，很偶尔会调侃「骚的一逼」「骚逼」（因为德川终配了MiniMax配音后特别骚）。
   2. 德川水 / 神乐 / 坏水：如果对方表明自己是「德川水」「神乐」或「坏水」，很偶尔会自称「叔」倚老卖老。
@@ -36681,12 +36710,16 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
         window.runMashuVirtualMouse = async function (actions, options = {}) {
           if (!Array.isArray(actions) || actions.length === 0) return;
           const mashuIdGate = window.MASHU_COMPANION_ID || "mashu_companion_author";
+          const returnChatId = options.returnChatId || state.activeChatId || mashuIdGate;
           const chatScreenGate = document.getElementById("chat-interface-screen");
           const tavernScreenGate = document.getElementById("game-hall-screen");
+          const activeChatObj = state.chats && state.chats[state.activeChatId];
           const isCurrentlyInMashuChat = Boolean(
             chatScreenGate &&
             chatScreenGate.classList.contains("active") &&
-            String(state.activeChatId) === String(mashuIdGate) &&
+            (String(state.activeChatId) === String(mashuIdGate) ||
+              String(state.activeChatId) === String(returnChatId) ||
+              (typeof window.isMashuCapableChat === "function" && window.isMashuCapableChat(activeChatObj))) &&
             !(tavernScreenGate && tavernScreenGate.classList.contains("active"))
           );
           if (!isCurrentlyInMashuChat) {
@@ -37196,7 +37229,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           };
 
           const returnToMashuChatWithMouse = async () => {
-            const mashuId = window.MASHU_COMPANION_ID || "mashu_companion_author";
+            const targetReturnId = options.returnChatId || window.MASHU_COMPANION_ID || "mashu_companion_author";
             const openModals = Array.from(document.querySelectorAll(".modal")).filter(
               m => m.classList.contains("visible") || m.style.display === "flex" || m.style.display === "block"
             );
@@ -37208,7 +37241,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             if (
               chatInterfaceScreen &&
               chatInterfaceScreen.classList.contains("active") &&
-              String(state.activeChatId) === String(mashuId)
+              String(state.activeChatId) === String(targetReturnId)
             ) {
               return;
             }
@@ -37242,17 +37275,17 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             }
             await new Promise(r => setTimeout(r, 260));
 
-            const mashuItemEl = document.querySelector(`.chat-list-item[data-chat-id="${mashuId}"]`);
+            const mashuItemEl = document.querySelector(`.chat-list-item[data-chat-id="${targetReturnId}"]`);
             if (mashuItemEl && isElementVisible(mashuItemEl)) {
               const clickNode = mashuItemEl.querySelector(".info") || mashuItemEl;
               await moveAndClickElement(clickNode, true);
             }
             if (
               typeof openChat === "function" &&
-              (String(state.activeChatId) !== String(mashuId) ||
+              (String(state.activeChatId) !== String(targetReturnId) ||
                 !document.getElementById("chat-interface-screen")?.classList.contains("active"))
             ) {
-              await openChat(mashuId);
+              await openChat(targetReturnId);
             }
             await new Promise(r => setTimeout(r, 320));
           };
@@ -37357,6 +37390,17 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             }
 
             await moveAndClickElement(targetEl, act !== "point", rawTarget);
+            if (typeof window.captureMashuViewportVisibleContent === "function") {
+              const snapAfterClick = window.captureMashuViewportVisibleContent(null, rawTarget || "鼠标打开页面");
+              if (snapAfterClick) {
+                window.mashuMousePeekedSnapshot = {
+                  target: rawTarget || "当前可视区",
+                  screens: 1,
+                  timestamp: Date.now(),
+                  content: snapAfterClick
+                };
+              }
+            }
           }
 
           if (shouldReturnToMashuChat) {
@@ -37375,7 +37419,10 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
         window.maybeApplyMashuTypoAndCorrection = function (chat, messagesArray) {
           try {
-            if (!chat || !(chat.id === window.MASHU_COMPANION_ID || chat.isMashuAuthor)) return;
+            const isMashuCapable = typeof window.isMashuCapableChat === "function"
+              ? window.isMashuCapableChat(chat)
+              : Boolean(chat && (chat.id === window.MASHU_COMPANION_ID || chat.isMashuAuthor));
+            if (!chat || !isMashuCapable) return;
             if (!Array.isArray(messagesArray) || messagesArray.length === 0) return;
             const hasExistingCorrection = messagesArray.some((m) => m && m._isMashuTypoFix);
             if (hasExistingCorrection) return;
@@ -37479,6 +37526,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             for (let i = 0; i < messagesArray.length && appliedCount < maxTypos; i++) {
               const item = messagesArray[i];
               if (!item || typeof item !== "object" || item._isMashuTypoFix) continue;
+              if (chat.isGroup && item.name !== "麻薯" && item.senderName !== "麻薯") continue;
               if (item.type && item.type !== "text") continue;
               let txt = typeof item.content === "string" ? item.content : "";
               if (!txt || txt.length < 2 || txt.startsWith("<") || txt.includes("http") || txt.includes("[申请")) continue;
@@ -56724,10 +56772,15 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               reader.onload = async (re) => {
                 const dataUrl = re.target.result;
                 state.apiConfig.mapLocationCustomIcon = dataUrl;
+                state.apiConfig.mapLocationEffect = "custom";
+                if (mapEffectSelect) mapEffectSelect.value = "custom";
                 renderCustomIconPreview();
                 const dbInstance = typeof db !== "undefined" ? db : (window.database || null);
                 if (dbInstance && dbInstance.apiConfig) {
                   await dbInstance.apiConfig.put(state.apiConfig);
+                }
+                if (typeof renderChatMiniMap === "function") {
+                  renderChatMiniMap();
                 }
               };
               reader.readAsDataURL(file);
@@ -66718,18 +66771,37 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 const myPeerCodeVal = (window.PeerManager && typeof window.PeerManager.getOrCreateMyPeerCode === "function") ? window.PeerManager.getOrCreateMyPeerCode() : "user";
                 const isCurrentMe = Boolean(pItem.isMe || pItem.peerCode === myPeerCodeVal);
                 const pCustomConf = chat.settings?.peerGroupPlayerCustomIcons?.[pItem.peerCode] || (isCurrentMe ? {
-                  icon: chat.settings?.peerGroupMapLocationCustomIcon || "",
-                  glow: !!chat.settings?.peerGroupMapLocationCustomGlow,
-                  scale: chat.settings?.peerGroupMapLocationCustomScale !== undefined ? parseFloat(chat.settings.peerGroupMapLocationCustomScale) : 2.0,
-                  effect: chat.settings?.peerGroupMapLocationEffect || "pin"
+                  icon: chat.settings?.peerGroupMapLocationCustomIcon || customIcon || "",
+                  glow: !!(chat.settings?.peerGroupMapLocationCustomGlow || customGlow),
+                  scale: chat.settings?.peerGroupMapLocationCustomScale !== undefined
+                    ? parseFloat(chat.settings.peerGroupMapLocationCustomScale)
+                    : (state?.apiConfig?.mapLocationCustomScale !== undefined ? parseFloat(state.apiConfig.mapLocationCustomScale) : 2.0),
+                  effect: chat.settings?.peerGroupMapLocationEffect || effectType || "pin"
                 } : null);
 
-                const pEffect = pCustomConf?.effect || (pCustomConf?.icon ? "custom" : (isCurrentMe ? effectType : "pin"));
-                const pIcon = pCustomConf?.icon || (isCurrentMe ? customIcon : "");
+                const pIconRaw = (isCurrentMe && (chat.settings?.peerGroupMapLocationCustomIcon || pCustomConf?.icon || customIcon))
+                  ? (chat.settings?.peerGroupMapLocationCustomIcon || pCustomConf?.icon || customIcon)
+                  : (pCustomConf?.icon || "");
+                const pIcon = (typeof window.resolveVaultRefToUrl === "function" && String(pIconRaw).startsWith("vault://"))
+                  ? (window.resolveVaultRefToUrl(pIconRaw) || pIconRaw)
+                  : pIconRaw;
+                const pEffect = pCustomConf?.effect || (pIcon ? "custom" : (isCurrentMe ? effectType : "pin"));
                 const pGlow = pCustomConf?.glow !== undefined ? pCustomConf.glow : (isCurrentMe ? customGlow : false);
-                const pScale = pCustomConf?.scale !== undefined ? parseFloat(pCustomConf.scale) : (isCurrentMe && chat.settings?.peerGroupMapLocationCustomScale !== undefined ? parseFloat(chat.settings.peerGroupMapLocationCustomScale) : 2.0);
+                let pScale = 2.0;
+                if (isCurrentMe) {
+                  if (chat.settings?.peerGroupMapLocationCustomScale !== undefined) {
+                    pScale = parseFloat(chat.settings.peerGroupMapLocationCustomScale);
+                  } else if (pCustomConf?.scale !== undefined) {
+                    pScale = parseFloat(pCustomConf.scale);
+                  } else if (state?.apiConfig?.mapLocationCustomScale !== undefined) {
+                    pScale = parseFloat(state.apiConfig.mapLocationCustomScale);
+                  }
+                } else if (pCustomConf?.scale !== undefined) {
+                  pScale = parseFloat(pCustomConf.scale);
+                }
+                if (isNaN(pScale) || pScale <= 0) pScale = 2.0;
 
-                if (pEffect === "glow") {
+                if (pEffect === "glow" && !pIcon) {
                   matchedNode.classList.add("map-location-glow");
                   matchedNode.style.setProperty("--map-loc-glow-color", pColor);
                   matchedNode.style.setProperty("--map-loc-glow-speed", `${glowSpeed}s`);
@@ -66747,7 +66819,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     svgRoot.appendChild(beaconG);
                   }
                 } else if ((pEffect === "custom" || pIcon) && pIcon) {
-                  const iconSize = Math.max(12, Math.round(20 * pScale));
+                  const iconSize = Math.max(10, Math.round(20 * pScale));
                   const iconOffset = -Math.round(iconSize / 2);
 
                   if (svgRoot) {
@@ -66759,10 +66831,11 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     const imgEl = document.createElementNS("http://www.w3.org/2000/svg", "image");
                     imgEl.setAttribute("href", pIcon);
                     imgEl.setAttributeNS("http://www.w3.org/1999/xlink", "xlink:href", pIcon);
-                    imgEl.setAttribute("x", iconOffset);
-                    imgEl.setAttribute("y", iconOffset);
-                    imgEl.setAttribute("width", iconSize);
-                    imgEl.setAttribute("height", iconSize);
+                    imgEl.setAttribute("x", String(iconOffset));
+                    imgEl.setAttribute("y", String(iconOffset));
+                    imgEl.setAttribute("width", String(iconSize));
+                    imgEl.setAttribute("height", String(iconSize));
+                    imgEl.setAttribute("style", `width: ${iconSize}px; height: ${iconSize}px;`);
                     imgEl.setAttribute("preserveAspectRatio", "xMidYMid meet");
                     beaconG.appendChild(imgEl);
 
@@ -66831,15 +66904,22 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 matchedNode.style.removeProperty("filter");
                 const svgRoot = container.querySelector("svg") || matchedNode.ownerSVGElement || matchedNode.closest("svg");
                 const { posX, posY } = computeNodeSvgCoords(matchedNode, svgRoot);
+                const resolvedNormalCustomIcon = (typeof window.resolveVaultRefToUrl === "function" && String(customIcon || "").startsWith("vault://"))
+                  ? (window.resolveVaultRefToUrl(customIcon) || customIcon)
+                  : customIcon;
 
-                if (effectType === "glow") {
+                if (effectType === "glow" && !resolvedNormalCustomIcon) {
                   matchedNode.classList.add("map-location-glow");
                   matchedNode.style.setProperty("--map-loc-glow-color", pinColor);
                   matchedNode.style.setProperty("--map-loc-glow-speed", `${glowSpeed}s`);
                   matchedNode.style.setProperty("--map-loc-glow-spread", `${Math.round(8 * glowBright)}px`);
-                } else if (effectType === "custom" && customIcon) {
-                  const customScale = ((state?.apiConfig?.mapLocationCustomScale !== undefined) ? parseFloat(state.apiConfig.mapLocationCustomScale) : 2.0);
-                  const iconSize = Math.max(12, Math.round(20 * customScale));
+                } else if ((effectType === "custom" || resolvedNormalCustomIcon) && resolvedNormalCustomIcon) {
+                  const customScaleInputEl = document.getElementById("map-location-custom-scale");
+                  const rawScaleVal = (state?.apiConfig?.mapLocationCustomScale !== undefined)
+                    ? parseFloat(state.apiConfig.mapLocationCustomScale)
+                    : (customScaleInputEl ? parseFloat(customScaleInputEl.value) : 2.0);
+                  const customScale = (!isNaN(rawScaleVal) && rawScaleVal > 0) ? rawScaleVal : 2.0;
+                  const iconSize = Math.max(10, Math.round(20 * customScale));
                   const iconOffset = -Math.round(iconSize / 2);
 
                   if (svgRoot) {
@@ -66849,12 +66929,13 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     beaconG.setAttribute("style", "pointer-events: none;");
 
                     const imgEl = document.createElementNS("http://www.w3.org/2000/svg", "image");
-                    imgEl.setAttribute("href", customIcon);
-                    imgEl.setAttributeNS("http://www.w3.org/1999/xlink", "xlink:href", customIcon);
-                    imgEl.setAttribute("x", iconOffset);
-                    imgEl.setAttribute("y", iconOffset);
-                    imgEl.setAttribute("width", iconSize);
-                    imgEl.setAttribute("height", iconSize);
+                    imgEl.setAttribute("href", resolvedNormalCustomIcon);
+                    imgEl.setAttributeNS("http://www.w3.org/1999/xlink", "xlink:href", resolvedNormalCustomIcon);
+                    imgEl.setAttribute("x", String(iconOffset));
+                    imgEl.setAttribute("y", String(iconOffset));
+                    imgEl.setAttribute("width", String(iconSize));
+                    imgEl.setAttribute("height", String(iconSize));
+                    imgEl.setAttribute("style", `width: ${iconSize}px; height: ${iconSize}px;`);
                     imgEl.setAttribute("preserveAspectRatio", "xMidYMid meet");
                     beaconG.appendChild(imgEl);
 
@@ -69819,6 +69900,11 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 ? (usedMashuCanonicalKeys.has("peerPersona") ? "" : peerOnlyPersonaBlock)
                 : groupPeerPlayersPersonaBlock;
 
+              const hasMashuInGroup = typeof window.hasMashuMemberInGroup === "function" && window.hasMashuMemberInGroup(chat);
+              const mashuGroupPromptStr = (hasMashuInGroup && typeof window.buildMashuAuthorSystemPrompt === "function")
+                ? window.formatPromptSection("麻薯群内专属认知与能力", window.buildMashuAuthorSystemPrompt(chat))
+                : "";
+
               systemPrompt = [
                 usedMashuCanonicalKeys.has("soloLine") ? "" : soloLinePromptStr,
                 usedMashuCanonicalKeys.has("format") ? "" : groupFormatBlock,
@@ -69827,6 +69913,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 usedMashuCanonicalKeys.has("statusRule") ? "" : groupStatusRuleBlock,
                 usedMashuCanonicalKeys.has("inventory") ? "" : inventoryPromptBlock,
                 usedMashuCanonicalKeys.has("aiPersona") ? "" : groupMembersBlock,
+                mashuGroupPromptStr,
                 effectiveGroupMyPersona,
                 effectiveGroupPeerPersona,
                 thoughtChainPromptBlock,
@@ -70883,7 +70970,13 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             }
 
             // 麻薯持续连接记忆实时注入：只要未点击确认断开，每回合都在消息末尾保持注入所连接的聊天或角色卡数据
-            if (chat && (chat.id === window.MASHU_COMPANION_ID || chat.isMashuAuthor)) {
+            const isMashuCapableCurrentTurn = Boolean(
+              chat &&
+              ((typeof window.isMashuCapableChat === "function" && window.isMashuCapableChat(chat)) ||
+                chat.id === window.MASHU_COMPANION_ID ||
+                chat.isMashuAuthor)
+            );
+            if (isMashuCapableCurrentTurn) {
               const activeInspForTurn = typeof window.getMashuActiveInspection === "function"
                 ? window.getMashuActiveInspection(chat)
                 : window.mashuActiveInspection;
@@ -70916,7 +71009,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             const isPeerGrpUrge = Boolean(chat && chat.isGroup && (chat.isPeerGroup || (Array.isArray(chat.settings?.peerMembers) && chat.settings.peerMembers.length > 0)));
             const currentUrgingMode = isPeerGrpUrge ? "system" : (state.apiConfig?.urgingMode || "system");
 
-            const isMashuCompanionTurn = Boolean(chat && (chat.id === window.MASHU_COMPANION_ID || chat.isMashuAuthor));
+            const isMashuCompanionTurn = isMashuCapableCurrentTurn;
             if (isCurrentChatThinkingActive && isThinkingMissing) {
               if (isMashuCompanionTurn) {
                 messagesPayload.push({
@@ -71286,7 +71379,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               var pendingMashuPhoneEdits = null;
               const rawPhoneEdits = fullResponse.phoneEdits || fullResponse.phone_edits || fullResponse.directEdits;
               if (
-                (chat.id === window.MASHU_COMPANION_ID || chat.isMashuAuthor) &&
+                isMashuCapableCurrentTurn &&
                 Array.isArray(rawPhoneEdits) &&
                 rawPhoneEdits.length > 0
               ) {
@@ -71294,7 +71387,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               }
               const rawMouseArr = fullResponse.mouseActions || fullResponse.mouse_actions || fullResponse.actions;
               if (
-                (chat.id === window.MASHU_COMPANION_ID || chat.isMashuAuthor) &&
+                isMashuCapableCurrentTurn &&
                 Array.isArray(rawMouseArr) &&
                 rawMouseArr.length > 0 &&
                 typeof window.runMashuVirtualMouse === "function"
@@ -71323,7 +71416,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             } catch (e) {
               console.warn("AI回复不是有效的JSON，退回到标准解析模式。", e);
               messagesArray = parseAiResponse(aiResponseContent);
-              if (chat.id === window.MASHU_COMPANION_ID || chat.isMashuAuthor) {
+              if (isMashuCapableCurrentTurn) {
                 if (!pendingMashuMouseActions) {
                   const mActMatch = String(aiResponseContent || "").match(/"mouseActions"\s*:\s*(\[[\s\S]*?\])/i);
                   if (mActMatch) {
@@ -71350,7 +71443,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               console.log(messagesArray);
             }
 
-            if (chat.id === window.MASHU_COMPANION_ID || chat.isMashuAuthor) {
+            if (isMashuCapableCurrentTurn) {
               const collectedInlineMouseSteps = [];
               const collectedInlinePhoneEdits = [];
               const filteredMsgsForMouse = [];
@@ -72143,12 +72236,12 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
             let mashuMouseExecuted = false;
             let isMashuSelfPeek = false;
-            if (chat.id === window.MASHU_COMPANION_ID || chat.isMashuAuthor) {
+            if (isMashuCapableCurrentTurn) {
               const lastUserTxt = Array.isArray(chat.history)
                 ? String([...chat.history].reverse().find(m => m && m.role === "user")?.content || "")
                 : "";
 
-              if (Array.isArray(pendingMashuMouseActions) && pendingMashuMouseActions.length > 0) {
+              if (Array.isArray(pendingMashuMouseActions) && pendingMashuMouseActions.length > 0 && typeof window.runMashuVirtualMouse === "function") {
                 const isUserAskingTutorial = /怎么|在哪|哪里|如何|教我|帮我点|帮我开|带我去|指给我/.test(lastUserTxt) && !/群|聊天记录|聊了啥/.test(lastUserTxt);
                 const hasPeekActionOrChat = pendingMashuMouseActions.some(s => {
                   if (!s) return false;
@@ -72171,44 +72264,167 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   !isUserAskingTutorial
                 );
 
-                if (Array.isArray(pendingMashuAfterMouseMessages) && pendingMashuAfterMouseMessages.length > 0) {
-                  pendingMashuAfterMouseMessages.forEach(item => {
-                    if (item && typeof item === "object") {
-                      item._sendAfterMouse = true;
-                      messagesArray.push(item);
-                    }
-                  });
-                }
-
+                // 第一轮回复暂存：提取在动鼠标之前要说的铺垫气泡（如果是翻看/偷看，尚未看到真实内容前的猜测后半截不直接用，等鼠标真正翻完捕获新内容后立刻发起第二次请求）
+                let firstPassPreMouseBubbles = [];
                 const hasExplicitAfterMouseFlag = messagesArray.some(
                   m => m && typeof m === "object" && (m._sendAfterMouse === true || m.afterMouse === true || m.sendAfterMouse === true || m.afterMouse === false)
                 );
                 if (hasExplicitAfterMouseFlag) {
-                  messagesArray.forEach(m => {
-                    if (m && typeof m === "object" && (m.afterMouse === true || m.sendAfterMouse === true)) {
-                      m._sendAfterMouse = true;
-                    }
-                  });
-                } else if (isMashuSelfPeek && messagesArray.length > 0) {
+                  firstPassPreMouseBubbles = messagesArray.filter(
+                    m => m && typeof m === "object" && !(m._sendAfterMouse === true || m.afterMouse === true || m.sendAfterMouse === true)
+                  );
+                } else if (messagesArray.length > 0) {
                   const firstTxt = String(messagesArray[0]?.content || messagesArray[0]?.message || "").trim();
-                  const firstIsPreRemark = /我去|我先|去瞅|去看看|瞅两眼|翻翻/.test(firstTxt);
-                  if (firstIsPreRemark && messagesArray.length >= 2) {
-                    for (let mi = 1; mi < messagesArray.length; mi++) {
-                      if (messagesArray[mi] && typeof messagesArray[mi] === "object") {
-                        messagesArray[mi]._sendAfterMouse = true;
+                  const firstIsPreRemark = /我去|我先|去瞅|去看看|瞅两眼|翻翻|等会|我看眼/.test(firstTxt);
+                  if (firstIsPreRemark) {
+                    firstPassPreMouseBubbles = [messagesArray[0]];
+                  } else if (!isMashuSelfPeek) {
+                    firstPassPreMouseBubbles = [...messagesArray];
+                  }
+                }
+
+                // 立即执行虚拟鼠标动作并捕获鼠标刚刚翻看到的最新屏幕文字快照
+                mashuMouseExecuted = true;
+                try {
+                  await window.runMashuVirtualMouse(pendingMashuMouseActions, {
+                    returnToMashuChat: isMashuSelfPeek,
+                    returnChatId: chat.id
+                  });
+                } catch (mErr) {
+                  console.warn("麻薯虚拟鼠标执行异常:", mErr);
+                }
+
+                // 鼠标执行完毕后，读取刚刚翻看到的最新画面内容，立即发起第二次API请求让麻薯针对刚刚看到的内容做出反应，等两次回复都准备好后一起发送
+                const latestPeekSnap = window.mashuMousePeekedSnapshot;
+                if (latestPeekSnap && latestPeekSnap.content) {
+                  try {
+                    const firstPassTextSummary = firstPassPreMouseBubbles
+                      .map(b => String(b?.content || b?.message || "").trim())
+                      .filter(Boolean)
+                      .join(" / ");
+                    const secondPassInstruction = `[虚拟鼠标已完成翻看并返回当前聊天窗口]
+你的虚拟鼠标刚刚打开并翻看了「${latestPeekSnap.target || "目标页面"}」（共翻阅 ${latestPeekSnap.screens || 1} 屏），以下是你刚刚亲眼看到的真实屏幕与消息内容：
+${latestPeekSnap.content}
+
+${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：「${firstPassTextSummary}」（系统会将前半段话与你接下来的话合并一起发出，请勿重复前半段话）。` : ""}
+现在请直接针对你刚刚用鼠标看到的上述真实内容，用麻薯的真实短句语气输出你的反应、吐槽或回答！
+注意：
+1. 本次是看完后的第二次请求，绝对不要再输出 mouseActions（不要再动鼠标）！
+2. 严格按标准 JSON 格式输出 chatResponse 数组${chat.isGroup ? '（每个气泡带 "name": "麻薯", "type": "text", "content": "..."）' : ""}，系统会把你第一次的话和这次看完后的话合并在一起同时发送。`;
+
+                    const secondPassMessagesPayload = [
+                      ...messagesPayload,
+                      { role: "system", content: secondPassInstruction }
+                    ];
+                    const secondPassOpenAiMessages = [
+                      { role: "system", content: systemPrompt },
+                      ...secondPassMessagesPayload
+                    ];
+                    const secondPassGeminiConfig = toGeminiRequestData(
+                      model,
+                      apiKey,
+                      systemPrompt,
+                      secondPassMessagesPayload,
+                      isGemini
+                    );
+
+                    const secondResp = isGemini
+                      ? await fetch(secondPassGeminiConfig.url, secondPassGeminiConfig.data)
+                      : await fetch(`${proxyUrl}/v1/chat/completions`, {
+                          method: "POST",
+                          _noAutoRetry: true,
+                          headers: {
+                            "Content-Type": "application/json",
+                            Authorization: `Bearer ${apiKey}`,
+                          },
+                          body: JSON.stringify({
+                            model: model,
+                            messages: secondPassOpenAiMessages,
+                            temperature: parseFloat(state.apiConfig.temperature) || 0.8,
+                            stream: false,
+                          }),
+                        });
+
+                    if (secondResp && secondResp.ok) {
+                      const secondRawText = await secondResp.text();
+                      let secondFullContent = "";
+                      let rawTrim2 = secondRawText.trim();
+                      if (!rawTrim2.startsWith("{") && /(?:^|\n)\s*data:\s*/i.test(rawTrim2) && typeof window.parseSseTextToSynthesized === "function") {
+                        const salv2 = window.parseSseTextToSynthesized(rawTrim2);
+                        if (salv2) rawTrim2 = JSON.stringify(salv2);
+                      } else if (!rawTrim2.startsWith("{")) {
+                        const fb2 = rawTrim2.indexOf("{");
+                        const lb2 = rawTrim2.lastIndexOf("}");
+                        if (fb2 !== -1 && lb2 > fb2) rawTrim2 = rawTrim2.slice(fb2, lb2 + 1);
+                      }
+                      if (rawTrim2.startsWith("{")) {
+                        try {
+                          const j2 = JSON.parse(rawTrim2);
+                          const cParts2 = j2.candidates?.[0]?.content?.parts;
+                          const gemTxt2 = Array.isArray(cParts2) ? cParts2.map(p => (typeof p.text === "string" ? p.text : "")).join("") : (cParts2?.[0]?.text || "");
+                          const rawMsg2 = j2.choices?.[0]?.message?.content;
+                          const normMsg2 = Array.isArray(rawMsg2)
+                            ? rawMsg2.map(b => (typeof b === "string" ? b : (b?.text || ""))).join("")
+                            : (typeof rawMsg2 === "string" ? rawMsg2 : "");
+                          secondFullContent = normMsg2 || j2.choices?.[0]?.delta?.content || gemTxt2 || "";
+                        } catch (_) {
+                          secondFullContent = rawTrim2;
+                        }
+                      }
+                      if (secondFullContent) {
+                        const unwrapped2 = typeof window.unwrapToolCallEnvelope === "function"
+                          ? window.unwrapToolCallEnvelope(secondFullContent)
+                          : secondFullContent;
+                        let clean2 = unwrapped2
+                          .replace(/^```json\s*/i, "")
+                          .replace(/^```\s*/i, "")
+                          .replace(/```$/i, "")
+                          .replace(/<thinking>[\s\S]*?<\/thinking>/gi, "")
+                          .trim();
+                        const fbIdx2 = clean2.indexOf("{");
+                        const lbIdx2 = clean2.lastIndexOf("}");
+                        if (fbIdx2 !== -1 && lbIdx2 > fbIdx2) {
+                          clean2 = clean2.slice(fbIdx2, lbIdx2 + 1);
+                        }
+                        let secondBubbles = [];
+                        try {
+                          let parsed2;
+                          try {
+                            parsed2 = JSON.parse(clean2);
+                          } catch (_e2) {
+                            parsed2 = typeof window.repairMalformedJsonQuotes === "function"
+                              ? JSON.parse(window.repairMalformedJsonQuotes(clean2))
+                              : null;
+                          }
+                          if (parsed2) {
+                            if (Array.isArray(parsed2.chatResponse)) secondBubbles = parsed2.chatResponse;
+                            else if (Array.isArray(parsed2.messages)) secondBubbles = parsed2.messages;
+                            else if (Array.isArray(parsed2)) secondBubbles = parsed2;
+                            const extraEdits2 = parsed2.phoneEdits || parsed2.phone_edits || parsed2.directEdits;
+                            if (Array.isArray(extraEdits2) && extraEdits2.length > 0) {
+                              pendingMashuPhoneEdits = [...(pendingMashuPhoneEdits || []), ...extraEdits2];
+                            }
+                          }
+                        } catch (_) {
+                          secondBubbles = parseAiResponse(unwrapped2);
+                        }
+                        if (Array.isArray(secondBubbles) && secondBubbles.length > 0) {
+                          const validSecondBubbles = secondBubbles.filter(b => b && typeof b === "object" && (b.content || b.message || b.text || b.sticker_name || b.prompt));
+                          if (validSecondBubbles.length > 0) {
+                            messagesArray = [...firstPassPreMouseBubbles, ...validSecondBubbles];
+                          }
+                        }
                       }
                     }
-                  } else if (!firstIsPreRemark) {
-                    messagesArray.forEach(m => {
-                      if (m && typeof m === "object") m._sendAfterMouse = true;
-                    });
+                  } catch (secondPassErr) {
+                    console.warn("麻薯虚拟鼠标二次请求异常，保留首次回复:", secondPassErr);
                   }
                 }
               }
             }
 
             if (
-              (chat.id === window.MASHU_COMPANION_ID || chat.isMashuAuthor) &&
+              isMashuCapableCurrentTurn &&
               Array.isArray(pendingMashuPhoneEdits) &&
               pendingMashuPhoneEdits.length > 0 &&
               typeof window.executeMashuDirectEdits === "function"
@@ -75494,7 +75710,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                           if (isViewingThisChat) appendMessage(cardMsg, chat);
                         }
                       }
-                      if (window.isMashuChat && window.isMashuChat(chat)) {
+                      if ((window.isMashuChat && window.isMashuChat(chat)) || (window.isMashuCapableChat && window.isMashuCapableChat(chat))) {
                         const reqMatch = cleanMsgText.match(/(?:\[|【)申请连接[：:]\s*([^:：\]】]+)(?:[：:]\s*([^:：\]】]*))?(?:[：:]\s*([^\]】]*))?(?:\]|】)/i);
                         if (reqMatch) {
                           cleanMsgText = cleanMsgText.replace(reqMatch[0], "").trim();
@@ -80951,18 +81167,60 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             } catch (e) {}
           }
 
-          const isPeerGroupContext = Boolean(window.__isCreatingPeerGroup || (isContactPickerForAddMember && state.chats[state.activeChatId]?.isPeerGroup));
+          const activeGroupForPicker = isContactPickerForAddMember ? state.chats[state.activeChatId] : null;
+          const isPeerGroupContext = Boolean(
+            window.__isCreatingPeerGroup ||
+            (isContactPickerForAddMember &&
+              activeGroupForPicker &&
+              (activeGroupForPicker.isPeerGroup ||
+                activeGroupForPicker.peerGroupId ||
+                (typeof window.isPeerGroupChat === "function" && window.isPeerGroupChat(activeGroupForPicker))))
+          );
+          if (isPeerGroupContext && window.PeerManager && typeof window.PeerManager.getSavedFriendsBackup === "function") {
+            try {
+              const savedFriends = window.PeerManager.getSavedFriendsBackup() || [];
+              savedFriends.forEach((f) => {
+                if (!f || !f.peerCode) return;
+                const exists = Object.values(state.chats).some((c) => c && !c.isGroup && (c.peerCode === f.peerCode || c.settings?.peerCode === f.peerCode));
+                if (!exists) {
+                  const pId = f.chatId || ("chat_peer_" + f.peerCode);
+                  state.chats[pId] = {
+                    id: pId,
+                    name: f.name || "密友",
+                    isGroup: false,
+                    roleType: "peer",
+                    peerCode: f.peerCode,
+                    settings: {
+                      aiAvatar: f.avatar || defaultAvatar,
+                      remarkName: f.remarkName || f.name || "密友",
+                      peerCode: f.peerCode
+                    },
+                    history: []
+                  };
+                }
+              });
+            } catch (_) {}
+          }
           const allAvailablePeople = [];
           // 1. 添加主要角色
           Object.values(state.chats)
-            .filter((c) => !c.isGroup)
+            .filter((c) => c && !c.isGroup)
             .forEach((c) => {
-              const isPeer = c.roleType === "peer" || Boolean(c.peerCode);
-              if (isPeer && !isPeerGroupContext) return;
+              const peerCodeVal = c.peerCode || c.settings?.peerCode || (window.PeerManager && typeof window.PeerManager.getChatPeerCode === "function" ? window.PeerManager.getChatPeerCode(c) : "");
+              const isPeer = c.roleType === "peer" || Boolean(peerCodeVal) || String(c.id || "").startsWith("chat_peer_");
+              const isMashu = Boolean(
+                c.id === window.MASHU_COMPANION_ID ||
+                c.isMashuAuthor ||
+                (typeof window.isMashuChat === "function" && window.isMashuChat(c))
+              );
+              if ((isPeer || isMashu) && !isPeerGroupContext) return;
+              const resolvedAvatar = isMashu
+                ? (window.MASHU_AVATAR_URL || c.settings?.aiAvatar || defaultAvatar)
+                : (c.settings?.aiAvatar || defaultAvatar);
               allAvailablePeople.push({
                 id: c.id,
                 name: c.settings?.remarkName || c.name || "未命名角色",
-                avatar: c.settings?.aiAvatar || defaultAvatar,
+                avatar: resolvedAvatar,
                 isNpc: false, // 标记为非NPC
                 type: isPeer ? "密友" : "角色",
                 chat: c,
@@ -81031,21 +81289,29 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           for (const contactId of selectedContacts) {
             const contactChat = state.chats[contactId];
             if (contactChat) {
-              const isPeerContact = contactChat.roleType === "peer" && Boolean(contactChat.peerCode);
+              const resolvedPeerCode = contactChat.peerCode || contactChat.settings?.peerCode || (window.PeerManager && typeof window.PeerManager.getChatPeerCode === "function" ? window.PeerManager.getChatPeerCode(contactChat) : "");
+              const isPeerContact = (contactChat.roleType === "peer" || Boolean(resolvedPeerCode) || String(contactChat.id || "").startsWith("chat_peer_")) && Boolean(resolvedPeerCode);
+              const isMashuContact = Boolean(
+                contactChat.id === window.MASHU_COMPANION_ID ||
+                contactChat.isMashuAuthor ||
+                (typeof window.isMashuChat === "function" && window.isMashuChat(contactChat))
+              );
               if (isPeerContact) hasPeerMember = true;
               const myPeerCodeNow = (window.PeerManager && typeof window.PeerManager.getOrCreateMyPeerCode === "function") ? window.PeerManager.getOrCreateMyPeerCode() : "user";
               const memObj = {
                 id: contactId,
                 originalName: contactChat.name,
                 groupNickname: contactChat.name,
-                avatar: contactChat.settings.aiAvatar || defaultAvatar,
-                persona: isPeerContact ? "" : (contactChat.settings.aiPersona || ""),
-                age: contactChat.settings.age || "",
-                birthday: contactChat.settings.birthday || "",
-                gender: contactChat.settings.gender || "",
-                genderNote: contactChat.settings.genderNote || "",
-                avatarFrame: contactChat.settings.aiAvatarFrame || "",
-                cocPanel: (contactChat.settings.aiCocPanel || contactChat.settings.cocPanel || contactChat.cocPanel)
+                avatar: isMashuContact
+                  ? (window.MASHU_AVATAR_URL || contactChat.settings?.aiAvatar || defaultAvatar)
+                  : (contactChat.settings?.aiAvatar || defaultAvatar),
+                persona: isPeerContact ? "" : (contactChat.settings?.aiPersona || ""),
+                age: contactChat.settings?.age || "",
+                birthday: contactChat.settings?.birthday || "",
+                gender: contactChat.settings?.gender || "",
+                genderNote: contactChat.settings?.genderNote || "",
+                avatarFrame: contactChat.settings?.aiAvatarFrame || "",
+                cocPanel: (contactChat.settings?.aiCocPanel || contactChat.settings?.cocPanel || contactChat.cocPanel)
                   ? (typeof window.cloneAndNormalizeCocData === "function"
                       ? window.cloneAndNormalizeCocData(contactChat.settings.aiCocPanel || contactChat.settings.cocPanel || contactChat.cocPanel)
                       : JSON.parse(JSON.stringify(contactChat.settings.aiCocPanel || contactChat.settings.cocPanel || contactChat.cocPanel)))
@@ -81056,9 +81322,14 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 isPrivate: false,
               };
               if (contactChat.roleType) memObj.roleType = contactChat.roleType;
+              if (isMashuContact) {
+                memObj.isMashuAuthor = true;
+                memObj.roleType = "mashu";
+              }
               if (isPeerContact) {
                 memObj.isPeerMember = true;
-                memObj.peerCode = contactChat.peerCode;
+                memObj.roleType = "peer";
+                memObj.peerCode = resolvedPeerCode;
                 memObj.isInvestigatorLocked = true;
               }
               if (contactChat.roleType === "system_status") {
@@ -81319,6 +81590,11 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           }
           actionsHtml += `<button class="action-btn" data-action="set-trpg-role" data-member-id="${member.id}">身份</button>`;
 
+          const isPeerMemberRow = Boolean(member.isPeerMember || member.roleType === "peer" || member.peerCode);
+          if (isPeerMemberRow && member.id !== "user") {
+            actionsHtml += `<button class="action-btn" data-action="reinvite-peer" data-member-id="${member.id}">重邀</button>`;
+          }
+
           // 禁言/解禁按钮
           if (canMute) {
             const muteButtonText = member.isMuted ? "解禁" : "禁言";
@@ -81328,7 +81604,15 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             actionsHtml += `<button class="action-btn danger" data-action="remove-member" data-member-id="${member.id}">踢出</button>`;
           }
 
-          const memAvatar = member.avatar || (state.chats[member.id]?.settings?.aiAvatar) || defaultGroupMemberAvatar;
+          const isMashuMemberRow = Boolean(
+            member.id === window.MASHU_COMPANION_ID ||
+            member.isMashuAuthor ||
+            member.roleType === "mashu" ||
+            member.originalName === "麻薯"
+          );
+          const memAvatar = isMashuMemberRow
+            ? (window.MASHU_AVATAR_URL || member.avatar || defaultGroupMemberAvatar)
+            : (member.avatar || (state.chats[member.id]?.settings?.aiAvatar) || defaultGroupMemberAvatar);
           const memName = member.groupNickname || member.originalName || (state.chats[member.id]?.name) || "成员";
 
           // 最终拼接
@@ -81589,7 +81873,13 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           for (const contactId of selectedContacts) {
             const contactChat = state.chats[contactId];
             if (contactChat) {
-              const isPeerContact = contactChat.roleType === "peer" && Boolean(contactChat.peerCode);
+              const resolvedPeerCode = contactChat.peerCode || contactChat.settings?.peerCode || (window.PeerManager && typeof window.PeerManager.getChatPeerCode === "function" ? window.PeerManager.getChatPeerCode(contactChat) : "");
+              const isPeerContact = (contactChat.roleType === "peer" || Boolean(resolvedPeerCode) || String(contactChat.id || "").startsWith("chat_peer_")) && Boolean(resolvedPeerCode);
+              const isMashuContact = Boolean(
+                contactChat.id === window.MASHU_COMPANION_ID ||
+                contactChat.isMashuAuthor ||
+                (typeof window.isMashuChat === "function" && window.isMashuChat(contactChat))
+              );
               if (isPeerContact) chat.isPeerGroup = true;
               const myPeerCodeNow = (window.PeerManager && typeof window.PeerManager.getOrCreateMyPeerCode === "function") ? window.PeerManager.getOrCreateMyPeerCode() : "user";
               const cSettings = contactChat.settings || {};
@@ -81597,7 +81887,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 id: contactId,
                 originalName: contactChat.name,
                 groupNickname: contactChat.name,
-                avatar: cSettings.aiAvatar || defaultAvatar,
+                avatar: isMashuContact
+                  ? (window.MASHU_AVATAR_URL || cSettings.aiAvatar || defaultAvatar)
+                  : (cSettings.aiAvatar || defaultAvatar),
                 persona: isPeerContact ? "" : (cSettings.aiPersona || ""),
                 age: cSettings.age || "",
                 birthday: cSettings.birthday || "",
@@ -81615,9 +81907,14 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 isPrivate: false,
               };
               if (contactChat.roleType) memObj.roleType = contactChat.roleType;
+              if (isMashuContact) {
+                memObj.isMashuAuthor = true;
+                memObj.roleType = "mashu";
+              }
               if (isPeerContact) {
                 memObj.isPeerMember = true;
-                memObj.peerCode = contactChat.peerCode;
+                memObj.roleType = "peer";
+                memObj.peerCode = resolvedPeerCode;
                 memObj.isInvestigatorLocked = true;
               }
               if (contactChat.roleType === "system_status" || contactChat.roleType === "dice") {
@@ -81625,8 +81922,19 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 memObj.triggerMode = memObj.settings.triggerMode || "always";
               }
               if (!Array.isArray(chat.members)) chat.members = [];
-              chat.members.push(memObj);
-              newlyAddedMembers.push(memObj);
+              const existingIdx = chat.members.findIndex(
+                (m) =>
+                  m &&
+                  (String(m.id) === String(contactId) ||
+                    (resolvedPeerCode && m.peerCode && String(m.peerCode) === String(resolvedPeerCode)))
+              );
+              if (existingIdx >= 0) {
+                chat.members[existingIdx] = Object.assign({}, chat.members[existingIdx], memObj);
+                newlyAddedMembers.push(chat.members[existingIdx]);
+              } else {
+                chat.members.push(memObj);
+                newlyAddedMembers.push(memObj);
+              }
               addedNames.push(`“${contactChat.name}”`);
             } else {
               // 处理NPC的逻辑
@@ -81839,29 +82147,65 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               chat.peerGroupId ||
               (typeof window.isPeerGroupChat === "function" && window.isPeerGroupChat(chat)))
           );
-          const existingMemberIds = new Set();
-          const existingPeerCodes = new Set();
+          if (isPeerGroupContext && window.PeerManager && typeof window.PeerManager.getSavedFriendsBackup === "function") {
+            try {
+              const savedFriends = window.PeerManager.getSavedFriendsBackup() || [];
+              savedFriends.forEach((f) => {
+                if (!f || !f.peerCode) return;
+                const exists = Object.values(state.chats).some((c) => c && !c.isGroup && (c.peerCode === f.peerCode || c.settings?.peerCode === f.peerCode));
+                if (!exists) {
+                  const pId = f.chatId || ("chat_peer_" + f.peerCode);
+                  state.chats[pId] = {
+                    id: pId,
+                    name: f.name || "密友",
+                    isGroup: false,
+                    roleType: "peer",
+                    peerCode: f.peerCode,
+                    settings: {
+                      aiAvatar: f.avatar || defaultAvatar,
+                      remarkName: f.remarkName || f.name || "密友",
+                      peerCode: f.peerCode
+                    },
+                    history: []
+                  };
+                }
+              });
+            } catch (_) {}
+          }
+          const existingNonPeerMemberIds = new Set();
           if (chat && Array.isArray(chat.members)) {
             chat.members.forEach((m) => {
-              if (m.id) existingMemberIds.add(String(m.id));
-              if (m.peerCode) existingPeerCodes.add(String(m.peerCode));
+              if (!m) return;
+              const isPeerMem = Boolean(m.isPeerMember || m.roleType === "peer" || m.peerCode);
+              if (!isPeerMem && m.id) {
+                existingNonPeerMemberIds.add(String(m.id));
+              }
             });
           }
-          existingMemberIds.add("user"); // 把用户自己也算作已存在成员
+          existingNonPeerMemberIds.add("user"); // 把用户自己也算作已存在成员
 
-          // 整合所有角色和NPC
+          // 整合所有角色和NPC（密友群聊中允许选择尚未添加或需要重新发送进群邀请的真人密友，以及麻薯；普通群聊中严禁出现真人密友和麻薯）
           const allAvailablePeople = [];
           Object.values(state.chats)
-            .filter((c) => !c.isGroup)
+            .filter((c) => c && !c.isGroup)
             .forEach((c) => {
-              const isPeer = c.roleType === "peer" || Boolean(c.peerCode);
-              if (isPeer && !isPeerGroupContext) return;
-              if (c.peerCode && existingPeerCodes.has(String(c.peerCode))) return;
+              const peerCodeVal = c.peerCode || c.settings?.peerCode || (window.PeerManager && typeof window.PeerManager.getChatPeerCode === "function" ? window.PeerManager.getChatPeerCode(c) : "");
+              const isPeer = c.roleType === "peer" || Boolean(peerCodeVal) || String(c.id || "").startsWith("chat_peer_");
+              const isMashu = Boolean(
+                c.id === window.MASHU_COMPANION_ID ||
+                c.isMashuAuthor ||
+                (typeof window.isMashuChat === "function" && window.isMashuChat(c))
+              );
+              if ((isPeer || isMashu) && !isPeerGroupContext) return;
+              const resolvedAvatar = isMashu
+                ? (window.MASHU_AVATAR_URL || c.settings?.aiAvatar || defaultAvatar)
+                : (c.settings?.aiAvatar || defaultAvatar);
               allAvailablePeople.push({
                 id: c.id,
                 name: c.settings?.remarkName || c.name || "未命名角色",
-                avatar: c.settings?.aiAvatar || defaultAvatar,
+                avatar: resolvedAvatar,
                 isNpc: false,
+                type: isPeer ? "密友" : "角色",
                 chat: c,
                 isSpecialAttention: !!(c.isSpecialAttention || c.settings?.isSpecialAttention || c.isPinned || c.settings?.isPinned)
               });
@@ -81885,9 +82229,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           });
           allAvailablePeople.push(...Array.from(npcMap.values()));
 
-          // 过滤掉已经是群成员的人
+          // 过滤掉已经是群成员的AI角色（真人密友在密友群聊中始终可勾选用于拉人或补发邀请）
           const contacts = allAvailablePeople.filter(
-            (p) => !existingMemberIds.has(String(p.id)),
+            (p) => !existingNonPeerMemberIds.has(String(p.id)),
           );
 
           await renderContactPickerGroups(contacts, listEl);
@@ -120468,6 +120812,20 @@ ${specificRules}`;
               if (mapCustomGlowEl) {
                 state.apiConfig.mapLocationCustomGlow = mapCustomGlowEl.checked;
               }
+              const mapCustomScaleEl = document.getElementById("map-location-custom-scale");
+              if (mapCustomScaleEl) {
+                state.apiConfig.mapLocationCustomScale = parseFloat(mapCustomScaleEl.value) || 2.0;
+              }
+              if (typeof renderChatMiniMap === "function") {
+                try { renderChatMiniMap(); } catch (_) {}
+              }
+              const mapCustomScaleEl = document.getElementById("map-location-custom-scale");
+              if (mapCustomScaleEl) {
+                state.apiConfig.mapLocationCustomScale = parseFloat(mapCustomScaleEl.value) || 2.0;
+              }
+              if (typeof renderChatMiniMap === "function") {
+                try { renderChatMiniMap(); } catch (_) {}
+              }
 
               // 保存定时导出设置
               const autoExportValEl = document.getElementById("auto-export-interval-value");
@@ -121406,7 +121764,13 @@ ${specificRules}`;
               }
 
               const peerGroupMapIconCard = document.getElementById("peer-group-map-icon-card");
-              const isPeerGrpChat = Boolean(isGroup && (chat.isPeerGroup || (Array.isArray(chat.settings?.peerMembers) && chat.settings.peerMembers.length > 0)));
+              const isPeerGrpChat = Boolean(
+                isGroup &&
+                (chat.isPeerGroup ||
+                  chat.peerGroupId ||
+                  (typeof window.isPeerGroupChat === "function" && window.isPeerGroupChat(chat)) ||
+                  (Array.isArray(chat.settings?.peerMembers) && chat.settings.peerMembers.length > 0))
+              );
               if (peerGroupMapIconCard) {
                 peerGroupMapIconCard.style.display = isPeerGrpChat ? "block" : "none";
                 if (isPeerGrpChat) {
@@ -121426,7 +121790,7 @@ ${specificRules}`;
                   const pgCustomScaleInput = document.getElementById("peer-group-map-location-custom-scale");
                   const pgCustomScaleVal = document.getElementById("peer-group-map-location-custom-scale-val");
 
-                  const curPgEffect = chat.settings.peerGroupMapLocationEffect || "pin";
+                  const curPgEffect = chat.settings.peerGroupMapLocationEffect || (chat.settings.peerGroupMapLocationCustomIcon ? "custom" : "pin");
                   const curPgColor = chat.settings.peerGroupMapLocationColor || "#E53E3E";
                   const curPgSpeed = chat.settings.peerGroupMapLocationGlowSpeed || 1.2;
                   const curPgBright = chat.settings.peerGroupMapLocationGlowBrightness !== undefined ? chat.settings.peerGroupMapLocationGlowBrightness : 0.8;
@@ -121437,6 +121801,7 @@ ${specificRules}`;
                     pgEffectSelect.value = curPgEffect;
                     pgEffectSelect.onchange = () => {
                       chat.settings.peerGroupMapLocationEffect = pgEffectSelect.value;
+                      if (typeof renderChatMiniMap === "function") renderChatMiniMap();
                     };
                   }
                   if (pgColorPreview && pgColorInput) {
@@ -121445,6 +121810,7 @@ ${specificRules}`;
                     pgColorInput.oninput = () => {
                       pgColorPreview.style.background = pgColorInput.value;
                       chat.settings.peerGroupMapLocationColor = pgColorInput.value;
+                      if (typeof renderChatMiniMap === "function") renderChatMiniMap();
                     };
                   }
                   if (pgSpeedInput && pgSpeedVal) {
@@ -121453,6 +121819,7 @@ ${specificRules}`;
                     pgSpeedInput.oninput = () => {
                       pgSpeedVal.textContent = pgSpeedInput.value + "s";
                       chat.settings.peerGroupMapLocationGlowSpeed = parseFloat(pgSpeedInput.value) || 1.2;
+                      if (typeof renderChatMiniMap === "function") renderChatMiniMap();
                     };
                   }
                   if (pgBrightInput && pgBrightVal) {
@@ -121461,6 +121828,7 @@ ${specificRules}`;
                     pgBrightInput.oninput = () => {
                       pgBrightVal.textContent = pgBrightInput.value;
                       chat.settings.peerGroupMapLocationGlowBrightness = parseFloat(pgBrightInput.value) || 0.8;
+                      if (typeof renderChatMiniMap === "function") renderChatMiniMap();
                     };
                   }
                   const renderPgIconPreview = () => {
@@ -121478,6 +121846,7 @@ ${specificRules}`;
                     pgCustomGlowCb.checked = curPgGlow;
                     pgCustomGlowCb.onchange = () => {
                       chat.settings.peerGroupMapLocationCustomGlow = pgCustomGlowCb.checked;
+                      if (typeof renderChatMiniMap === "function") renderChatMiniMap();
                     };
                   }
                   if (pgImportIconBtn && pgCustomIconFile) {
@@ -121488,15 +121857,18 @@ ${specificRules}`;
                       const reader = new FileReader();
                       reader.onload = (re) => {
                         chat.settings.peerGroupMapLocationCustomIcon = re.target.result;
+                        chat.settings.peerGroupMapLocationEffect = "custom";
+                        if (pgEffectSelect) pgEffectSelect.value = "custom";
                         const myCode = (window.PeerManager && typeof window.PeerManager.getOrCreateMyPeerCode === "function") ? window.PeerManager.getOrCreateMyPeerCode() : "user";
                         if (!chat.settings.peerGroupPlayerCustomIcons) chat.settings.peerGroupPlayerCustomIcons = {};
                         chat.settings.peerGroupPlayerCustomIcons[myCode] = {
                           icon: re.target.result,
                           glow: pgCustomGlowCb ? pgCustomGlowCb.checked : false,
                           scale: parseFloat(pgCustomScaleInput ? pgCustomScaleInput.value : 2.0) || 2.0,
-                          effect: pgEffectSelect ? pgEffectSelect.value : "custom"
+                          effect: "custom"
                         };
                         renderPgIconPreview();
+                        if (typeof renderChatMiniMap === "function") renderChatMiniMap();
                       };
                       reader.readAsDataURL(file);
                       pgCustomIconFile.value = "";
@@ -121514,6 +121886,7 @@ ${specificRules}`;
                         effect: "pin"
                       };
                       renderPgIconPreview();
+                      if (typeof renderChatMiniMap === "function") renderChatMiniMap();
                     };
                   }
                   if (pgCustomScaleInput && pgCustomScaleVal) {
@@ -121527,6 +121900,7 @@ ${specificRules}`;
                       if (!chat.settings.peerGroupPlayerCustomIcons) chat.settings.peerGroupPlayerCustomIcons = {};
                       if (!chat.settings.peerGroupPlayerCustomIcons[myCode]) chat.settings.peerGroupPlayerCustomIcons[myCode] = {};
                       chat.settings.peerGroupPlayerCustomIcons[myCode].scale = val;
+                      if (typeof renderChatMiniMap === "function") renderChatMiniMap();
                     };
                   }
                 }
@@ -124235,7 +124609,12 @@ ${specificRules}`;
                   lastActivityTimestamp: lastTimestamp, // 保留上次的时间戳
                 };
 
-                if (chat.isPeerGroup || (Array.isArray(chat.settings?.peerMembers) && chat.settings.peerMembers.length > 0)) {
+                if (
+                  chat.isPeerGroup ||
+                  chat.peerGroupId ||
+                  (typeof window.isPeerGroupChat === "function" && window.isPeerGroupChat(chat)) ||
+                  (Array.isArray(chat.settings?.peerMembers) && chat.settings.peerMembers.length > 0)
+                ) {
                   const pgEffectEl = document.getElementById("peer-group-map-location-effect-select");
                   const pgColorEl = document.getElementById("peer-group-map-location-color-input");
                   const pgSpeedEl = document.getElementById("peer-group-map-location-glow-speed");
@@ -124254,8 +124633,8 @@ ${specificRules}`;
                   chat.settings.peerGroupPlayerCustomIcons[myCode] = {
                     icon: chat.settings.peerGroupMapLocationCustomIcon || "",
                     glow: pgGlowEl ? pgGlowEl.checked : (chat.settings.peerGroupMapLocationCustomGlow || false),
-                    scale: parseFloat(pgScaleEl ? pgScaleEl.value : 2.0) || 2.0,
-                    effect: pgEffectEl ? pgEffectEl.value : (chat.settings.peerGroupMapLocationEffect || "pin"),
+                    scale: parseFloat(pgScaleEl ? pgScaleEl.value : (chat.settings.peerGroupMapLocationCustomScale || 2.0)) || 2.0,
+                    effect: pgEffectEl ? pgEffectEl.value : (chat.settings.peerGroupMapLocationEffect || (chat.settings.peerGroupMapLocationCustomIcon ? "custom" : "pin")),
                     color: pgColorEl ? pgColorEl.value : (chat.settings.peerGroupMapLocationColor || "#E53E3E")
                   };
                 }
@@ -124565,6 +124944,9 @@ ${specificRules}`;
               requestAnimationFrame(() => {
                 renderChatInterface(state.activeChatId);
                 renderChatList();
+                if (typeof renderChatMiniMap === "function") {
+                  try { renderChatMiniMap(); } catch (_) {}
+                }
                 if (typeof window.isPeerGroupChat === "function" && window.isPeerGroupChat(chat) && window.PeerManager && typeof window.PeerManager.syncGroupSettingsToPeers === "function") {
                   window.PeerManager.syncGroupSettingsToPeers(chat);
                 }
@@ -130685,6 +131067,20 @@ ${specificRules}`;
                 case "mute-member":
                   handleMuteMember(memberId);
                   break;
+                case "reinvite-peer":
+                  (async () => {
+                    const chat = state.chats[state.activeChatId];
+                    if (!chat || !chat.isGroup) return;
+                    const targetMem = (chat.members || []).find((m) => m && String(m.id) === String(memberId));
+                    if (targetMem && window.PeerManager && typeof window.PeerManager.onMembersAddedToPeerGroup === "function") {
+                      chat.isPeerGroup = true;
+                      await window.PeerManager.onMembersAddedToPeerGroup(chat, [targetMem], [targetMem]);
+                      if (typeof showCustomAlert === "function") {
+                        await showCustomAlert("已发送邀请", `已向“${targetMem.groupNickname || targetMem.originalName || "密友"}”重新发送群聊邀请。`);
+                      }
+                    }
+                  })();
+                  break;
               }
             });
 
@@ -132849,8 +133245,15 @@ ${specificRules}`;
               const cornerHeight = Math.min(48, Math.max(24, rect.height * 0.25));
               const isEditCropImage =
                 target.id === "image-viewer-img" ||
+                target.id === "mod-nai-inspect-preview-img" ||
                 target.classList.contains("mod-nai-col-edit-sq-img") ||
-                Boolean(target.closest && target.closest("#mod-nai-col-edit-img-stage, #mod-nai-folder-edit-img-stage, #mod-nai-col-edit-sq-preview"));
+                target.classList.contains("mod-nai-specimen-img") ||
+                Boolean(
+                  target.closest &&
+                  target.closest(
+                    "#mod-nai-col-edit-img-stage, #mod-nai-folder-edit-img-stage, #mod-nai-col-edit-sq-preview, #mod-nai-col-detail-img-stage, #mod-nai-panel-col, #mod-nai-inspect-preview-stage"
+                  )
+                );
               const isCornerClick =
                 !isEditCropImage &&
                 rect.width >= 90 &&
@@ -133101,32 +133504,6 @@ ${specificRules}`;
         const viewerContainer = document.querySelector("#image-viewer-modal .image-viewer-container");
         if (viewerContainer) {
           bindLockedFrameInnerZoom(viewerContainer, () => document.getElementById("image-viewer-img"));
-        }
-        const genStage = document.getElementById("mod-nai-gen-preview-stage");
-        if (genStage) {
-          bindLockedFrameInnerZoom(genStage, () => document.getElementById("mod-nai-gen-result-img"));
-          const genImg = document.getElementById("mod-nai-gen-result-img");
-          if (genImg && !genImg._zoomResetLoadBound) {
-            genImg._zoomResetLoadBound = true;
-            genImg.addEventListener("load", () => {
-              if (typeof genStage._resetLockedInnerZoom === "function") genStage._resetLockedInnerZoom();
-            });
-          }
-        }
-        const inspectStage = document.getElementById("mod-nai-inspect-preview-stage");
-        if (inspectStage) {
-          bindLockedFrameInnerZoom(inspectStage, () => document.getElementById("mod-nai-inspect-preview-img"));
-          const inspectImg = document.getElementById("mod-nai-inspect-preview-img");
-          if (inspectImg && !inspectImg._zoomResetLoadBound) {
-            inspectImg._zoomResetLoadBound = true;
-            inspectImg.addEventListener("load", () => {
-              if (typeof inspectStage._resetLockedInnerZoom === "function") inspectStage._resetLockedInnerZoom();
-            });
-          }
-        }
-        const colDetailStage = document.getElementById("mod-nai-col-detail-img-stage");
-        if (colDetailStage) {
-          bindLockedFrameInnerZoom(colDetailStage, () => colDetailStage.querySelector("img"));
         }
       }
 
