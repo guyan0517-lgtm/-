@@ -31185,19 +31185,26 @@ details[open] .thought-chain-arrow {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  max-width: 94vw;
-  max-height: 90vh;
+  max-width: 92vw;
+  max-height: 85vh;
+  overflow: hidden;
+  border-radius: 12px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+  touch-action: none;
 }
 
 #image-viewer-img {
   max-width: 92vw;
   max-height: 85vh;
   object-fit: contain;
-  border-radius: 12px;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+  display: block;
+  border-radius: 0;
+  box-shadow: none;
   user-select: none;
   -webkit-user-drag: none;
-  transition: transform 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  transform-origin: center center;
+  will-change: transform;
+  transition: transform 0.15s cubic-bezier(0.25, 1, 0.5, 1);
 }
 
 .image-viewer-toolbar {
@@ -37390,7 +37397,7 @@ select,
   border: 1px dashed var(--nai-border-strong);
   background-color: color-mix(in srgb, var(--nai-sub-bg) 62%, transparent);
   box-shadow: none;
-  overflow: visible;
+  overflow: hidden;
   padding: 8px;
 }
 
@@ -37406,10 +37413,10 @@ select,
   z-index: 3;
 }
 
-#module-nai-panel .mod-nai-stage-dot.tl { top: -2.5px; left: -2.5px; }
-#module-nai-panel .mod-nai-stage-dot.tr { top: -2.5px; right: -2.5px; }
-#module-nai-panel .mod-nai-stage-dot.bl { bottom: -2.5px; left: -2.5px; }
-#module-nai-panel .mod-nai-stage-dot.br { bottom: -2.5px; right: -2.5px; }
+#module-nai-panel .mod-nai-stage-dot.tl { top: 2px; left: 2px; }
+#module-nai-panel .mod-nai-stage-dot.tr { top: 2px; right: 2px; }
+#module-nai-panel .mod-nai-stage-dot.bl { bottom: 2px; left: 2px; }
+#module-nai-panel .mod-nai-stage-dot.br { bottom: 2px; right: 2px; }
 
 #module-nai-panel.nai-theme-tavern .mod-nai-placeholder-en,
 #module-nai-panel.nai-theme-folio .mod-nai-placeholder-en {
@@ -38381,6 +38388,7 @@ select,
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
 }
 
 #module-nai-panel .mod-nai-trace-dashed-frame.specimen-hero.aspect-portrait .mod-nai-specimen-img-box {

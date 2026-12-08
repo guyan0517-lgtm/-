@@ -2248,63 +2248,196 @@
       }
     },
 
+    _memIncomingReqs: null,
+    _memIncomingGroupInvs: null,
+    _memOutgoingReqs: null,
+
     getIncomingRequests: function () {
-      const myCode = this.getOrCreateMyPeerCode();
+      const myCode = this.normalizePeerCode(this.getOrCreateMyPeerCode());
+      if (Array.isArray(this._memIncomingReqs)) {
+        return this._memIncomingReqs.slice();
+      }
       try {
-        const raw = localStorage.getItem("tukey_peer_in_reqs_" + myCode);
-        if (!raw) return [];
+        const raw =
+          localStorage.getItem("tukey_peer_in_reqs_" + myCode) ||
+          localStorage.getItem("tukey_peer_in_reqs_" + this.getOrCreateMyPeerCode());
+        if (!raw) {
+          this._memIncomingReqs = [];
+          return [];
+        }
         const list = JSON.parse(raw);
-        return Array.isArray(list) ? list : [];
+        this._memIncomingReqs = Array.isArray(list) ? list : [];
+        return this._memIncomingReqs.slice();
       } catch (e) {
+        this._memIncomingReqs = [];
         return [];
       }
     },
 
     saveIncomingRequests: function (list) {
-      const myCode = this.getOrCreateMyPeerCode();
+      const myCode = this.normalizePeerCode(this.getOrCreateMyPeerCode());
+      const safeList = Array.isArray(list) ? list.slice() : [];
+      this._memIncomingReqs = safeList;
+      const compactList = safeList.map((item) => {
+        if (!item || typeof item !== "object") return item;
+        const copy = Object.assign({}, item);
+        if (typeof copy.fromAvatar === "string" && copy.fromAvatar.startsWith("data:") && copy.fromAvatar.length > 2048) {
+          if (copy.fromCode && this.peerAvatarCache) {
+            this.peerAvatarCache.set(this.normalizePeerCode(copy.fromCode), copy.fromAvatar);
+          }
+          copy.fromAvatar = "";
+        }
+        return copy;
+      });
       try {
-        localStorage.setItem("tukey_peer_in_reqs_" + myCode, JSON.stringify(list || []));
+        localStorage.setItem("tukey_peer_in_reqs_" + myCode, JSON.stringify(compactList));
       } catch (e) {}
+      this.updatePeerRequestBadges();
     },
 
     getIncomingGroupInvites: function () {
-      const myCode = this.getOrCreateMyPeerCode();
+      const myCode = this.normalizePeerCode(this.getOrCreateMyPeerCode());
+      if (Array.isArray(this._memIncomingGroupInvs)) {
+        return this._memIncomingGroupInvs.slice();
+      }
       try {
-        const raw = localStorage.getItem("tukey_peer_grp_invs_" + myCode);
-        if (!raw) return [];
+        const raw =
+          localStorage.getItem("tukey_peer_grp_invs_" + myCode) ||
+          localStorage.getItem("tukey_peer_grp_invs_" + this.getOrCreateMyPeerCode());
+        if (!raw) {
+          this._memIncomingGroupInvs = [];
+          return [];
+        }
         const list = JSON.parse(raw);
-        return Array.isArray(list) ? list : [];
+        this._memIncomingGroupInvs = Array.isArray(list) ? list : [];
+        return this._memIncomingGroupInvs.slice();
       } catch (e) {
+        this._memIncomingGroupInvs = [];
         return [];
       }
     },
 
     saveIncomingGroupInvites: function (list) {
-      const myCode = this.getOrCreateMyPeerCode();
+      const myCode = this.normalizePeerCode(this.getOrCreateMyPeerCode());
+      const safeList = Array.isArray(list) ? list.slice() : [];
+      this._memIncomingGroupInvs = safeList;
+      const compactList = safeList.map((inv) => {
+        if (!inv || typeof inv !== "object") return inv;
+        const copy = Object.assign({}, inv);
+        if (typeof copy.fromAvatar === "string" && copy.fromAvatar.startsWith("data:") && copy.fromAvatar.length > 2048) {
+          copy.fromAvatar = "";
+        }
+        if (typeof copy.groupAvatar === "string" && copy.groupAvatar.startsWith("data:") && copy.groupAvatar.length > 2048) {
+          copy.groupAvatar = "";
+        }
+        if (Array.isArray(copy.humanPeers)) {
+          copy.humanPeers = copy.humanPeers.map((hp) => {
+            if (!hp || typeof hp !== "object") return hp;
+            const hpCopy = Object.assign({}, hp);
+            if (typeof hpCopy.avatar === "string" && hpCopy.avatar.startsWith("data:") && hpCopy.avatar.length > 2048) {
+              hpCopy.avatar = "";
+            }
+            return hpCopy;
+          });
+        }
+        if (Array.isArray(copy.aiMembers)) {
+          copy.aiMembers = copy.aiMembers.map((ai) => {
+            if (!ai || typeof ai !== "object") return ai;
+            const aiCopy = Object.assign({}, ai);
+            if (typeof aiCopy.avatar === "string" && aiCopy.avatar.startsWith("data:") && aiCopy.avatar.length > 2048) {
+              aiCopy.avatar = "";
+            }
+            return aiCopy;
+          });
+        }
+        return copy;
+      });
       try {
-        localStorage.setItem("tukey_peer_grp_invs_" + myCode, JSON.stringify(list || []));
+        localStorage.setItem("tukey_peer_grp_invs_" + myCode, JSON.stringify(compactList));
       } catch (e) {}
+      this.updatePeerRequestBadges();
     },
 
     getOutgoingRequests: function () {
-      const myCode = this.getOrCreateMyPeerCode();
+      const myCode = this.normalizePeerCode(this.getOrCreateMyPeerCode());
+      if (this._memOutgoingReqs && typeof this._memOutgoingReqs === "object") {
+        return Object.assign({}, this._memOutgoingReqs);
+      }
       try {
-        const raw = localStorage.getItem("tukey_peer_out_reqs_" + myCode);
-        if (!raw) return {};
+        const raw =
+          localStorage.getItem("tukey_peer_out_reqs_" + myCode) ||
+          localStorage.getItem("tukey_peer_out_reqs_" + this.getOrCreateMyPeerCode());
+        if (!raw) {
+          this._memOutgoingReqs = {};
+          return {};
+        }
         const map = JSON.parse(raw);
-        return map && typeof map === "object" ? map : {};
+        this._memOutgoingReqs = map && typeof map === "object" ? map : {};
+        return Object.assign({}, this._memOutgoingReqs);
       } catch (e) {
+        this._memOutgoingReqs = {};
         return {};
       }
     },
 
     saveOutgoingRequest: function (toCode, info) {
-      const myCode = this.getOrCreateMyPeerCode();
+      const myCode = this.normalizePeerCode(this.getOrCreateMyPeerCode());
+      const normTo = this.normalizePeerCode(toCode);
       const map = this.getOutgoingRequests();
-      map[toCode] = info;
+      map[normTo] = info;
+      if (toCode && toCode !== normTo) {
+        map[toCode] = info;
+      }
+      this._memOutgoingReqs = map;
       try {
         localStorage.setItem("tukey_peer_out_reqs_" + myCode, JSON.stringify(map));
       } catch (e) {}
+    },
+
+    ensurePeerModalHoisted: function () {
+      const modal = document.getElementById("contact-peer-modal");
+      if (!modal) return null;
+      const host = document.getElementById("phone-screen") || document.body;
+      if (host && modal.parentNode !== host) {
+        host.appendChild(modal);
+      }
+      modal.style.zIndex = "20000";
+      return modal;
+    },
+
+    updatePeerRequestBadges: function () {
+      const total = this.getIncomingRequests().length + this.getIncomingGroupInvites().length;
+      const applyBadge = (targetEl, badgeId, topPx, rightPx) => {
+        if (!targetEl) return;
+        let badge = document.getElementById(badgeId);
+        if (total <= 0) {
+          if (badge) badge.style.display = "none";
+          return;
+        }
+        const computedPos = window.getComputedStyle(targetEl).position;
+        if (!computedPos || computedPos === "static") {
+          targetEl.style.position = "relative";
+        }
+        if (!badge) {
+          badge = document.createElement("span");
+          badge.id = badgeId;
+          badge.style.cssText =
+            "position:absolute;top:" +
+            topPx +
+            ";right:" +
+            rightPx +
+            ";min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--accent-color);color:var(--card-bg);font-size:10px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;line-height:1;pointer-events:none;z-index:5;";
+          targetEl.appendChild(badge);
+        }
+        badge.textContent = String(total);
+        badge.style.display = "inline-flex";
+      };
+      applyBadge(document.getElementById("add-chat-btn"), "peer-req-badge-plus", "-2px", "-2px");
+      applyBadge(document.getElementById("dropdown-choice-peer-btn"), "peer-req-badge-dropdown", "6px", "8px");
+      const quickEntries = document.querySelectorAll(".contact-quick-entry");
+      if (quickEntries && quickEntries[0]) {
+        applyBadge(quickEntries[0], "peer-req-badge-newfriend", "6px", "6px");
+      }
     },
 
     playNoticeAlertSound: function () {
@@ -2325,7 +2458,7 @@
     triggerMobileSystemNotification: async function (title, body, avatarUrl, meta) {
       try {
         const tag = (meta && meta.tag) || "peer_msg_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
-        const chatIdStr = (meta && meta.chatId) || "";
+        const chatIdStr = (meta && meta.chatId) || (meta && meta.openRequests ? "__PEER_OPEN_REQUESTS__" : "");
         if (
           window.EPhoneNativeBridge &&
           typeof window.EPhoneNativeBridge.showNativeNotification === "function"
@@ -2416,9 +2549,12 @@
         if (!shown) {
           try {
             const n = new Notification(title, minimalOpts);
+            const self = this;
             n.onclick = function () {
               try { window.focus(); } catch (_) {}
-              if (notifData.chatId && typeof window.openChat === "function") {
+              if (notifData.openRequests) {
+                try { self.openPeerModal(); } catch (_) {}
+              } else if (notifData.chatId && typeof window.openChat === "function") {
                 try { window.openChat(notifData.chatId); } catch (_) {}
               }
               try { n.close(); } catch (_) {}
@@ -2474,20 +2610,34 @@
         bar.classList.remove("visible", "notif-anim-replay");
         const newBar = bar.cloneNode(true);
         newBar.classList.remove("visible", "notif-anim-replay");
+        newBar.style.zIndex = "20005";
+        newBar.style.pointerEvents = "auto";
+        newBar.style.cursor = "pointer";
         bar.parentNode.replaceChild(newBar, bar);
 
-        newBar.addEventListener("click", () => {
+        let handledTap = false;
+        const triggerBarAction = (ev) => {
+          if (handledTap) return;
+          handledTap = true;
+          if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
           newBar.classList.remove("visible", "notif-anim-replay");
-          if (typeof onClick === "function") onClick();
-        });
+          if (typeof onClick === "function") {
+            onClick();
+          } else if (opts.openRequests) {
+            this.openPeerModal();
+          }
+        };
+
+        newBar.addEventListener("click", triggerBarAction);
 
         void newBar.offsetWidth;
         newBar.classList.add("visible", "notif-anim-replay");
 
         if (this.noticeTimer) clearTimeout(this.noticeTimer);
+        const holdMs = opts.openRequests ? 10000 : 4500;
         this.noticeTimer = setTimeout(() => {
           newBar.classList.remove("visible", "notif-anim-replay");
-        }, 4200);
+        }, holdMs);
       }
     },
 
@@ -3112,17 +3262,18 @@
     },
 
     receiveFriendRequest: async function (data) {
-      const fromCode = data.fromCode;
-      const myCode = this.getOrCreateMyPeerCode();
+      const fromCode = this.normalizePeerCode(data && data.fromCode);
+      const myCode = this.normalizePeerCode(this.getOrCreateMyPeerCode());
       if (!fromCode || fromCode === myCode) return;
 
       const list = this.getIncomingRequests();
-      const existingIdx = list.findIndex((r) => r.fromCode === fromCode);
+      const existingIdx = list.findIndex((r) => this.normalizePeerCode(r.fromCode) === fromCode);
       const reqItem = {
         fromCode: fromCode,
         fromName: data.fromName || "密友",
         fromAvatar:
           data.fromAvatar ||
+          (this.peerAvatarCache && this.peerAvatarCache.get(fromCode)) ||
           window.defaultAvatar ||
           "https://api.iconify.design/lucide:user.svg?color=%23888888",
         fromAvatarFrame: data.fromAvatarFrame || "",
@@ -3135,14 +3286,6 @@
       }
       this.saveIncomingRequests(list);
       this.renderFriendRequestsUI();
-
-      const existingChat = await this.findPeerChatByCodeAsync(fromCode);
-      if (existingChat) {
-        const cleaned = this.getIncomingRequests().filter((r) => r.fromCode !== fromCode);
-        this.saveIncomingRequests(cleaned);
-        this.renderFriendRequestsUI();
-        return;
-      }
 
       this.showPeerNotice(
         "请求添加你为密友，点击处理",
@@ -3158,20 +3301,21 @@
         }
       );
 
-      const isFreshReq = !data.timestamp || Math.abs(Date.now() - Number(data.timestamp)) < 60000;
-      const modal = document.getElementById("contact-peer-modal");
+      const isFreshReq = !data.timestamp || Math.abs(Date.now() - Number(data.timestamp)) < 120000;
+      const modal = this.ensurePeerModalHoisted();
       if (isFreshReq && (!modal || !modal.classList.contains("visible"))) {
         await this.openPeerModal();
       }
     },
 
     acceptFriendRequest: async function (fromCode) {
-      if (!fromCode) return;
+      const normFrom = this.normalizePeerCode(fromCode);
+      if (!normFrom) return;
       this.ensureNotificationPermission();
 
       const list = this.getIncomingRequests();
-      const reqItem = list.find((r) => r.fromCode === fromCode);
-      const remaining = list.filter((r) => r.fromCode !== fromCode);
+      const reqItem = list.find((r) => this.normalizePeerCode(r.fromCode) === normFrom);
+      const remaining = list.filter((r) => this.normalizePeerCode(r.fromCode) !== normFrom);
       this.saveIncomingRequests(remaining);
       this.renderFriendRequestsUI();
 
@@ -3237,8 +3381,9 @@
     },
 
     rejectFriendRequest: function (fromCode) {
-      if (!fromCode) return;
-      const list = this.getIncomingRequests().filter((r) => r.fromCode !== fromCode);
+      const normFrom = this.normalizePeerCode(fromCode);
+      if (!normFrom) return;
+      const list = this.getIncomingRequests().filter((r) => this.normalizePeerCode(r.fromCode) !== normFrom);
       this.saveIncomingRequests(list);
       this.renderFriendRequestsUI();
     },
@@ -3573,18 +3718,22 @@
     },
 
     receiveGroupInvite: async function (data) {
-      const myCode = this.getOrCreateMyPeerCode();
-      if (!data || !data.groupId || data.fromCode === myCode) return;
+      const myCode = this.normalizePeerCode(this.getOrCreateMyPeerCode());
+      const fromCode = this.normalizePeerCode(data && data.fromCode);
+      if (!data || !data.groupId || !fromCode || fromCode === myCode) return;
 
       const list = this.getIncomingGroupInvites();
-      const idx = list.findIndex((item) => item.groupId === data.groupId);
+      const idx = list.findIndex((item) => String(item.groupId) === String(data.groupId));
       const inviteItem = {
         groupId: data.groupId,
         groupName: data.groupName || "联机群聊",
         groupAvatar: data.groupAvatar || window.defaultGroupAvatar || window.defaultAvatar,
-        fromCode: data.fromCode,
+        fromCode: fromCode,
         fromName: data.fromName || "密友",
-        fromAvatar: data.fromAvatar || window.defaultAvatar,
+        fromAvatar:
+          data.fromAvatar ||
+          (this.peerAvatarCache && this.peerAvatarCache.get(fromCode)) ||
+          window.defaultAvatar,
         humanPeers: Array.isArray(data.humanPeers) ? data.humanPeers : [],
         aiMembers: Array.isArray(data.aiMembers) ? data.aiMembers : [],
         timestamp: data.timestamp || Date.now()
@@ -3598,39 +3747,31 @@
       this.renderFriendRequestsUI();
 
       this.showPeerNotice(
-        "邀请你加入群聊 " + inviteItem.groupName,
+        "邀请你加入群聊 " + inviteItem.groupName + "，点击处理",
         () => {
           this.openPeerModal();
         },
         {
           title: inviteItem.fromName,
-          message: "邀请你加入群聊 " + inviteItem.groupName,
+          message: "邀请你加入群聊 " + inviteItem.groupName + "，点击处理",
           avatar: inviteItem.fromAvatar,
           openRequests: true,
           tag: "peer_ginv_" + inviteItem.groupId
         }
       );
 
-      if (typeof window.showCustomConfirm === "function") {
-        window
-          .showCustomConfirm(
-            "群聊通知",
-            `“${inviteItem.fromName}”邀请你加入群聊“${inviteItem.groupName}”，是否加入？`
-          )
-          .then((ok) => {
-            if (ok) {
-              this.acceptGroupInvite(inviteItem.groupId);
-            }
-          })
-          .catch(() => {});
+      const isFreshInv = !data.timestamp || Math.abs(Date.now() - Number(data.timestamp)) < 120000;
+      const modal = this.ensurePeerModalHoisted();
+      if (isFreshInv && (!modal || !modal.classList.contains("visible"))) {
+        await this.openPeerModal();
       }
     },
 
     acceptGroupInvite: async function (sharedGroupId) {
       if (!sharedGroupId) return;
       const list = this.getIncomingGroupInvites();
-      const invite = list.find((item) => item.groupId === sharedGroupId);
-      const remaining = list.filter((item) => item.groupId !== sharedGroupId);
+      const invite = list.find((item) => String(item.groupId) === String(sharedGroupId));
+      const remaining = list.filter((item) => String(item.groupId) !== String(sharedGroupId));
       this.saveIncomingGroupInvites(remaining);
       this.renderFriendRequestsUI();
       if (!invite) return;
@@ -5456,6 +5597,7 @@
     },
 
     renderFriendRequestsUI: function () {
+      this.updatePeerRequestBadges();
       const section = document.getElementById("peer-requests-section");
       const listEl = document.getElementById("peer-requests-list");
       if (!section || !listEl) return;
@@ -6563,7 +6705,7 @@
 
       this.renderFriendRequestsUI();
 
-      const modal = document.getElementById("contact-peer-modal");
+      const modal = this.ensurePeerModalHoisted();
       if (modal) {
         modal.classList.add("visible");
         modal.style.display = "flex";
@@ -7177,6 +7319,8 @@
     init: function () {
       this.getOrCreateMyPeerCode();
       this.loadSeenEventIds();
+      this.ensurePeerModalHoisted();
+      this.renderFriendRequestsUI();
       this.connectNetwork();
 
       if (this.isAppDbReady()) {

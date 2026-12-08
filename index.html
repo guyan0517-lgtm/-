@@ -46,14 +46,14 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?v=37.3" />
+    <link rel="stylesheet" href="style.css?v=37.5" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?v=37.3" defer></script>
+    <script src="game-hall.js?v=37.5" defer></script>
     <script src="forum.js" defer></script>
     <script src="lovers-space.js" defer></script>
     <script src="taobao.js" defer></script>
@@ -61,7 +61,7 @@
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
     <script src="studio.js" defer></script>
-    <script src="sw.js?v=37.3" defer></script>
+    <script src="sw.js?v=37.5" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/darkreader@4.9.84/darkreader.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
@@ -81,7 +81,7 @@
     <script src="module-manager.js?v=25.0" defer></script>
     <script src="inventory-manager.js" defer></script>
     <script src="combat-engine.js" defer></script>
-    <script src="peer-manager.js?v=13" defer></script>
+    <script src="peer-manager.js?v=37.5" defer></script>
 
     <style></style>
 
@@ -2610,7 +2610,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v37.3</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v37.5</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -38376,6 +38376,20 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
         };
 
         window.openAddFriendModal = async function() {
+          if (
+            window.PeerManager &&
+            typeof window.PeerManager.getIncomingRequests === "function" &&
+            typeof window.PeerManager.getIncomingGroupInvites === "function" &&
+            typeof window.PeerManager.openPeerModal === "function"
+          ) {
+            const pendingCount =
+              window.PeerManager.getIncomingRequests().length +
+              window.PeerManager.getIncomingGroupInvites().length;
+            if (pendingCount > 0) {
+              await window.PeerManager.openPeerModal();
+              return;
+            }
+          }
           const select = document.getElementById("add-friend-group-select");
           if (select) {
             select.innerHTML = "";
@@ -62011,6 +62025,12 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
         async function openChat(chatId) {
           if (!chatId && chatId !== 0) return;
+          if (String(chatId) === "__PEER_OPEN_REQUESTS__") {
+            if (window.PeerManager && typeof window.PeerManager.openPeerModal === "function") {
+              await window.PeerManager.openPeerModal();
+            }
+            return;
+          }
           const oldInput = document.getElementById("chat-input");
           if (oldInput && state.activeChatId !== null && state.activeChatId !== undefined) {
             window.saveChatDraftRealtime(state.activeChatId, oldInput.value, true);
@@ -86298,7 +86318,15 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
         function applyThemeCss(cssCode) {
           const styleTag = document.getElementById("custom-theme-style");
           if (styleTag) {
-            styleTag.innerHTML = cssCode || "";
+            let finalCss = cssCode || "";
+            if (
+              /#wait-reply-btn\s*\{[^}]*background(?:-image)?\s*:[^}]*url\(/i.test(finalCss) &&
+              (!/#wait-reply-btn\s+img\s*\{[^}]*content\s*:/i.test(finalCss) ||
+                finalCss.includes("q72zq80N/ECE92-BBC-BE57-48-E9-BB2-C-345-B6019-C4-B2.png"))
+            ) {
+              finalCss += "\n#wait-reply-btn img { display: none !important; }";
+            }
+            styleTag.innerHTML = finalCss;
           }
           const phVal = extractChatInputPlaceholderFromCss(String(cssCode || ""));
           if (typeof phVal === "string" && phVal.length > 0) {
@@ -132886,15 +132914,232 @@ ${specificRules}`;
         console.log("💡 [NAI下载] 提示：三击任意NAI图片即可下载");
       })();
 
-      // 全屏图片展开预览器与下载逻辑
+      // 全屏图片展开预览器与锁死外框内部双指缩放拖拽逻辑
       let currentViewingImageSrc = null;
       let currentViewingImageAlbum = "四半世纪";
+
+      function bindLockedFrameInnerZoom(containerEl, getImgEl) {
+        if (!containerEl || containerEl._lockedZoomBound) return null;
+        containerEl._lockedZoomBound = true;
+        containerEl.style.overflow = "hidden";
+
+        let innerZoom = 1;
+        let innerPanX = 0;
+        let innerPanY = 0;
+        let rafId = null;
+
+        let isPanning = false;
+        let panStartX = 0;
+        let panStartY = 0;
+        let startPanX = 0;
+        let startPanY = 0;
+        let initialPinchDist = null;
+        let initialPinchScale = 1;
+        let initialPinchMidX = 0;
+        let initialPinchMidY = 0;
+        let initialPinchPanX = 0;
+        let initialPinchPanY = 0;
+
+        const getTouchDist = (t1, t2) => {
+          const dx = t1.clientX - t2.clientX;
+          const dy = t1.clientY - t2.clientY;
+          return Math.sqrt(dx * dx + dy * dy);
+        };
+
+        const getTouchMid = (t1, t2) => ({
+          x: (t1.clientX + t2.clientX) / 2,
+          y: (t1.clientY + t2.clientY) / 2
+        });
+
+        const clampPanAndZoom = () => {
+          const imgEl = typeof getImgEl === "function" ? getImgEl() : null;
+          if (!imgEl || innerZoom <= 1.0) {
+            innerZoom = 1.0;
+            innerPanX = 0;
+            innerPanY = 0;
+            return;
+          }
+          const baseW = imgEl.offsetWidth || containerEl.clientWidth || 1;
+          const baseH = imgEl.offsetHeight || containerEl.clientHeight || 1;
+          const maxPanX = (baseW * (innerZoom - 1)) / 2;
+          const maxPanY = (baseH * (innerZoom - 1)) / 2;
+          innerPanX = Math.max(-maxPanX, Math.min(maxPanX, innerPanX));
+          innerPanY = Math.max(-maxPanY, Math.min(maxPanY, innerPanY));
+        };
+
+        const applyTransform = (isInstant) => {
+          if (rafId) cancelAnimationFrame(rafId);
+          rafId = requestAnimationFrame(() => {
+            const imgEl = typeof getImgEl === "function" ? getImgEl() : null;
+            if (!imgEl) return;
+            imgEl.style.transformOrigin = "center center";
+            imgEl.style.willChange = "transform";
+            imgEl.style.transition = isInstant ? "none" : "transform 0.15s cubic-bezier(0.25, 1, 0.5, 1)";
+            imgEl.style.transform = `translate3d(${innerPanX}px, ${innerPanY}px, 0px) scale(${innerZoom})`;
+          });
+        };
+
+        const resetZoom = () => {
+          innerZoom = 1.0;
+          innerPanX = 0;
+          innerPanY = 0;
+          initialPinchDist = null;
+          isPanning = false;
+          const imgEl = typeof getImgEl === "function" ? getImgEl() : null;
+          if (imgEl) {
+            imgEl.style.transition = "none";
+            imgEl.style.transform = "translate3d(0px, 0px, 0px) scale(1)";
+          }
+        };
+
+        containerEl._resetLockedInnerZoom = resetZoom;
+
+        containerEl.addEventListener("touchstart", (e) => {
+          const imgEl = typeof getImgEl === "function" ? getImgEl() : null;
+          if (!imgEl || imgEl.style.display === "none") return;
+          if (e.touches.length === 2) {
+            isPanning = false;
+            initialPinchDist = getTouchDist(e.touches[0], e.touches[1]);
+            initialPinchScale = innerZoom;
+            const mid = getTouchMid(e.touches[0], e.touches[1]);
+            initialPinchMidX = mid.x;
+            initialPinchMidY = mid.y;
+            initialPinchPanX = innerPanX;
+            initialPinchPanY = innerPanY;
+          } else if (e.touches.length === 1 && innerZoom > 1.0) {
+            isPanning = true;
+            panStartX = e.touches[0].clientX;
+            panStartY = e.touches[0].clientY;
+            startPanX = innerPanX;
+            startPanY = innerPanY;
+          }
+        }, { passive: false });
+
+        containerEl.addEventListener("touchmove", (e) => {
+          const imgEl = typeof getImgEl === "function" ? getImgEl() : null;
+          if (!imgEl || imgEl.style.display === "none") return;
+          if (e.touches.length === 2 && initialPinchDist) {
+            if (e.cancelable) e.preventDefault();
+            e.stopPropagation();
+            const curDist = getTouchDist(e.touches[0], e.touches[1]);
+            const ratio = curDist / initialPinchDist;
+            innerZoom = Math.max(1.0, Math.min(5.0, initialPinchScale * ratio));
+            const mid = getTouchMid(e.touches[0], e.touches[1]);
+            innerPanX = initialPinchPanX + (mid.x - initialPinchMidX);
+            innerPanY = initialPinchPanY + (mid.y - initialPinchMidY);
+            clampPanAndZoom();
+            applyTransform(true);
+          } else if (e.touches.length === 1 && isPanning && innerZoom > 1.0) {
+            if (e.cancelable) e.preventDefault();
+            e.stopPropagation();
+            const dx = e.touches[0].clientX - panStartX;
+            const dy = e.touches[0].clientY - panStartY;
+            innerPanX = startPanX + dx;
+            innerPanY = startPanY + dy;
+            clampPanAndZoom();
+            applyTransform(true);
+          }
+        }, { passive: false });
+
+        containerEl.addEventListener("touchend", (e) => {
+          if (e.touches.length < 2) {
+            initialPinchDist = null;
+          }
+          if (e.touches.length === 1 && innerZoom > 1.0) {
+            isPanning = true;
+            panStartX = e.touches[0].clientX;
+            panStartY = e.touches[0].clientY;
+            startPanX = innerPanX;
+            startPanY = innerPanY;
+          } else if (e.touches.length === 0) {
+            isPanning = false;
+            clampPanAndZoom();
+            applyTransform(false);
+          }
+        });
+
+        containerEl.addEventListener("wheel", (e) => {
+          const imgEl = typeof getImgEl === "function" ? getImgEl() : null;
+          if (!imgEl || imgEl.style.display === "none") return;
+          if (containerEl.classList.contains("image-viewer-container") || innerZoom > 1.0 || e.ctrlKey) {
+            if (e.cancelable) e.preventDefault();
+            const delta = e.deltaY < 0 ? 0.18 : -0.18;
+            innerZoom = Math.max(1.0, Math.min(5.0, innerZoom + delta));
+            clampPanAndZoom();
+            applyTransform(true);
+          }
+        }, { passive: false });
+
+        let isMouseDown = false;
+        containerEl.addEventListener("mousedown", (e) => {
+          if (innerZoom <= 1.0) return;
+          isMouseDown = true;
+          panStartX = e.clientX;
+          panStartY = e.clientY;
+          startPanX = innerPanX;
+          startPanY = innerPanY;
+        });
+        window.addEventListener("mousemove", (e) => {
+          if (!isMouseDown) return;
+          innerPanX = startPanX + (e.clientX - panStartX);
+          innerPanY = startPanY + (e.clientY - panStartY);
+          clampPanAndZoom();
+          applyTransform(true);
+        });
+        window.addEventListener("mouseup", () => {
+          if (isMouseDown) {
+            isMouseDown = false;
+            clampPanAndZoom();
+            applyTransform(false);
+          }
+        });
+
+        return { resetZoom };
+      }
+
+      function initAllLockedImageStages() {
+        const viewerContainer = document.querySelector("#image-viewer-modal .image-viewer-container");
+        if (viewerContainer) {
+          bindLockedFrameInnerZoom(viewerContainer, () => document.getElementById("image-viewer-img"));
+        }
+        const genStage = document.getElementById("mod-nai-gen-preview-stage");
+        if (genStage) {
+          bindLockedFrameInnerZoom(genStage, () => document.getElementById("mod-nai-gen-result-img"));
+          const genImg = document.getElementById("mod-nai-gen-result-img");
+          if (genImg && !genImg._zoomResetLoadBound) {
+            genImg._zoomResetLoadBound = true;
+            genImg.addEventListener("load", () => {
+              if (typeof genStage._resetLockedInnerZoom === "function") genStage._resetLockedInnerZoom();
+            });
+          }
+        }
+        const inspectStage = document.getElementById("mod-nai-inspect-preview-stage");
+        if (inspectStage) {
+          bindLockedFrameInnerZoom(inspectStage, () => document.getElementById("mod-nai-inspect-preview-img"));
+          const inspectImg = document.getElementById("mod-nai-inspect-preview-img");
+          if (inspectImg && !inspectImg._zoomResetLoadBound) {
+            inspectImg._zoomResetLoadBound = true;
+            inspectImg.addEventListener("load", () => {
+              if (typeof inspectStage._resetLockedInnerZoom === "function") inspectStage._resetLockedInnerZoom();
+            });
+          }
+        }
+        const colDetailStage = document.getElementById("mod-nai-col-detail-img-stage");
+        if (colDetailStage) {
+          bindLockedFrameInnerZoom(colDetailStage, () => colDetailStage.querySelector("img"));
+        }
+      }
 
       function openImageViewer(src, albumName) {
         if (!src || src.includes("KYr2qRCK") || src === "about:blank") return;
         const modal = document.getElementById("image-viewer-modal");
         const img = document.getElementById("image-viewer-img");
         if (!modal || !img) return;
+        initAllLockedImageStages();
+        const viewerContainer = modal.querySelector(".image-viewer-container");
+        if (viewerContainer && typeof viewerContainer._resetLockedInnerZoom === "function") {
+          viewerContainer._resetLockedInnerZoom();
+        }
         currentViewingImageSrc = src;
         currentViewingImageAlbum = albumName || "四半世纪";
         img.setAttribute("data-viewer-album", currentViewingImageAlbum);
@@ -132909,6 +133154,10 @@ ${specificRules}`;
       function closeImageViewer() {
         const modal = document.getElementById("image-viewer-modal");
         if (!modal) return;
+        const viewerContainer = modal.querySelector(".image-viewer-container");
+        if (viewerContainer && typeof viewerContainer._resetLockedInnerZoom === "function") {
+          viewerContainer._resetLockedInnerZoom();
+        }
         modal.classList.remove("visible");
         setTimeout(() => {
           if (!modal.classList.contains("visible")) {
@@ -132922,6 +133171,7 @@ ${specificRules}`;
       window.closeImageViewer = closeImageViewer;
 
       document.addEventListener("DOMContentLoaded", () => {
+        initAllLockedImageStages();
         const modal = document.getElementById("image-viewer-modal");
         const backdrop = document.getElementById("image-viewer-backdrop");
         const downloadBtn = document.getElementById("image-viewer-download-btn");

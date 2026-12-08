@@ -422,17 +422,43 @@ code, pre {
   // ===================================================================
   // === 1. IndexedDB 与 Termux 本地存储同步 ===
   // ===================================================================
+  function withTavernTimeout(promise, ms = 900, fallbackVal = null) {
+    let timerId = null;
+    return Promise.race([
+      Promise.resolve(promise).catch(() => fallbackVal),
+      new Promise((resolve) => {
+        timerId = setTimeout(() => resolve(fallbackVal), ms);
+      })
+    ]).finally(() => {
+      if (timerId) clearTimeout(timerId);
+    });
+  }
+
   function openTavernIdb() {
     return new Promise((resolve, reject) => {
-      const req = indexedDB.open(TAVERN_DB_NAME, 1);
-      req.onupgradeneeded = () => {
-        const dbInstance = req.result;
-        if (!dbInstance.objectStoreNames.contains(TAVERN_DB_STORE)) {
-          dbInstance.createObjectStore(TAVERN_DB_STORE);
-        }
+      let settled = false;
+      const finish = (ok, val) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (ok) resolve(val);
+        else reject(val);
       };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
+      const timer = setTimeout(() => finish(false, new Error('Tavern IDB timeout')), 750);
+      try {
+        const req = indexedDB.open(TAVERN_DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const dbInstance = req.result;
+          if (!dbInstance.objectStoreNames.contains(TAVERN_DB_STORE)) {
+            dbInstance.createObjectStore(TAVERN_DB_STORE);
+          }
+        };
+        req.onsuccess = () => finish(true, req.result);
+        req.onerror = () => finish(false, req.error);
+        req.onblocked = () => finish(false, new Error('Tavern IDB blocked'));
+      } catch (err) {
+        finish(false, err);
+      }
     });
   }
 
@@ -440,12 +466,12 @@ code, pre {
     let dbInstance = null;
     try {
       dbInstance = await openTavernIdb();
-      return await new Promise((resolve, reject) => {
+      return await withTavernTimeout(new Promise((resolve, reject) => {
         const tx = dbInstance.transaction(TAVERN_DB_STORE, 'readonly');
         const req = tx.objectStore(TAVERN_DB_STORE).get(key);
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
-      });
+      }), 650, null);
     } catch (_) {
       return null;
     } finally {
@@ -455,16 +481,54 @@ code, pre {
     }
   }
 
+  async function idbGetMultiple(keys) {
+    let dbInstance = null;
+    const results = [];
+    try {
+      dbInstance = await openTavernIdb();
+      await withTavernTimeout(new Promise((resolve) => {
+        try {
+          const tx = dbInstance.transaction(TAVERN_DB_STORE, 'readonly');
+          const store = tx.objectStore(TAVERN_DB_STORE);
+          let pending = keys.length;
+          if (pending === 0) return resolve();
+          keys.forEach((k) => {
+            try {
+              const req = store.get(k);
+              req.onsuccess = () => {
+                if (req.result) results.push(req.result);
+                if (--pending <= 0) resolve();
+              };
+              req.onerror = () => {
+                if (--pending <= 0) resolve();
+              };
+            } catch (_) {
+              if (--pending <= 0) resolve();
+            }
+          });
+        } catch (_) {
+          resolve();
+        }
+      }), 750, null);
+    } catch (_) {
+    } finally {
+      if (dbInstance) {
+        try { dbInstance.close(); } catch (_) {}
+      }
+    }
+    return results;
+  }
+
   async function idbSet(key, val) {
     let dbInstance = null;
     try {
       dbInstance = await openTavernIdb();
-      await new Promise((resolve, reject) => {
+      await withTavernTimeout(new Promise((resolve, reject) => {
         const tx = dbInstance.transaction(TAVERN_DB_STORE, 'readwrite');
         tx.objectStore(TAVERN_DB_STORE).put(val, key);
         tx.oncomplete = () => resolve(true);
         tx.onerror = () => reject(tx.error);
-      });
+      }), 800, false);
     } catch (_) {
     } finally {
       if (dbInstance) {
@@ -1659,23 +1723,31 @@ code, pre {
   window.mergeTavernStoreCandidates = mergeTavernStoreCandidates;
 
   async function readDirectOpfsVaultText(fileName) {
-    try {
-      if (!navigator.storage || typeof navigator.storage.getDirectory !== 'function') return null;
-      const root = await navigator.storage.getDirectory();
-      const vaultDir = await root.getDirectoryHandle('EPhoneVault', { create: false });
-      const fHandle = await vaultDir.getFileHandle(fileName, { create: false });
-      const file = await fHandle.getFile();
-      const txt = await file.text();
-      return typeof txt === 'string' && txt.length > 0 ? txt : null;
-    } catch (_) {
-      return null;
-    }
+    return withTavernTimeout((async () => {
+      try {
+        if (!navigator.storage || typeof navigator.storage.getDirectory !== 'function') return null;
+        const root = await navigator.storage.getDirectory();
+        const vaultDir = await root.getDirectoryHandle('EPhoneVault', { create: false });
+        const fHandle = await vaultDir.getFileHandle(fileName, { create: false });
+        const file = await fHandle.getFile();
+        const txt = await file.text();
+        return typeof txt === 'string' && txt.length > 0 ? txt : null;
+      } catch (_) {
+        return null;
+      }
+    })(), 700, null);
   }
 
   async function readDirectFallbackIdbVaultText(fileName) {
-    return new Promise((resolve) => {
+    return withTavernTimeout(new Promise((resolve) => {
+      let settled = false;
+      const done = (val) => {
+        if (settled) return;
+        settled = true;
+        resolve(val);
+      };
       try {
-        if (typeof indexedDB === 'undefined') return resolve(null);
+        if (typeof indexedDB === 'undefined') return done(null);
         const req = indexedDB.open('EPhoneAppVaultFallbackDB', 1);
         req.onupgradeneeded = () => {
           const db = req.result;
@@ -1688,29 +1760,30 @@ code, pre {
           try {
             if (!db.objectStoreNames.contains('files')) {
               try { db.close(); } catch (_) {}
-              return resolve(null);
+              return done(null);
             }
             const tx = db.transaction('files', 'readonly');
             const getReq = tx.objectStore('files').get(fileName);
             getReq.onsuccess = () => {
               const resVal = typeof getReq.result === 'string' && getReq.result.length > 0 ? getReq.result : null;
               try { db.close(); } catch (_) {}
-              resolve(resVal);
+              done(resVal);
             };
             getReq.onerror = () => {
               try { db.close(); } catch (_) {}
-              resolve(null);
+              done(null);
             };
           } catch (_) {
             try { db.close(); } catch (_) {}
-            resolve(null);
+            done(null);
           }
         };
-        req.onerror = () => resolve(null);
+        req.onerror = () => done(null);
+        req.onblocked = () => done(null);
       } catch (_) {
-        resolve(null);
+        done(null);
       }
-    });
+    }), 700, null);
   }
 
   function extractTavernBackupFromFullBackupText(bigJsonStr) {
@@ -1889,8 +1962,8 @@ code, pre {
         const rawFetch = window.__ephoneOrigWindowFetch || window.fetch.bind(window);
         let termuxReachableForChats = false;
 
-        // 1. 并行读取所有存储源，彻底消除逐个串行等待造成的分阶段延迟
-        const readTermuxTask = (async () => {
+        // 1. 并行读取所有存储源，每个读取任务都加严格超时保护，绝不因为单个存储源阻塞导致酒馆打不开
+        const readTermuxTask = withTavernTimeout((async () => {
           const termuxUrls = Array.from(new Set([
             baseUrl + '/tavern_store.json',
             'http://127.0.0.1:8765/tavern_store.json'
@@ -1900,7 +1973,7 @@ code, pre {
             let bodyTimerId = null;
             try {
               const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-              connTimerId = ctrl ? setTimeout(() => ctrl.abort(), 850) : null;
+              connTimerId = ctrl ? setTimeout(() => ctrl.abort(), 700) : null;
               const res = await rawFetch(tUrl, {
                 method: 'GET',
                 cache: 'no-store',
@@ -1912,7 +1985,7 @@ code, pre {
               }
               if (res && res.ok) {
                 termuxReachableForChats = true;
-                bodyTimerId = ctrl ? setTimeout(() => ctrl.abort(), 10000) : null;
+                bodyTimerId = ctrl ? setTimeout(() => ctrl.abort(), 1400) : null;
                 const text = await res.text();
                 if (bodyTimerId) {
                   clearTimeout(bodyTimerId);
@@ -1929,9 +2002,9 @@ code, pre {
             }
           }
           return null;
-        })();
+        })(), 1600, null);
 
-        const readAppLocalTask = (async () => {
+        const readAppLocalTask = withTavernTimeout((async () => {
           if (typeof window.__ephoneAppLocalReadText !== 'function') return null;
           try {
             const localTxt = await window.__ephoneAppLocalReadText('tavern_store.json');
@@ -1939,46 +2012,31 @@ code, pre {
           } catch (_) {
             return null;
           }
-        })();
+        })(), 900, null);
 
-        const readOpfsTask = (async () => {
+        const readOpfsTask = withTavernTimeout((async () => {
           try {
             const opfsTxt = await readDirectOpfsVaultText('tavern_store.json');
             return (opfsTxt && String(opfsTxt).trim().startsWith('{')) ? opfsTxt : null;
           } catch (_) {
             return null;
           }
-        })();
+        })(), 750, null);
 
-        const readFallbackIdbVaultTask = (async () => {
+        const readFallbackIdbVaultTask = withTavernTimeout((async () => {
           try {
             const fbVaultTxt = await readDirectFallbackIdbVaultText('tavern_store.json');
             return (fbVaultTxt && String(fbVaultTxt).trim().startsWith('{')) ? fbVaultTxt : null;
           } catch (_) {
             return null;
           }
-        })();
+        })(), 750, null);
 
-        const readMainIdbTask = (async () => {
-          const results = [];
-          try {
-            const rawIdb = await idbGet(TAVERN_STORE_KEY);
-            if (rawIdb) results.push(rawIdb);
-          } catch (_) {}
-          const legacyResults = await Promise.all(
-            ['ephone_tavern_store_v2', 'tavern_state_v1', 'tavern_store.json'].map(async (legacyKey) => {
-              try {
-                return await idbGet(legacyKey);
-              } catch (_) {
-                return null;
-              }
-            })
-          );
-          legacyResults.forEach(r => {
-            if (r) results.push(r);
-          });
-          return results;
-        })();
+        const readMainIdbTask = withTavernTimeout(
+          idbGetMultiple([TAVERN_STORE_KEY, 'ephone_tavern_store_v2', 'tavern_state_v1', 'tavern_store.json']),
+          850,
+          []
+        );
 
         const [termuxTxt, appLocalTxt, opfsTxt, fbVaultTxt, idbList] = await Promise.all([
           readTermuxTask,
@@ -1998,49 +2056,7 @@ code, pre {
           });
         }
 
-        // 2. 若以上通道中还没有大于1楼的完整对话记录，自动从本地或 Termux 的 backup.json 切片提取酒馆备份
-        if (!hasMultiFloorChatsInCandidates()) {
-          if (typeof window.__ephoneAppLocalReadText === 'function') {
-            try {
-              let bkTxt = await window.__ephoneAppLocalReadText('backup.json');
-              if (bkTxt && String(bkTxt).includes('"tavernStateBackup"')) {
-                const extracted = extractTavernBackupFromFullBackupText(bkTxt);
-                bkTxt = null;
-                if (extracted) addCandidate(extracted);
-              }
-              bkTxt = null;
-            } catch (_) {}
-          }
-          if (!hasMultiFloorChatsInCandidates() && termuxReachableForChats) {
-            let bkTimer = null;
-            try {
-              const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-              bkTimer = ctrl ? setTimeout(() => ctrl.abort(), 1800) : null;
-              const bkRes = await rawFetch(baseUrl + '/backup.json', {
-                method: 'GET',
-                cache: 'no-store',
-                signal: ctrl ? ctrl.signal : undefined
-              });
-              if (bkTimer) {
-                clearTimeout(bkTimer);
-                bkTimer = null;
-              }
-              if (bkRes && bkRes.ok) {
-                let bkTxt = await bkRes.text();
-                if (bkTxt && bkTxt.includes('"tavernStateBackup"')) {
-                  const extracted = extractTavernBackupFromFullBackupText(bkTxt);
-                  bkTxt = null;
-                  if (extracted) addCandidate(extracted);
-                }
-                bkTxt = null;
-              }
-            } catch (_) {
-              if (bkTimer) clearTimeout(bkTimer);
-            }
-          }
-        }
-
-        // 3. 并行读取所有角色卡在 /tavern_chats/<cardId>.json 中的独立增量对话存档并合并
+        // 2. 并行读取所有角色卡在 /tavern_chats/<cardId>.json 中的独立增量对话存档并合并
         if (bestCandidate && Array.isArray(bestCandidate.cards) && bestCandidate.cards.length > 0) {
           if (!bestCandidate.chatsByCardId || typeof bestCandidate.chatsByCardId !== 'object') {
             bestCandidate.chatsByCardId = {};
@@ -2052,10 +2068,10 @@ code, pre {
             .map(c => c && c.id)
             .filter(id => id && id !== 'card_default_starter');
 
-          await Promise.all(cardIdsToCheck.map(async (cid) => {
+          await withTavernTimeout(Promise.all(cardIdsToCheck.map(async (cid) => {
             const relChatPath = 'tavern_chats/' + encodeURIComponent(cid) + '.json';
             const perCardPayloads = [];
-            const localReadTask = (async () => {
+            const localReadTask = withTavernTimeout((async () => {
               if (typeof window.__ephoneAppLocalReadText !== 'function') return;
               try {
                 const localChatTxt = await window.__ephoneAppLocalReadText(relChatPath);
@@ -2063,13 +2079,13 @@ code, pre {
                   perCardPayloads.push(JSON.parse(localChatTxt));
                 }
               } catch (_) {}
-            })();
-            const termuxReadTask = (async () => {
+            })(), 650, null);
+            const termuxReadTask = withTavernTimeout((async () => {
               if (!termuxReachableForChats) return;
               let chatTimer = null;
               try {
                 const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-                chatTimer = ctrl ? setTimeout(() => ctrl.abort(), 750) : null;
+                chatTimer = ctrl ? setTimeout(() => ctrl.abort(), 650) : null;
                 const cRes = await rawFetch(baseUrl + '/' + relChatPath, {
                   method: 'GET',
                   cache: 'no-store',
@@ -2088,7 +2104,7 @@ code, pre {
               } catch (_) {
                 if (chatTimer) clearTimeout(chatTimer);
               }
-            })();
+            })(), 750, null);
             await Promise.all([localReadTask, termuxReadTask]);
 
             for (const perCardObj of perCardPayloads) {
@@ -2125,7 +2141,51 @@ code, pre {
                 });
               }
             }
-          }));
+          })), 1100, null);
+        }
+
+        // 3. 仅当以上所有酒馆存储通道都没有任何真实角色卡时，才在严格超时内从 backup.json 尝试恢复，避免无故读取大体积整机备份卡死主线程
+        if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
+          await withTavernTimeout((async () => {
+            if (typeof window.__ephoneAppLocalReadText === 'function') {
+              try {
+                let bkTxt = await window.__ephoneAppLocalReadText('backup.json');
+                if (bkTxt && String(bkTxt).includes('"tavernStateBackup"')) {
+                  const extracted = extractTavernBackupFromFullBackupText(bkTxt);
+                  bkTxt = null;
+                  if (extracted) addCandidate(extracted);
+                }
+                bkTxt = null;
+              } catch (_) {}
+            }
+            if ((!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) && termuxReachableForChats) {
+              let bkTimer = null;
+              try {
+                const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                bkTimer = ctrl ? setTimeout(() => ctrl.abort(), 1100) : null;
+                const bkRes = await rawFetch(baseUrl + '/backup.json', {
+                  method: 'GET',
+                  cache: 'no-store',
+                  signal: ctrl ? ctrl.signal : undefined
+                });
+                if (bkRes && bkRes.ok) {
+                  let bkTxt = await bkRes.text();
+                  if (bkTimer) {
+                    clearTimeout(bkTimer);
+                    bkTimer = null;
+                  }
+                  if (bkTxt && bkTxt.includes('"tavernStateBackup"')) {
+                    const extracted = extractTavernBackupFromFullBackupText(bkTxt);
+                    bkTxt = null;
+                    if (extracted) addCandidate(extracted);
+                  }
+                  bkTxt = null;
+                }
+              } catch (_) {
+                if (bkTimer) clearTimeout(bkTimer);
+              }
+            }
+          })(), 1200, null);
         }
 
         if (bestCandidate && typeof bestCandidate === 'object') {
@@ -2137,14 +2197,12 @@ code, pre {
           syncWorldBooksAndPresetOnCardSwitch(getActiveCard(), { silent: true });
         }
 
-        // 4. 按照原版 SillyTavern 启动顺序：在进入画面渲染之前，先完成当前角色卡内嵌正则与脚本加载以及所有首屏头像和背景图的预解析
+        // 4. 在超时保护下完成当前角色卡内嵌正则与脚本加载以及首屏头像和背景图的预解析
         const activeCardAfterLoad = getActiveCard();
         if (activeCardAfterLoad && activeCardAfterLoad.id !== 'card_default_starter') {
-          try {
-            await ensureCardEmbeddedScriptsLoaded(activeCardAfterLoad, { skipRender: true });
-          } catch (_) {}
+          await withTavernTimeout(ensureCardEmbeddedScriptsLoaded(activeCardAfterLoad, { skipRender: true }), 600, null);
         }
-        await preloadActiveTavernScreenVaultAssets();
+        await withTavernTimeout(preloadActiveTavernScreenVaultAssets(), 500, null);
         try {
           applyActiveTavernTheme();
         } catch (_) {}
@@ -28076,9 +28134,9 @@ function buildFallbackCodeFromItem(drinkObj) {
       }
       injectTavernShellCss();
       if (!hasLoadedTavernStoreOnce || inflightTavernLoadPromise || isDefaultStarterOnlyState(tavernState)) {
-        await loadTavernStore(isDefaultStarterOnlyState(tavernState));
+        await withTavernTimeout(loadTavernStore(isDefaultStarterOnlyState(tavernState)), 650, null);
       } else {
-        await preloadActiveTavernScreenVaultAssets();
+        await withTavernTimeout(preloadActiveTavernScreenVaultAssets(), 400, null);
       }
       try {
         applyActiveTavernTheme();
@@ -28408,24 +28466,24 @@ function buildFallbackCodeFromItem(drinkObj) {
     try {
       injectTavernShellCss();
 
-      // 1. 按照原版 SillyTavern 启动管线：先确保配置、主题、当前角色卡、对话楼层、内嵌脚本与首屏头像背景全部就绪，绝不先渲染默认向导卡再二次覆盖
+      // 1. 先在严格超时上限内等待存储与首屏资源就绪，若超时也不卡死点击，并在后台完成后自动补刷一次
+      let pendingBgLoad = null;
       if (!hasLoadedTavernStoreOnce || inflightTavernLoadPromise || isDefaultStarterOnlyState(tavernState)) {
-        await loadTavernStore(isDefaultStarterOnlyState(tavernState));
+        pendingBgLoad = loadTavernStore(isDefaultStarterOnlyState(tavernState));
+        await withTavernTimeout(pendingBgLoad, 550, null);
       } else {
         const activeCardNow = getActiveCard();
         if (activeCardNow && activeCardNow.id !== 'card_default_starter') {
-          try {
-            await ensureCardEmbeddedScriptsLoaded(activeCardNow, { skipRender: true });
-          } catch (_) {}
+          await withTavernTimeout(ensureCardEmbeddedScriptsLoaded(activeCardNow, { skipRender: true }), 450, null);
         }
-        await preloadActiveTavernScreenVaultAssets();
+        await withTavernTimeout(preloadActiveTavernScreenVaultAssets(), 400, null);
       }
 
       try {
         applyActiveTavernTheme();
       } catch (_) {}
 
-      // 2. 激活酒馆画面并一次性完整渲染主壳、主题背景、头像、全部可见楼层、前端状态栏与插件
+      // 2. 立即激活酒馆画面并渲染主壳、主题背景、头像与对话楼层
       try {
         if (typeof window.showScreen === 'function') {
           window.showScreen('game-hall-screen');
@@ -28446,10 +28504,22 @@ function buildFallbackCodeFromItem(drinkObj) {
         try { window.hydrateDomVaultImages(); } catch (_) {}
       }
 
+      if (pendingBgLoad && inflightTavernLoadPromise) {
+        pendingBgLoad.then(() => {
+          if (isTavernActive()) {
+            try { applyActiveTavernTheme(); } catch (_) {}
+            renderTavernShell({ deferHeavyWork: false });
+            if (typeof window.hydrateDomVaultImages === 'function') {
+              try { window.hydrateDomVaultImages(); } catch (_) {}
+            }
+          }
+        }).catch(() => {});
+      }
+
       if (!hasEmittedTavernAppReadyOnce) {
         hasEmittedTavernAppReadyOnce = true;
         try {
-          await tavernEventSource.emit(TAVERN_EVENT_TYPES.APP_READY);
+          await withTavernTimeout(tavernEventSource.emit(TAVERN_EVENT_TYPES.APP_READY), 600, null);
         } catch (_) {}
       }
     } finally {
