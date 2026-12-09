@@ -46,14 +46,14 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?v=37.7" />
+    <link rel="stylesheet" href="style.css?v=37.9" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?v=37.7" defer></script>
+    <script src="game-hall.js?v=37.9" defer></script>
     <script src="forum.js" defer></script>
     <script src="lovers-space.js" defer></script>
     <script src="taobao.js" defer></script>
@@ -61,7 +61,7 @@
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
     <script src="studio.js" defer></script>
-    <script src="sw.js?v=37.7" defer></script>
+    <script src="sw.js?v=37.9" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/darkreader@4.9.84/darkreader.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
@@ -78,10 +78,10 @@
     <script>if (typeof PDFLib === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"><\/script>'); }</script>
     <script src="pdf-decrypt.bundle.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
-    <script src="module-manager.js?v=37.7" defer></script>
+    <script src="module-manager.js?v=37.9" defer></script>
     <script src="inventory-manager.js" defer></script>
     <script src="combat-engine.js" defer></script>
-    <script src="peer-manager.js?v=37.7" defer></script>
+    <script src="peer-manager.js?v=37.9" defer></script>
 
     <style></style>
 
@@ -2610,7 +2610,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v37.7</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v37.9</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -58690,6 +58690,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           const scrollToBottomDirectly = () => {
             if (messagesContainer) {
               messagesContainer.scrollTop = messagesContainer.scrollHeight;
+              if (typeof window.syncChatMessagesBottomAnchor === "function") {
+                window.syncChatMessagesBottomAnchor(true);
+              }
             }
           };
           scrollToBottomDirectly();
@@ -58788,6 +58791,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           currentRenderedCount += messagesToPrepend.length;
           const newScrollHeight = messagesContainer.scrollHeight;
           messagesContainer.scrollTop += newScrollHeight - oldScrollHeight;
+          if (typeof window.syncChatMessagesBottomAnchor === "function") {
+            window.syncChatMessagesBottomAnchor(true);
+          }
           if (totalMessages > currentRenderedCount) {
             prependLoadMoreButton(messagesContainer);
           }
@@ -62058,6 +62064,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             }
             if (wasNearBottom) {
               messagesContainer.scrollTop = messagesContainer.scrollHeight;
+              if (typeof window.syncChatMessagesBottomAnchor === "function") {
+                window.syncChatMessagesBottomAnchor(true);
+              }
             }
             currentRenderedCount++;
 
@@ -120314,6 +120323,9 @@ ${specificRules}`;
               const msgsBoxOnSend = document.getElementById("chat-messages");
               if (msgsBoxOnSend) {
                 msgsBoxOnSend.scrollTop = msgsBoxOnSend.scrollHeight;
+                if (typeof window.syncChatMessagesBottomAnchor === "function") {
+                  window.syncChatMessagesBottomAnchor(true);
+                }
               }
               cancelReplyMode();
 
@@ -120485,6 +120497,186 @@ ${specificRules}`;
           });
           window.addEventListener("pagehide", () => syncActiveInputDraftNow(true));
           window.addEventListener("beforeunload", () => syncActiveInputDraftNow(true));
+
+          (function setupChatMessagesBottomAnchor() {
+            const getMsgsEl = () => document.getElementById("chat-messages");
+            const getChatScreenEl = () => document.getElementById("chat-interface-screen");
+            const isChatScreenActive = () => {
+              const s = getChatScreenEl();
+              return Boolean(s && s.classList.contains("active"));
+            };
+
+            let lastClientHeight = 0;
+            let lastScrollHeight = 0;
+            let anchorBottom = 0;
+            let isApplyingResizeScroll = false;
+            let keyboardLockUntil = 0;
+            let rafLoopId = null;
+
+            const computeCurrentBottomEdge = (el) => {
+              if (!el || el.clientHeight <= 0) return 0;
+              const rawBottom = el.scrollTop + el.clientHeight;
+              return el.scrollHeight > 0 ? Math.min(el.scrollHeight, rawBottom) : rawBottom;
+            };
+
+            const snapshotBottomAnchorNow = (resetLock = false) => {
+              if (resetLock) {
+                keyboardLockUntil = 0;
+                if (rafLoopId) {
+                  cancelAnimationFrame(rafLoopId);
+                  rafLoopId = null;
+                }
+              }
+              const el = getMsgsEl();
+              if (!el || !isChatScreenActive() || el.clientHeight <= 0) return;
+              lastClientHeight = el.clientHeight;
+              lastScrollHeight = el.scrollHeight;
+              anchorBottom = computeCurrentBottomEdge(el);
+            };
+
+            const applyBottomAnchorOnResize = () => {
+              const el = getMsgsEl();
+              if (!el || !isChatScreenActive()) return;
+              const newH = el.clientHeight;
+              if (newH <= 0) return;
+
+              if (lastClientHeight <= 0 || anchorBottom <= 0) {
+                lastClientHeight = newH;
+                lastScrollHeight = el.scrollHeight;
+                anchorBottom = computeCurrentBottomEdge(el);
+                return;
+              }
+
+              const heightChanged = Math.abs(newH - lastClientHeight) > 0.5;
+              const inKeyboardLock = Date.now() < keyboardLockUntil;
+
+              if (el.scrollHeight !== lastScrollHeight) {
+                lastScrollHeight = el.scrollHeight;
+                if (!heightChanged) {
+                  anchorBottom = computeCurrentBottomEdge(el);
+                  return;
+                }
+              }
+
+              if (!heightChanged && !inKeyboardLock) {
+                return;
+              }
+
+              const maxScrollTop = Math.max(0, el.scrollHeight - newH);
+              const desiredScrollTop = Math.max(0, Math.min(maxScrollTop, anchorBottom - newH));
+
+              if (Math.abs(el.scrollTop - desiredScrollTop) > 0.5) {
+                isApplyingResizeScroll = true;
+                el.scrollTop = desiredScrollTop;
+                isApplyingResizeScroll = false;
+              }
+
+              lastClientHeight = newH;
+              lastScrollHeight = el.scrollHeight;
+              if (desiredScrollTop === 0 && anchorBottom < newH && !inKeyboardLock) {
+                anchorBottom = computeCurrentBottomEdge(el);
+              }
+            };
+
+            const startKeyboardSyncLoop = (durationMs = 700) => {
+              keyboardLockUntil = Date.now() + durationMs;
+              if (rafLoopId) cancelAnimationFrame(rafLoopId);
+              const step = () => {
+                applyBottomAnchorOnResize();
+                if (Date.now() < keyboardLockUntil) {
+                  rafLoopId = requestAnimationFrame(step);
+                } else {
+                  rafLoopId = null;
+                }
+              };
+              rafLoopId = requestAnimationFrame(step);
+            };
+
+            window.syncChatMessagesBottomAnchor = snapshotBottomAnchorNow;
+
+            const msgsEl = getMsgsEl();
+            const inputAreaEl = document.getElementById("chat-input-area");
+
+            if (msgsEl && !msgsEl._bottomAnchorBound) {
+              msgsEl._bottomAnchorBound = true;
+
+              const cancelLockOnUserTouch = () => {
+                keyboardLockUntil = 0;
+                if (rafLoopId) {
+                  cancelAnimationFrame(rafLoopId);
+                  rafLoopId = null;
+                }
+              };
+              msgsEl.addEventListener("touchstart", cancelLockOnUserTouch, { passive: true });
+              msgsEl.addEventListener("pointerdown", cancelLockOnUserTouch, { passive: true });
+              msgsEl.addEventListener("mousedown", cancelLockOnUserTouch, { passive: true });
+              msgsEl.addEventListener("wheel", cancelLockOnUserTouch, { passive: true });
+
+              msgsEl.addEventListener("scroll", () => {
+                if (!isChatScreenActive() || isApplyingResizeScroll) return;
+                const curH = msgsEl.clientHeight;
+                if (curH <= 0) return;
+
+                if (lastClientHeight > 0 && Math.abs(curH - lastClientHeight) > 0.5) {
+                  applyBottomAnchorOnResize();
+                  return;
+                }
+
+                if (msgsEl.scrollHeight !== lastScrollHeight) {
+                  lastScrollHeight = msgsEl.scrollHeight;
+                  lastClientHeight = curH;
+                  anchorBottom = computeCurrentBottomEdge(msgsEl);
+                  return;
+                }
+
+                if (Date.now() < keyboardLockUntil && anchorBottom > 0) {
+                  applyBottomAnchorOnResize();
+                  return;
+                }
+
+                lastClientHeight = curH;
+                anchorBottom = computeCurrentBottomEdge(msgsEl);
+              }, { passive: true });
+
+              if (typeof ResizeObserver === "function") {
+                const ro = new ResizeObserver(() => {
+                  applyBottomAnchorOnResize();
+                });
+                ro.observe(msgsEl);
+                if (inputAreaEl) ro.observe(inputAreaEl);
+              }
+            }
+
+            if (chatInput && !chatInput._bottomAnchorInputBound) {
+              chatInput._bottomAnchorInputBound = true;
+              const onBeforeKeyboardTransition = () => {
+                const msgsElNow = getMsgsEl();
+                if (!msgsElNow || !isChatScreenActive() || msgsElNow.clientHeight <= 0) return;
+                if (Date.now() >= keyboardLockUntil || lastClientHeight <= 0) {
+                  snapshotBottomAnchorNow(false);
+                }
+                startKeyboardSyncLoop(700);
+              };
+              chatInput.addEventListener("touchstart", onBeforeKeyboardTransition, { passive: true });
+              chatInput.addEventListener("pointerdown", onBeforeKeyboardTransition, { passive: true });
+              chatInput.addEventListener("focus", onBeforeKeyboardTransition, { passive: true });
+              chatInput.addEventListener("blur", () => {
+                startKeyboardSyncLoop(700);
+              }, { passive: true });
+              chatInput.addEventListener("input", () => {
+                applyBottomAnchorOnResize();
+              }, { passive: true });
+            }
+
+            if (window.visualViewport) {
+              window.visualViewport.addEventListener("resize", () => {
+                applyBottomAnchorOnResize();
+              });
+            }
+            window.addEventListener("resize", () => {
+              applyBottomAnchorOnResize();
+            });
+          })();
 
           document
             .getElementById("wallpaper-upload-input")
@@ -120811,13 +121003,6 @@ ${specificRules}`;
               const mapCustomGlowEl = document.getElementById("map-location-custom-glow");
               if (mapCustomGlowEl) {
                 state.apiConfig.mapLocationCustomGlow = mapCustomGlowEl.checked;
-              }
-              const mapCustomScaleEl = document.getElementById("map-location-custom-scale");
-              if (mapCustomScaleEl) {
-                state.apiConfig.mapLocationCustomScale = parseFloat(mapCustomScaleEl.value) || 2.0;
-              }
-              if (typeof renderChatMiniMap === "function") {
-                try { renderChatMiniMap(); } catch (_) {}
               }
               const mapCustomScaleEl = document.getElementById("map-location-custom-scale");
               if (mapCustomScaleEl) {

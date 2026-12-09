@@ -470,6 +470,7 @@ button, input, select, textarea, .moe-btn, .moe-btn-mini, .moe-btn-secondary, .d
   min-height: 0; /* 一个神奇的保险丝，解决Flex布局下的滚动兼容问题 */
   overflow-y: auto; /* 内容超出时，允许自身垂直滚动 */
   overflow-x: hidden;
+  overflow-anchor: none;
   padding: 10px 15px; /* 保留舒适的左右内边距 */
   box-sizing: border-box;
 
@@ -485,6 +486,10 @@ button, input, select, textarea, .moe-btn, .moe-btn-mini, .moe-btn-secondary, .d
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+#chat-messages > * {
+  flex-shrink: 0;
 }
 
 .message-wrapper:has(.group-sender-line) {
