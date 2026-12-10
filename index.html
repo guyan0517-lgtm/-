@@ -2522,6 +2522,35 @@
             </div>
           </div>
 
+          <div class="moe-card" id="api-plugin-manager-card">
+            <div class="moe-card-header" style="display: flex; justify-content: space-between; align-items: center;">
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2v4"></path>
+                  <path d="M12 18v4"></path>
+                  <path d="M4.93 4.93l2.83 2.83"></path>
+                  <path d="M16.24 16.24l2.83 2.83"></path>
+                  <path d="M2 12h4"></path>
+                  <path d="M18 12h4"></path>
+                  <path d="M4.93 19.07l2.83-2.83"></path>
+                  <path d="M16.24 7.76l2.83-2.83"></path>
+                </svg>
+                <h3>插件</h3>
+              </div>
+              <div style="display: flex; gap: 6px; align-items: center;">
+                <button type="button" class="moe-btn-small" id="api-plugin-upload-btn" style="height: 26px; min-height: 26px; padding: 0 10px; font-size: 11px; margin: 0; width: auto; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;">上传</button>
+                <input type="file" id="api-plugin-file-input" accept=".json,.js,.html,.css" multiple style="display: none;" />
+              </div>
+            </div>
+            <div class="moe-card-body" style="padding: 10px; display: flex; flex-direction: column; gap: 8px;">
+              <div style="display: flex; gap: 6px; align-items: center;">
+                <input type="text" id="api-plugin-url-input" class="moe-input" placeholder="输入插件链接地址" style="flex: 1; min-width: 0; margin: 0;" />
+                <button type="button" class="moe-btn-small" id="api-plugin-url-btn" style="height: 36px; min-height: 36px; padding: 0 12px; font-size: 12px; margin: 0; width: auto; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;">导入</button>
+              </div>
+              <div id="api-plugin-list" style="display: flex; flex-direction: column; gap: 6px;"></div>
+            </div>
+          </div>
+
           <!-- 密友群专用 GLM-4 翻译模型卡片 -->
           <div class="moe-card" id="glm-translate-card">
             <div class="moe-card-header" style="display: flex; justify-content: space-between; align-items: center;">
@@ -2610,7 +2639,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v38.2</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v38.3</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -24238,20 +24267,96 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             const executeUpstreamFetch = async (activeBodyObj) => {
               let currentRes = null;
               let currentDirectErr = null;
-              const currentPayload = method !== "GET" && method !== "HEAD"
-                ? (typeof activeBodyObj === "string" ? activeBodyObj : JSON.stringify(activeBodyObj))
-                : undefined;
+              const sanitizeForUpstream = (bodyCandidate) => {
+                if (!bodyCandidate || typeof bodyCandidate !== "object") return bodyCandidate;
+                const copy = Object.assign({}, bodyCandidate);
+                delete copy.type;
+                delete copy.chat_completion_source;
+                delete copy.custom_api_format;
+                delete copy.dryRun;
+                return copy;
+              };
+
+              const wbmState = window.__wbmCacheInspectorPatchState;
+              const pluginDelegateFetch = (wbmState && typeof wbmState.delegateFetch === "function" && wbmState.delegateFetch !== window._ephoneRawUpstreamTransportFetch)
+                ? wbmState.delegateFetch
+                : null;
 
               if (!controller.signal.aborted) {
                 try {
                   ensureBackgroundKeepAlive();
                   resetTimeout();
+                  if (pluginDelegateFetch && method === "POST" && activeBodyObj && typeof activeBodyObj === "object" && Array.isArray(activeBodyObj.messages)) {
+                    const pluginBodyObj = Object.assign({}, activeBodyObj);
+                    if (!pluginBodyObj.type && !options._suppressGlobalChatStream) {
+                      pluginBodyObj.type = "normal";
+                    }
+                    window.__ephoneActiveTurnMessages = pluginBodyObj.messages;
+                    window.__ephoneRawTransportHook = async (hookUrl, hookInit = {}) => {
+                      resetTimeout();
+                      let hookBodyObj = hookInit.body;
+                      if (typeof hookBodyObj === "string") {
+                        try {
+                          hookBodyObj = sanitizeForUpstream(JSON.parse(hookBodyObj));
+                        } catch (_) {}
+                      } else if (hookBodyObj && typeof hookBodyObj === "object") {
+                        hookBodyObj = sanitizeForUpstream(hookBodyObj);
+                      }
+                      const mergedHeaders = Object.assign({}, headers);
+                      if (hookInit.headers) {
+                        if (hookInit.headers instanceof Headers) {
+                          hookInit.headers.forEach((v, k) => { mergedHeaders[k] = v; });
+                        } else if (typeof hookInit.headers === "object") {
+                          Object.assign(mergedHeaders, hookInit.headers);
+                        }
+                      }
+                      const targetU = typeof hookUrl === "string" && hookUrl ? hookUrl : finalUrl;
+                      const isHookStream = Boolean(hookBodyObj && typeof hookBodyObj === "object" ? hookBodyObj.stream : isStreamReq);
+                      if (!isHookStream && !options._forceDirectFetch && (options._forceLocalProxy || isLocalBackendSwitchEnabled())) {
+                        const localProxyRes = await executeLocalBackendProxyFetch(
+                          targetU,
+                          method,
+                          mergedHeaders,
+                          hookBodyObj,
+                          hookInit.signal || controller.signal,
+                          resetTimeout,
+                          Boolean(options._forceLocalProxy)
+                        );
+                        if (localProxyRes) return localProxyRes;
+                      }
+                      const rawPayloadStr = typeof hookBodyObj === "string" ? hookBodyObj : JSON.stringify(hookBodyObj);
+                      return await origFetch(targetU, {
+                        method,
+                        headers: mergedHeaders,
+                        body: rawPayloadStr,
+                        signal: hookInit.signal || controller.signal,
+                      });
+                    };
+                    try {
+                      currentRes = await pluginDelegateFetch(finalUrl, {
+                        method,
+                        headers: Object.assign({}, headers),
+                        body: JSON.stringify(pluginBodyObj),
+                        signal: controller.signal,
+                      });
+                      currentDirectErr = null;
+                      return { res: currentRes, directErr: null };
+                    } finally {
+                      window.__ephoneRawTransportHook = null;
+                    }
+                  }
+
+                  const cleanBodyObj = sanitizeForUpstream(activeBodyObj);
+                  const currentPayload = method !== "GET" && method !== "HEAD"
+                    ? (typeof cleanBodyObj === "string" ? cleanBodyObj : JSON.stringify(cleanBodyObj))
+                    : undefined;
+
                   if (method === "POST" && !isStreamReq && !options._forceDirectFetch && (options._forceLocalProxy || isLocalBackendSwitchEnabled())) {
                     const localProxyRes = await executeLocalBackendProxyFetch(
                       finalUrl,
                       method,
                       headers,
-                      activeBodyObj,
+                      cleanBodyObj,
                       controller.signal,
                       resetTimeout,
                       Boolean(options._forceLocalProxy)
@@ -25295,12 +25400,12 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               ? normalizeMessagesForClaudeRelay(rawMessages)
               : rawMessages;
 
-            const openAiPayload = {
+            const openAiPayload = Object.assign({}, parsedBody, {
               model: modelId,
               messages: normalizedMessages,
               temperature: parsedBody.temperature !== undefined ? parsedBody.temperature : (parseFloat(apiCfg.temperature) || 0.8),
               stream: Boolean(isStreamActive),
-            };
+            });
             const cfgMax = getConfiguredMaxTokens();
             if (init && init._preserveCallerMaxTokens && parsedBody.max_tokens) {
               openAiPayload.max_tokens = Math.max(parsedBody.max_tokens, cfgMax || 0);
@@ -25308,6 +25413,25 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               openAiPayload.max_tokens = parsedBody.max_tokens;
             } else if (cfgMax > 0) {
               openAiPayload.max_tokens = cfgMax;
+            } else {
+              delete openAiPayload.max_tokens;
+            }
+
+            const extraInitHeaders = {};
+            if (init && init.headers) {
+              if (init.headers instanceof Headers) {
+                init.headers.forEach((v, k) => {
+                  if (k.toLowerCase() !== "authorization" && k.toLowerCase() !== "content-type") {
+                    extraInitHeaders[k] = v;
+                  }
+                });
+              } else if (typeof init.headers === "object") {
+                Object.keys(init.headers).forEach((k) => {
+                  if (k.toLowerCase() !== "authorization" && k.toLowerCase() !== "content-type") {
+                    extraInitHeaders[k] = init.headers[k];
+                  }
+                });
+              }
             }
 
             fetchStartT = Date.now();
@@ -25316,7 +25440,9 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               signal: init?.signal,
               _noAutoRetry: true,
               _preserveCallerMaxTokens: Boolean(init && init._preserveCallerMaxTokens),
+              _suppressGlobalChatStream: Boolean(init && init._suppressGlobalChatStream),
               headers: {
+                ...extraInitHeaders,
                 "Content-Type": "application/json",
                 Authorization: `Bearer ${cleanKey}`,
                 ...(openAiPayload.stream ? { Accept: "text/event-stream" } : {})
@@ -25525,6 +25651,35 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             return Promise.reject(err);
           }
         };
+        const ephonePatchedFetch = window.fetch;
+        window._ephoneRawUpstreamTransportFetch = async function (input, init) {
+          if (typeof window.__ephoneRawTransportHook === "function") {
+            return await window.__ephoneRawTransportHook(input, init);
+          }
+          return await origFetch(input, init);
+        };
+        const wbmPatchState = {
+          fetchAccessorInstalled: true,
+          patchedFetch: ephonePatchedFetch,
+          delegateFetch: window._ephoneRawUpstreamTransportFetch,
+        };
+        window.__wbmCacheInspectorPatchState = wbmPatchState;
+        try {
+          Object.defineProperty(window, "fetch", {
+            configurable: true,
+            enumerable: true,
+            get() {
+              return wbmPatchState.patchedFetch;
+            },
+            set(nextFn) {
+              if (typeof nextFn === "function" && nextFn !== wbmPatchState.patchedFetch) {
+                wbmPatchState.delegateFetch = nextFn;
+              } else if (!nextFn) {
+                wbmPatchState.delegateFetch = window._ephoneRawUpstreamTransportFetch;
+              }
+            },
+          });
+        } catch (_) {}
       })();
       document.addEventListener("DOMContentLoaded", () => {
         // ===================================================================
@@ -33043,8 +33198,8 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               const groupEl = document.createElement("div");
               groupEl.className = "chat-mod-chaps-group";
 
-              const isAllGroupAiScope = chaps.length > 0 && chaps.every(c => (chat.moduleAiScopeChapterIds || []).includes(c.id));
-              const isAllGroupActive = chaps.length > 0 && isThisModActive && chaps.every(c => (chat.selectedModuleChapterIds || []).includes(c.id));
+              const isAllGroupAiScope = chaps.length > 0 && chaps.every(c => (chat.moduleAiScopeChapterIds || []).some(id => String(id) === String(c.id)));
+              const isAllGroupActive = chaps.length > 0 && isThisModActive && chaps.every(c => (chat.selectedModuleChapterIds || []).some(id => String(id) === String(c.id)));
 
               const header = document.createElement("div");
               header.className = "chat-mod-chaps-group-header";
@@ -33075,11 +33230,11 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
 
               const updateGroupCheckboxesState = () => {
                 if (groupAiScopeCb) {
-                  groupAiScopeCb.checked = chaps.length > 0 && chaps.every(c => (chat.moduleAiScopeChapterIds || []).includes(c.id));
+                  groupAiScopeCb.checked = chaps.length > 0 && chaps.every(c => (chat.moduleAiScopeChapterIds || []).some(id => String(id) === String(c.id)));
                 }
                 if (groupActiveCb) {
                   const isActiveNow = chat.activeModuleId && String(chat.activeModuleId) === String(mod.id);
-                  groupActiveCb.checked = chaps.length > 0 && isActiveNow && chaps.every(c => (chat.selectedModuleChapterIds || []).includes(c.id));
+                  groupActiveCb.checked = chaps.length > 0 && isActiveNow && chaps.every(c => (chat.selectedModuleChapterIds || []).some(id => String(id) === String(c.id)));
                 }
               };
 
@@ -33088,15 +33243,15 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                 e.stopPropagation();
                 if (!chat.moduleAiScopeChapterIds) chat.moduleAiScopeChapterIds = [];
                 const shouldCheck = groupAiScopeCb.checked;
-                const chapIdSet = new Set(chaps.map(c => c.id));
+                const chapIdStrSet = new Set(chaps.map(c => String(c.id)));
                 if (shouldCheck) {
                   chaps.forEach(c => {
-                    if (!chat.moduleAiScopeChapterIds.includes(c.id)) {
+                    if (!chat.moduleAiScopeChapterIds.some(id => String(id) === String(c.id))) {
                       chat.moduleAiScopeChapterIds.push(c.id);
                     }
                   });
                 } else {
-                  chat.moduleAiScopeChapterIds = chat.moduleAiScopeChapterIds.filter(id => !chapIdSet.has(id));
+                  chat.moduleAiScopeChapterIds = chat.moduleAiScopeChapterIds.filter(id => !chapIdStrSet.has(String(id)));
                 }
                 body.querySelectorAll(".chat-mod-chap-ai-scope-checkbox").forEach(cb => {
                   cb.checked = shouldCheck;
@@ -33115,15 +33270,15 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                   chat.selectedModuleChapterIds = [];
                 }
                 const shouldCheck = groupActiveCb.checked;
-                const chapIdSet = new Set(chaps.map(c => c.id));
+                const chapIdStrSet = new Set(chaps.map(c => String(c.id)));
                 if (shouldCheck) {
                   chaps.forEach(c => {
-                    if (!chat.selectedModuleChapterIds.includes(c.id)) {
+                    if (!chat.selectedModuleChapterIds.some(id => String(id) === String(c.id))) {
                       chat.selectedModuleChapterIds.push(c.id);
                     }
                   });
                 } else {
-                  chat.selectedModuleChapterIds = chat.selectedModuleChapterIds.filter(id => !chapIdSet.has(id));
+                  chat.selectedModuleChapterIds = chat.selectedModuleChapterIds.filter(id => !chapIdStrSet.has(String(id)));
                 }
                 body.querySelectorAll(".chat-mod-chap-checkbox").forEach(cb => {
                   cb.checked = shouldCheck;
@@ -33139,8 +33294,8 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               });
 
               chaps.forEach(chap => {
-                const isChecked = isThisModActive && (chat.selectedModuleChapterIds || []).includes(chap.id);
-                const isAiScope = (chat.moduleAiScopeChapterIds || []).includes(chap.id);
+                const isChecked = isThisModActive && (chat.selectedModuleChapterIds || []).some(id => String(id) === String(chap.id));
+                const isAiScope = (chat.moduleAiScopeChapterIds || []).some(id => String(id) === String(chap.id));
                 const row = document.createElement("div");
                 row.className = "chat-mod-chap-row";
                 row.innerHTML = `
@@ -33163,11 +33318,11 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                   scopeCb.addEventListener("change", async () => {
                     if (!chat.moduleAiScopeChapterIds) chat.moduleAiScopeChapterIds = [];
                     if (scopeCb.checked) {
-                      if (!chat.moduleAiScopeChapterIds.includes(chap.id)) {
+                      if (!chat.moduleAiScopeChapterIds.some(id => String(id) === String(chap.id))) {
                         chat.moduleAiScopeChapterIds.push(chap.id);
                       }
                     } else {
-                      chat.moduleAiScopeChapterIds = chat.moduleAiScopeChapterIds.filter(id => id !== chap.id);
+                      chat.moduleAiScopeChapterIds = chat.moduleAiScopeChapterIds.filter(id => String(id) !== String(chap.id));
                     }
                     await db.chats.put(chat);
                     if (chat.isGroup && chat.isPeerGroup && window.PeerManager && typeof window.PeerManager.syncGroupSettingsToPeers === "function") {
@@ -33184,11 +33339,11 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                     chat.selectedModuleChapterIds = [];
                   }
                   if (cb.checked) {
-                    if (!chat.selectedModuleChapterIds.includes(chap.id)) {
+                    if (!chat.selectedModuleChapterIds.some(id => String(id) === String(chap.id))) {
                       chat.selectedModuleChapterIds.push(chap.id);
                     }
                   } else {
-                    chat.selectedModuleChapterIds = chat.selectedModuleChapterIds.filter(id => id !== chap.id);
+                    chat.selectedModuleChapterIds = chat.selectedModuleChapterIds.filter(id => String(id) !== String(chap.id));
                   }
                   await db.chats.put(chat);
                   if (chat.isGroup && chat.isPeerGroup && window.PeerManager && typeof window.PeerManager.syncGroupSettingsToPeers === "function") {
@@ -44422,7 +44577,10 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             if (!response.ok) {
               const errorText = await response.text();
               console.error("API错误响应:", errorText);
-              throw new Error(`API请求失败 (${response.status}): ${errorText}`);
+              const friendlyMsg = typeof window.formatNovelAiHttpError === "function"
+                ? window.formatNovelAiHttpError(response.status, errorText)
+                : "NovelAI 生图请求失败，请检查密钥或账号额度";
+              throw new Error(friendlyMsg);
             }
 
             // NovelAI API返回的是ZIP文件，需要解压
@@ -56823,8 +56981,19 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
           const renderCustomIconPreview = () => {
             if (!mapCustomIconPreview) return;
+            if (state.apiConfig.mapLocationCustomIcon === "[object Promise]") {
+              state.apiConfig.mapLocationCustomIcon = "";
+            }
             if (state.apiConfig.mapLocationCustomIcon) {
-              mapCustomIconPreview.innerHTML = `<img src="${state.apiConfig.mapLocationCustomIcon}" style="width: 100%; height: 100%; object-fit: contain;" />`;
+              mapCustomIconPreview.innerHTML = `<img style="width: 100%; height: 100%; object-fit: contain;" />`;
+              const prevImg = mapCustomIconPreview.querySelector("img");
+              if (prevImg) {
+                if (typeof window.setCleanPreviewImgSrc === "function") {
+                  window.setCleanPreviewImgSrc(prevImg, state.apiConfig.mapLocationCustomIcon);
+                } else {
+                  prevImg.src = state.apiConfig.mapLocationCustomIcon;
+                }
+              }
               if (mapClearIconBtn) mapClearIconBtn.style.display = "inline-flex";
             } else {
               mapCustomIconPreview.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--text-secondary);"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 14 14"></polyline></svg>`;
@@ -59602,13 +59771,25 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   continueBtn.style.background = 'var(--border-color)';
                   continueBtn.style.color = 'var(--text-secondary)';
                   continueBtn.style.cursor = 'default';
-                  if ((pData.openChapterIds && pData.openChapterIds.length > 0) || (pData.closeChapterIds && pData.closeChapterIds.length > 0)) {
+                  const hasManagePayload =
+                    (pData.openChapterIds && pData.openChapterIds.length > 0) ||
+                    (pData.closeChapterIds && pData.closeChapterIds.length > 0) ||
+                    (pData.openChapterTitles && pData.openChapterTitles.length > 0) ||
+                    (pData.closeChapterTitles && pData.closeChapterTitles.length > 0);
+                  if (hasManagePayload) {
                     if (typeof window.executeChapterManage === 'function') {
-                      await window.executeChapterManage(pData.openChapterIds || [], pData.closeChapterIds || [], '', true);
+                      await window.executeChapterManage(
+                        pData.openChapterIds || [],
+                        pData.closeChapterIds || [],
+                        pData.summary || '',
+                        true,
+                        pData.openChapterTitles || [],
+                        pData.closeChapterTitles || []
+                      );
                     }
                   } else if (pData.nextChapterId || pData.nextChapterTitle) {
                     if (typeof window.executeChapterSwitch === 'function') {
-                      await window.executeChapterSwitch(pData.nextChapterId, pData.nextChapterTitle, true);
+                      await window.executeChapterSwitch(pData.nextChapterId, pData.nextChapterTitle, true, pData.closeChapterIds || []);
                     }
                   }
                 };
@@ -61352,51 +61533,71 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             }
 
             // 自动模式换章与多章节管理指令解析（独立生成通知气泡或切换卡片）
-            if (rawContentText.includes('"manage_chapters"') || rawContentText.includes('"suggest_manage_chapters"')) {
+            if (rawContentText.includes('"manage_chapters"') || rawContentText.includes('"suggest_manage_chapters"') || rawContentText.includes('"close_chapter"') || rawContentText.includes('"suggest_close_chapter"')) {
               try {
-                const manageMatch = rawContentText.match(/```(?:json)?\s*(\{[\s\S]*?"type"\s*:\s*"(?:manage_chapters|suggest_manage_chapters)"[\s\S]*?\})\s*```/) || rawContentText.match(/\{[\s\S]*?"type"\s*:\s*"(?:manage_chapters|suggest_manage_chapters)"[\s\S]*?\}/);
+                const manageMatch = rawContentText.match(/```(?:json)?\s*(\{[^{}]*?"type"\s*:\s*"(?:manage_chapters|suggest_manage_chapters|close_chapter|suggest_close_chapter)"[^{}]*?\})\s*```/) || rawContentText.match(/\{[^{}]*?"type"\s*:\s*"(?:manage_chapters|suggest_manage_chapters|close_chapter|suggest_close_chapter)"[^{}]*?\}/);
                 if (manageMatch) {
                   const manageObj = JSON.parse(manageMatch[1] || manageMatch[0]);
                   rawContentText = rawContentText.replace(manageMatch[0], "").trim();
+                  const toArr = (v) => Array.isArray(v) ? v : (v !== undefined && v !== null && v !== "" ? [v] : []);
+                  const isCloseOnlyCmd = manageObj.type === 'close_chapter' || manageObj.type === 'suggest_close_chapter';
+                  const openIdsRaw = isCloseOnlyCmd ? [] : [
+                    ...toArr(manageObj.openChapterIds),
+                    ...toArr(manageObj.openChapterId),
+                    ...toArr(manageObj.openChapters)
+                  ];
+                  const closeIdsRaw = [
+                    ...toArr(manageObj.closeChapterIds),
+                    ...toArr(manageObj.closeChapterId),
+                    ...toArr(manageObj.closeChapters),
+                    ...(isCloseOnlyCmd ? [...toArr(manageObj.chapterIds), ...toArr(manageObj.chapterId), ...toArr(manageObj.targetId)] : [])
+                  ];
+                  const openTitlesRaw = toArr(manageObj.openChapterTitles);
+                  const closeTitlesRaw = [
+                    ...toArr(manageObj.closeChapterTitles),
+                    ...(isCloseOnlyCmd ? [...toArr(manageObj.chapterTitle), ...toArr(manageObj.title)] : [])
+                  ];
                   if (chat && !msg._chapterManaged) {
                     msg._chapterManaged = true;
-                    if (chat.moduleSwitchMode === 'auto' && manageObj.type === 'manage_chapters') {
+                    if (chat.moduleSwitchMode === 'auto' && (manageObj.type === 'manage_chapters' || manageObj.type === 'close_chapter')) {
                       setTimeout(async () => {
                         if (typeof window.executeChapterManage === 'function') {
-                          await window.executeChapterManage(manageObj.openChapterIds || [], manageObj.closeChapterIds || [], manageObj.summary || '', true);
+                          await window.executeChapterManage(openIdsRaw, closeIdsRaw, manageObj.summary || '', true, openTitlesRaw, closeTitlesRaw);
                         }
                       }, 50);
                     } else {
                       chat.pendingChapterManage = {
-                        openChapterIds: manageObj.openChapterIds || [],
-                        closeChapterIds: manageObj.closeChapterIds || [],
-                        openChapterTitles: manageObj.openChapterTitles || [],
-                        closeChapterTitles: manageObj.closeChapterTitles || [],
+                        openChapterIds: openIdsRaw,
+                        closeChapterIds: closeIdsRaw,
+                        openChapterTitles: openTitlesRaw,
+                        closeChapterTitles: closeTitlesRaw,
                         summary: manageObj.summary || '本章已带完，是否切换下一章？'
                       };
                       setTimeout(async () => {
                         const dbInstance = typeof db !== 'undefined' ? db : (window.database || null);
-                        let openTitles = manageObj.openChapterTitles || [];
-                        let closeTitles = manageObj.closeChapterTitles || [];
+                        let openTitles = openTitlesRaw.slice();
+                        let closeTitles = closeTitlesRaw.slice();
                         if ((!openTitles.length || !closeTitles.length) && dbInstance && dbInstance.moduleChapters && chat.activeModuleId) {
                           try {
-                            const allChaps = await dbInstance.moduleChapters.where('moduleId').equals(chat.activeModuleId).toArray();
-                            if (!openTitles.length && manageObj.openChapterIds) {
-                              openTitles = allChaps.filter(c => (manageObj.openChapterIds || []).includes(c.id) || (manageObj.openChapterIds || []).includes(String(c.id))).map(c => c.title);
+                            const allChaps = await window.queryModuleChaptersByModId(dbInstance, chat.activeModuleId, chat);
+                            if (!openTitles.length && openIdsRaw.length) {
+                              openTitles = window.resolveModuleChapterTitles(openIdsRaw, allChaps, chat);
                             }
-                            if (!closeTitles.length && manageObj.closeChapterIds) {
-                              closeTitles = allChaps.filter(c => (manageObj.closeChapterIds || []).includes(c.id) || (manageObj.closeChapterIds || []).includes(String(c.id))).map(c => c.title);
+                            if (!closeTitles.length && closeIdsRaw.length) {
+                              closeTitles = window.resolveModuleChapterTitles(closeIdsRaw, allChaps, chat);
                             }
                           } catch (e) {}
                         }
+                        chat.pendingChapterManage.openChapterTitles = openTitles;
+                        chat.pendingChapterManage.closeChapterTitles = closeTitles;
                         const cardMsg = {
                           id: "msg_" + Date.now() + "_" + Math.random().toString(36).substr(2, 4),
                           role: "system",
                           type: "module_semi_switch_card",
                           content: manageObj.summary || "本章已带完，是否切换下一章？",
                           pendingData: {
-                            openChapterIds: manageObj.openChapterIds || [],
-                            closeChapterIds: manageObj.closeChapterIds || [],
+                            openChapterIds: openIdsRaw,
+                            closeChapterIds: closeIdsRaw,
                             openChapterTitles: openTitles,
                             closeChapterTitles: closeTitles,
                             summary: manageObj.summary || "本章已带完，是否切换下一章？"
@@ -61411,7 +61612,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   }
                 }
               } catch (e) {
-                rawContentText = rawContentText.replace(/```(?:json)?\s*\{[\s\S]*?"type"\s*:\s*"(?:manage_chapters|suggest_manage_chapters)"[\s\S]*?\}\s*```/g, "").replace(/\{[\s\S]*?"type"\s*:\s*"(?:manage_chapters|suggest_manage_chapters)"[\s\S]*?\}/g, "").trim();
+                rawContentText = rawContentText.replace(/```(?:json)?\s*\{[^{}]*?"type"\s*:\s*"(?:manage_chapters|suggest_manage_chapters|close_chapter|suggest_close_chapter)"[^{}]*?\}\s*```/g, "").replace(/\{[^{}]*?"type"\s*:\s*"(?:manage_chapters|suggest_manage_chapters|close_chapter|suggest_close_chapter)"[^{}]*?\}/g, "").trim();
               }
             }
 
@@ -61977,33 +62178,138 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           return wrapper;
         }
 
-        window.executeChapterManage = async function(openChapterIds = [], closeChapterIds = [], summary = '', shouldNotify = true) {
+        window.queryModuleChaptersByModId = async function(dbInstance, modId, chat) {
+          let allChaps = [];
+          if (dbInstance && dbInstance.moduleChapters && modId !== undefined && modId !== null) {
+            try {
+              allChaps = await dbInstance.moduleChapters.where('moduleId').equals(modId).toArray();
+              if (allChaps.length === 0 && !isNaN(Number(modId))) {
+                allChaps = await dbInstance.moduleChapters.where('moduleId').equals(Number(modId)).toArray();
+              }
+              if (allChaps.length === 0) {
+                allChaps = await dbInstance.moduleChapters.where('moduleId').equals(String(modId)).toArray();
+              }
+            } catch (e) {}
+          }
+          if (allChaps.length === 0 && chat && Array.isArray(chat.settings?.sharedModules)) {
+            const sharedEntry = chat.settings.sharedModules.find(sm => sm && sm.module && String(sm.module.id) === String(modId));
+            if (sharedEntry && Array.isArray(sharedEntry.chapters)) {
+              allChaps = [...sharedEntry.chapters];
+            }
+          }
+          allChaps.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+          return allChaps;
+        };
+
+        window.resolveModuleChapterTargets = function(rawIds = [], rawTitles = [], allChaps = [], chat = null) {
+          const list = [
+            ...(Array.isArray(rawIds) ? rawIds : (rawIds !== undefined && rawIds !== null && rawIds !== '' ? [rawIds] : [])),
+            ...(Array.isArray(rawTitles) ? rawTitles : (rawTitles !== undefined && rawTitles !== null && rawTitles !== '' ? [rawTitles] : []))
+          ];
+          const scopeIds = (chat && Array.isArray(chat.moduleAiScopeChapterIds)) ? chat.moduleAiScopeChapterIds : [];
+          const scopeIdStrSet = new Set(scopeIds.map(x => String(x)));
+          const scopeChaps = allChaps.filter(c => scopeIdStrSet.has(String(c.id)));
+          const targetScope = scopeChaps.length > 0 ? scopeChaps : allChaps;
+
+          const matchedChapters = [];
+          const unresolvedRawStrings = [];
+          const seenIdStrs = new Set();
+
+          for (const rawItem of list) {
+            if (rawItem === undefined || rawItem === null) continue;
+            const s = String(rawItem).trim();
+            if (!s) continue;
+            let found = allChaps.find(c => String(c.id) === s);
+            if (!found) {
+              const idTagMatch = s.match(/ID\s*[:：]\s*([^\s|｜,，]+)/i);
+              if (idTagMatch && idTagMatch[1]) {
+                found = allChaps.find(c => String(c.id) === idTagMatch[1].trim());
+              }
+            }
+            if (!found) {
+              const cleanTitle = s.replace(/^['"“”「」『』【】\[\]]+|['"“”「」『』【】\[\]]+$/g, '').trim();
+              found = allChaps.find(c => String(c.title || '').trim() === cleanTitle);
+              if (!found && cleanTitle.length >= 2) {
+                found = allChaps.find(c => {
+                  const ct = String(c.title || '').trim();
+                  return ct && (ct.includes(cleanTitle) || cleanTitle.includes(ct));
+                });
+              }
+            }
+            if (!found && /^\d+$/.test(s)) {
+              const idx1 = parseInt(s, 10);
+              if (idx1 >= 1 && idx1 <= targetScope.length) {
+                found = targetScope[idx1 - 1];
+              } else if (idx1 >= 1 && idx1 <= allChaps.length) {
+                found = allChaps[idx1 - 1];
+              }
+            }
+            if (found) {
+              const fidStr = String(found.id);
+              if (!seenIdStrs.has(fidStr)) {
+                seenIdStrs.add(fidStr);
+                matchedChapters.push(found);
+              }
+            } else {
+              unresolvedRawStrings.push(s);
+            }
+          }
+          return {
+            canonicalIds: matchedChapters.map(c => c.id),
+            idStrSet: new Set([...matchedChapters.map(c => String(c.id)), ...unresolvedRawStrings]),
+            titles: matchedChapters.map(c => c.title).filter(Boolean)
+          };
+        };
+
+        window.resolveModuleChapterTitles = function(rawIds = [], allChaps = [], chat = null) {
+          return window.resolveModuleChapterTargets(rawIds, [], allChaps, chat).titles;
+        };
+
+        window.executeChapterManage = async function(openChapterIds = [], closeChapterIds = [], summary = '', shouldNotify = true, openChapterTitles = [], closeChapterTitles = []) {
           if (!state.activeChatId) return;
           const chat = state.chats[state.activeChatId];
           if (!chat || !chat.activeModuleId) return;
           const dbInstance = typeof db !== 'undefined' ? db : (window.database || null);
           if (!dbInstance) return;
 
-          let currentSelected = (chat.selectedModuleChapterIds || []).slice();
-          const scopeIds = chat.moduleAiScopeChapterIds || [];
+          const allChaps = await window.queryModuleChaptersByModId(dbInstance, chat.activeModuleId, chat);
+          const chapByIdStr = new Map(allChaps.map(c => [String(c.id), c]));
 
-          // 关闭指定章节（仅在管辖范围内的章节中移除已勾选，非管辖章节不受影响）
-          if (closeChapterIds && closeChapterIds.length > 0) {
+          // 先将当前已勾选的章节ID统一归一化为标准类型并去重
+          let currentSelected = [];
+          const currentSeen = new Set();
+          for (const rawId of (chat.selectedModuleChapterIds || [])) {
+            const resolved = window.resolveModuleChapterTargets([rawId], [], allChaps, chat);
+            const canonical = resolved.canonicalIds.length > 0
+              ? resolved.canonicalIds[0]
+              : (chapByIdStr.has(String(rawId)) ? chapByIdStr.get(String(rawId)).id : rawId);
+            const key = String(canonical);
+            if (!currentSeen.has(key)) {
+              currentSeen.add(key);
+              currentSelected.push(canonical);
+            }
+          }
+
+          const openResolved = window.resolveModuleChapterTargets(openChapterIds, openChapterTitles, allChaps, chat);
+          const closeResolved = window.resolveModuleChapterTargets(closeChapterIds, closeChapterTitles, allChaps, chat);
+
+          // 关闭指定章节：统一按字符串化ID集合比对，彻底解决数字ID与字符串ID类型不一致导致无法关闭的问题
+          if (closeResolved.idStrSet.size > 0) {
             currentSelected = currentSelected.filter(id => {
-              // 只有在管辖范围内的章节，AI 才可以关闭；不在管辖范围内的章节为用户手动管理，AI不可关闭
-              if (scopeIds.length > 0 && !scopeIds.includes(id) && !scopeIds.includes(String(id))) {
-                return true;
-              }
-              return !closeChapterIds.includes(id) && !closeChapterIds.includes(String(id));
+              const cObj = chapByIdStr.get(String(id));
+              if (closeResolved.idStrSet.has(String(id))) return false;
+              if (cObj && cObj.title && closeResolved.idStrSet.has(String(cObj.title).trim())) return false;
+              return true;
             });
           }
 
-          // 开启指定章节
-          if (openChapterIds && openChapterIds.length > 0) {
-            for (const oId of openChapterIds) {
-              if (!currentSelected.includes(oId) && !currentSelected.includes(String(oId))) {
-                currentSelected.push(oId);
-              }
+          // 开启指定章节：存入标准章节ID
+          const openItemsToPush = openResolved.canonicalIds.length > 0
+            ? openResolved.canonicalIds
+            : (Array.isArray(openChapterIds) ? openChapterIds : (openChapterIds ? [openChapterIds] : []));
+          for (const oId of openItemsToPush) {
+            if (!currentSelected.some(id => String(id) === String(oId))) {
+              currentSelected.push(oId);
             }
           }
 
@@ -62011,20 +62317,27 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           delete chat.pendingChapterSwitch;
           delete chat.pendingChapterManage;
           await dbInstance.chats.put(chat);
+          if (chat.isGroup && chat.isPeerGroup && window.PeerManager && typeof window.PeerManager.syncGroupSettingsToPeers === "function") {
+            window.PeerManager.syncGroupSettingsToPeers(chat);
+          }
 
           if (shouldNotify) {
             let notifyText = summary || '';
+            const openedTitles = openResolved.titles;
+            const closedTitles = closeResolved.titles;
             if (!notifyText || notifyText === '简述调整' || notifyText === '本章已带完，是否切换下一章？') {
-              let allChaps = [];
-              try {
-                allChaps = await dbInstance.moduleChapters.where('moduleId').equals(chat.activeModuleId).toArray();
-              } catch (e) {}
-              const openedTitles = allChaps.filter(c => (openChapterIds || []).includes(c.id) || (openChapterIds || []).includes(String(c.id))).map(c => c.title);
-              const closedTitles = allChaps.filter(c => (closeChapterIds || []).includes(c.id) || (closeChapterIds || []).includes(String(c.id))).map(c => c.title);
               let parts = [];
               if (openedTitles.length > 0) parts.push(`开启 ${openedTitles.join('、')}`);
               if (closedTitles.length > 0) parts.push(`关闭 ${closedTitles.join('、')}`);
-              notifyText = openedTitles.length > 0 ? `已进入下一章：${openedTitles.join('、')}` : (parts.length > 0 ? `已更新章节：${parts.join('，')}` : '已进入下一章');
+              if (openedTitles.length > 0 && closedTitles.length > 0) {
+                notifyText = `已更新章节：${parts.join('，')}`;
+              } else if (openedTitles.length > 0) {
+                notifyText = `已进入下一章：${openedTitles.join('、')}`;
+              } else if (closedTitles.length > 0) {
+                notifyText = `已关闭章节：${closedTitles.join('、')}`;
+              } else {
+                notifyText = '已更新模组章节';
+              }
             }
 
             const sysMsg = {
@@ -62040,35 +62353,50 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             const msgsDiv = document.getElementById("chat-messages");
             if (msgsDiv) msgsDiv.scrollTop = msgsDiv.scrollHeight;
           }
+          if (typeof updateChatModuleMapBar === 'function') {
+            updateChatModuleMapBar(chat);
+          }
           if (typeof renderChatModulePickerList === 'function') {
             await renderChatModulePickerList();
           }
         };
 
-        window.executeChapterSwitch = async function(targetChapterId, targetChapterTitle, shouldNotify = true) {
+        window.executeChapterSwitch = async function(targetChapterId, targetChapterTitle, shouldNotify = true, closeChapterIds = []) {
           if (!state.activeChatId) return;
           const chat = state.chats[state.activeChatId];
           if (!chat || !chat.activeModuleId) return;
           const dbInstance = typeof db !== 'undefined' ? db : (window.database || null);
           if (!dbInstance) return;
 
-          let resolvedTitle = targetChapterTitle;
-          if (!resolvedTitle || resolvedTitle === '下一章' || resolvedTitle === '下一章节') {
-            try {
-              const allChaps = await dbInstance.moduleChapters.where('moduleId').equals(chat.activeModuleId).toArray();
-              const found = allChaps.find(c => String(c.id) === String(targetChapterId));
-              if (found && found.title) resolvedTitle = found.title;
-            } catch (e) {}
-          }
+          const allChaps = await window.queryModuleChaptersByModId(dbInstance, chat.activeModuleId, chat);
+          const cleanTargetTitle = (targetChapterTitle && targetChapterTitle !== '下一章' && targetChapterTitle !== '下一章节') ? targetChapterTitle : '';
+          const openResolved = window.resolveModuleChapterTargets(
+            targetChapterId ? [targetChapterId] : [],
+            cleanTargetTitle ? [cleanTargetTitle] : [],
+            allChaps,
+            chat
+          );
+          const closeResolved = window.resolveModuleChapterTargets(closeChapterIds || [], [], allChaps, chat);
+
+          const resolvedTitle = openResolved.titles[0] || targetChapterTitle || '下一章节';
+          const canonicalTargetId = openResolved.canonicalIds[0] !== undefined ? openResolved.canonicalIds[0] : targetChapterId;
 
           let currentSelected = (chat.selectedModuleChapterIds || []).slice();
-          if (!currentSelected.includes(targetChapterId) && !currentSelected.includes(String(targetChapterId))) {
-            currentSelected.push(targetChapterId);
+          if (closeResolved.idStrSet.size > 0) {
+            currentSelected = currentSelected.filter(id => !closeResolved.idStrSet.has(String(id)));
+          }
+          if (canonicalTargetId !== undefined && canonicalTargetId !== null && canonicalTargetId !== '') {
+            if (!currentSelected.some(id => String(id) === String(canonicalTargetId))) {
+              currentSelected.push(canonicalTargetId);
+            }
           }
           chat.selectedModuleChapterIds = currentSelected;
           delete chat.pendingChapterSwitch;
           delete chat.pendingChapterManage;
           await dbInstance.chats.put(chat);
+          if (chat.isGroup && chat.isPeerGroup && window.PeerManager && typeof window.PeerManager.syncGroupSettingsToPeers === "function") {
+            window.PeerManager.syncGroupSettingsToPeers(chat);
+          }
 
           if (shouldNotify) {
             const sysMsg = {
@@ -62083,6 +62411,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             appendMessage(sysMsg, chat);
             const msgsDiv = document.getElementById("chat-messages");
             if (msgsDiv) msgsDiv.scrollTop = msgsDiv.scrollHeight;
+          }
+          if (typeof updateChatModuleMapBar === 'function') {
+            updateChatModuleMapBar(chat);
           }
           if (typeof renderChatModulePickerList === 'function') {
             await renderChatModulePickerList();
@@ -66728,41 +67059,71 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             if (!el) return;
             const safeSpeed = Math.max(0.2, parseFloat(speedSec) || 1.2);
             const safeBright = Math.max(0.1, Math.min(1.5, parseFloat(brightnessVal) !== undefined && !isNaN(parseFloat(brightnessVal)) ? parseFloat(brightnessVal) : 0.8));
-            const spreadBright1 = Math.max(4, Math.round(10 * safeBright));
-            const spreadBright2 = Math.max(8, Math.round(20 * safeBright));
-            const spreadDim = Math.max(1, Math.round(2.5 * safeBright));
-            const dimColor = hexToRgbaString(colorHex, Math.min(0.45, 0.25 * safeBright));
-            const brightColor1 = hexToRgbaString(colorHex, Math.min(1, 0.75 + 0.25 * safeBright));
-            const brightColor2 = hexToRgbaString(colorHex, Math.min(0.95, 0.55 + 0.4 * safeBright));
-            const minOpacity = Math.max(0.22, Number((0.88 - safeBright * 0.52).toFixed(2)));
+            const spreadDim1 = Math.max(1, Math.round(2 * safeBright));
+            const spreadDim2 = Math.max(3, Math.round(4.5 * safeBright));
+            const spreadBright1 = Math.max(3, Math.round(6 * safeBright));
+            const spreadBright2 = Math.max(7, Math.round(13 * safeBright));
+            const spreadBright3 = Math.max(12, Math.round(20 * safeBright));
+            const dimColor1 = hexToRgbaString(colorHex, Math.min(0.38, 0.20 * safeBright));
+            const dimColor2 = hexToRgbaString(colorHex, Math.min(0.18, 0.09 * safeBright));
+            const brightColor1 = hexToRgbaString(colorHex, Math.min(0.96, 0.72 + 0.24 * safeBright));
+            const brightColor2 = hexToRgbaString(colorHex, Math.min(0.68, 0.42 + 0.26 * safeBright));
+            const brightColor3 = hexToRgbaString(colorHex, Math.min(0.35, 0.16 + 0.18 * safeBright));
             el.classList.add("map-location-glow");
             el.style.setProperty("--map-loc-glow-color", colorHex);
             el.style.setProperty("--map-loc-glow-speed", `${safeSpeed}s`);
             el.style.setProperty("--map-loc-glow-spread", `${spreadBright1}px`);
-            el.style.setProperty("--map-glow-filter-dim", `drop-shadow(0 0 ${spreadDim}px ${dimColor})`);
-            el.style.setProperty("--map-glow-filter-bright", `drop-shadow(0 0 ${spreadBright1}px ${brightColor1}) drop-shadow(0 0 ${spreadBright2}px ${brightColor2})`);
-            el.style.setProperty("--map-glow-opacity-min", String(minOpacity));
+            el.style.setProperty("--map-glow-filter-dim", `drop-shadow(0 0 ${spreadDim1}px ${dimColor1}) drop-shadow(0 0 ${spreadDim2}px ${dimColor2})`);
+            el.style.setProperty("--map-glow-filter-bright", `drop-shadow(0 0 ${spreadBright1}px ${brightColor1}) drop-shadow(0 0 ${spreadBright2}px ${brightColor2}) drop-shadow(0 0 ${spreadBright3}px ${brightColor3})`);
           };
 
-          const appendPulsingGlowHaloToBeacon = (beaconG, colorHex, speedSec, brightnessVal, baseRadius) => {
-            if (!beaconG) return;
-            const safeSpeed = Math.max(0.2, parseFloat(speedSec) || 1.2);
-            const safeBright = Math.max(0.1, Math.min(1.5, parseFloat(brightnessVal) !== undefined && !isNaN(parseFloat(brightnessVal)) ? parseFloat(brightnessVal) : 0.8));
-            const rMin = Math.max(8, Math.round(baseRadius * 0.65));
-            const rMax = Math.max(14, Math.round(baseRadius * (1.1 + safeBright * 0.45)));
-            const opMax = Math.min(0.95, Number((0.35 + safeBright * 0.55).toFixed(2)));
-            const opMin = Math.max(0.08, Number((opMax * 0.22).toFixed(2)));
-            const haloCircle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-            haloCircle.setAttribute("cx", "0");
-            haloCircle.setAttribute("cy", "0");
-            haloCircle.setAttribute("r", String(rMax));
-            haloCircle.setAttribute("fill", colorHex);
-            haloCircle.setAttribute("opacity", String(opMax));
-            haloCircle.innerHTML = `
-              <animate attributeName="r" values="${rMin};${rMax};${rMin}" dur="${safeSpeed}s" repeatCount="indefinite" />
-              <animate attributeName="opacity" values="${opMin};${opMax};${opMin}" dur="${safeSpeed}s" repeatCount="indefinite" />
-            `;
-            beaconG.insertBefore(haloCircle, beaconG.firstChild);
+          const appendMapCustomIconToBeacon = (beaconG, rawIconRef, iconSize, iconOffset, shouldGlow, glowColor, speedVal, brightVal) => {
+            if (!beaconG || !rawIconRef || rawIconRef === "[object Promise]") return null;
+            const pad = 22;
+            const fo = document.createElementNS("http://www.w3.org/2000/svg", "foreignObject");
+            fo.setAttribute("x", String(iconOffset - pad));
+            fo.setAttribute("y", String(iconOffset - pad));
+            fo.setAttribute("width", String(iconSize + pad * 2));
+            fo.setAttribute("height", String(iconSize + pad * 2));
+            fo.setAttribute("style", "overflow: visible; pointer-events: none;");
+
+            const wrapDiv = document.createElement("div");
+            wrapDiv.style.cssText = "width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; overflow: visible; pointer-events: none;";
+
+            const htmlImg = document.createElement("img");
+            htmlImg.style.cssText = `width: ${iconSize}px; height: ${iconSize}px; object-fit: contain; display: block; pointer-events: none; user-select: none;`;
+            htmlImg.setAttribute("decoding", "sync");
+
+            const refStr = String(rawIconRef).trim();
+            if (refStr.startsWith("vault://")) {
+              htmlImg.setAttribute("data-vault-ref", refStr);
+              const cachedFast = typeof window.getCachedVaultBlobUrl === "function" ? window.getCachedVaultBlobUrl(refStr) : null;
+              if (cachedFast && !String(cachedFast).startsWith("vault://")) {
+                htmlImg.src = cachedFast;
+              } else {
+                htmlImg.src = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+                if (typeof window.resolveVaultRefToUrl === "function") {
+                  Promise.resolve(window.resolveVaultRefToUrl(refStr))
+                    .then((resolved) => {
+                      if (resolved && typeof resolved === "string" && !resolved.startsWith("vault://")) {
+                        htmlImg.src = resolved;
+                      }
+                    })
+                    .catch(() => {});
+                }
+              }
+            } else {
+              htmlImg.src = refStr;
+            }
+
+            if (shouldGlow) {
+              applyMapElementGlowStyle(htmlImg, glowColor, speedVal, brightVal);
+            }
+
+            wrapDiv.appendChild(htmlImg);
+            fo.appendChild(wrapDiv);
+            beaconG.appendChild(fo);
+            return htmlImg;
           };
 
           const allLocs = await getAllChatLocations(chat);
@@ -66982,9 +67343,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 const pIconRaw = (isCurrentMe && (chat.settings?.peerGroupMapLocationCustomIcon || pCustomConf?.icon || customIcon))
                   ? (chat.settings?.peerGroupMapLocationCustomIcon || pCustomConf?.icon || customIcon)
                   : (pCustomConf?.icon || "");
-                const pIcon = (typeof window.resolveVaultRefToUrl === "function" && String(pIconRaw).startsWith("vault://"))
-                  ? (window.resolveVaultRefToUrl(pIconRaw) || pIconRaw)
-                  : pIconRaw;
+                const pIcon = pIconRaw === "[object Promise]" ? "" : pIconRaw;
                 const pEffect = pCustomConf?.effect || (pIcon ? "custom" : (isCurrentMe ? effectType : "pin"));
                 const pGlow = pCustomConf?.glow !== undefined ? pCustomConf.glow : (isCurrentMe ? customGlow : false);
                 let pScale = 2.0;
@@ -67013,7 +67372,6 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                       <rect x="${-badgeW / 2}" y="-18" width="${badgeW}" height="15" rx="7.5" fill="${pColor}" stroke="#FFFFFF" stroke-width="1" />
                       <text x="0" y="-7.5" text-anchor="middle" fill="#FFFFFF" font-size="9.5" font-weight="700">${safeLabel}</text>
                     `;
-                    appendPulsingGlowHaloToBeacon(beaconG, pColor, glowSpeed, glowBright, 14);
                     applyMapElementGlowStyle(beaconG, pColor, glowSpeed, glowBright);
                     svgRoot.appendChild(beaconG);
                   }
@@ -67027,16 +67385,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     beaconG.setAttribute("transform", `translate(${finalX}, ${finalY - 8})`);
                     beaconG.setAttribute("style", "pointer-events: none;");
 
-                    const imgEl = document.createElementNS("http://www.w3.org/2000/svg", "image");
-                    imgEl.setAttribute("href", pIcon);
-                    imgEl.setAttributeNS("http://www.w3.org/1999/xlink", "xlink:href", pIcon);
-                    imgEl.setAttribute("x", String(iconOffset));
-                    imgEl.setAttribute("y", String(iconOffset));
-                    imgEl.setAttribute("width", String(iconSize));
-                    imgEl.setAttribute("height", String(iconSize));
-                    imgEl.setAttribute("style", `width: ${iconSize}px; height: ${iconSize}px;`);
-                    imgEl.setAttribute("preserveAspectRatio", "xMidYMid meet");
-                    beaconG.appendChild(imgEl);
+                    const shouldGlowIcon = Boolean(pGlow || pEffect === "glow");
+                    appendMapCustomIconToBeacon(beaconG, pIcon, iconSize, iconOffset, shouldGlowIcon, pColor, glowSpeed, glowBright);
 
                     const badgeW = Math.max(28, safeLabel.length * 10 + 10);
                     const labelG = document.createElementNS("http://www.w3.org/2000/svg", "g");
@@ -67046,10 +67396,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     `;
                     beaconG.appendChild(labelG);
 
-                    if (pGlow || pEffect === "glow") {
+                    if (shouldGlowIcon) {
                       applyMapElementGlowStyle(matchedNode, pColor, glowSpeed, glowBright);
-                      applyMapElementGlowStyle(imgEl, pColor, glowSpeed, glowBright);
-                      appendPulsingGlowHaloToBeacon(beaconG, pColor, glowSpeed, glowBright, Math.round(iconSize * 0.55));
                     }
                     svgRoot.appendChild(beaconG);
                   }
@@ -67071,7 +67419,6 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   if (pGlow) {
                     applyMapElementGlowStyle(matchedNode, pColor, glowSpeed, glowBright);
                     applyMapElementGlowStyle(beaconG, pColor, glowSpeed, glowBright);
-                    appendPulsingGlowHaloToBeacon(beaconG, pColor, glowSpeed, glowBright, 12);
                   }
                   svgRoot.appendChild(beaconG);
                 }
@@ -67107,20 +67454,10 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 matchedNode.style.removeProperty("filter");
                 const svgRoot = container.querySelector("svg") || matchedNode.ownerSVGElement || matchedNode.closest("svg");
                 const { posX, posY } = computeNodeSvgCoords(matchedNode, svgRoot);
-                const resolvedNormalCustomIcon = (typeof window.resolveVaultRefToUrl === "function" && String(customIcon || "").startsWith("vault://"))
-                  ? (window.resolveVaultRefToUrl(customIcon) || customIcon)
-                  : customIcon;
+                const resolvedNormalCustomIcon = customIcon === "[object Promise]" ? "" : customIcon;
 
                 if (effectType === "glow" && !resolvedNormalCustomIcon) {
                   applyMapElementGlowStyle(matchedNode, pinColor, glowSpeed, glowBright);
-                  if (svgRoot) {
-                    const beaconG = document.createElementNS("http://www.w3.org/2000/svg", "g");
-                    beaconG.setAttribute("class", "current-location-beacon");
-                    beaconG.setAttribute("transform", `translate(${posX}, ${posY})`);
-                    beaconG.setAttribute("style", "pointer-events: none;");
-                    appendPulsingGlowHaloToBeacon(beaconG, pinColor, glowSpeed, glowBright, 16);
-                    svgRoot.appendChild(beaconG);
-                  }
                 } else if ((effectType === "custom" || resolvedNormalCustomIcon) && resolvedNormalCustomIcon) {
                   const customScaleInputEl = document.getElementById("map-location-custom-scale");
                   const rawScaleVal = (state?.apiConfig?.mapLocationCustomScale !== undefined)
@@ -67136,21 +67473,11 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     beaconG.setAttribute("transform", `translate(${posX}, ${posY - 8})`);
                     beaconG.setAttribute("style", "pointer-events: none;");
 
-                    const imgEl = document.createElementNS("http://www.w3.org/2000/svg", "image");
-                    imgEl.setAttribute("href", resolvedNormalCustomIcon);
-                    imgEl.setAttributeNS("http://www.w3.org/1999/xlink", "xlink:href", resolvedNormalCustomIcon);
-                    imgEl.setAttribute("x", String(iconOffset));
-                    imgEl.setAttribute("y", String(iconOffset));
-                    imgEl.setAttribute("width", String(iconSize));
-                    imgEl.setAttribute("height", String(iconSize));
-                    imgEl.setAttribute("style", `width: ${iconSize}px; height: ${iconSize}px;`);
-                    imgEl.setAttribute("preserveAspectRatio", "xMidYMid meet");
-                    beaconG.appendChild(imgEl);
+                    const shouldGlowIcon = Boolean(customGlow || effectType === "glow");
+                    appendMapCustomIconToBeacon(beaconG, resolvedNormalCustomIcon, iconSize, iconOffset, shouldGlowIcon, pinColor, glowSpeed, glowBright);
 
-                    if (customGlow || effectType === "glow") {
+                    if (shouldGlowIcon) {
                       applyMapElementGlowStyle(matchedNode, pinColor, glowSpeed, glowBright);
-                      applyMapElementGlowStyle(imgEl, pinColor, glowSpeed, glowBright);
-                      appendPulsingGlowHaloToBeacon(beaconG, pinColor, glowSpeed, glowBright, Math.round(iconSize * 0.55));
                     }
                     svgRoot.appendChild(beaconG);
                   }
@@ -67169,7 +67496,6 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   if (customGlow || effectType === "glow") {
                     applyMapElementGlowStyle(matchedNode, pinColor, glowSpeed, glowBright);
                     applyMapElementGlowStyle(beaconG, pinColor, glowSpeed, glowBright);
-                    appendPulsingGlowHaloToBeacon(beaconG, pinColor, glowSpeed, glowBright, 12);
                   }
                   svgRoot.appendChild(beaconG);
                 }
@@ -71826,7 +72152,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 delete item.thinking;
               }
 
-              const isChapterSwitchType = item.type === "suggest_switch_chapter" || item.type === "switch_chapter" || item.type === "suggest_manage_chapters" || item.type === "manage_chapters";
+              const isChapterSwitchType = item.type === "suggest_switch_chapter" || item.type === "switch_chapter" || item.type === "suggest_manage_chapters" || item.type === "manage_chapters" || item.type === "close_chapter" || item.type === "suggest_close_chapter";
               const isInventoryType = item.type === "give_item" || item.type === "gift_item" || item.type === "obtain_item" || item.type === "inventory_card" || item.type === "apply_item_effect" || item.type === "transfer_item" || Boolean(item.give_item);
               const isStatusType = item.type === "system_status" || item.type === "status_bar" || Boolean(item.fields) || Boolean(item.values);
               const isQuoteOrCombatType = item.type === "quote_reply" || Boolean(item.quote_reply) || item.type === "suggest_combat" || item.type === "combat_join" || item.type === "combat_end";
@@ -71839,8 +72165,13 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               const itemSigSender = String(item.name || item.senderName || "").trim();
               const itemSigText = text.trim();
               const itemSigMedia = String(item.imageUrl || item.image || item.prompt || item.imagePrompt || item.naiPrompt || item.meaning || "").trim();
-              const itemSigExtra = (item.quote_reply || item.payload || item.fields || item.values || item.give_item)
-                ? JSON.stringify(item.quote_reply || item.payload || item.fields || item.values || item.give_item)
+              const itemSigExtra = (item.quote_reply || item.payload || item.fields || item.values || item.give_item || isChapterSwitchType)
+                ? JSON.stringify(item.quote_reply || item.payload || item.fields || item.values || item.give_item || {
+                    open: item.openChapterIds || item.openChapterId || item.openChapters || item.openChapterTitles,
+                    close: item.closeChapterIds || item.closeChapterId || item.closeChapters || item.closeChapterTitles || item.chapterIds || item.chapterId,
+                    next: item.nextChapterId || item.nextChapterTitle || item.targetId,
+                    summary: item.summary
+                  })
                 : "";
               const isDuplicateInTurn = filteredMessages.some((prev) => {
                 if (!prev) return false;
@@ -71848,8 +72179,14 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 const prevSender = String(prev.name || prev.senderName || "").trim();
                 const prevText = String(prev.content || prev.message || prev.text || prev.reply || prev.reply_content || (prev.quote_reply && prev.quote_reply.reply_content) || "").trim();
                 const prevMedia = String(prev.imageUrl || prev.image || prev.prompt || prev.imagePrompt || prev.naiPrompt || prev.meaning || "").trim();
-                const prevExtra = (prev.quote_reply || prev.payload || prev.fields || prev.values || prev.give_item)
-                  ? JSON.stringify(prev.quote_reply || prev.payload || prev.fields || prev.values || prev.give_item)
+                const prevIsCh = prev.type === "suggest_switch_chapter" || prev.type === "switch_chapter" || prev.type === "suggest_manage_chapters" || prev.type === "manage_chapters" || prev.type === "close_chapter" || prev.type === "suggest_close_chapter";
+                const prevExtra = (prev.quote_reply || prev.payload || prev.fields || prev.values || prev.give_item || prevIsCh)
+                  ? JSON.stringify(prev.quote_reply || prev.payload || prev.fields || prev.values || prev.give_item || {
+                      open: prev.openChapterIds || prev.openChapterId || prev.openChapters || prev.openChapterTitles,
+                      close: prev.closeChapterIds || prev.closeChapterId || prev.closeChapters || prev.closeChapterTitles || prev.chapterIds || prev.chapterId,
+                      next: prev.nextChapterId || prev.nextChapterTitle || prev.targetId,
+                      summary: prev.summary
+                    })
                   : "";
                 return prevType === itemSigType && prevSender === itemSigSender && prevText === itemSigText && prevMedia === itemSigMedia && prevExtra === itemSigExtra;
               });
@@ -72996,27 +73333,44 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                   }
                   continue;
                 }
+                case "suggest_close_chapter":
                 case "suggest_manage_chapters": {
                   if (chat) {
                     const dbInstance = typeof db !== 'undefined' ? db : (window.database || null);
-                    let openTitles = msgData.openChapterTitles || [];
-                    let closeTitles = msgData.closeChapterTitles || [];
+                    const toArr = (v) => Array.isArray(v) ? v : (v !== undefined && v !== null && v !== "" ? [v] : []);
+                    const isCloseOnlyCmd = msgData.type === "suggest_close_chapter";
+                    const openIdsRaw = isCloseOnlyCmd ? [] : [
+                      ...toArr(msgData.openChapterIds),
+                      ...toArr(msgData.openChapterId),
+                      ...toArr(msgData.openChapters)
+                    ];
+                    const closeIdsRaw = [
+                      ...toArr(msgData.closeChapterIds),
+                      ...toArr(msgData.closeChapterId),
+                      ...toArr(msgData.closeChapters),
+                      ...(isCloseOnlyCmd ? [...toArr(msgData.chapterIds), ...toArr(msgData.chapterId), ...toArr(msgData.targetId)] : [])
+                    ];
+                    let openTitles = toArr(msgData.openChapterTitles);
+                    let closeTitles = [
+                      ...toArr(msgData.closeChapterTitles),
+                      ...(isCloseOnlyCmd ? [...toArr(msgData.chapterTitle), ...toArr(msgData.title)] : [])
+                    ];
                     if ((!openTitles.length || !closeTitles.length) && dbInstance && dbInstance.moduleChapters && chat.activeModuleId) {
                       try {
-                        const allChaps = await dbInstance.moduleChapters.where('moduleId').equals(chat.activeModuleId).toArray();
-                        if (!openTitles.length && msgData.openChapterIds) {
-                          openTitles = allChaps.filter(c => (msgData.openChapterIds || []).includes(c.id) || (msgData.openChapterIds || []).includes(String(c.id))).map(c => c.title);
+                        const allChaps = await window.queryModuleChaptersByModId(dbInstance, chat.activeModuleId, chat);
+                        if (!openTitles.length && openIdsRaw.length) {
+                          openTitles = window.resolveModuleChapterTitles(openIdsRaw, allChaps, chat);
                         }
-                        if (!closeTitles.length && msgData.closeChapterIds) {
-                          closeTitles = allChaps.filter(c => (msgData.closeChapterIds || []).includes(c.id) || (msgData.closeChapterIds || []).includes(String(c.id))).map(c => c.title);
+                        if (!closeTitles.length && closeIdsRaw.length) {
+                          closeTitles = window.resolveModuleChapterTitles(closeIdsRaw, allChaps, chat);
                         }
                       } catch (e) {}
                     }
                     chat.pendingChapterManage = {
-                      openChapterIds: msgData.openChapterIds || [],
-                      closeChapterIds: msgData.closeChapterIds || [],
-                      openChapterTitles: openTitles,
-                      closeChapterTitles: closeTitles,
+                      openChapterIds: [...(chat.pendingChapterManage?.openChapterIds || []), ...openIdsRaw],
+                      closeChapterIds: [...(chat.pendingChapterManage?.closeChapterIds || []), ...closeIdsRaw],
+                      openChapterTitles: [...(chat.pendingChapterManage?.openChapterTitles || []), ...openTitles],
+                      closeChapterTitles: [...(chat.pendingChapterManage?.closeChapterTitles || []), ...closeTitles],
                       summary: msgData.summary || "本章已带完，是否切换下一章？"
                     };
                     const cardMsg = {
@@ -73025,8 +73379,8 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                       type: "module_semi_switch_card",
                       content: msgData.summary || "本章已带完，是否切换下一章？",
                       pendingData: {
-                        openChapterIds: msgData.openChapterIds || [],
-                        closeChapterIds: msgData.closeChapterIds || [],
+                        openChapterIds: openIdsRaw,
+                        closeChapterIds: closeIdsRaw,
                         openChapterTitles: openTitles,
                         closeChapterTitles: closeTitles,
                         summary: msgData.summary || "本章已带完，是否切换下一章？"
@@ -73041,34 +73395,51 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                   }
                   continue;
                 }
+                case "close_chapter":
                 case "manage_chapters": {
                   if (chat && chat.activeModuleId) {
+                    const toArr = (v) => Array.isArray(v) ? v : (v !== undefined && v !== null && v !== "" ? [v] : []);
+                    const isCloseOnlyCmd = msgData.type === "close_chapter";
+                    const openIdsRaw = isCloseOnlyCmd ? [] : [
+                      ...toArr(msgData.openChapterIds),
+                      ...toArr(msgData.openChapterId),
+                      ...toArr(msgData.openChapters)
+                    ];
+                    const closeIdsRaw = [
+                      ...toArr(msgData.closeChapterIds),
+                      ...toArr(msgData.closeChapterId),
+                      ...toArr(msgData.closeChapters),
+                      ...(isCloseOnlyCmd ? [...toArr(msgData.chapterIds), ...toArr(msgData.chapterId), ...toArr(msgData.targetId)] : [])
+                    ];
+                    let openTitles = toArr(msgData.openChapterTitles);
+                    let closeTitles = [
+                      ...toArr(msgData.closeChapterTitles),
+                      ...(isCloseOnlyCmd ? [...toArr(msgData.chapterTitle), ...toArr(msgData.title)] : [])
+                    ];
                     if (chat.moduleSwitchMode === 'auto') {
                       setTimeout(async () => {
                         if (typeof window.executeChapterManage === 'function') {
-                          await window.executeChapterManage(msgData.openChapterIds || [], msgData.closeChapterIds || [], msgData.summary || '', true);
+                          await window.executeChapterManage(openIdsRaw, closeIdsRaw, msgData.summary || '', true, openTitles, closeTitles);
                         }
                       }, 50);
                     } else {
                       const dbInstance = typeof db !== 'undefined' ? db : (window.database || null);
-                      let openTitles = msgData.openChapterTitles || [];
-                      let closeTitles = msgData.closeChapterTitles || [];
                       if ((!openTitles.length || !closeTitles.length) && dbInstance && dbInstance.moduleChapters && chat.activeModuleId) {
                         try {
-                          const allChaps = await dbInstance.moduleChapters.where('moduleId').equals(chat.activeModuleId).toArray();
-                          if (!openTitles.length && msgData.openChapterIds) {
-                            openTitles = allChaps.filter(c => (msgData.openChapterIds || []).includes(c.id) || (msgData.openChapterIds || []).includes(String(c.id))).map(c => c.title);
+                          const allChaps = await window.queryModuleChaptersByModId(dbInstance, chat.activeModuleId, chat);
+                          if (!openTitles.length && openIdsRaw.length) {
+                            openTitles = window.resolveModuleChapterTitles(openIdsRaw, allChaps, chat);
                           }
-                          if (!closeTitles.length && msgData.closeChapterIds) {
-                            closeTitles = allChaps.filter(c => (msgData.closeChapterIds || []).includes(c.id) || (msgData.closeChapterIds || []).includes(String(c.id))).map(c => c.title);
+                          if (!closeTitles.length && closeIdsRaw.length) {
+                            closeTitles = window.resolveModuleChapterTitles(closeIdsRaw, allChaps, chat);
                           }
                         } catch (e) {}
                       }
                       chat.pendingChapterManage = {
-                        openChapterIds: msgData.openChapterIds || [],
-                        closeChapterIds: msgData.closeChapterIds || [],
-                        openChapterTitles: openTitles,
-                        closeChapterTitles: closeTitles,
+                        openChapterIds: [...(chat.pendingChapterManage?.openChapterIds || []), ...openIdsRaw],
+                        closeChapterIds: [...(chat.pendingChapterManage?.closeChapterIds || []), ...closeIdsRaw],
+                        openChapterTitles: [...(chat.pendingChapterManage?.openChapterTitles || []), ...openTitles],
+                        closeChapterTitles: [...(chat.pendingChapterManage?.closeChapterTitles || []), ...closeTitles],
                         summary: msgData.summary || "本章已带完，是否切换下一章？"
                       };
                       const cardMsg = {
@@ -73077,8 +73448,8 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                         type: "module_semi_switch_card",
                         content: msgData.summary || "本章已带完，是否切换下一章？",
                         pendingData: {
-                          openChapterIds: msgData.openChapterIds || [],
-                          closeChapterIds: msgData.closeChapterIds || [],
+                          openChapterIds: openIdsRaw,
+                          closeChapterIds: closeIdsRaw,
                           openChapterTitles: openTitles,
                           closeChapterTitles: closeTitles,
                           summary: msgData.summary || "本章已带完，是否切换下一章？"
@@ -74720,9 +75091,10 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                         if (!response.ok) {
                           const errorText = await response.text();
                           console.error("API错误响应:", errorText);
-                          throw new Error(
-                            `API请求失败 (${response.status}): ${errorText}`,
-                          );
+                          const friendlyMsg = typeof window.formatNovelAiHttpError === "function"
+                            ? window.formatNovelAiHttpError(response.status, errorText)
+                            : "NovelAI 生图请求失败，请检查密钥或账号额度";
+                          throw new Error(friendlyMsg);
                         }
 
                         // NovelAI API返回的是ZIP文件，需要解压
@@ -75827,46 +76199,72 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                           }
                         }
                       }
-                      const chMatch = textWithoutThoughts.match(/```(?:json)?\s*(\{[\s\S]*?"type"\s*:\s*"(?:switch_chapter|suggest_switch_chapter|manage_chapters|suggest_manage_chapters)"[\s\S]*?\})\s*```/i) || textWithoutThoughts.match(/\{[\s\S]*?"type"\s*:\s*"(?:switch_chapter|suggest_switch_chapter|manage_chapters|suggest_manage_chapters)"[\s\S]*?\}/i);
+                      const chMatch = textWithoutThoughts.match(/```(?:json)?\s*(\{[^{}]*?"type"\s*:\s*"(?:switch_chapter|suggest_switch_chapter|manage_chapters|suggest_manage_chapters|close_chapter|suggest_close_chapter)"[^{}]*?\})\s*```/i) || textWithoutThoughts.match(/\{[^{}]*?"type"\s*:\s*"(?:switch_chapter|suggest_switch_chapter|manage_chapters|suggest_manage_chapters|close_chapter|suggest_close_chapter)"[^{}]*?\}/i);
                       if (chMatch) {
                         try {
                           const chObj = JSON.parse(chMatch[1] || chMatch[0]);
                           cleanMsgText = cleanMsgText.replace(chMatch[0], "").trim();
+                          const toArr = (v) => Array.isArray(v) ? v : (v !== undefined && v !== null && v !== "" ? [v] : []);
                           if (chObj.type === "switch_chapter" || chObj.type === "suggest_switch_chapter") {
                             const tId = chObj.nextChapterId || chObj.chapterId || chObj.targetId;
                             const tTitle = chObj.nextChapterTitle || chObj.chapterTitle || chObj.title || chObj.summary || "下一章";
                             if (chat && chat.moduleSwitchMode === 'auto' && chObj.type === "switch_chapter") {
                               setTimeout(async () => {
                                 if (typeof window.executeChapterSwitch === 'function') {
-                                  await window.executeChapterSwitch(tId, tTitle, true);
+                                  await window.executeChapterSwitch(tId, tTitle, true, toArr(chObj.closeChapterIds));
                                 }
                               }, 50);
                             } else {
+                              if (chat) chat.pendingChapterSwitch = { nextChapterId: tId, nextChapterTitle: tTitle };
                               const cardMsg = {
                                 id: "msg_" + Date.now() + "_" + Math.random().toString(36).substr(2, 4),
                                 role: "system",
                                 type: "module_semi_switch_card",
                                 content: chObj.summary || "本章已带完，是否切换下一章？",
-                                pendingData: { nextChapterId: tId, nextChapterTitle: tTitle },
+                                pendingData: { nextChapterId: tId, nextChapterTitle: tTitle, closeChapterIds: toArr(chObj.closeChapterIds) },
                                 timestamp: getNextUniqueAiMsgTs()
                               };
                               chat.history.push(cardMsg);
                               if (isViewingThisChat) appendMessage(cardMsg, chat);
                             }
-                          } else if (chObj.type === "manage_chapters" || chObj.type === "suggest_manage_chapters") {
-                            if (chat && chat.moduleSwitchMode === 'auto' && chObj.type === "manage_chapters") {
+                          } else if (chObj.type === "manage_chapters" || chObj.type === "suggest_manage_chapters" || chObj.type === "close_chapter" || chObj.type === "suggest_close_chapter") {
+                            const isCloseOnlyCmd = chObj.type === "close_chapter" || chObj.type === "suggest_close_chapter";
+                            const openIdsRaw = isCloseOnlyCmd ? [] : [...toArr(chObj.openChapterIds), ...toArr(chObj.openChapterId), ...toArr(chObj.openChapters)];
+                            const closeIdsRaw = [...toArr(chObj.closeChapterIds), ...toArr(chObj.closeChapterId), ...toArr(chObj.closeChapters), ...(isCloseOnlyCmd ? [...toArr(chObj.chapterIds), ...toArr(chObj.chapterId), ...toArr(chObj.targetId)] : [])];
+                            const openTitlesRaw = toArr(chObj.openChapterTitles);
+                            const closeTitlesRaw = [...toArr(chObj.closeChapterTitles), ...(isCloseOnlyCmd ? [...toArr(chObj.chapterTitle), ...toArr(chObj.title)] : [])];
+                            if (chat && chat.moduleSwitchMode === 'auto' && (chObj.type === "manage_chapters" || chObj.type === "close_chapter")) {
                               setTimeout(async () => {
                                 if (typeof window.executeChapterManage === 'function') {
-                                  await window.executeChapterManage(chObj.openChapterIds || [], chObj.closeChapterIds || [], chObj.summary || '', true);
+                                  await window.executeChapterManage(openIdsRaw, closeIdsRaw, chObj.summary || '', true, openTitlesRaw, closeTitlesRaw);
                                 }
                               }, 50);
                             } else {
+                              const dbInstance = typeof db !== 'undefined' ? db : (window.database || null);
+                              let openTitles = openTitlesRaw.slice();
+                              let closeTitles = closeTitlesRaw.slice();
+                              if ((!openTitles.length || !closeTitles.length) && dbInstance && dbInstance.moduleChapters && chat && chat.activeModuleId) {
+                                try {
+                                  const allChaps = await window.queryModuleChaptersByModId(dbInstance, chat.activeModuleId, chat);
+                                  if (!openTitles.length && openIdsRaw.length) openTitles = window.resolveModuleChapterTitles(openIdsRaw, allChaps, chat);
+                                  if (!closeTitles.length && closeIdsRaw.length) closeTitles = window.resolveModuleChapterTitles(closeIdsRaw, allChaps, chat);
+                                } catch (e) {}
+                              }
+                              if (chat) {
+                                chat.pendingChapterManage = {
+                                  openChapterIds: openIdsRaw,
+                                  closeChapterIds: closeIdsRaw,
+                                  openChapterTitles: openTitles,
+                                  closeChapterTitles: closeTitles,
+                                  summary: chObj.summary || "本章已带完，是否切换下一章？"
+                                };
+                              }
                               const cardMsg = {
                                 id: "msg_" + Date.now() + "_" + Math.random().toString(36).substr(2, 4),
                                 role: "system",
                                 type: "module_semi_switch_card",
                                 content: chObj.summary || "本章已带完，是否切换下一章？",
-                                pendingData: { openChapterIds: chObj.openChapterIds || [], closeChapterIds: chObj.closeChapterIds || [], summary: chObj.summary || "本章已带完，是否切换下一章？" },
+                                pendingData: { openChapterIds: openIdsRaw, closeChapterIds: closeIdsRaw, openChapterTitles: openTitles, closeChapterTitles: closeTitles, summary: chObj.summary || "本章已带完，是否切换下一章？" },
                                 timestamp: getNextUniqueAiMsgTs()
                               };
                               chat.history.push(cardMsg);
@@ -80212,7 +80610,13 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
               headers,
               body: JSON.stringify(requestBody),
             });
-            if (!res.ok) throw new Error(`NAI API Error: ${res.status}`);
+            if (!res.ok) {
+              const errTxt = await res.text().catch(() => "");
+              const friendlyMsg = typeof window.formatNovelAiHttpError === "function"
+                ? window.formatNovelAiHttpError(res.status, errTxt)
+                : "NovelAI 生图请求失败，请检查密钥或账号额度";
+              throw new Error(friendlyMsg);
+            }
 
             // 解析结果
             const contentType = res.headers.get("content-type");
@@ -95608,6 +96012,67 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
           else alert("守密人配置已保存！");
         }
 
+        window.formatNovelAiHttpError = function (status, rawText = "") {
+          const code = Number(status) || 0;
+          const txt = String(rawText || "");
+          if (code === 402 || /402|payment required|insufficient|anlas|subscription|quota/i.test(txt)) {
+            return "NovelAI 账号点数或免费额度已用完，或者订阅已到期，请充值点数或检查订阅状态";
+          }
+          if (code === 401 || /401|unauthorized|invalid token|invalid access token|invalid key/i.test(txt)) {
+            return "NovelAI 密钥无效或已过期，请在生图设置中检查并重新填写正确的密钥";
+          }
+          if (code === 403 || /403|forbidden/i.test(txt)) {
+            return "NovelAI 拒绝访问，当前密钥权限不足或网络请求被拦截";
+          }
+          if (code === 409 || /409|conflict|already generating/i.test(txt)) {
+            return "NovelAI 当前账号已有另一张图片正在生成中，请等待上一张完成后再试";
+          }
+          if (code === 429 || /429|too many requests|concurrent|rate limit/i.test(txt)) {
+            return "NovelAI 生图请求过于频繁或并发受限，请稍候几秒再试";
+          }
+          if (code === 400 || /400|bad request|validation/i.test(txt)) {
+            return "NovelAI 生图参数或提示词格式有误，请检查模型与分辨率设置";
+          }
+          if (code >= 500) {
+            return "NovelAI 官方生图服务器暂时繁忙或维护中，请稍后再试";
+          }
+          return "NovelAI 生图请求失败，请检查网络连接或生图设置";
+        };
+
+        window.normalizeNovelAiErrorMessage = function (errOrMsg) {
+          const raw = errOrMsg && typeof errOrMsg === "object"
+            ? String(errOrMsg.message || errOrMsg)
+            : String(errOrMsg || "");
+          if (!raw) return "NovelAI 生图请求失败，请检查网络连接或生图设置";
+          if (raw.includes("账号点数或免费额度已用完") || raw.includes("密钥无效或已过期") || raw.includes("拒绝访问") || raw.includes("正在生成中") || raw.includes("请求过于频繁") || raw.includes("参数或提示词格式有误") || raw.includes("服务器暂时繁忙")) {
+            return raw;
+          }
+          const codeMatch = raw.match(/\b(400|401|402|403|409|429|500|502|503|504)\b/);
+          if (codeMatch) {
+            return window.formatNovelAiHttpError(Number(codeMatch[1]), raw);
+          }
+          if (/payment required|insufficient|anlas|quota/i.test(raw)) {
+            return window.formatNovelAiHttpError(402, raw);
+          }
+          if (/unauthorized|invalid token/i.test(raw)) {
+            return window.formatNovelAiHttpError(401, raw);
+          }
+          return raw;
+        };
+
+        window.notifyNovelAiErrorOnce = function (errMsg) {
+          const cleanMsg = window.normalizeNovelAiErrorMessage(errMsg);
+          const now = Date.now();
+          if (window._lastNaiErrorToastAt && now - window._lastNaiErrorToastAt < 2500 && window._lastNaiErrorToastMsg === cleanMsg) {
+            return;
+          }
+          window._lastNaiErrorToastAt = now;
+          window._lastNaiErrorToastMsg = cleanMsg;
+          if (typeof showCustomAlert === "function") {
+            showCustomAlert("生图失败", cleanMsg);
+          }
+        };
+
         async function fetchNovelAiWithFallback(targetApiUrl, corsProxyUrl, headers, requestBody) {
           let lastErr = null;
           const isDefaultSlowProxy =
@@ -95623,8 +96088,13 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
               });
               if (res.ok) return res;
               const errTxt = await res.text().catch(() => "");
-              lastErr = new Error(`NovelAI 代理请求返回 ${res.status}: ${errTxt.slice(0, 160)}`);
+              const errObj = new Error(window.formatNovelAiHttpError(res.status, errTxt));
+              errObj.status = res.status;
+              errObj.noRetry = (res.status === 402 || res.status === 401 || res.status === 400);
+              if (errObj.noRetry) throw errObj;
+              lastErr = errObj;
             } catch (proxyFetchErr) {
+              if (proxyFetchErr && proxyFetchErr.noRetry) throw proxyFetchErr;
               lastErr = proxyFetchErr;
             }
           }
@@ -95637,8 +96107,13 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
             });
             if (directRes.ok) return directRes;
             const dirErrTxt = await directRes.text().catch(() => "");
-            lastErr = new Error(`NovelAI 请求失败 (${directRes.status}): ${dirErrTxt.slice(0, 160)}`);
+            const dirErrObj = new Error(window.formatNovelAiHttpError(directRes.status, dirErrTxt));
+            dirErrObj.status = directRes.status;
+            dirErrObj.noRetry = (directRes.status === 402 || directRes.status === 401 || directRes.status === 400);
+            if (dirErrObj.noRetry) throw dirErrObj;
+            lastErr = dirErrObj;
           } catch (dirErr) {
+            if (dirErr && dirErr.noRetry) throw dirErr;
             lastErr = dirErr;
           }
 
@@ -95652,12 +96127,15 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
               });
               if (res.ok) return res;
               const errTxt = await res.text().catch(() => "");
-              throw new Error(`NovelAI 代理请求返回 ${res.status}: ${errTxt.slice(0, 160)}`);
+              const proxyErrObj = new Error(window.formatNovelAiHttpError(res.status, errTxt));
+              proxyErrObj.status = res.status;
+              proxyErrObj.noRetry = (res.status === 402 || res.status === 401 || res.status === 400);
+              throw proxyErrObj;
             } catch (proxyErr) {
               throw lastErr || proxyErr;
             }
           }
-          throw lastErr || new Error("NovelAI 请求失败");
+          throw lastErr || new Error("NovelAI 生图请求失败，请检查网络连接或生图设置");
         }
 
         async function finalizeGeneratedImageDataUrl(rawDataUrl, sourceHint = "") {
@@ -95892,6 +96370,7 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                   if (imageDataUrl) break;
                 } catch (err) {
                   lastErr = err;
+                  if (err && err.noRetry) break;
                 }
               }
               if (!imageDataUrl) {
@@ -95969,7 +96448,10 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
           } else {
             bubble.classList.remove("is-realimag", "is-card-like");
             bubble.classList.add("is-ai-image");
-            contentEl.innerHTML = `<img src="https://i.postimg.cc/KYr2qRCK/1.jpg" class="cleared-image-placeholder ai-generated-image" alt="图片已被肥鸭坐塌" title="${safeTitle}">`;
+            const failHint = msg._naiErrorReason
+              ? String(msg._naiErrorReason).replace(/"/g, "&quot;")
+              : safeTitle;
+            contentEl.innerHTML = `<img src="https://i.postimg.cc/KYr2qRCK/1.jpg" class="cleared-image-placeholder ai-generated-image" alt="${failHint}" title="${failHint}">`;
           }
         }
         window.updateNaiBubbleInDom = updateNaiBubbleInDom;
@@ -96159,6 +96641,7 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                   if (imageDataUrl) break;
                 } catch (err) {
                   lastErr = err;
+                  if (err && err.noRetry) break;
                 }
               }
               if (!imageDataUrl) {
@@ -96167,6 +96650,7 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
 
               targetNaiMsg.imageUrl = imageDataUrl;
               targetNaiMsg._naiCompleted = true;
+              delete targetNaiMsg._naiErrorReason;
               delete targetNaiMsg._naiGenerating;
               delete targetNaiMsg._naiQueued;
               if (msgKey) gMap.set(msgKey, "done");
@@ -96191,7 +96675,15 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
             });
           } catch (error) {
             if (msgKey && !targetNaiMsg.imageUrl) gMap.delete(msgKey);
-            console.warn("NAI图片生成失败:", error);
+            const cleanReason = typeof window.normalizeNovelAiErrorMessage === "function"
+              ? window.normalizeNovelAiErrorMessage(error)
+              : String(error?.message || error || "NovelAI 生图请求失败");
+            targetNaiMsg._naiErrorReason = cleanReason;
+            updateNaiBubbleInDom(chat, targetNaiMsg);
+            console.warn("NAI图片生成失败:", cleanReason);
+            if (typeof window.notifyNovelAiErrorOnce === "function") {
+              window.notifyNovelAiErrorOnce(cleanReason);
+            }
           } finally {
             delete targetNaiMsg._naiGenerating;
             delete targetNaiMsg._naiQueued;
@@ -97407,39 +97899,76 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                 model: `${activeUsedCfg.model} -> ${localNaiModel}`,
                 status: "成功",
                 duration: totalDur,
-                purpose: `强制生图(${successCount}张)`,
+                purpose: `强制生图成功${successCount}张`,
                 detail: validPrompts.join(" | ").slice(0, 150),
               });
+              if (lastNaiErr) {
+                const readablePartialErr = typeof window.normalizeNovelAiErrorMessage === "function"
+                  ? window.normalizeNovelAiErrorMessage(lastNaiErr)
+                  : String(lastNaiErr.message || lastNaiErr);
+                recordApiCallLog({
+                  source: activeUsedCfg.isSub ? "副API+NAI" : "主API+NAI",
+                  model: `${activeUsedCfg.model} -> ${localNaiModel}`,
+                  status: "失败",
+                  duration: totalDur,
+                  purpose: "强制生图部分未完成",
+                  detail: readablePartialErr,
+                });
+                if (typeof window.notifyNovelAiErrorOnce === "function") {
+                  window.notifyNovelAiErrorOnce(readablePartialErr);
+                }
+              }
             } else {
+              const readableFailErr = lastNaiErr
+                ? (typeof window.normalizeNovelAiErrorMessage === "function"
+                    ? window.normalizeNovelAiErrorMessage(lastNaiErr)
+                    : String(lastNaiErr.message || lastNaiErr))
+                : "NovelAI 生图请求失败";
               recordApiCallLog({
                 source: activeUsedCfg.isSub ? "副API+NAI" : "主API+NAI",
                 model: `${activeUsedCfg.model} -> ${localNaiModel}`,
                 status: "失败",
                 duration: totalDur,
                 purpose: "强制生图",
-                detail: lastNaiErr ? String(lastNaiErr.message || lastNaiErr) : "NovelAI 生图请求失败",
+                detail: readableFailErr,
               });
+              if (typeof window.notifyNovelAiErrorOnce === "function") {
+                window.notifyNovelAiErrorOnce(readableFailErr);
+              }
             }
           } catch (err) {
             console.warn("守密人强制生图未完成:", err?.message || err);
             const forcedDur = ((Date.now() - forcedDrawStart) / 1000).toFixed(1) + "秒";
             const effectiveSub = activeUsedCfg ? activeUsedCfg.isSub : false;
             const effectiveModel = (activeUsedCfg && activeUsedCfg.model) ? activeUsedCfg.model : "未知模型";
+            let displayErr = typeof window.normalizeNovelAiErrorMessage === "function"
+              ? window.normalizeNovelAiErrorMessage(err)
+              : (err && err.message ? err.message : String(err || "未知错误"));
+            const httpMatch = displayErr.match(/HTTP\s*(\d{3})/i) || displayErr.match(/\b(400|401|402|403|404|405|429|500|502|503|504)\b/);
+            if (httpMatch) {
+              const codeNum = Number(httpMatch[1]);
+              if (codeNum === 402) {
+                displayErr = "账号或接口额度不足，请充值或检查订阅状态";
+              } else if (codeNum === 401) {
+                displayErr = "接口密钥无效或已过期，请检查密钥设置";
+              } else if (codeNum === 429) {
+                displayErr = "请求过于频繁或并发受限，请稍候再试";
+              } else if (codeNum >= 500) {
+                displayErr = "服务器暂时繁忙或维护中，请稍后再试";
+              } else {
+                displayErr = `请求异常状态码 ${httpMatch[1]}`;
+              }
+            } else if (/^<!DOCTYPE|<html/i.test(displayErr) || displayErr.includes("<head>") || displayErr.includes("<title>")) {
+              displayErr = "接口返回网页错误，请检查接口地址与网络";
+            }
             recordApiCallLog({
               source: effectiveSub ? "副API" : "主API",
               model: effectiveModel,
               status: "失败",
               duration: forcedDur,
               purpose: "强制生图",
-              detail: err && err.message ? err.message : String(err),
+              detail: displayErr,
             });
-            let displayErr = err && err.message ? err.message : String(err || "未知错误");
-            const httpMatch = displayErr.match(/HTTP\s*(\d{3})/i) || displayErr.match(/\b(400|401|403|404|405|429|500|502|503|504)\b/);
-            if (httpMatch) {
-              displayErr = `HTTP ${httpMatch[1]}`;
-            } else if (/^<!DOCTYPE|<html/i.test(displayErr) || displayErr.includes("<head>") || displayErr.includes("<title>")) {
-              displayErr = "HTTP 错误";
-            }
             const errorMsg = {
               role: "assistant",
               sender: chat.isGroup ? "系统消息" : chat.name,
@@ -97778,6 +98307,7 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                   if (imageDataUrl) break;
                 } catch (errAttempt) {
                   lastErr = errAttempt;
+                  if (errAttempt && errAttempt.noRetry) break;
                 }
               }
 
@@ -97785,6 +98315,7 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
 
               targetMsg.imageUrl = imageDataUrl;
               targetMsg._naiCompleted = true;
+              delete targetMsg._naiErrorReason;
               delete targetMsg._naiGenerating;
               delete targetMsg._naiQueued;
               if (msgKey) gMap.set(msgKey, "done");
@@ -97823,8 +98354,14 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
             delete targetMsg._naiGenerating;
             delete targetMsg._naiQueued;
             if (msgKey && !targetMsg.imageUrl) gMap.delete(msgKey);
-            console.warn("NovelAI图片生成失败:", err);
-            return { ok: false, error: err };
+            const cleanReason = typeof window.normalizeNovelAiErrorMessage === "function"
+              ? window.normalizeNovelAiErrorMessage(err)
+              : String(err?.message || err || "NovelAI 生图请求失败");
+            targetMsg._naiErrorReason = cleanReason;
+            updateNaiBubbleInDom(chat, targetMsg);
+            console.warn("NovelAI图片生成失败:", cleanReason);
+            const cleanErr = new Error(cleanReason);
+            return { ok: false, error: cleanErr };
           }
         }
 
@@ -120407,14 +120944,34 @@ ${specificRules}`;
               }
 
               // 挂起换章触发逻辑（半自动模式）
-              if (chat && chat.moduleSwitchMode === 'semi' && (content.includes("继续") || content.includes("进入下一章") || content.includes("推进"))) {
+              if (chat && chat.moduleSwitchMode === 'semi' && (content.includes("继续") || content.includes("进入下一章") || content.includes("推进") || content.includes("关闭") || content.includes("确认") || content.includes("同意") || content.includes("好的"))) {
+                const markLatestSemiCardExecuted = () => {
+                  if (Array.isArray(chat.history)) {
+                    for (let i = chat.history.length - 1; i >= 0; i--) {
+                      const hm = chat.history[i];
+                      if (hm && hm.type === "module_semi_switch_card" && !hm.isExecuted) {
+                        hm.isExecuted = true;
+                        break;
+                      }
+                    }
+                  }
+                  document.querySelectorAll('.btn-semi-switch-continue-card').forEach(btn => {
+                    btn.textContent = '已切换';
+                    btn.disabled = true;
+                    btn.style.background = 'var(--border-color)';
+                    btn.style.color = 'var(--text-secondary)';
+                    btn.style.cursor = 'default';
+                  });
+                };
                 if (chat.pendingChapterManage) {
                   const pM = chat.pendingChapterManage;
+                  markLatestSemiCardExecuted();
                   if (typeof window.executeChapterManage === 'function') {
-                    window.executeChapterManage(pM.openChapterIds || [], pM.closeChapterIds || [], '', true);
+                    window.executeChapterManage(pM.openChapterIds || [], pM.closeChapterIds || [], pM.summary || '', true, pM.openChapterTitles || [], pM.closeChapterTitles || []);
                   }
                 } else if (chat.pendingChapterSwitch) {
                   const pending = chat.pendingChapterSwitch;
+                  markLatestSemiCardExecuted();
                   if (typeof window.executeChapterSwitch === 'function') {
                     window.executeChapterSwitch(pending.nextChapterId, pending.nextChapterTitle, true);
                   }
@@ -122275,8 +122832,19 @@ ${specificRules}`;
                   }
                   const renderPgIconPreview = () => {
                     if (!pgCustomIconPreview) return;
+                    if (chat.settings.peerGroupMapLocationCustomIcon === "[object Promise]") {
+                      chat.settings.peerGroupMapLocationCustomIcon = "";
+                    }
                     if (chat.settings.peerGroupMapLocationCustomIcon) {
-                      pgCustomIconPreview.innerHTML = `<img src="${chat.settings.peerGroupMapLocationCustomIcon}" style="width: 100%; height: 100%; object-fit: contain;" />`;
+                      pgCustomIconPreview.innerHTML = `<img style="width: 100%; height: 100%; object-fit: contain;" />`;
+                      const prevImg = pgCustomIconPreview.querySelector("img");
+                      if (prevImg) {
+                        if (typeof window.setCleanPreviewImgSrc === "function") {
+                          window.setCleanPreviewImgSrc(prevImg, chat.settings.peerGroupMapLocationCustomIcon);
+                        } else {
+                          prevImg.src = chat.settings.peerGroupMapLocationCustomIcon;
+                        }
+                      }
                       if (pgClearIconBtn) pgClearIconBtn.style.display = "inline-flex";
                     } else {
                       pgCustomIconPreview.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--text-secondary);"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 14 14"></polyline></svg>`;
@@ -145916,7 +146484,7 @@ ${specificRules}`;
 
         async function compressStickerDataUrlForCloud(dataUrl) {
           if (typeof dataUrl !== "string" || !dataUrl.startsWith("data:image/")) return dataUrl;
-          if (dataUrl.startsWith("data:image/gif") && dataUrl.length <= 180000) {
+          if (dataUrl.startsWith("data:image/gif")) {
             return dataUrl;
           }
           try {

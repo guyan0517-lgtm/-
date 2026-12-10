@@ -33363,19 +33363,17 @@ select.moe-input {
 
 @keyframes map-location-glow-pulse {
   0%, 100% {
-    filter: var(--map-glow-filter-dim, drop-shadow(0 0 3px var(--map-loc-glow-color, rgba(239, 68, 68, 0.35))));
-    opacity: var(--map-glow-opacity-min, 0.55);
+    filter: var(--map-glow-filter-dim, drop-shadow(0 0 2px var(--map-loc-glow-color, rgba(239, 68, 68, 0.24))));
   }
   50% {
-    filter: var(--map-glow-filter-bright, drop-shadow(0 0 10px var(--map-loc-glow-color, rgba(239, 68, 68, 0.95))) drop-shadow(0 0 18px var(--map-loc-glow-color, rgba(239, 68, 68, 0.85))));
-    opacity: 1;
+    filter: var(--map-glow-filter-bright, drop-shadow(0 0 6px var(--map-loc-glow-color, rgba(239, 68, 68, 0.92))) drop-shadow(0 0 13px var(--map-loc-glow-color, rgba(239, 68, 68, 0.56))));
   }
 }
 
 .map-location-glow,
 .map-location-icon-glow {
   animation: map-location-glow-pulse var(--map-loc-glow-speed, 1.2s) infinite ease-in-out !important;
-  will-change: filter, opacity;
+  will-change: filter;
 }
 
 /* 长按气泡与地图卡片防浏览器默认选中菜单 */

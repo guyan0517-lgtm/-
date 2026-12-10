@@ -2447,6 +2447,19 @@ code, pre {
         description: '柏宝书，SillyTavern总结和记忆管理插件'
       });
     }
+    if (!tavernState.extensionSettings?._uninstalledTwintailPlugin && !tavernState.plugins.some(pl => isTwintailPlugin(pl))) {
+      tavernState.plugins.push({
+        id: 'plugin_twintail_v543',
+        name: '双马尾插件 v5.4.3',
+        enabled: true,
+        code: '',
+        uiHtml: '',
+        htmlTemplates: {},
+        repoBaseUrl: 'https://raw.githubusercontent.com/notfound-410/Twintail-Plugin/main',
+        jsEntryPath: '双马尾插件.json',
+        description: '双马尾思维链清洗、前缀提示词固化、工具传输与转义插件'
+      });
+    }
     ensureCoreCompatibilityPluginsRegistered();
 
     if (!tavernState.chatsByCardId || typeof tavernState.chatsByCardId !== 'object') {
@@ -5327,6 +5340,73 @@ code, pre {
       /__presetAtelier|pa-menu-entry/i.test(c);
   }
 
+  function isTwintailPlugin(plugin) {
+    if (!plugin) return false;
+    const n = String(plugin.name || '');
+    const u = String(plugin.repoBaseUrl || '');
+    const c = String(plugin.code || plugin.content || '');
+    return /双马尾|Twintail-Plugin|__twintailPlugin__/i.test(n) ||
+      /Twintail-Plugin/i.test(u) ||
+      /__twintailPlugin__|twintail-plugin-modal-root|twintail_plugin_settings/i.test(c);
+  }
+
+  function getExternalEPhoneChatMessagesAsTavernFormat() {
+    try {
+      const extState = (typeof state !== 'undefined' && state) ? state : window.state;
+      const activeId = extState && extState.activeChatId;
+      const activeChat = (activeId && extState.chats) ? extState.chats[activeId] : null;
+      if (activeChat && Array.isArray(activeChat.history) && activeChat.history.length > 0) {
+        return activeChat.history
+          .filter(m => m && !m.isHidden && m.role !== 'system')
+          .map((m, idx) => {
+            const isUser = m.role === 'user';
+            const rawText = typeof m.content === 'string'
+              ? m.content
+              : (typeof m.message === 'string' ? m.message : (typeof m.text === 'string' ? m.text : ''));
+            const thoughtPrefix = (m.thoughtText && typeof m.thoughtText === 'string' && !rawText.includes('<thinking>'))
+              ? `<thinking>${m.thoughtText}</thinking>\n`
+              : '';
+            const fullMes = thoughtPrefix + rawText;
+            return {
+              mesid: idx,
+              name: m.senderName || (isUser ? (activeChat.settings?.myName || '我') : (activeChat.name || '角色')),
+              is_user: isUser,
+              is_system: false,
+              is_hidden: Boolean(m.isHidden),
+              mes: fullMes,
+              content: fullMes,
+              swipe_id: 0,
+              swipes: [fullMes],
+              extra: {
+                reasoning: m.thoughtText || ''
+              }
+            };
+          });
+      }
+      if (Array.isArray(window.__ephoneActiveTurnMessages) && window.__ephoneActiveTurnMessages.length > 0) {
+        return window.__ephoneActiveTurnMessages
+          .filter(m => m && m.role !== 'system')
+          .map((m, idx) => {
+            const isUser = m.role === 'user';
+            const txt = typeof m.content === 'string' ? m.content : '';
+            return {
+              mesid: idx,
+              name: isUser ? '我' : '角色',
+              is_user: isUser,
+              is_system: false,
+              is_hidden: false,
+              mes: txt,
+              content: txt,
+              swipe_id: 0,
+              swipes: [txt],
+              extra: {}
+            };
+          });
+      }
+    } catch (_) {}
+    return [];
+  }
+
   function ensurePresetHasPromptOrder(preset) {
     if (!preset || typeof preset !== 'object') return preset;
     if (!Array.isArray(preset.prompts)) {
@@ -5751,9 +5831,13 @@ code, pre {
       }
     }
     const resolvedCreds = resolveTavernApiCredentials();
+    const useExternalPhoneChat = !isTavernActive();
+    const externalPhoneMsgs = useExternalPhoneChat ? getExternalEPhoneChatMessagesAsTavernFormat() : [];
+    const extState = (typeof state !== 'undefined' && state) ? state : window.state;
+    const extChatId = (useExternalPhoneChat && extState && extState.activeChatId) ? String(extState.activeChatId) : null;
     return {
-      chat: sess ? sess.messages : [],
-      chatId: (sess && sess.chatId) ? sess.chatId : 'chat_default',
+      chat: (useExternalPhoneChat && externalPhoneMsgs.length > 0) ? externalPhoneMsgs : (sess ? sess.messages : []),
+      chatId: extChatId || ((sess && sess.chatId) ? sess.chatId : 'chat_default'),
       characters: tavernState.cards,
       characterId: card ? String(cardIdx >= 0 ? cardIdx : 0) : null,
       groupId: null,
@@ -8708,13 +8792,17 @@ code, pre {
         return Math.max(0, msgs.length - 1);
       },
       getLastMessageId: () => {
+        const useExt = !isTavernActive();
+        const extMsgs = useExt ? getExternalEPhoneChatMessagesAsTavernFormat() : [];
         const sess = getActiveChatSession();
-        const msgs = sess && Array.isArray(sess.messages) ? sess.messages : [];
+        const msgs = (useExt && extMsgs.length > 0) ? extMsgs : (sess && Array.isArray(sess.messages) ? sess.messages : []);
         return Math.max(0, msgs.length - 1);
       },
       getChatMessages: (rangeOrId, filterOpts = {}) => {
+        const useExt = !isTavernActive();
+        const extMsgs = useExt ? getExternalEPhoneChatMessagesAsTavernFormat() : [];
         const sess = getActiveChatSession();
-        const msgs = sess && Array.isArray(sess.messages) ? sess.messages : [];
+        const msgs = (useExt && extMsgs.length > 0) ? extMsgs : (sess && Array.isArray(sess.messages) ? sess.messages : []);
         const wrapMsg = (m, idx) => {
           const swipes = Array.isArray(m.swipes) && m.swipes.length > 0 ? m.swipes : [m.mes || ''];
           const sIdx = Math.min(swipes.length - 1, Math.max(0, Number(m.swipe_id || 0)));
@@ -9217,6 +9305,60 @@ code, pre {
         return (tavernState.cards || []).find(c => c && (c.name === target || c.id === target)) || getActiveCard();
       },
       getCharData: (target) => window.TavernHelper.getCharacterData(target),
+      getScriptTrees: () => {
+        return (tavernState.plugins || [])
+          .filter(p => p && !p.builtInType)
+          .map(p => ({
+            type: 'script',
+            id: p.id,
+            name: p.name,
+            enabled: Boolean(p.enabled),
+            content: p.code || p.content || '',
+            info: p.description || '',
+            button: {
+              enabled: true,
+              buttons: Array.isArray(p.buttons) ? p.buttons : []
+            },
+            data: p.data || {}
+          }));
+      },
+      replaceScriptTrees: async (nextTrees) => {
+        if (!Array.isArray(nextTrees)) return false;
+        let updatedTwintail = null;
+        for (const node of nextTrees) {
+          if (!node || typeof node !== 'object') continue;
+          const items = (node.type === 'folder' && Array.isArray(node.value)) ? node.value : [node];
+          for (const item of items) {
+            if (!item || typeof item !== 'object') continue;
+            const codeVal = item.content || item.code || '';
+            const found = (tavernState.plugins || []).find(p => p && (
+              (item.id && p.id === item.id) ||
+              (item.name && p.name === item.name) ||
+              (isTwintailPlugin(p) && isTwintailPlugin({ name: item.name, code: codeVal }))
+            ));
+            if (found) {
+              if (item.name) found.name = item.name;
+              if (codeVal) {
+                found.code = codeVal;
+                found.content = codeVal;
+              }
+              if (item.info) found.description = item.info;
+              if (item.enabled !== undefined) found.enabled = Boolean(item.enabled);
+              if (isTwintailPlugin(found)) updatedTwintail = found;
+            }
+          }
+        }
+        await saveTavernStore();
+        if (typeof window.renderApiSettingsPluginList === 'function') {
+          window.renderApiSettingsPluginList();
+        }
+        if (updatedTwintail && updatedTwintail.enabled) {
+          setTimeout(() => {
+            executeUserPluginScript(updatedTwintail, { forceRerun: true });
+          }, 60);
+        }
+        return true;
+      },
       getCharAvatarPath: (target) => {
         const c = window.TavernHelper.getCharacterData(target);
         return c ? resolveSafeAvatarUrl(c.avatar, false) : '';
@@ -10585,6 +10727,45 @@ code, pre {
         return;
       }
     }
+    if (isTwintailPlugin(plugin)) {
+      plugin.uiHtml = '';
+      if ((!plugin.code || !String(plugin.code).includes('__twintailPlugin__')) && !window._twintailPluginLoadInFlight) {
+        window._twintailPluginLoadInFlight = true;
+        fetch('assets/aistudio/twintail_plugin_v5.4.3.json')
+          .then(r => (r.ok ? r.text() : fetch('https://raw.githubusercontent.com/notfound-410/Twintail-Plugin/main/%E5%8F%8C%E9%A9%AC%E5%B0%BE%E6%8F%92%E4%BB%B6.json').then(r2 => (r2.ok ? r2.text() : ''))))
+          .then(async rawTxt => {
+            if (!rawTxt) return;
+            let jsTxt = rawTxt;
+            if (rawTxt.trim().startsWith('{')) {
+              try {
+                const parsed = JSON.parse(rawTxt);
+                jsTxt = parsed.content || parsed.code || parsed.script || '';
+                if (parsed.name && (!plugin.name || plugin.name === '双马尾插件')) {
+                  plugin.name = parsed.name;
+                }
+              } catch (_) {}
+            }
+            if (jsTxt && jsTxt.includes('__twintailPlugin__')) {
+              plugin.code = jsTxt;
+              plugin.content = jsTxt;
+              await saveTavernStore();
+              if (typeof window.renderApiSettingsPluginList === 'function') {
+                window.renderApiSettingsPluginList();
+              }
+              executeUserPluginScript(plugin, { forceRerun: true });
+            }
+          })
+          .catch(() => {})
+          .finally(() => { window._twintailPluginLoadInFlight = false; });
+        return;
+      }
+      if (window.__twintailPlugin__ && !execOpts.forceRerun) {
+        return;
+      }
+      if (window.__twintailPlugin__ && execOpts.forceRerun) {
+        try { window.__twintailPlugin__.dispose?.(); } catch (_) {}
+      }
+    }
     if (isBookExcerptPlugin(plugin)) {
       plugin.uiHtml = '';
       plugin.repoBaseUrl = 'https://raw.githubusercontent.com/Mshiyuan/book-excerpt/main';
@@ -10719,7 +10900,7 @@ code, pre {
     const codeStr = String(plugin.code || plugin.content || '').trim();
     if (!codeStr) return;
 
-    if (!isBurntChickenWingsPlugin(plugin) && !isBookExcerptPlugin(plugin) && !isPinyinImePlugin(plugin) && (!plugin.uiHtml || isHostAppHtmlFallback(plugin.uiHtml))) {
+    if (!isBurntChickenWingsPlugin(plugin) && !isTwintailPlugin(plugin) && !isBookExcerptPlugin(plugin) && !isPinyinImePlugin(plugin) && (!plugin.uiHtml || isHostAppHtmlFallback(plugin.uiHtml))) {
       const extracted = extractEmbeddedHtmlFromPluginCode(codeStr);
       if (extracted && !isHostAppHtmlFallback(extracted)) plugin.uiHtml = extracted;
     }
@@ -10743,6 +10924,7 @@ code, pre {
       !execOpts.forceRerun &&
       !isBaiBaiPlugin(plugin) &&
       !isBurntChickenWingsPlugin(plugin) &&
+      !isTwintailPlugin(plugin) &&
       !isBookExcerptPlugin(plugin) &&
       !isPinyinImePlugin(plugin) &&
       mountedCustomPluginCodeMap.get(pluginRunKey) === codeSignature
@@ -19102,7 +19284,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         console.error('ensureCardEmbeddedScriptsLoaded error:', err);
       }
     }
-    const enabledPlugins = (tavernState.plugins || []).filter(p => p && p.enabled && !p.builtInType && (p.code || isBaiBaiPlugin(p)));
+    const enabledPlugins = (tavernState.plugins || []).filter(p => p && p.enabled && !p.builtInType && (p.code || isBaiBaiPlugin(p) || isTwintailPlugin(p)));
     enabledPlugins.forEach((p) => {
       try {
         executeUserPluginScript(p);
@@ -24284,6 +24466,17 @@ function buildFallbackCodeFromItem(drinkObj) {
             return;
           }
         }
+        if (isTwintailPlugin(p)) {
+          if (window.__twintailPlugin__ && typeof window.__twintailPlugin__.open === 'function') {
+            window.__twintailPlugin__.open();
+            return;
+          }
+          const ttEntry = document.getElementById('twintail-plugin-wand-entry');
+          if (ttEntry) {
+            ttEntry.click();
+            return;
+          }
+        }
         if (isThemeMgrPlugin(p)) {
           const tmEntry = document.getElementById('tm-ext-entry') || document.getElementById('tm-fab-main');
           if (tmEntry) {
@@ -26497,9 +26690,12 @@ function buildFallbackCodeFromItem(drinkObj) {
             executeUserPluginScript(p, { forceRerun: true });
           } else if (!p.enabled && isPinyinImePlugin(p)) {
             cleanupPinyinImeDom();
+          } else if (!p.enabled && isTwintailPlugin(p)) {
+            try { window.__twintailPlugin__?.dispose?.(); } catch (_) {}
           }
           await saveTavernStore();
           refreshOpenDrawerOnly();
+          if (typeof window.renderApiSettingsPluginList === 'function') window.renderApiSettingsPluginList();
           if (uiRuntime.activePluginModalId) refreshActivePluginModalOnly();
         }
         return;
@@ -26528,6 +26724,12 @@ function buildFallbackCodeFromItem(drinkObj) {
           document.getElementById('pa-menu-entry')?.remove();
           document.getElementById('pa-settings')?.remove();
         }
+        if (isTwintailPlugin(targetP)) {
+          if (tavernState.extensionSettings) tavernState.extensionSettings._uninstalledTwintailPlugin = true;
+          try { window.__twintailPlugin__?.dispose?.(); } catch (_) {}
+          document.getElementById('twintail-plugin-modal-root')?.remove();
+          document.getElementById('twintail-plugin-wand-entry')?.remove();
+        }
         if (isThemeMgrPlugin(targetP)) {
           document.getElementById('tm-ext-entry')?.remove();
           document.getElementById('tm-fab-main')?.remove();
@@ -26547,6 +26749,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         tavernState.plugins = (tavernState.plugins || []).filter(x => x.id !== pid);
         await saveTavernStore(true);
         refreshOpenDrawerOnly();
+        if (typeof window.renderApiSettingsPluginList === 'function') window.renderApiSettingsPluginList();
         return;
       }
 
@@ -27967,11 +28170,18 @@ function buildFallbackCodeFromItem(drinkObj) {
               const itemBtns = (item.buttons && Array.isArray(item.buttons.buttons))
                 ? item.buttons.buttons
                 : (Array.isArray(item.buttons) ? item.buttons : []);
-              const existingIdx = (tavernState.plugins || []).findIndex(x => x && x.name === itemName);
+              const existingIdx = (tavernState.plugins || []).findIndex(x => x && (
+                x.name === itemName ||
+                (isTwintailPlugin(x) && isTwintailPlugin({ name: itemName, code: itemCode }))
+              ));
               const skipExtractUi = isPinyinImePlugin({ name: itemName, code: itemCode }) ||
                 isBurntChickenWingsPlugin({ name: itemName, code: itemCode }) ||
+                isTwintailPlugin({ name: itemName, code: itemCode }) ||
                 isBookExcerptPlugin({ name: itemName, code: itemCode }) ||
                 isThemeMgrPlugin({ name: itemName, code: itemCode });
+              if (isTwintailPlugin({ name: itemName, code: itemCode }) && tavernState.extensionSettings) {
+                delete tavernState.extensionSettings._uninstalledTwintailPlugin;
+              }
               const plugin = {
                 id: existingIdx >= 0 ? tavernState.plugins[existingIdx].id : ('plugin_' + Date.now() + '_' + count),
                 name: itemName,
@@ -28529,12 +28739,227 @@ function buildFallbackCodeFromItem(drinkObj) {
     bindDesktopTavernIcon();
     setTimeout(bindDesktopTavernIcon, 600);
 
-    // 仅当启动时当前就停留在酒馆屏幕才立即加载，否则在用户点击进入酒馆时按需加载以防阻塞手机桌面
+    const renderApiSettingsPluginList = () => {
+      const listEl = document.getElementById('api-plugin-list');
+      if (!listEl) return;
+      const plugins = (tavernState.plugins || []).filter(p => p && !p.builtInType && !isJsSlashRunnerPlugin(p) && !isStPromptTemplatePlugin(p));
+      if (plugins.length === 0) {
+        listEl.innerHTML = '<div style="text-align: center; color: var(--text-secondary); font-size: 12px; padding: 10px 0;">暂无已安装插件</div>';
+        return;
+      }
+      listEl.innerHTML = plugins.map(p => `
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--secondary-bg); border: 1px solid var(--border-color);">
+          <div style="display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0;">
+            <input type="checkbox" class="api-plugin-toggle-cb" data-plugin-id="${escapeHtmlSimple(p.id)}" ${p.enabled ? 'checked' : ''} style="width: 17px; height: 17px; flex-shrink: 0; margin: 0; cursor: pointer; accent-color: var(--accent-color);" />
+            <div style="flex: 1; min-width: 0; overflow: hidden;">
+              <div style="font-size: 12.5px; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtmlSimple(stripUiEmojis(p.name || '插件'))}</div>
+              <div style="font-size: 11px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtmlSimple(stripUiEmojis(p.description || '全局插件'))}</div>
+            </div>
+          </div>
+          <div style="display: flex; align-items: center; gap: 5px; flex-shrink: 0;">
+            <button type="button" class="moe-btn-small api-plugin-open-btn" data-plugin-id="${escapeHtmlSimple(p.id)}" style="height: 26px; min-height: 26px; padding: 0 9px; font-size: 11px; margin: 0; width: auto; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;">面板</button>
+            <button type="button" class="moe-btn-small api-plugin-update-btn" data-plugin-id="${escapeHtmlSimple(p.id)}" style="height: 26px; min-height: 26px; padding: 0 9px; font-size: 11px; margin: 0; width: auto; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;">更新</button>
+            <button type="button" class="moe-btn-small api-plugin-del-btn" data-plugin-id="${escapeHtmlSimple(p.id)}" style="height: 26px; min-height: 26px; padding: 0 9px; font-size: 11px; margin: 0; width: auto; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;">删除</button>
+          </div>
+        </div>
+      `).join('');
+    };
+    window.renderApiSettingsPluginList = renderApiSettingsPluginList;
+
+    const bindApiSettingsPluginManagerCard = () => {
+      const cardEl = document.getElementById('api-plugin-manager-card');
+      if (!cardEl || cardEl._apiPluginBound) return;
+      cardEl._apiPluginBound = true;
+      const uploadBtn = document.getElementById('api-plugin-upload-btn');
+      const fileInput = document.getElementById('api-plugin-file-input');
+      const urlInput = document.getElementById('api-plugin-url-input');
+      const urlBtn = document.getElementById('api-plugin-url-btn');
+      const listEl = document.getElementById('api-plugin-list');
+
+      if (uploadBtn && fileInput) {
+        uploadBtn.addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', async (e) => {
+          const files = Array.from(e.target.files || []);
+          if (files.length > 0) {
+            if (!hasLoadedTavernStoreOnce) await loadTavernStore();
+            await handleBatchImportPlugins(files);
+            fileInput.value = '';
+            renderApiSettingsPluginList();
+          }
+        });
+      }
+      if (urlBtn && urlInput) {
+        urlBtn.addEventListener('click', async () => {
+          const rawUrl = (urlInput.value || '').trim();
+          if (!rawUrl) return;
+          if (!hasLoadedTavernStoreOnce) await loadTavernStore();
+          await handleImportPluginFromUrl(rawUrl);
+          urlInput.value = '';
+          renderApiSettingsPluginList();
+        });
+      }
+      if (listEl) {
+        listEl.addEventListener('change', async (e) => {
+          const cb = e.target.closest('.api-plugin-toggle-cb');
+          if (!cb) return;
+          const pid = cb.getAttribute('data-plugin-id');
+          const p = (tavernState.plugins || []).find(x => x && x.id === pid);
+          if (!p) return;
+          p.enabled = Boolean(cb.checked);
+          if (p.enabled) {
+            executeUserPluginScript(p, { forceRerun: true });
+          } else if (isTwintailPlugin(p)) {
+            try { window.__twintailPlugin__?.dispose?.(); } catch (_) {}
+          } else if (isPinyinImePlugin(p)) {
+            cleanupPinyinImeDom();
+          }
+          await saveTavernStore();
+          renderApiSettingsPluginList();
+        });
+        listEl.addEventListener('click', async (e) => {
+          const openBtn = e.target.closest('.api-plugin-open-btn');
+          if (openBtn) {
+            const pid = openBtn.getAttribute('data-plugin-id');
+            const p = (tavernState.plugins || []).find(x => x && x.id === pid);
+            if (!p) return;
+            if (!p.enabled) {
+              p.enabled = true;
+              await saveTavernStore();
+              renderApiSettingsPluginList();
+            }
+            executeUserPluginScript(p);
+            if (isTwintailPlugin(p)) {
+              if (window.__twintailPlugin__ && typeof window.__twintailPlugin__.open === 'function') {
+                window.__twintailPlugin__.open();
+                return;
+              }
+              const ttEntry = document.getElementById('twintail-plugin-wand-entry');
+              if (ttEntry) {
+                ttEntry.click();
+                return;
+              }
+            }
+            if (isBurntChickenWingsPlugin(p) && window.__presetAtelier?.open) {
+              window.__presetAtelier.open();
+              return;
+            }
+            if (isBaiBaiBookPlugin(p)) {
+              await syncBaiBaiShadowDomCss();
+              (document.getElementById('bbs-menu-item') || document.getElementById('bbs-topbar-button'))?.click();
+              return;
+            }
+            if (isBaiBaiImagePlugin(p)) {
+              await syncBaiBaiShadowDomCss();
+              (document.getElementById('bbi-menu-item') || document.getElementById('bbi-topbar-button'))?.click();
+              return;
+            }
+            if (isBookExcerptPlugin(p)) {
+              (document.getElementById('be-menu-entry'))?.click();
+              return;
+            }
+            if (isThemeMgrPlugin(p)) {
+              (document.getElementById('tm-ext-entry') || document.getElementById('tm-fab-main'))?.click();
+              return;
+            }
+            return;
+          }
+          const updateBtn = e.target.closest('.api-plugin-update-btn');
+          if (updateBtn) {
+            const pid = updateBtn.getAttribute('data-plugin-id');
+            const p = (tavernState.plugins || []).find(x => x && x.id === pid);
+            if (!p) return;
+            if (isTwintailPlugin(p) && window.__twintailPlugin__) {
+              try {
+                if (typeof window.__twintailPlugin__.open === 'function') {
+                  window.__twintailPlugin__.open();
+                }
+                if (typeof window.__twintailPlugin__.checkForUpdate === 'function') {
+                  await window.__twintailPlugin__.checkForUpdate({ force: true, silent: false });
+                }
+                if (typeof window.__twintailPlugin__.openUpdateCard === 'function') {
+                  window.__twintailPlugin__.openUpdateCard();
+                }
+              } catch (_) {}
+              renderApiSettingsPluginList();
+              return;
+            }
+            if (p.repoBaseUrl && p.jsEntryPath) {
+              try {
+                const rawTarget = p.repoBaseUrl.replace(/\/+$/, '') + '/' + p.jsEntryPath.replace(/^\/+/, '');
+                const r = await fetch(rawTarget, { cache: 'no-store' });
+                if (r.ok) {
+                  const txt = await r.text();
+                  if (txt) {
+                    p.code = txt;
+                    p.content = txt;
+                    executeUserPluginScript(p, { forceRerun: true });
+                    await saveTavernStore();
+                    renderApiSettingsPluginList();
+                  }
+                }
+              } catch (_) {}
+            } else {
+              executeUserPluginScript(p, { forceRerun: true });
+            }
+            return;
+          }
+          const delBtn = e.target.closest('.api-plugin-del-btn');
+          if (delBtn) {
+            const pid = delBtn.getAttribute('data-plugin-id');
+            const targetP = (tavernState.plugins || []).find(x => x && x.id === pid);
+            if (!targetP) return;
+            if (isTwintailPlugin(targetP)) {
+              if (tavernState.extensionSettings) tavernState.extensionSettings._uninstalledTwintailPlugin = true;
+              try { window.__twintailPlugin__?.dispose?.(); } catch (_) {}
+              document.getElementById('twintail-plugin-modal-root')?.remove();
+              document.getElementById('twintail-plugin-wand-entry')?.remove();
+            }
+            if (isBaiBaiBookPlugin(targetP)) {
+              if (tavernState.extensionSettings) tavernState.extensionSettings._uninstalledBaiBaiBook = true;
+              document.getElementById('bbs-app-host')?.remove();
+            }
+            if (isBaiBaiImagePlugin(targetP)) {
+              document.getElementById('bbi-app-host')?.remove();
+            }
+            if (isBurntChickenWingsPlugin(targetP)) {
+              try { window.__presetAtelier?.destroy?.(); } catch (_) {}
+              document.getElementById('pa-root')?.remove();
+            }
+            markTavernItemDeleted('plugins', pid);
+            if (targetP.name) markTavernItemDeleted('plugins', targetP.name);
+            tavernState.plugins = (tavernState.plugins || []).filter(x => x && x.id !== pid);
+            await saveTavernStore(true);
+            renderApiSettingsPluginList();
+          }
+        });
+      }
+      renderApiSettingsPluginList();
+    };
+    bindApiSettingsPluginManagerCard();
+
     if (isTavernActive()) {
       await loadTavernStore();
       hasRenderedTavernOnOpen = true;
       renderTavernShell({ deferHeavyWork: true });
+      renderApiSettingsPluginList();
       await tavernEventSource.emit(TAVERN_EVENT_TYPES.APP_READY);
+    } else {
+      setTimeout(async () => {
+        try {
+          if (!hasLoadedTavernStoreOnce) {
+            await loadTavernStore();
+          }
+          installSillyTavernRuntimeGlobals();
+          const globalEnabled = (tavernState.plugins || []).filter(
+            p => p && p.enabled && !p.builtInType && (p.code || isTwintailPlugin(p) || isBaiBaiPlugin(p))
+          );
+          for (const gp of globalEnabled) {
+            try { executeUserPluginScript(gp); } catch (_) {}
+          }
+          bindApiSettingsPluginManagerCard();
+          renderApiSettingsPluginList();
+        } catch (_) {}
+      }, 150);
     }
   }
 

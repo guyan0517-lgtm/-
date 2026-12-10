@@ -824,7 +824,35 @@
         const maxDim = Number(customMaxDim) > 0 ? Number(customMaxDim) : 512;
         const quality = Number(customQuality) > 0 ? Number(customQuality) : 0.90;
         const rawThreshold = customMaxDim ? 450000 : 250000;
-        if (!isVaultOrBlob && (loadSrc.length < rawThreshold || loadSrc.startsWith("data:image/gif"))) {
+        const isGifSource =
+          loadSrc.startsWith("data:image/gif") ||
+          /\.gif(?:[?#]|$)/i.test(src) ||
+          /\.gif(?:[?#]|$)/i.test(loadSrc);
+        if (isGifSource) {
+          if (loadSrc.startsWith("data:image/gif")) {
+            resolve(loadSrc);
+            return;
+          }
+          try {
+            const gifRes = await fetch(loadSrc);
+            if (gifRes.ok) {
+              const gifBlob = await gifRes.blob();
+              const gifDataUrl = await new Promise((r) => {
+                const fr = new FileReader();
+                fr.onload = () => r(typeof fr.result === "string" ? fr.result : "");
+                fr.onerror = () => r("");
+                fr.readAsDataURL(gifBlob);
+              });
+              if (gifDataUrl && gifDataUrl.startsWith("data:image/gif")) {
+                resolve(gifDataUrl);
+                return;
+              }
+            }
+          } catch (_) {}
+          resolve(src);
+          return;
+        }
+        if (!isVaultOrBlob && loadSrc.length < rawThreshold) {
           resolve(loadSrc);
           return;
         }
