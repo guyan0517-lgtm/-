@@ -1,6 +1,6 @@
-// Service Worker v38.1 - Push Notifications & Version-Safe Hot Update Cache
-const CACHE_NAME = "ephone-tuk-cache-v38.1";
-const CURRENT_SW_VERSION = 38.1;
+// Service Worker v38.2 - Push Notifications & Version-Safe Hot Update Cache
+const CACHE_NAME = "ephone-tuk-cache-v38.2";
+const CURRENT_SW_VERSION = 38.2;
 const HOT_UPDATE_CACHE = "ephone-hot-update-bundle-v1";
 let verifiedHotCacheState = 0; // 0 = unknown, 1 = valid, -1 = invalidated
 

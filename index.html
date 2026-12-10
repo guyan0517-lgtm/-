@@ -46,14 +46,14 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?ver=38.1" />
+    <link rel="stylesheet" href="style.css?ver=38.2" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?ver=38.1" defer></script>
+    <script src="game-hall.js?ver=38.2" defer></script>
     <script src="forum.js" defer></script>
     <script src="lovers-space.js" defer></script>
     <script src="taobao.js" defer></script>
@@ -61,7 +61,7 @@
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
     <script src="studio.js" defer></script>
-    <script src="sw.js?ver=38.1" defer></script>
+    <script src="sw.js?ver=38.2" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/darkreader@4.9.84/darkreader.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
@@ -78,10 +78,10 @@
     <script>if (typeof PDFLib === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"><\/script>'); }</script>
     <script src="pdf-decrypt.bundle.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
-    <script src="module-manager.js?ver=38.1" defer></script>
+    <script src="module-manager.js?ver=38.2" defer></script>
     <script src="inventory-manager.js" defer></script>
     <script src="combat-engine.js" defer></script>
-    <script src="peer-manager.js?ver=38.1" defer></script>
+    <script src="peer-manager.js?ver=38.2" defer></script>
 
     <style></style>
 
@@ -2610,7 +2610,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v38.1</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v38.2</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -61277,9 +61277,26 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               bubble.classList.add("is-ai-image");
               const safeTitle = String(msg.fullPrompt || msg.prompt || "图片已被肥鸭坐塌").replace(/"/g, "&quot;");
               contentHtml = `<img src="https://i.postimg.cc/KYr2qRCK/1.jpg" class="cleared-image-placeholder ai-generated-image" alt="图片已被肥鸭坐塌" title="${safeTitle}">`;
-              if (!isExplicitlyCleared && (msg.prompt || msg.fullPrompt) && !msg._naiGenerating && typeof window.executeChatNaiImageGeneration === "function") {
+              if (
+                !isExplicitlyCleared &&
+                (msg.prompt || msg.fullPrompt) &&
+                !msg._naiGenerating &&
+                !msg._naiQueued &&
+                !msg._naiCompleted &&
+                !msg.isKeeperForcedDraw &&
+                !msg.isForcedDraw &&
+                typeof window.executeChatNaiImageGeneration === "function"
+              ) {
                 setTimeout(() => {
-                  if (!msg.imageUrl && !msg._naiGenerating) {
+                  const gMap = window._ephoneNaiMsgGenStateMap;
+                  const gKey = chat && msg && msg.timestamp ? `${chat.id}::${msg.timestamp}` : "";
+                  if (
+                    !msg.imageUrl &&
+                    !msg._naiGenerating &&
+                    !msg._naiQueued &&
+                    !msg._naiCompleted &&
+                    (!gMap || !gKey || !gMap.has(gKey))
+                  ) {
                     window.executeChatNaiImageGeneration(chat, msg);
                   }
                 }, 60);
@@ -68911,6 +68928,7 @@ ${recentHistoryText}
                     prompt: aiPrompt,
                     _suppressTurnNotify: offlineNotifShown,
                   };
+                  imgMsg._naiQueued = true;
                   offlineNotifShown = true;
                   chat.history.push(imgMsg);
                   await db.chats.put(chat);
@@ -74990,12 +75008,8 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                       smea: settings.smea,
                       smea_dyn: settings.smea_dyn,
                     },
+                    _naiQueued: true,
                   };
-
-                  const targetNaiMsg = aiMessage;
-                  if (typeof window.executeChatNaiImageGeneration === "function") {
-                    window.executeChatNaiImageGeneration(chat, targetNaiMsg);
-                  }
                   break;
                 }
 
@@ -76450,6 +76464,9 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                 const isThisChatLoadedInDom = String(state.activeChatId) === String(chat.id);
                 if ((isCurrentlyViewingThisChat || isThisChatLoadedInDom) && isVisibleToMeLocal) {
                   appendMessage(aiMessage, chat);
+                  if (aiMessage.type === "naiimag" && !aiMessage.imageUrl && typeof window.executeChatNaiImageGeneration === "function") {
+                    window.executeChatNaiImageGeneration(chat, aiMessage);
+                  }
                   if (isCurrentlyViewingThisChat && !isAppInBackground) {
                     playNotificationSound();
                     if (typeof window.waitDelay === "function") {
@@ -76460,6 +76477,8 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                       );
                     }
                   }
+                } else if (aiMessage.type === "naiimag" && !aiMessage.imageUrl && typeof window.executeChatNaiImageGeneration === "function") {
+                  window.executeChatNaiImageGeneration(chat, aiMessage);
                 }
               }
             }
@@ -95915,6 +95934,9 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
               if (isVaultRef) {
                 imgEl.setAttribute("data-vault-ref", rawRef);
                 imgEl.removeAttribute("data-vault-pending");
+                if (finalUrl && !finalUrl.startsWith("vault://")) {
+                  imgEl.setAttribute("data-vault-hydrated-src", finalUrl);
+                }
               }
               imgEl.className = "realimag-image";
               imgEl.alt = "NovelAI图片分享";
@@ -95925,6 +95947,7 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                   window.resolveVaultRefToUrl(rawRef).then((rUrl) => {
                     if (rUrl && !rUrl.startsWith("vault://")) {
                       this.className = "realimag-image";
+                      this.setAttribute("data-vault-hydrated-src", rUrl);
                       this.src = rUrl;
                     }
                   });
@@ -95951,6 +95974,7 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
         }
         window.updateNaiBubbleInDom = updateNaiBubbleInDom;
 
+        window._ephoneNaiMsgGenStateMap = window._ephoneNaiMsgGenStateMap || new Map();
         window._globalNaiSerialQueuePromise = Promise.resolve();
         window._lastNaiGenerationFinishTime = 0;
         window.enqueueNovelAiSerialTask = function (taskFn) {
@@ -95970,14 +95994,22 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
         };
 
         window.executeChatNaiImageGeneration = async function (chat, targetNaiMsg) {
-          if (!chat || !targetNaiMsg || targetNaiMsg.imageUrl || targetNaiMsg._naiGenerating) return;
+          if (!chat || !targetNaiMsg || targetNaiMsg.imageUrl || targetNaiMsg._naiGenerating || targetNaiMsg._naiCompleted) return;
+          const gMap = window._ephoneNaiMsgGenStateMap || (window._ephoneNaiMsgGenStateMap = new Map());
+          const msgKey = targetNaiMsg.timestamp ? `${chat.id}::${targetNaiMsg.timestamp}` : "";
+          if (msgKey) {
+            const curState = gMap.get(msgKey);
+            if (curState === "active" || curState === "done") return;
+            gMap.set(msgKey, "active");
+          }
           targetNaiMsg._naiGenerating = true;
+          targetNaiMsg._naiQueued = true;
           const releaseNaiKeepAlive = typeof window.acquireBackgroundTaskKeepAlive === "function"
             ? window.acquireBackgroundTaskKeepAlive()
             : null;
           try {
             await window.enqueueNovelAiSerialTask(async () => {
-              if (targetNaiMsg.imageUrl) return;
+              if (targetNaiMsg.imageUrl || targetNaiMsg._naiCompleted || (msgKey && gMap.get(msgKey) === "done")) return;
               const domKey = document.getElementById("novelai-api-key") ? document.getElementById("novelai-api-key").value.trim() : "";
               const apiKey = domKey || localStorage.getItem("novelai-api-key");
               if (!apiKey) {
@@ -96134,7 +96166,10 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
               }
 
               targetNaiMsg.imageUrl = imageDataUrl;
+              targetNaiMsg._naiCompleted = true;
               delete targetNaiMsg._naiGenerating;
+              delete targetNaiMsg._naiQueued;
+              if (msgKey) gMap.set(msgKey, "done");
               if (window.LocalVaultManager && typeof window.LocalVaultManager.maybeAutoOffloadSingleMessage === "function") {
                 try { await window.LocalVaultManager.maybeAutoOffloadSingleMessage(targetNaiMsg); } catch (_) {}
               }
@@ -96155,9 +96190,11 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
               }
             });
           } catch (error) {
+            if (msgKey && !targetNaiMsg.imageUrl) gMap.delete(msgKey);
             console.warn("NAI图片生成失败:", error);
           } finally {
             delete targetNaiMsg._naiGenerating;
+            delete targetNaiMsg._naiQueued;
             if (typeof releaseNaiKeepAlive === "function") {
               releaseNaiKeepAlive();
             }
@@ -96169,8 +96206,10 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
             if (!state || !state.activeChatId || !state.chats) return;
             const chat = state.chats[state.activeChatId];
             if (!chat || !Array.isArray(chat.history)) return;
+            const gMap = window._ephoneNaiMsgGenStateMap;
             const recentSlice = chat.history.slice(-15);
             for (const m of recentSlice) {
+              const mKey = m && m.timestamp ? `${chat.id}::${m.timestamp}` : "";
               if (
                 m &&
                 (m.type === "naiimag" || m.type === "nov" || m.type === "novelai" || m.type === "nai_image") &&
@@ -96179,7 +96218,12 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                 !m.image &&
                 m.content !== "[图片已清理]" &&
                 (m.prompt || m.fullPrompt) &&
-                !m._naiGenerating
+                !m._naiGenerating &&
+                !m._naiQueued &&
+                !m._naiCompleted &&
+                !m.isKeeperForcedDraw &&
+                !m.isForcedDraw &&
+                (!gMap || !mKey || !gMap.has(mKey))
               ) {
                 window.executeChatNaiImageGeneration(chat, m);
               }
@@ -97298,17 +97342,18 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
               }
             }
 
-            const regexExtracted = [];
-            const regexGlobal = /"(?:prompt|description|content|image_prompt|imagePrompt)"\s*:\s*"([^"]+)"/gi;
-            let m;
-            while ((m = regexGlobal.exec(cleanedRaw)) !== null) {
-              if (m[1] && m[1].trim()) {
-                regexExtracted.push(m[1].trim());
+            if (promptsToGenerate.length === 0) {
+              const regexExtracted = [];
+              const regexGlobal = /"(?:prompt|description|content|image_prompt|imagePrompt)"\s*:\s*"([^"]+)"/gi;
+              let m;
+              while ((m = regexGlobal.exec(cleanedRaw)) !== null) {
+                if (m[1] && m[1].trim()) {
+                  regexExtracted.push(m[1].trim());
+                }
               }
-            }
-            if (regexExtracted.length > promptsToGenerate.length) {
-              promptsToGenerate.length = 0;
-              regexExtracted.forEach((p) => promptsToGenerate.push(p));
+              if (regexExtracted.length > 0) {
+                regexExtracted.forEach((p) => promptsToGenerate.push(p));
+              }
             }
 
             if (promptsToGenerate.length === 0) {
@@ -97492,6 +97537,18 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
           const settings = getNovelAISettings();
           const [width, height] = (settings.resolution || "1024x1024").split("x").map(Number);
 
+          const lastHistTs = Array.isArray(chat.history) && chat.history.length > 0
+            ? Math.max(...chat.history.map((m) => (m && typeof m.timestamp === "number" ? m.timestamp : 0)))
+            : 0;
+          const uniqueKeeperTs = Math.max(
+            Date.now() + indexOffset * 10,
+            (window._lastKeeperBubbleTs || 0) + 1,
+            (window.lastAssignedMessageTimestamp || 0) + 1,
+            lastHistTs + 1
+          );
+          window._lastKeeperBubbleTs = uniqueKeeperTs;
+          window.lastAssignedMessageTimestamp = uniqueKeeperTs;
+
           const pendingMsg = {
             role: "assistant",
             sender: senderName,
@@ -97518,8 +97575,13 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
             },
             isKeeperForcedDraw: true,
             isForcedDraw: true,
-            timestamp: Date.now() + indexOffset * 10 + Math.floor(Math.random() * 9),
+            _naiGenerating: true,
+            _naiQueued: true,
+            timestamp: uniqueKeeperTs,
           };
+
+          const gMap = window._ephoneNaiMsgGenStateMap || (window._ephoneNaiMsgGenStateMap = new Map());
+          gMap.set(`${chat.id}::${pendingMsg.timestamp}`, "queued");
 
           chat.history.push(pendingMsg);
           if (chat.isGroup && chat.activeLineMode !== "solo") {
@@ -97546,7 +97608,14 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
 
         async function generateAndAppendKeeperNaiImage(chat, aiPrompt, existingMsg = null) {
           const targetMsg = existingMsg || await createImmediateKeeperNaiBubble(chat, aiPrompt, 0);
+          const gMap = window._ephoneNaiMsgGenStateMap || (window._ephoneNaiMsgGenStateMap = new Map());
+          const msgKey = targetMsg.timestamp ? `${chat.id}::${targetMsg.timestamp}` : "";
+          if (targetMsg.imageUrl || targetMsg._naiCompleted || (msgKey && (gMap.get(msgKey) === "active" || gMap.get(msgKey) === "done"))) {
+            return { ok: true };
+          }
+          if (msgKey) gMap.set(msgKey, "active");
           targetMsg._naiGenerating = true;
+          targetMsg._naiQueued = true;
           const naiPrompts = getCharacterNAIPrompts(chat.id);
           const rawSourcePrompt = (aiPrompt || targetMsg.prompt || targetMsg.fullPrompt || "").trim();
           const splitInfo = typeof window.normalizeAndSplitChatNaiPrompt === "function"
@@ -97590,12 +97659,17 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
 
           if (!apiKey) {
             delete targetMsg._naiGenerating;
+            delete targetMsg._naiQueued;
+            if (msgKey) gMap.delete(msgKey);
             const noKeyErr = new Error("未配置 NovelAI API Key，请先在设置中填写 NovelAI 密钥");
             return { ok: false, error: noKeyErr };
           }
 
           try {
             return await window.enqueueNovelAiSerialTask(async () => {
+              if (targetMsg.imageUrl || targetMsg._naiCompleted || (msgKey && gMap.get(msgKey) === "done")) {
+                return { ok: true };
+              }
               const [width, height] = (settings.resolution || "1024x1024").split("x").map(Number);
               const buildKeeperRequestBody = () => {
                 if (model.includes("nai-diffusion-4") || model.includes("nai-diffusion-5")) {
@@ -97710,7 +97784,10 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
               if (!imageDataUrl) throw lastErr || new Error("无法解析生图数据");
 
               targetMsg.imageUrl = imageDataUrl;
+              targetMsg._naiCompleted = true;
               delete targetMsg._naiGenerating;
+              delete targetMsg._naiQueued;
+              if (msgKey) gMap.set(msgKey, "done");
               if (window.LocalVaultManager && typeof window.LocalVaultManager.maybeAutoOffloadSingleMessage === "function") {
                 try { await window.LocalVaultManager.maybeAutoOffloadSingleMessage(targetMsg); } catch (_) {}
               }
@@ -97744,6 +97821,8 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
             });
           } catch (err) {
             delete targetMsg._naiGenerating;
+            delete targetMsg._naiQueued;
+            if (msgKey && !targetMsg.imageUrl) gMap.delete(msgKey);
             console.warn("NovelAI图片生成失败:", err);
             return { ok: false, error: err };
           }
