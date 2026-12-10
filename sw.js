@@ -1,6 +1,6 @@
-// Service Worker v37.5 - Push Notifications & Version-Safe Hot Update Cache
-const CACHE_NAME = "ephone-tuk-cache-v37.5";
-const CURRENT_SW_VERSION = 37.5;
+// Service Worker v38.1 - Push Notifications & Version-Safe Hot Update Cache
+const CACHE_NAME = "ephone-tuk-cache-v38.1";
+const CURRENT_SW_VERSION = 38.1;
 const HOT_UPDATE_CACHE = "ephone-hot-update-bundle-v1";
 let verifiedHotCacheState = 0; // 0 = unknown, 1 = valid, -1 = invalidated
 
@@ -74,7 +74,7 @@ if (typeof window === "undefined" && typeof self !== "undefined" && typeof self.
             const cachedIdx = normPath === "/index.html" ? cachedRes : await cache.match("/index.html", { ignoreSearch: true });
             const cachedHtml = cachedIdx ? await cachedIdx.clone().text() : "";
             const cachedVer = extractHtmlVersion(cachedHtml);
-            if (!cachedVer || CURRENT_SW_VERSION >= cachedVer || (reqVersionParam > 0 && reqVersionParam >= cachedVer)) {
+            if (!cachedVer || CURRENT_SW_VERSION >= cachedVer || (reqVersionParam > 0 && reqVersionParam > cachedVer)) {
               verifiedHotCacheState = -1;
               await caches.delete(HOT_UPDATE_CACHE);
               return fetch(req, { cache: "no-store" });

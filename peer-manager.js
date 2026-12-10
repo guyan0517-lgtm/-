@@ -2584,7 +2584,12 @@
             String(window.state.activeChatId) === String(opts.chatId)
         );
 
-      if (document.hidden) {
+      const isBgNow = Boolean(
+        document.hidden ||
+        (typeof window.isEPhoneAppInBackground === "function" && window.isEPhoneAppInBackground())
+      );
+
+      if (isBgNow) {
         this.playNoticeAlertSound();
         this.triggerMobileSystemNotification(title, message, avatarUrl, opts);
         return;
@@ -5171,12 +5176,18 @@
       }
 
       const chatScreen = document.getElementById("chat-interface-screen");
-      const isCurrentActive =
+      const isBgNow = Boolean(
+        document.hidden ||
+        (typeof window.isEPhoneAppInBackground === "function" && window.isEPhoneAppInBackground())
+      );
+      const isThisGroupLoadedInDom =
         window.state &&
-        String(window.state.activeChatId) === String(groupChat.id) &&
+        String(window.state.activeChatId) === String(groupChat.id);
+      const isCurrentActive =
+        isThisGroupLoadedInDom &&
         chatScreen &&
         chatScreen.classList.contains("active") &&
-        !document.hidden;
+        !isBgNow;
 
       const isVisibleToMe =
         typeof window.isMessageVisibleToCurrentUser === "function"
@@ -5196,13 +5207,13 @@
         }
       }
 
-      if (isCurrentActive && groupChat.activeLineMode !== "solo") {
+      if ((isCurrentActive || isThisGroupLoadedInDom) && groupChat.activeLineMode !== "solo") {
         if (typeof window.appendMessage === "function") {
           window.appendMessage(msgToInsert, groupChat);
         } else if (typeof window.renderChatInterfaceProxy === "function") {
           window.renderChatInterfaceProxy(groupChat.id);
         }
-        if (groupChat.settings?.voiceMode === "auto" && typeof window.triggerAutoVoiceForPeerMessage === "function") {
+        if (isCurrentActive && groupChat.settings?.voiceMode === "auto" && typeof window.triggerAutoVoiceForPeerMessage === "function") {
           setTimeout(() => window.triggerAutoVoiceForPeerMessage(msgToInsert, groupChat), 150);
         }
       }
@@ -5958,12 +5969,18 @@
       peerChat.history.push(incomingMsg);
 
       const chatScreen = document.getElementById("chat-interface-screen");
-      const isCurrentActive =
+      const isBgNow = Boolean(
+        document.hidden ||
+        (typeof window.isEPhoneAppInBackground === "function" && window.isEPhoneAppInBackground())
+      );
+      const isThisPeerLoadedInDom =
         window.state &&
-        String(window.state.activeChatId) === String(peerChat.id) &&
+        String(window.state.activeChatId) === String(peerChat.id);
+      const isCurrentActive =
+        isThisPeerLoadedInDom &&
         chatScreen &&
         chatScreen.classList.contains("active") &&
-        !document.hidden;
+        !isBgNow;
 
       if (!isCurrentActive) {
         peerChat.unreadCount = (peerChat.unreadCount || 0) + 1;
@@ -5974,7 +5991,7 @@
         window.state.chats[String(peerChat.id)] = peerChat;
       }
 
-      if (isCurrentActive) {
+      if (isCurrentActive || isThisPeerLoadedInDom) {
         const titleEl = document.getElementById("chat-header-title");
         const showName = (peerChat.settings && peerChat.settings.remarkName) || peerChat.name;
         if (titleEl && showName) titleEl.textContent = showName;

@@ -1906,9 +1906,116 @@ code, pre {
     } catch (_) {}
   }
 
+  async function loadSingleCardChatArchiveFile(cid, targetState, allowTermux = true) {
+    if (!cid || cid === 'card_default_starter' || !targetState) return false;
+    if (!targetState.chatsByCardId || typeof targetState.chatsByCardId !== 'object') {
+      targetState.chatsByCardId = {};
+    }
+    if (!targetState.chatArchivesByCardId || typeof targetState.chatArchivesByCardId !== 'object') {
+      targetState.chatArchivesByCardId = {};
+    }
+    const relChatPath = 'tavern_chats/' + encodeURIComponent(cid) + '.json';
+    const perCardPayloads = [];
+    const useInternal = isTavernInternalStorageEnabled();
+    const baseUrl = getTermuxBaseUrl();
+    const rawFetch = window.__ephoneOrigWindowFetch || window.fetch.bind(window);
+
+    const readLocalChat = async () => {
+      if (typeof window.__ephoneAppLocalReadText !== 'function') return;
+      try {
+        const localChatTxt = await withTavernTimeout(window.__ephoneAppLocalReadText(relChatPath), 3000, null);
+        if (localChatTxt && String(localChatTxt).trim().startsWith('{')) {
+          perCardPayloads.push(JSON.parse(localChatTxt));
+        }
+      } catch (_) {}
+    };
+
+    const readTermuxChat = async () => {
+      if (!allowTermux) return;
+      let chatTimer = null;
+      try {
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        chatTimer = ctrl ? setTimeout(() => ctrl.abort(), 3000) : null;
+        const cRes = await rawFetch(baseUrl + '/' + relChatPath, {
+          method: 'GET',
+          cache: 'no-store',
+          signal: ctrl ? ctrl.signal : undefined
+        });
+        if (chatTimer) {
+          clearTimeout(chatTimer);
+          chatTimer = null;
+        }
+        if (cRes && cRes.ok) {
+          const cTxt = await cRes.text();
+          if (cTxt && cTxt.trim().startsWith('{')) {
+            perCardPayloads.push(JSON.parse(cTxt));
+          }
+        }
+      } catch (_) {
+        if (chatTimer) clearTimeout(chatTimer);
+      }
+    };
+
+    if (useInternal) {
+      await readLocalChat();
+      if (perCardPayloads.length === 0) {
+        await readTermuxChat();
+      }
+    } else {
+      await readTermuxChat();
+      if (perCardPayloads.length === 0) {
+        await readLocalChat();
+      }
+    }
+
+    let updated = false;
+    for (const perCardObj of perCardPayloads) {
+      if (!perCardObj || typeof perCardObj !== 'object') continue;
+      const unwrappedSess = (perCardObj.activeSession && Array.isArray(perCardObj.activeSession.messages))
+        ? perCardObj.activeSession
+        : (Array.isArray(perCardObj.messages) ? perCardObj : null);
+      if (unwrappedSess && Array.isArray(unwrappedSess.messages) && unwrappedSess.messages.length > 0) {
+        syncSingleSessionMessages(unwrappedSess);
+        const curSess = targetState.chatsByCardId[cid];
+        if (!curSess || isSessionRicher(unwrappedSess, curSess)) {
+          targetState.chatsByCardId[cid] = unwrappedSess;
+          updated = true;
+        }
+      }
+      if (Array.isArray(perCardObj.archives) && perCardObj.archives.length > 0) {
+        if (!Array.isArray(targetState.chatArchivesByCardId[cid])) {
+          targetState.chatArchivesByCardId[cid] = [];
+        }
+        const targetArcList = targetState.chatArchivesByCardId[cid];
+        perCardObj.archives.forEach(arc => {
+          if (!arc || typeof arc !== 'object' || !Array.isArray(arc.messages) || arc.messages.length === 0) return;
+          syncSingleSessionMessages(arc);
+          const arcId = arc.chatId || arc.id || '';
+          const eIdx = arcId ? targetArcList.findIndex(x => x && (x.chatId === arcId || x.id === arcId)) : -1;
+          if (eIdx === -1) {
+            targetArcList.push(arc);
+            updated = true;
+          } else if (isSessionRicher(arc, targetArcList[eIdx])) {
+            targetArcList[eIdx] = arc;
+            updated = true;
+          }
+          const curActive = targetState.chatsByCardId[cid];
+          if (!curActive || (!curActive._userCreatedNewChat && isSessionRicher(arc, curActive))) {
+            targetState.chatsByCardId[cid] = arc;
+            updated = true;
+          }
+        });
+      }
+    }
+    return updated;
+  }
+
   async function loadTavernStore(forceReload = false) {
-    if (inflightTavernLoadPromise && !forceReload) {
+    if (inflightTavernLoadPromise) {
       return inflightTavernLoadPromise;
+    }
+    if (!forceReload && hasLoadedTavernStoreOnce && !isDefaultStarterOnlyState(tavernState)) {
+      return tavernState;
     }
     inflightTavernLoadPromise = (async () => {
       try {
@@ -1926,12 +2033,25 @@ code, pre {
           bestCandidate = Object.assign({}, tavernState);
         }
 
+        const seenRawSignatures = new Set();
         const unwrapTavernCandidate = (rawVal) => {
           if (!rawVal) return null;
           try {
-            const parsed = typeof rawVal === 'string'
-              ? (rawVal.trim().startsWith('{') ? JSON.parse(rawVal) : null)
-              : (typeof rawVal === 'object' ? rawVal : null);
+            if (typeof rawVal === 'string') {
+              const trimmed = rawVal.trim();
+              if (!trimmed.startsWith('{')) return null;
+              const sig = trimmed.length + ':' + trimmed.slice(0, 180) + ':' + trimmed.slice(-180);
+              if (seenRawSignatures.has(sig)) return null;
+              seenRawSignatures.add(sig);
+              const parsed = JSON.parse(trimmed);
+              if (!parsed || typeof parsed !== 'object') return null;
+              return (parsed.tavernStateBackup && typeof parsed.tavernStateBackup === 'object')
+                ? parsed.tavernStateBackup
+                : ((parsed.data && parsed.data.tavernStateBackup && typeof parsed.data.tavernStateBackup === 'object')
+                  ? parsed.data.tavernStateBackup
+                  : parsed);
+            }
+            const parsed = typeof rawVal === 'object' ? rawVal : null;
             if (!parsed || typeof parsed !== 'object') return null;
             return (parsed.tavernStateBackup && typeof parsed.tavernStateBackup === 'object')
               ? parsed.tavernStateBackup
@@ -1953,17 +2073,12 @@ code, pre {
           return true;
         };
 
-        const hasMultiFloorChatsInCandidates = () => {
-          if (!bestCandidate || typeof bestCandidate !== 'object') return false;
-          return getCandidateFloorCount(bestCandidate) > 1;
-        };
-
         const baseUrl = getTermuxBaseUrl();
         const rawFetch = window.__ephoneOrigWindowFetch || window.fetch.bind(window);
+        const useInternal = isTavernInternalStorageEnabled();
         let termuxReachableForChats = false;
 
-        // 1. 并行读取所有存储源，每个读取任务都加严格超时保护，绝不因为单个存储源阻塞导致酒馆打不开
-        const readTermuxTask = withTavernTimeout((async () => {
+        const fetchTermuxStoreText = () => withTavernTimeout((async () => {
           const termuxUrls = Array.from(new Set([
             baseUrl + '/tavern_store.json',
             'http://127.0.0.1:8765/tavern_store.json'
@@ -1973,7 +2088,7 @@ code, pre {
             let bodyTimerId = null;
             try {
               const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-              connTimerId = ctrl ? setTimeout(() => ctrl.abort(), 700) : null;
+              connTimerId = ctrl ? setTimeout(() => ctrl.abort(), 1500) : null;
               const res = await rawFetch(tUrl, {
                 method: 'GET',
                 cache: 'no-store',
@@ -1985,7 +2100,7 @@ code, pre {
               }
               if (res && res.ok) {
                 termuxReachableForChats = true;
-                bodyTimerId = ctrl ? setTimeout(() => ctrl.abort(), 1400) : null;
+                bodyTimerId = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null;
                 const text = await res.text();
                 if (bodyTimerId) {
                   clearTimeout(bodyTimerId);
@@ -2002,9 +2117,9 @@ code, pre {
             }
           }
           return null;
-        })(), 1600, null);
+        })(), 8500, null);
 
-        const readAppLocalTask = withTavernTimeout((async () => {
+        const fetchAppLocalStoreText = () => withTavernTimeout((async () => {
           if (typeof window.__ephoneAppLocalReadText !== 'function') return null;
           try {
             const localTxt = await window.__ephoneAppLocalReadText('tavern_store.json');
@@ -2012,180 +2127,97 @@ code, pre {
           } catch (_) {
             return null;
           }
-        })(), 900, null);
+        })(), 8000, null);
 
-        const readOpfsTask = withTavernTimeout((async () => {
-          try {
-            const opfsTxt = await readDirectOpfsVaultText('tavern_store.json');
-            return (opfsTxt && String(opfsTxt).trim().startsWith('{')) ? opfsTxt : null;
-          } catch (_) {
-            return null;
+        if (useInternal) {
+          let appLocalTxt = await fetchAppLocalStoreText();
+          if (appLocalTxt) {
+            addCandidate(appLocalTxt);
+            appLocalTxt = null;
           }
-        })(), 750, null);
-
-        const readFallbackIdbVaultTask = withTavernTimeout((async () => {
-          try {
-            const fbVaultTxt = await readDirectFallbackIdbVaultText('tavern_store.json');
-            return (fbVaultTxt && String(fbVaultTxt).trim().startsWith('{')) ? fbVaultTxt : null;
-          } catch (_) {
-            return null;
-          }
-        })(), 750, null);
-
-        const readMainIdbTask = withTavernTimeout(
-          idbGetMultiple([TAVERN_STORE_KEY, 'ephone_tavern_store_v2', 'tavern_state_v1', 'tavern_store.json']),
-          850,
-          []
-        );
-
-        const [termuxTxt, appLocalTxt, opfsTxt, fbVaultTxt, idbList] = await Promise.all([
-          readTermuxTask,
-          readAppLocalTask,
-          readOpfsTask,
-          readFallbackIdbVaultTask,
-          readMainIdbTask
-        ]);
-
-        if (termuxTxt) addCandidate(termuxTxt);
-        if (appLocalTxt) addCandidate(appLocalTxt);
-        if (opfsTxt) addCandidate(opfsTxt);
-        if (fbVaultTxt) addCandidate(fbVaultTxt);
-        if (Array.isArray(idbList)) {
-          idbList.forEach(item => {
-            if (item) addCandidate(item);
-          });
-        }
-
-        // 2. 并行读取所有角色卡在 /tavern_chats/<cardId>.json 中的独立增量对话存档并合并
-        if (bestCandidate && Array.isArray(bestCandidate.cards) && bestCandidate.cards.length > 0) {
-          if (!bestCandidate.chatsByCardId || typeof bestCandidate.chatsByCardId !== 'object') {
-            bestCandidate.chatsByCardId = {};
-          }
-          if (!bestCandidate.chatArchivesByCardId || typeof bestCandidate.chatArchivesByCardId !== 'object') {
-            bestCandidate.chatArchivesByCardId = {};
-          }
-          const cardIdsToCheck = bestCandidate.cards
-            .map(c => c && c.id)
-            .filter(id => id && id !== 'card_default_starter');
-
-          await withTavernTimeout(Promise.all(cardIdsToCheck.map(async (cid) => {
-            const relChatPath = 'tavern_chats/' + encodeURIComponent(cid) + '.json';
-            const perCardPayloads = [];
-            const localReadTask = withTavernTimeout((async () => {
-              if (typeof window.__ephoneAppLocalReadText !== 'function') return;
-              try {
-                const localChatTxt = await window.__ephoneAppLocalReadText(relChatPath);
-                if (localChatTxt && String(localChatTxt).trim().startsWith('{')) {
-                  perCardPayloads.push(JSON.parse(localChatTxt));
-                }
-              } catch (_) {}
-            })(), 650, null);
-            const termuxReadTask = withTavernTimeout((async () => {
-              if (!termuxReachableForChats) return;
-              let chatTimer = null;
-              try {
-                const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-                chatTimer = ctrl ? setTimeout(() => ctrl.abort(), 650) : null;
-                const cRes = await rawFetch(baseUrl + '/' + relChatPath, {
-                  method: 'GET',
-                  cache: 'no-store',
-                  signal: ctrl ? ctrl.signal : undefined
-                });
-                if (chatTimer) {
-                  clearTimeout(chatTimer);
-                  chatTimer = null;
-                }
-                if (cRes && cRes.ok) {
-                  const cTxt = await cRes.text();
-                  if (cTxt && cTxt.trim().startsWith('{')) {
-                    perCardPayloads.push(JSON.parse(cTxt));
-                  }
-                }
-              } catch (_) {
-                if (chatTimer) clearTimeout(chatTimer);
-              }
-            })(), 750, null);
-            await Promise.all([localReadTask, termuxReadTask]);
-
-            for (const perCardObj of perCardPayloads) {
-              if (!perCardObj || typeof perCardObj !== 'object') continue;
-              const unwrappedSess = (perCardObj.activeSession && Array.isArray(perCardObj.activeSession.messages))
-                ? perCardObj.activeSession
-                : (Array.isArray(perCardObj.messages) ? perCardObj : null);
-              if (unwrappedSess && Array.isArray(unwrappedSess.messages) && unwrappedSess.messages.length > 0) {
-                syncSingleSessionMessages(unwrappedSess);
-                const curSess = bestCandidate.chatsByCardId[cid];
-                if (!curSess || isSessionRicher(unwrappedSess, curSess)) {
-                  bestCandidate.chatsByCardId[cid] = unwrappedSess;
-                }
-              }
-              if (Array.isArray(perCardObj.archives) && perCardObj.archives.length > 0) {
-                if (!Array.isArray(bestCandidate.chatArchivesByCardId[cid])) {
-                  bestCandidate.chatArchivesByCardId[cid] = [];
-                }
-                const targetArcList = bestCandidate.chatArchivesByCardId[cid];
-                perCardObj.archives.forEach(arc => {
-                  if (!arc || typeof arc !== 'object' || !Array.isArray(arc.messages) || arc.messages.length === 0) return;
-                  syncSingleSessionMessages(arc);
-                  const arcId = arc.chatId || arc.id || '';
-                  const eIdx = arcId ? targetArcList.findIndex(x => x && (x.chatId === arcId || x.id === arcId)) : -1;
-                  if (eIdx === -1) {
-                    targetArcList.push(arc);
-                  } else if (isSessionRicher(arc, targetArcList[eIdx])) {
-                    targetArcList[eIdx] = arc;
-                  }
-                  const curActive = bestCandidate.chatsByCardId[cid];
-                  if (!curActive || (!curActive._userCreatedNewChat && isSessionRicher(arc, curActive))) {
-                    bestCandidate.chatsByCardId[cid] = arc;
-                  }
-                });
-              }
+          if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
+            let termuxTxt = await fetchTermuxStoreText();
+            if (termuxTxt) {
+              addCandidate(termuxTxt);
+              termuxTxt = null;
             }
-          })), 1100, null);
+          }
+        } else {
+          let termuxTxt = await fetchTermuxStoreText();
+          if (termuxTxt) {
+            addCandidate(termuxTxt);
+            termuxTxt = null;
+          }
+          if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
+            let appLocalTxt = await fetchAppLocalStoreText();
+            if (appLocalTxt) {
+              addCandidate(appLocalTxt);
+              appLocalTxt = null;
+            }
+          }
         }
 
-        // 3. 仅当以上所有酒馆存储通道都没有任何真实角色卡时，才在严格超时内从 backup.json 尝试恢复，避免无故读取大体积整机备份卡死主线程
+        // 仅当主存储源没有读到非初始角色卡数据时，才回退读取浏览器 OPFS / IDB 备用存储
         if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
-          await withTavernTimeout((async () => {
-            if (typeof window.__ephoneAppLocalReadText === 'function') {
-              try {
-                let bkTxt = await window.__ephoneAppLocalReadText('backup.json');
-                if (bkTxt && String(bkTxt).includes('"tavernStateBackup"')) {
-                  const extracted = extractTavernBackupFromFullBackupText(bkTxt);
-                  bkTxt = null;
-                  if (extracted) addCandidate(extracted);
-                }
-                bkTxt = null;
-              } catch (_) {}
+          const readOpfsTask = withTavernTimeout((async () => {
+            try {
+              const opfsTxt = await readDirectOpfsVaultText('tavern_store.json');
+              return (opfsTxt && String(opfsTxt).trim().startsWith('{')) ? opfsTxt : null;
+            } catch (_) {
+              return null;
             }
-            if ((!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) && termuxReachableForChats) {
-              let bkTimer = null;
-              try {
-                const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-                bkTimer = ctrl ? setTimeout(() => ctrl.abort(), 1100) : null;
-                const bkRes = await rawFetch(baseUrl + '/backup.json', {
-                  method: 'GET',
-                  cache: 'no-store',
-                  signal: ctrl ? ctrl.signal : undefined
-                });
-                if (bkRes && bkRes.ok) {
-                  let bkTxt = await bkRes.text();
-                  if (bkTimer) {
-                    clearTimeout(bkTimer);
-                    bkTimer = null;
-                  }
-                  if (bkTxt && bkTxt.includes('"tavernStateBackup"')) {
-                    const extracted = extractTavernBackupFromFullBackupText(bkTxt);
-                    bkTxt = null;
-                    if (extracted) addCandidate(extracted);
-                  }
-                  bkTxt = null;
-                }
-              } catch (_) {
-                if (bkTimer) clearTimeout(bkTimer);
+          })(), 2500, null);
+
+          const readFallbackIdbVaultTask = withTavernTimeout((async () => {
+            try {
+              const fbVaultTxt = await readDirectFallbackIdbVaultText('tavern_store.json');
+              return (fbVaultTxt && String(fbVaultTxt).trim().startsWith('{')) ? fbVaultTxt : null;
+            } catch (_) {
+              return null;
+            }
+          })(), 2500, null);
+
+          const readMainIdbTask = withTavernTimeout(
+            idbGetMultiple([TAVERN_STORE_KEY, 'ephone_tavern_store_v2', 'tavern_state_v1', 'tavern_store.json']),
+            2500,
+            []
+          );
+
+          let [opfsTxt, fbVaultTxt, idbList] = await Promise.all([
+            readOpfsTask,
+            readFallbackIdbVaultTask,
+            readMainIdbTask
+          ]);
+
+          if (opfsTxt) {
+            addCandidate(opfsTxt);
+            opfsTxt = null;
+          }
+          if (fbVaultTxt) {
+            addCandidate(fbVaultTxt);
+            fbVaultTxt = null;
+          }
+          if (Array.isArray(idbList)) {
+            for (let i = 0; i < idbList.length; i++) {
+              if (idbList[i]) {
+                addCandidate(idbList[i]);
+                idbList[i] = null;
               }
             }
-          })(), 1200, null);
+            idbList = null;
+          }
+        }
+
+        // 2. 仅按需读取当前激活角色卡的独立对话存档 /tavern_chats/<activeCardId>.json，避免一次性并发拉取所有角色卡历史撑爆内存
+        if (bestCandidate && Array.isArray(bestCandidate.cards) && bestCandidate.cards.length > 0) {
+          const activeCid = bestCandidate.activeCardId || (bestCandidate.cards.find(c => c && c.id && c.id !== 'card_default_starter')?.id) || (bestCandidate.cards[0] && bestCandidate.cards[0].id);
+          if (activeCid && activeCid !== 'card_default_starter') {
+            await withTavernTimeout(
+              loadSingleCardChatArchiveFile(activeCid, bestCandidate, !useInternal || termuxReachableForChats),
+              3500,
+              false
+            );
+          }
         }
 
         if (bestCandidate && typeof bestCandidate === 'object') {
@@ -2197,19 +2229,19 @@ code, pre {
           syncWorldBooksAndPresetOnCardSwitch(getActiveCard(), { silent: true });
         }
 
-        // 4. 在超时保护下完成当前角色卡内嵌正则与脚本加载以及首屏头像和背景图的预解析
+        // 3. 在超时保护下完成当前角色卡内嵌正则与脚本加载以及首屏头像和背景图的预解析
         const activeCardAfterLoad = getActiveCard();
         if (activeCardAfterLoad && activeCardAfterLoad.id !== 'card_default_starter') {
-          await withTavernTimeout(ensureCardEmbeddedScriptsLoaded(activeCardAfterLoad, { skipRender: true }), 600, null);
+          await withTavernTimeout(ensureCardEmbeddedScriptsLoaded(activeCardAfterLoad, { skipRender: true }), 800, null);
         }
-        await withTavernTimeout(preloadActiveTavernScreenVaultAssets(), 500, null);
+        await withTavernTimeout(preloadActiveTavernScreenVaultAssets(), 600, null);
         try {
           applyActiveTavernTheme();
         } catch (_) {}
 
         if (isTavernActive() && !isOpeningTavernViaDirectCall) {
           hasRenderedTavernOnOpen = true;
-          renderTavernShell({ deferHeavyWork: false });
+          renderTavernShell({ deferHeavyWork: true });
           if (typeof window.hydrateDomVaultImages === 'function') {
             try { window.hydrateDomVaultImages(); } catch (_) {}
           }
@@ -12439,7 +12471,11 @@ code, pre {
         const store = scope === 'global' ? globalVars : localVars;
         const parsed = parseAutoValue(val);
         setDeepVarByPath(store, String(key ?? ''), parsed);
-        saveTavernStore();
+        if (!uiRuntime._inStptPreload && !uiRuntime._isRenderingFloors) {
+          saveTavernStore();
+        } else {
+          uiRuntime._stptVarsDirty = true;
+        }
         return '';
       };
       const addvar = (key, delta, opts) => {
@@ -12457,7 +12493,11 @@ code, pre {
       const delvar = (key, opts) => {
         const scope = (opts && typeof opts === 'object' && opts.scope) ? opts.scope : 'local';
         deleteDeepVarByPath(scope === 'global' ? globalVars : localVars, String(key ?? ''));
-        saveTavernStore();
+        if (!uiRuntime._inStptPreload && !uiRuntime._isRenderingFloors) {
+          saveTavernStore();
+        } else {
+          uiRuntime._stptVarsDirty = true;
+        }
         return '';
       };
       const getglobalvar = (key) => getvar(key, { scope: 'global' });
@@ -14438,7 +14478,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     const floorIdx = (options && typeof options.floorIndex === 'number') ? options.floorIndex : 0;
     const currentDepth = (options && typeof options.depth === 'number') ? options.depth : 0;
     const cfgRenderDepth = Number(tavernState.extensionSettings?.TavernHelper?.render_depth || 0);
-    const maxHeavyIframeDepth = cfgRenderDepth > 0 ? cfgRenderDepth : Infinity;
+    const maxHeavyIframeDepth = cfgRenderDepth > 0 ? cfgRenderDepth : 2;
     const forceExpandedForFloor = Boolean(uiRuntime._forceExpandFloorIframe && uiRuntime._forceExpandFloorIframe[floorIdx]);
     const allowHeavyIframe = Boolean(isLastFloor || currentDepth < maxHeavyIframeDepth || forceExpandedForFloor);
     const buildSmartIframeOrPlaceholder = (rawHtml) => {
@@ -19162,7 +19202,15 @@ function buildFallbackCodeFromItem(drinkObj) {
   }
 
   function renderTavernShell(options = {}) {
-    const shell = document.getElementById('tavern-app-shell');
+    let shell = document.getElementById('tavern-app-shell');
+    if (!shell) {
+      const screenEl = document.getElementById('game-hall-screen');
+      if (screenEl) {
+        shell = document.createElement('div');
+        shell.id = 'tavern-app-shell';
+        screenEl.appendChild(shell);
+      }
+    }
     if (!shell) return;
     injectTavernShellCss();
 
@@ -19360,6 +19408,14 @@ function buildFallbackCodeFromItem(drinkObj) {
       pendingTavernHeavyRenderTimer = null;
     }
 
+    if (options && options.skeletonOnly) {
+      const chatHost = document.getElementById('chat');
+      if (chatHost && !chatHost.querySelector('.mes')) {
+        chatHost.innerHTML = `<div id="tavern-loading-skeleton" style="padding:36px 16px;text-align:center;color:var(--SmartThemeBodyColor, var(--text-secondary, #aaa));font-size:13px;opacity:0.85;">正在加载酒馆档案...</div>`;
+      }
+      return;
+    }
+
     try {
       renderTavernChatFloors(true);
     } catch (err) {
@@ -19370,7 +19426,16 @@ function buildFallbackCodeFromItem(drinkObj) {
       bindTavernStageEvents();
     } catch (_) {}
     if (isTavernActive()) {
-      runTavernPluginsAsync();
+      if (options && options.deferHeavyWork) {
+        pendingTavernHeavyRenderTimer = setTimeout(() => {
+          pendingTavernHeavyRenderTimer = null;
+          if (isTavernActive()) {
+            try { runTavernPluginsAsync(); } catch (_) {}
+          }
+        }, 60);
+      } else {
+        runTavernPluginsAsync();
+      }
     }
   }
 
@@ -20606,14 +20671,14 @@ function buildFallbackCodeFromItem(drinkObj) {
     }
     const messages = (sess && Array.isArray(sess.messages)) ? sess.messages : [];
     const activeChatId = sess ? (sess.chatId || sess.id || null) : null;
-    const defaultVisibleLimit = Math.max(20, Number(tavernState.extensionSettings?.TavernHelper?.chat_narrow_limit) || 50);
+    const defaultVisibleLimit = Math.max(8, Number(tavernState.extensionSettings?.TavernHelper?.chat_narrow_limit) || 12);
     if (uiRuntime.lazyFloorChatId !== activeChatId) {
       uiRuntime.lazyFloorChatId = activeChatId;
       uiRuntime.visibleFloorCount = defaultVisibleLimit;
     }
 
     const lazyEnabled = tavernState.uiSettings?.enableFloorLazyLoad !== false;
-    const limit = Math.max(10, Number(uiRuntime.visibleFloorCount) || defaultVisibleLimit);
+    const limit = Math.max(8, Number(uiRuntime.visibleFloorCount) || defaultVisibleLimit);
     const startIdx = (lazyEnabled && messages.length > limit) ? (messages.length - limit) : 0;
     const hiddenCount = startIdx;
 
@@ -20639,32 +20704,37 @@ function buildFallbackCodeFromItem(drinkObj) {
         frag.appendChild(lazyTemp.firstChild);
       }
     }
-    for (let idx = startIdx; idx < messages.length; idx++) {
-      const m = messages[idx];
-      if (!m) continue;
-      try {
-        const floorHtml = buildSingleFloorHtml(m, idx, messages, card);
-        const floorTemp = document.createElement('div');
-        floorTemp.innerHTML = floorHtml.trim();
-        const floorNode = floorTemp.firstElementChild;
-        if (floorNode) {
-          frag.appendChild(floorNode);
+    uiRuntime._isRenderingFloors = true;
+    try {
+      for (let idx = startIdx; idx < messages.length; idx++) {
+        const m = messages[idx];
+        if (!m) continue;
+        try {
+          const floorHtml = buildSingleFloorHtml(m, idx, messages, card);
+          const floorTemp = document.createElement('div');
+          floorTemp.innerHTML = floorHtml.trim();
+          const floorNode = floorTemp.firstElementChild;
+          if (floorNode) {
+            frag.appendChild(floorNode);
+          }
+        } catch (floorErr) {
+          console.error('Single floor render fallback at mesid ' + idx + ':', floorErr);
+          const fallbackDiv = document.createElement('div');
+          fallbackDiv.className = 'mes' + (idx === messages.length - 1 ? ' last_mes' : '');
+          fallbackDiv.setAttribute('mesid', String(idx));
+          fallbackDiv.setAttribute('is_user', m.is_user ? 'true' : 'false');
+          fallbackDiv.setAttribute('is_system', 'false');
+          const rawFallbackTxt = String(m.mes || (Array.isArray(m.swipes) ? m.swipes[m.swipe_id || 0] : '') || (card && card.first_mes) || '');
+          const fbAvatar = resolveSafeAvatarUrl(m.is_user ? getUserAvatarUrl() : (card ? card.avatar : ''), Boolean(m.is_user));
+          fallbackDiv.innerHTML = `<div class="mesAvatarWrapper"><div class="avatar"><img src="${fbAvatar}" alt="avatar" /></div><div class="mesIDDisplay">#${idx}</div></div><div class="mes_block"><div class="ch_name flex-container justifySpaceBetween"><div class="flex-container alignItemsBaseline"><span class="name_text">${escapeHtmlSimple(m.is_user ? getUserDisplayName() : (card?.name || m.name || '角色'))}</span></div></div><div class="mes_text"><p>${escapeHtmlSimple(rawFallbackTxt).replace(/\n/g, '<br/>')}</p></div></div>`;
+          frag.appendChild(fallbackDiv);
         }
-      } catch (floorErr) {
-        console.error('Single floor render fallback at mesid ' + idx + ':', floorErr);
-        const fallbackDiv = document.createElement('div');
-        fallbackDiv.className = 'mes' + (idx === messages.length - 1 ? ' last_mes' : '');
-        fallbackDiv.setAttribute('mesid', String(idx));
-        fallbackDiv.setAttribute('is_user', m.is_user ? 'true' : 'false');
-        fallbackDiv.setAttribute('is_system', 'false');
-        const rawFallbackTxt = String(m.mes || (Array.isArray(m.swipes) ? m.swipes[m.swipe_id || 0] : '') || (card && card.first_mes) || '');
-        const fbAvatar = resolveSafeAvatarUrl(m.is_user ? getUserAvatarUrl() : (card ? card.avatar : ''), Boolean(m.is_user));
-        fallbackDiv.innerHTML = `<div class="mesAvatarWrapper"><div class="avatar"><img src="${fbAvatar}" alt="avatar" /></div><div class="mesIDDisplay">#${idx}</div></div><div class="mes_block"><div class="ch_name flex-container justifySpaceBetween"><div class="flex-container alignItemsBaseline"><span class="name_text">${escapeHtmlSimple(m.is_user ? getUserDisplayName() : (card?.name || m.name || '角色'))}</span></div></div><div class="mes_text"><p>${escapeHtmlSimple(rawFallbackTxt).replace(/\n/g, '<br/>')}</p></div></div>`;
-        frag.appendChild(fallbackDiv);
       }
+      chatEl.replaceChildren(frag);
+      executeInlineMessageScripts(chatEl);
+    } finally {
+      uiRuntime._isRenderingFloors = false;
     }
-    chatEl.replaceChildren(frag);
-    executeInlineMessageScripts(chatEl);
     if (typeof window.__bbiSyncFloorButtons === 'function') {
       try { window.__bbiSyncFloorButtons(); } catch (_) {}
     }
@@ -26757,6 +26827,7 @@ function buildFallbackCodeFromItem(drinkObj) {
           }
           syncAllCardSessionsAndArchives();
           tavernState.activeCardId = cid;
+          await withTavernTimeout(loadSingleCardChatArchiveFile(cid, tavernState, true), 3000, false);
           const nextCard = getActiveCard();
           ensureCardRegexScriptsNormalized(nextCard);
           const switchSync = syncWorldBooksAndPresetOnCardSwitch(nextCard);
@@ -26768,7 +26839,7 @@ function buildFallbackCodeFromItem(drinkObj) {
           await ensureCardEmbeddedScriptsLoaded(nextCard, { skipRender: true });
           await preloadActiveTavernScreenVaultAssets();
           await saveTavernStore();
-          renderTavernShell();
+          renderTavernShell({ deferHeavyWork: true });
           await tavernEventSource.emit(TAVERN_EVENT_TYPES.CHAT_CHANGED, cid);
           syncCardScopedFloatingWidgets();
           const notices = ['已切换至 ' + (nextCard?.name || '角色')];
@@ -28404,6 +28475,21 @@ function buildFallbackCodeFromItem(drinkObj) {
     setupSillyTavernGlobalBridge();
     setupTavernScreenVisibilityObserver();
     syncBuiltInD100Pool(false);
+    let lastIconTriggerTs = 0;
+    const triggerOpenTavernFromDesktop = (e) => {
+      const homeEl = document.getElementById('home-screen');
+      if (homeEl && homeEl.classList.contains('editing-mode')) return;
+      const now = Date.now();
+      if (now - lastIconTriggerTs < 300 && isTavernActive()) return;
+      lastIconTriggerTs = now;
+      if (e && typeof e.stopPropagation === 'function') {
+        e.stopPropagation();
+      }
+      if (typeof window.openTavernApp === 'function') {
+        window.openTavernApp();
+      }
+    };
+
     const bindDesktopTavernIcon = () => {
       const iconEl = document.getElementById('desktop-app-tavern');
       if (iconEl && !iconEl._tavernDirectBound) {
@@ -28418,45 +28504,79 @@ function buildFallbackCodeFromItem(drinkObj) {
           }
         }, { passive: true });
         iconEl.addEventListener('touchend', (e) => {
-          const homeEl = document.getElementById('home-screen');
-          if (homeEl && homeEl.classList.contains('editing-mode')) return;
           const t = e.changedTouches && e.changedTouches[0];
-          if (t && (Math.abs(t.clientX - touchStartX) > 14 || Math.abs(t.clientY - touchStartY) > 14)) {
+          if (t && (Math.abs(t.clientX - touchStartX) > 16 || Math.abs(t.clientY - touchStartY) > 16)) {
             return;
           }
-          e.stopPropagation();
-          if (typeof window.openTavernApp === 'function') {
-            window.openTavernApp();
-          }
+          triggerOpenTavernFromDesktop(e);
         });
         iconEl.addEventListener('click', (e) => {
-          const homeEl = document.getElementById('home-screen');
-          if (homeEl && homeEl.classList.contains('editing-mode')) return;
-          e.stopPropagation();
-          if (typeof window.openTavernApp === 'function') {
-            window.openTavernApp();
-          }
+          triggerOpenTavernFromDesktop(e);
         });
+      }
+      if (!document._tavernDelegatedIconBound) {
+        document._tavernDelegatedIconBound = true;
+        document.addEventListener('click', (e) => {
+          const targetEl = e.target && e.target.nodeType === 3 ? e.target.parentElement : e.target;
+          if (!targetEl || typeof targetEl.closest !== 'function') return;
+          const matchedIcon = targetEl.closest('#desktop-app-tavern, #icon-img-game-hall');
+          if (matchedIcon) {
+            triggerOpenTavernFromDesktop(e);
+          }
+        }, true);
       }
     };
     bindDesktopTavernIcon();
     setTimeout(bindDesktopTavernIcon, 600);
 
-    // 原版 SillyTavern 启动机制：应用启动时立即在后台预加载酒馆配置、主题、角色卡、聊天记录与头像资源
-    const bootLoadPromise = loadTavernStore();
+    // 仅当启动时当前就停留在酒馆屏幕才立即加载，否则在用户点击进入酒馆时按需加载以防阻塞手机桌面
     if (isTavernActive()) {
-      await bootLoadPromise;
+      await loadTavernStore();
       hasRenderedTavernOnOpen = true;
-      renderTavernShell({ deferHeavyWork: false });
+      renderTavernShell({ deferHeavyWork: true });
       await tavernEventSource.emit(TAVERN_EVENT_TYPES.APP_READY);
     }
+  }
+
+  function bindTavernScreenEdgeSwipeBack(screenEl) {
+    if (!screenEl || screenEl._tavernEdgeSwipeBound) return;
+    screenEl._tavernEdgeSwipeBound = true;
+    let startX = 0;
+    let startY = 0;
+    let isEdgeGesture = false;
+
+    screenEl.addEventListener('touchstart', (e) => {
+      if (!e.touches || e.touches.length !== 1) {
+        isEdgeGesture = false;
+        return;
+      }
+      const t = e.touches[0];
+      const vw = window.innerWidth || document.documentElement.clientWidth || 360;
+      startX = t.clientX;
+      startY = t.clientY;
+      isEdgeGesture = (startX <= 28 || startX >= vw - 28);
+    }, { passive: true });
+
+    screenEl.addEventListener('touchend', (e) => {
+      if (!isEdgeGesture || !e.changedTouches || e.changedTouches.length === 0) return;
+      isEdgeGesture = false;
+      const t = e.changedTouches[0];
+      const dx = t.clientX - startX;
+      const dy = t.clientY - startY;
+      const vw = window.innerWidth || document.documentElement.clientWidth || 360;
+      const isLeftEdgeRightSwipe = startX <= 28 && dx >= 54 && Math.abs(dx) > Math.abs(dy) * 1.4;
+      const isRightEdgeLeftSwipe = startX >= vw - 28 && dx <= -54 && Math.abs(dx) > Math.abs(dy) * 1.4;
+      if ((isLeftEdgeRightSwipe || isRightEdgeLeftSwipe) && typeof window.handleTavernMobileBack === 'function') {
+        window.handleTavernMobileBack();
+      }
+    }, { passive: true });
   }
 
   let lastOpenTavernCallTs = 0;
   let hasEmittedTavernAppReadyOnce = false;
   window.openTavernApp = async function () {
     const now = Date.now();
-    if (now - lastOpenTavernCallTs < 120 && isTavernActive() && document.getElementById('tavern-stage-root')) return;
+    if (now - lastOpenTavernCallTs < 250 && isTavernActive() && document.getElementById('tavern-stage-root')) return;
     lastOpenTavernCallTs = now;
     if (!hasInitializedTavernApp) {
       try { initTavernApp(); } catch (_) {}
@@ -28466,54 +28586,68 @@ function buildFallbackCodeFromItem(drinkObj) {
     try {
       injectTavernShellCss();
 
-      // 1. 先在严格超时上限内等待存储与首屏资源就绪，若超时也不卡死点击，并在后台完成后自动补刷一次
-      let pendingBgLoad = null;
-      if (!hasLoadedTavernStoreOnce || inflightTavernLoadPromise || isDefaultStarterOnlyState(tavernState)) {
-        pendingBgLoad = loadTavernStore(isDefaultStarterOnlyState(tavernState));
-        await withTavernTimeout(pendingBgLoad, 550, null);
-      } else {
-        const activeCardNow = getActiveCard();
-        if (activeCardNow && activeCardNow.id !== 'card_default_starter') {
-          await withTavernTimeout(ensureCardEmbeddedScriptsLoaded(activeCardNow, { skipRender: true }), 450, null);
-        }
-        await withTavernTimeout(preloadActiveTavernScreenVaultAssets(), 400, null);
-      }
-
-      try {
-        applyActiveTavernTheme();
-      } catch (_) {}
-
-      // 2. 立即激活酒馆画面并渲染主壳、主题背景、头像与对话楼层
+      // 1. 第一时间同步切换到酒馆界面并压入手机手势返回栈
       try {
         if (typeof window.showScreen === 'function') {
           window.showScreen('game-hall-screen');
         }
       } catch (_) {}
       const targetScreen = document.getElementById('game-hall-screen');
-      if (targetScreen && !targetScreen.classList.contains('active')) {
-        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      if (targetScreen) {
+        document.querySelectorAll('.screen.active').forEach(s => {
+          if (s !== targetScreen) s.classList.remove('active');
+        });
         targetScreen.classList.add('active');
+        targetScreen.style.display = '';
+        targetScreen.style.visibility = 'visible';
+        targetScreen.style.opacity = '1';
+        bindTavernScreenEdgeSwipeBack(targetScreen);
       }
       if (typeof window.pushMobileBackGuard === 'function') {
-        try { window.pushMobileBackGuard('game-hall-screen'); } catch (_) {}
+        try { window.pushMobileBackGuard('game-hall-screen', true); } catch (_) {}
       }
 
-      hasRenderedTavernOnOpen = true;
-      renderTavernShell({ deferHeavyWork: false });
-      if (typeof window.hydrateDomVaultImages === 'function') {
-        try { window.hydrateDomVaultImages(); } catch (_) {}
+      const needsStoreLoad = !hasLoadedTavernStoreOnce || Boolean(inflightTavernLoadPromise) || isDefaultStarterOnlyState(tavernState);
+
+      // 2. 先挂载轻量级顶部栏与底部栏骨架，让浏览器立刻在下一帧完成画面绘制，绝不卡死在桌面
+      if (!document.getElementById('tavern-stage-root') || needsStoreLoad) {
+        try {
+          renderTavernShell({ skeletonOnly: true });
+        } catch (_) {}
       }
 
-      if (pendingBgLoad && inflightTavernLoadPromise) {
-        pendingBgLoad.then(() => {
-          if (isTavernActive()) {
-            try { applyActiveTavernTheme(); } catch (_) {}
-            renderTavernShell({ deferHeavyWork: false });
-            if (typeof window.hydrateDomVaultImages === 'function') {
-              try { window.hydrateDomVaultImages(); } catch (_) {}
-            }
-          }
-        }).catch(() => {});
+      await new Promise((resolve) => {
+        if (typeof window.requestAnimationFrame === 'function') {
+          window.requestAnimationFrame(() => setTimeout(resolve, 16));
+        } else {
+          setTimeout(resolve, 16);
+        }
+      });
+
+      // 3. 在画面已切入酒馆后，加载完整酒馆档案并渲染最近楼层
+      if (needsStoreLoad) {
+        await loadTavernStore(false);
+      } else {
+        const activeCardNow = getActiveCard();
+        if (activeCardNow && activeCardNow.id !== 'card_default_starter') {
+          await withTavernTimeout(ensureCardEmbeddedScriptsLoaded(activeCardNow, { skipRender: true }), 800, null);
+        }
+        await withTavernTimeout(preloadActiveTavernScreenVaultAssets(), 600, null);
+      }
+
+      if (isTavernActive()) {
+        hasRenderedTavernOnOpen = true;
+        try {
+          applyActiveTavernTheme();
+        } catch (_) {}
+        try {
+          renderTavernShell({ deferHeavyWork: true });
+        } catch (shellErr) {
+          console.error('[Tavern] renderTavernShell error:', shellErr);
+        }
+        if (typeof window.hydrateDomVaultImages === 'function') {
+          try { window.hydrateDomVaultImages(); } catch (_) {}
+        }
       }
 
       if (!hasEmittedTavernAppReadyOnce) {
