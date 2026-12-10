@@ -2639,7 +2639,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v38.3</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v38.4</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -24278,7 +24278,13 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               };
 
               const wbmState = window.__wbmCacheInspectorPatchState;
-              const pluginDelegateFetch = (wbmState && typeof wbmState.delegateFetch === "function" && wbmState.delegateFetch !== window._ephoneRawUpstreamTransportFetch)
+              const pluginDelegateFetch = (
+                wbmState &&
+                typeof wbmState.delegateFetch === "function" &&
+                (wbmState.delegateFetch.__twintailFetchWrapper__ === true || wbmState.delegateFetch.__twintail_fetch_interceptor_v4__) &&
+                !window.__twintailPluginDisposed &&
+                !window.__inTwintailDelegateFetch
+              )
                 ? wbmState.delegateFetch
                 : null;
 
@@ -24332,6 +24338,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                         signal: hookInit.signal || controller.signal,
                       });
                     };
+                    window.__inTwintailDelegateFetch = true;
                     try {
                       currentRes = await pluginDelegateFetch(finalUrl, {
                         method,
@@ -24342,6 +24349,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                       currentDirectErr = null;
                       return { res: currentRes, directErr: null };
                     } finally {
+                      window.__inTwintailDelegateFetch = false;
                       window.__ephoneRawTransportHook = null;
                     }
                   }
@@ -25672,8 +25680,14 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               return wbmPatchState.patchedFetch;
             },
             set(nextFn) {
-              if (typeof nextFn === "function" && nextFn !== wbmPatchState.patchedFetch) {
-                wbmPatchState.delegateFetch = nextFn;
+              if (typeof nextFn === "function") {
+                if (nextFn.__twintailFetchWrapper__ === true || nextFn.__twintail_fetch_interceptor_v4__) {
+                  wbmPatchState.delegateFetch = nextFn;
+                } else if (nextFn === window._ephoneRawUpstreamTransportFetch) {
+                  wbmPatchState.delegateFetch = window._ephoneRawUpstreamTransportFetch;
+                } else {
+                  wbmPatchState.patchedFetch = nextFn;
+                }
               } else if (!nextFn) {
                 wbmPatchState.delegateFetch = window._ephoneRawUpstreamTransportFetch;
               }

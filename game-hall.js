@@ -2423,13 +2423,17 @@ code, pre {
       tavernState.plugins = [];
     } else {
       tavernState.plugins = tavernState.plugins
-        .filter(pl => pl && pl.id !== 'plugin_d100_rng' && pl.id !== 'plugin_builtin_d100' && pl.builtInType !== 'd100_pool')
+        .filter(pl => pl && pl.id !== 'plugin_d100_rng' && pl.id !== 'plugin_builtin_d100' && pl.builtInType !== 'd100_pool' && pl.id !== 'plugin_twintail_v543')
         .map(pl => {
           if (isHostAppHtmlFallback(pl.uiHtml)) pl.uiHtml = '';
           if (pl.htmlTemplates && typeof pl.htmlTemplates === 'object') {
             Object.keys(pl.htmlTemplates).forEach(k => {
               if (isHostAppHtmlFallback(pl.htmlTemplates[k])) delete pl.htmlTemplates[k];
             });
+          }
+          if (isTwintailPlugin(pl)) {
+            pl.code = '';
+            pl.content = '';
           }
           return pl;
         });
@@ -2445,19 +2449,6 @@ code, pre {
         repoBaseUrl: 'https://raw.githubusercontent.com/baibai-git/ST-BaiBai-Book/main',
         jsEntryPath: 'dist/index.js',
         description: '柏宝书，SillyTavern总结和记忆管理插件'
-      });
-    }
-    if (!tavernState.extensionSettings?._uninstalledTwintailPlugin && !tavernState.plugins.some(pl => isTwintailPlugin(pl))) {
-      tavernState.plugins.push({
-        id: 'plugin_twintail_v543',
-        name: '双马尾插件 v5.4.3',
-        enabled: true,
-        code: '',
-        uiHtml: '',
-        htmlTemplates: {},
-        repoBaseUrl: 'https://raw.githubusercontent.com/notfound-410/Twintail-Plugin/main',
-        jsEntryPath: '双马尾插件.json',
-        description: '双马尾思维链清洗、前缀提示词固化、工具传输与转义插件'
       });
     }
     ensureCoreCompatibilityPluginsRegistered();
@@ -10624,7 +10615,81 @@ code, pre {
     return out;
   }
 
+  function sanitizeTwintailHostWindowsCode(rawCode) {
+    return String(rawCode || '').replace(
+      /function hostWindows\(\)\s*\{\s*const chain = \[\];\s*const pushIfNew = win => \{\s*if \(win && chain\.indexOf\(win\) === -1\) chain\.push\(win\);\s*\};/,
+      'function hostWindows() {\n        const chain = [];\n        const pushIfNew = win => {\n            try { if (win && win.document && chain.indexOf(win) === -1) chain.push(win); } catch (_) {}\n        };'
+    );
+  }
+
+  let _twintailRuntimeLoadPromise = null;
+  async function ensureTwintailPluginRuntimeLoaded(plugin, execOpts = {}) {
+    window.__twintailPluginDisposed = false;
+    if (window.__twintailPlugin__ && !execOpts.forceRerun) {
+      return window.__twintailPlugin__;
+    }
+    if (window.__twintailPlugin__ && execOpts.forceRerun) {
+      try { window.__twintailPlugin__.dispose?.('reload'); } catch (_) {}
+    }
+    if (_twintailRuntimeLoadPromise) {
+      return await _twintailRuntimeLoadPromise;
+    }
+    _twintailRuntimeLoadPromise = (async () => {
+      try {
+        let jsTxt = (plugin && (plugin._ephemeralCode || plugin.code || plugin.content)) || '';
+        if (!jsTxt || !String(jsTxt).includes('__twintailPlugin__')) {
+          const res = await fetch('assets/aistudio/twintail_plugin_v5.4.3.json');
+          const rawTxt = res && res.ok
+            ? await res.text()
+            : await fetch('https://raw.githubusercontent.com/notfound-410/Twintail-Plugin/main/%E5%8F%8C%E9%A9%AC%E5%B0%BE%E6%8F%92%E4%BB%B6.json').then(r2 => (r2.ok ? r2.text() : ''));
+          if (rawTxt) {
+            if (rawTxt.trim().startsWith('{')) {
+              try {
+                const parsed = JSON.parse(rawTxt);
+                jsTxt = parsed.content || parsed.code || parsed.script || '';
+              } catch (_) {}
+            } else {
+              jsTxt = rawTxt;
+            }
+          }
+        }
+        if (!jsTxt || !String(jsTxt).includes('__twintailPlugin__')) {
+          return null;
+        }
+        const safeCode = sanitizeTwintailHostWindowsCode(jsTxt);
+        new Function(safeCode)();
+        for (let i = 0; i < 15; i++) {
+          if (window.__twintailPlugin__) break;
+          await new Promise(r => setTimeout(r, 15));
+        }
+        return window.__twintailPlugin__ || null;
+      } catch (err) {
+        console.error('Twintail plugin runtime error:', err);
+        return null;
+      } finally {
+        _twintailRuntimeLoadPromise = null;
+      }
+    })();
+    return await _twintailRuntimeLoadPromise;
+  }
+
+  function disposeTwintailPluginRuntime() {
+    window.__twintailPluginDisposed = true;
+    try { window.__twintailPlugin__?.dispose?.('disabled'); } catch (_) {}
+    if (window.__wbmCacheInspectorPatchState && window._ephoneRawUpstreamTransportFetch) {
+      window.__wbmCacheInspectorPatchState.delegateFetch = window._ephoneRawUpstreamTransportFetch;
+    }
+    document.getElementById('twintail-console-panel')?.remove();
+    document.getElementById('twintail-floating-fab')?.remove();
+    document.getElementById('twintail-floating-fab-menu')?.remove();
+    document.getElementById('twintail-plugin-modal-root')?.remove();
+    document.getElementById('twintail-plugin-wand-entry')?.remove();
+  }
+
   function transpilePluginImports(codeStr, plugin = null) {
+    if (isTwintailPlugin(plugin) || String(codeStr || '').includes('__twintailPlugin__')) {
+      return sanitizeTwintailHostWindowsCode(codeStr);
+    }
     const metaUrlVal = resolvePluginMetaUrl(plugin);
     window.__ST_META_URL__ = metaUrlVal;
     window.__ST_META__ = { url: metaUrlVal, env: {} };
@@ -10638,7 +10703,7 @@ code, pre {
         window.__ST_BRIDGE__.reloadIframe = window.reloadIframe;
       } catch (_) {}
     }
-    const transpiled = String(codeStr || '')
+    let transpiled = String(codeStr || '')
       .replace(/\bwindow\.(?:top|parent)\b/g, 'window')
       .replace(/if\s*\(\s*!host\s*\|\|\s*host\s*===\s*window\s*\)\s*return\s*;/g, 'if (!host) return;')
       .replace(/\bimport\.meta\.url\b/g, 'window.__ST_META_URL__')
@@ -10660,36 +10725,36 @@ code, pre {
       .replace(/(?:^|(?<=[;\n\r\}]))\s*export\s+(?=(?:async\s+)?function\b|const\b|let\b|var\b|class\b)/gm, '')
       .replace(/\b(?:const|let)\s+(\{[^}]*\b(?:extension_settings|getContext|eventSource|event_types|extension_prompt_types|saveSettingsDebounced)\b[^}]*\}\s*=)/g, 'var $1')
       .replace(/\b(?:const|let)\s+\b(extension_settings|getContext|eventSource|event_types|extension_prompt_types|saveSettingsDebounced)\b(\s*=)/g, 'var $1$2')
-      // Prevent helper scripts (such as Gourmet handbook) from auto-pausing playing music when opening the panel or scanning floors without a new STATUS tag
       .replace(
         /if\s*\(\s*!target\s*\)\s*\{\s*if\s*\(\s*!audio\.paused\s*\)\s*audio\.pause\(\)\s*;\s*statusMusicUrl\s*=\s*['"]['"]\s*;\s*statusMusicMessageId\s*=\s*null\s*;\s*statusMusicInitialized\s*=\s*true\s*;\s*return\s*;\s*\}/g,
         'if (!target) { statusMusicInitialized = true; updateMusicSettingsUI(); return; }'
-      )
-      // ST-BaiBai-Book safeguards: disable unsolicited auto-summary/retry defaults, stop batch immediately on error with toast, remove auto-summary reply interception, and keep observers alive across #chat re-renders
-      .replace(/autoSummaryEnabled:!0/g, 'autoSummaryEnabled:!1')
-      .replace(/summaryMaxRetries:1/g, 'summaryMaxRetries:0')
-      .replace(/Number\.isFinite\(n\.summaryMaxRetries\)&&n\.summaryMaxRetries>=0\?Math\.floor\(n\.summaryMaxRetries\):1/g, '0')
-      .replace(/async function Lr\(e,t,n\)\{const s=Math\.max\(0,k\.summaryMaxRetries\|0\);/g, 'async function Lr(e,t,n){const s=0;')
-      .replace(/try\{await jx\(s,d,t\)\}catch\(f\)\{[\s\S]*?Re\.lastError=S instanceof Error\?S\.message:String\(S\)\}\}/g, 'try{await jx(s,d,t)}catch(f){Re.lastError=f instanceof Error?f.message:String(f);if(typeof Oe==="function")Oe(Re.lastError,"error");break}')
-      .replace(/function \$t\(\)\{ke\.value=!1,!Re\.running&&Dx\(\{floors:\[\.\.\.Ze\.pendingFloors\]\.sort\(\(R,C\)=>R-C\)\}\)\}/g, 'async function $t(){if(ke.value=!1,Re.running)return;const res=await Dx({floors:[...Ze.pendingFloors].sort((R,C)=>R-C)});if(Re.lastError&&typeof Oe==="function")Oe(Re.lastError,"error");else if(res&&res.done>0&&typeof Oe==="function")Oe("批量补摘完成：已生成 "+res.done+" 层摘要","success")}')
-      .replace(/async function Ax\(e,t\)\{[\s\S]*?return!0\}(?=async function ss\(e\))/g, 'async function Ax(e,t){if(!Kt()||!k.autoSummaryEnabled||e==="continue"||e==="quiet"||e==="impersonate")return!1;const n=de();if(!n||!n.getCurrentChatId?.())return!1;const s=n.chat??[];tr(s);const o=Ym(s,e);nr(o);return!1}')
-      .replace(/const o=ec\(s\);if\(o\.length>1\)\{console\.log\("\[柏宝书\] 多个摘要缺口,停止自动补摘,交由用户手动处理:",o\);return\}const i=Ox\(s,e\);if\(i<0\)return;const a=ni\(s\)\.find\(c=>c<=i\);/g, 'const i=Ox(s,e);if(i<0)return;const pend=ni(s).filter(c=>c<=i);const a=pend.length?pend[pend.length-1]:void 0;')
-      .replace(/function cR\(\)\{if\(ji\)return;const e=document\.getElementById\("chat"\);/g, 'function cR(){window.__bbsSyncFloorPanels=function(){try{cR();ar()}catch(_){}};const e=document.getElementById("chat");if(!e)return;if(ji&&window.__bbsObsChatEl===e)return;if(ji){try{ji.disconnect()}catch(_){}ji=null}window.__bbsObsChatEl=e;')
-      .replace(/function uf\(\)\{if\(Li\)return;const e=document\.getElementById\("send_form"\);/g, 'function uf(){window.__bbsSyncOrb=function(){try{uf();ui()}catch(_){}};const e=document.getElementById("send_form");if(!e)return;if(Li&&window.__bbsObsFormEl===e)return;if(Li){try{Li.disconnect()}catch(_){}Li=null}window.__bbsObsFormEl=e;')
-      .replace(/function Nn\(\)\{const e=de\(\);e\?\.saveChat&&\(Ks&&clearTimeout\(Ks\),Ks=setTimeout\(\(\)=>\{Ks=null,e\.saveChat\(\)\},1500\)\)\}/g, 'function Nn(){const e=de();e?.saveChat?.()}')
-      .replace(/function ur\(e,t\)\{if\(!e\|\|\(e\.mes=t,!Array\.isArray\(e\.swipes\)\)\)return;const n=typeof e\.swipe_id=="number"\?e\.swipe_id:0;n>=0&&n<e\.swipes\.length&&\(e\.swipes\[n\]=t\)\}/g, 'function ur(e,t){if(!e)return;const changed=(e.mes!==t);e.mes=t;if(Array.isArray(e.swipes)){const n=typeof e.swipe_id=="number"?e.swipe_id:0;n>=0&&n<e.swipes.length&&(e.swipes[n]=t)}if(!changed)return;try{const ctx=de();if(ctx&&Array.isArray(ctx.chat)){const idx=ctx.chat.indexOf(e);if(idx>=0&&typeof ctx.updateMessageBlock==="function")ctx.updateMessageBlock(idx,e,{skipMessageUpdatedEvent:true})}}catch(_){}}')
-      .replace(/function Ue\(R\)\{Re\.running\|\|ye\.value!==null\|\|zm\(R\)\}/g, 'async function Ue(R){if(Re.running||ye.value!==null)return;await zm(R);if(Re.lastError&&typeof Oe==="function")Oe(Re.lastError,"error");else if(vt(de()?.chat?.[R])&&typeof Oe==="function")Oe("楼层 #"+R+" 摘要已生成","success")}')
-      // ST-BaiBai-Image floor palette button & Vault image resolution: keep observer alive across #chat re-renders, resolve vault:// inside ShadowRoot cards, and mark truly missing images so the regenerate button appears
-      .replace(/function kh\(\)\{if\(nl\)return!0;const e=document\.getElementById\("chat"\);/g, 'function kh(){window.__bbiSyncFloorButtons=lf;window.__bbiClickFloorBtn=kM;const e=document.getElementById("chat");if(!e)return!1;if(nl&&window.__bbiObsChatEl===e)return!0;if(nl){try{nl.disconnect()}catch(_){}nl=null}window.__bbiObsChatEl=e;')
-      .replace(/function vg\(\)\{if\(Ml\)return!0;const e=document\.getElementById\("chat"\);/g, 'function vg(){window.__bbiSyncFloorButtons=Jf;window.__bbiClickFloorBtn=FO;const e=document.getElementById("chat");if(!e)return!1;if(Ml&&window.__bbiObsChatEl===e)return!0;if(Ml){try{Ml.disconnect()}catch(_){}Ml=null}window.__bbiObsChatEl=e;')
-      .replace(/e\.className=`mes_button fa-solid \$\{\$h\} \$\{Sh\}`/g, 'e.className=`mes_button tavern-mes-icon-btn fa-solid ${$h} ${Sh}`')
-      .replace(/e\.className=`mes_button fa-solid \$\{_g\} \$\{wg\}`/g, 'e.className=`mes_button tavern-mes-icon-btn fa-solid ${_g} ${wg}`')
-      .replace(/Me=V\(\(\)=>_e\.value\?\.path\?\?""\)/g, 'Me=V(()=>typeof window.__resolveTavernBbiPath==="function"?window.__resolveTavernBbiPath(_e.value?.path??""):(_e.value?.path??""))')
-      .replace(/Bh\(\{src:j\.path,/g, 'Bh({src:typeof window.__resolveTavernBbiPath==="function"?window.__resolveTavernBbiPath(j.path):j.path,')
-      .replace(/function zh\(e,t\)\{if\(!e\)return;const n=document\.createElement\("a"\);/g, 'async function zh(e,t){if(!e)return;if(String(e).startsWith("vault://")&&typeof window.resolveVaultRefToUrl==="function"){try{const r=await window.resolveVaultRefToUrl(e);if(r)e=r}catch(_){}}const n=document.createElement("a");')
-      .replace(/async function T4\(e\)\{if\(!e\|\|!\/\^\\\/\?user\\\/images\\\/\/\.test\(Ei\(e\)\)\)return!1;const t=Ei\(e\);if\(fr\.has\(t\)\)return!0;if\(Pl\.has\(t\)\)return!1;Pl\.add\(t\);try\{const n=await j\$\(e\);return n&&!n\.exists\?\(fr\.add\(t\),!0\):!1\}finally\{Pl\.delete\(t\)\}\}/g, 'async function T4(e){if(!e||String(e).startsWith("data:"))return!1;if(String(e).startsWith("vault://")){if(typeof window.resolveVaultRefToUrl==="function"){try{const r=await window.resolveVaultRefToUrl(e);if(r&&r!==e&&!String(r).startsWith("vault://")){if(typeof window.__hydrateAllBbiShadowRoots==="function")window.__hydrateAllBbiShadowRoots(e,r);return!1}}catch(_){}}fr.add(Ei(e));return!0}const t=Ei(e);if(fr.has(t))return!0;if(/^\\/?user\\/files\\//.test(t)){const fn=t.split("user/files/").pop().split("?")[0];if(window.extension_settings&&window.extension_settings._userFilesB64&&window.extension_settings._userFilesB64[fn]){if(typeof window.__hydrateAllBbiShadowRoots==="function")window.__hydrateAllBbiShadowRoots();return!1}fr.add(t);return!0}if(String(e).startsWith("blob:")){fr.add(t);return!0}if(!/^\\/?user\\/images\\//.test(t))return!1;if(Pl.has(t))return!1;Pl.add(t);try{const n=await j$(e);return n&&!n.exists?(fr.add(t),!0):!1}finally{Pl.delete(t)}}')
-      .replace(/const i=jl\(s\.mes\?\?""\);if\(!\(i&&!await ai\(\{[\s\S]*?\}\)\)\)\{af\(e,!0\);try\{await wh\(t,\{replace:i\}\)\}finally\{af\(e,!1\)\}\}/g, 'e._bbiHandledTs=Date.now();const i=jl(s.mes??"");const ok=typeof n.callGenericPopup==="function"?(await n.callGenericPopup(i?"<div style=\\"font-weight:700;font-size:15px;margin-bottom:8px;\\">重新生成插图</div><div style=\\"line-height:1.6;\\">本楼已有柏宝绘生图内容，确定重新调用柏宝绘生成并覆盖当前插图吗？</div>":"<div style=\\"font-weight:700;font-size:15px;margin-bottom:8px;\\">调用柏宝绘生图</div><div style=\\"line-height:1.6;\\">确定调用柏宝绘为本层楼单独生成插图吗？</div>",2))===1:await ai(i?{title:"重新生成插图",text:"本楼已有生图内容，确定重新调用柏宝绘生成并覆盖当前插图吗？",confirmText:"确定覆盖"}:{title:"调用柏宝绘生图",text:"确定调用柏宝绘为本层楼单独生成插图吗？",confirmText:"确定调用"});if(ok){toastr.info("正在调用柏宝绘为本楼生成插图，请稍候...","柏宝绘");af(e,!0);try{await wh(t,{replace:i})}finally{af(e,!1)}}')
-      .replace(/const Ge=s\.swipe_id\?\?0,Ve=ye\.images\.length>0&&\(w\.autoTag\.autoGenerate\|\|!!r\);if\(Ve\)if\(r\)Jl\(u,e,Ge,r\.seq,"force"\);else for\(let z=0;z<ye\.images\.length;z\+\+\)Jl\(u,e,Ge,z\);/g, 'const Ge=s.swipe_id??0,Ve=ye.images.length>0&&(w.autoTag.autoGenerate||!!t.manual||!!r);if(Ve)if(r)Jl(u,e,Ge,r.seq,"force");else for(let z=0;z<ye.images.length;z++)Jl(u,e,Ge,z,t.manual?"force":"auto");');
+      );
+    if (isBaiBaiPlugin(plugin) || transpiled.includes('bbs-app-host') || transpiled.includes('bbi-app-host')) {
+      transpiled = transpiled
+        .replace(/autoSummaryEnabled:!0/g, 'autoSummaryEnabled:!1')
+        .replace(/summaryMaxRetries:1/g, 'summaryMaxRetries:0')
+        .replace(/Number\.isFinite\(n\.summaryMaxRetries\)&&n\.summaryMaxRetries>=0\?Math\.floor\(n\.summaryMaxRetries\):1/g, '0')
+        .replace(/async function Lr\(e,t,n\)\{const s=Math\.max\(0,k\.summaryMaxRetries\|0\);/g, 'async function Lr(e,t,n){const s=0;')
+        .replace(/try\{await jx\(s,d,t\)\}catch\(f\)\{[\s\S]*?Re\.lastError=S instanceof Error\?S\.message:String\(S\)\}\}/g, 'try{await jx(s,d,t)}catch(f){Re.lastError=f instanceof Error?f.message:String(f);if(typeof Oe==="function")Oe(Re.lastError,"error");break}')
+        .replace(/function \$t\(\)\{ke\.value=!1,!Re\.running&&Dx\(\{floors:\[\.\.\.Ze\.pendingFloors\]\.sort\(\(R,C\)=>R-C\)\}\)\}/g, 'async function $t(){if(ke.value=!1,Re.running)return;const res=await Dx({floors:[...Ze.pendingFloors].sort((R,C)=>R-C)});if(Re.lastError&&typeof Oe==="function")Oe(Re.lastError,"error");else if(res&&res.done>0&&typeof Oe==="function")Oe("批量补摘完成：已生成 "+res.done+" 层摘要","success")}')
+        .replace(/async function Ax\(e,t\)\{[\s\S]*?return!0\}(?=async function ss\(e\))/g, 'async function Ax(e,t){if(!Kt()||!k.autoSummaryEnabled||e==="continue"||e==="quiet"||e==="impersonate")return!1;const n=de();if(!n||!n.getCurrentChatId?.())return!1;const s=n.chat??[];tr(s);const o=Ym(s,e);nr(o);return!1}')
+        .replace(/const o=ec\(s\);if\(o\.length>1\)\{console\.log\("\[柏宝书\] 多个摘要缺口,停止自动补摘,交由用户手动处理:",o\);return\}const i=Ox\(s,e\);if\(i<0\)return;const a=ni\(s\)\.find\(c=>c<=i\);/g, 'const i=Ox(s,e);if(i<0)return;const pend=ni(s).filter(c=>c<=i);const a=pend.length?pend[pend.length-1]:void 0;')
+        .replace(/function cR\(\)\{if\(ji\)return;const e=document\.getElementById\("chat"\);/g, 'function cR(){window.__bbsSyncFloorPanels=function(){try{cR();ar()}catch(_){}};const e=document.getElementById("chat");if(!e)return;if(ji&&window.__bbsObsChatEl===e)return;if(ji){try{ji.disconnect()}catch(_){}ji=null}window.__bbsObsChatEl=e;')
+        .replace(/function uf\(\)\{if\(Li\)return;const e=document\.getElementById\("send_form"\);/g, 'function uf(){window.__bbsSyncOrb=function(){try{uf();ui()}catch(_){}};const e=document.getElementById("send_form");if(!e)return;if(Li&&window.__bbsObsFormEl===e)return;if(Li){try{Li.disconnect()}catch(_){}Li=null}window.__bbsObsFormEl=e;')
+        .replace(/function Nn\(\)\{const e=de\(\);e\?\.saveChat&&\(Ks&&clearTimeout\(Ks\),Ks=setTimeout\(\(\)=>\{Ks=null,e\.saveChat\(\)\},1500\)\)\}/g, 'function Nn(){const e=de();e?.saveChat?.()}')
+        .replace(/function ur\(e,t\)\{if\(!e\|\|\(e\.mes=t,!Array\.isArray\(e\.swipes\)\)\)return;const n=typeof e\.swipe_id=="number"\?e\.swipe_id:0;n>=0&&n<e\.swipes\.length&&\(e\.swipes\[n\]=t\)\}/g, 'function ur(e,t){if(!e)return;const changed=(e.mes!==t);e.mes=t;if(Array.isArray(e.swipes)){const n=typeof e.swipe_id=="number"?e.swipe_id:0;n>=0&&n<e.swipes.length&&(e.swipes[n]=t)}if(!changed)return;try{const ctx=de();if(ctx&&Array.isArray(ctx.chat)){const idx=ctx.chat.indexOf(e);if(idx>=0&&typeof ctx.updateMessageBlock==="function")ctx.updateMessageBlock(idx,e,{skipMessageUpdatedEvent:true})}}catch(_){}}')
+        .replace(/function Ue\(R\)\{Re\.running\|\|ye\.value!==null\|\|zm\(R\)\}/g, 'async function Ue(R){if(Re.running||ye.value!==null)return;await zm(R);if(Re.lastError&&typeof Oe==="function")Oe(Re.lastError,"error");else if(vt(de()?.chat?.[R])&&typeof Oe==="function")Oe("楼层 #"+R+" 摘要已生成","success")}')
+        .replace(/function kh\(\)\{if\(nl\)return!0;const e=document\.getElementById\("chat"\);/g, 'function kh(){window.__bbiSyncFloorButtons=lf;window.__bbiClickFloorBtn=kM;const e=document.getElementById("chat");if(!e)return!1;if(nl&&window.__bbiObsChatEl===e)return!0;if(nl){try{nl.disconnect()}catch(_){}nl=null}window.__bbiObsChatEl=e;')
+        .replace(/function vg\(\)\{if\(Ml\)return!0;const e=document\.getElementById\("chat"\);/g, 'function vg(){window.__bbiSyncFloorButtons=Jf;window.__bbiClickFloorBtn=FO;const e=document.getElementById("chat");if(!e)return!1;if(Ml&&window.__bbiObsChatEl===e)return!0;if(Ml){try{Ml.disconnect()}catch(_){}Ml=null}window.__bbiObsChatEl=e;')
+        .replace(/e\.className=`mes_button fa-solid \$\{\$h\} \$\{Sh\}`/g, 'e.className=`mes_button tavern-mes-icon-btn fa-solid ${$h} ${Sh}`')
+        .replace(/e\.className=`mes_button fa-solid \$\{_g\} \$\{wg\}`/g, 'e.className=`mes_button tavern-mes-icon-btn fa-solid ${_g} ${wg}`')
+        .replace(/Me=V\(\(\)=>_e\.value\?\.path\?\?""\)/g, 'Me=V(()=>typeof window.__resolveTavernBbiPath==="function"?window.__resolveTavernBbiPath(_e.value?.path??""):(_e.value?.path??""))')
+        .replace(/Bh\(\{src:j\.path,/g, 'Bh({src:typeof window.__resolveTavernBbiPath==="function"?window.__resolveTavernBbiPath(j.path):j.path,')
+        .replace(/function zh\(e,t\)\{if\(!e\)return;const n=document\.createElement\("a"\);/g, 'async function zh(e,t){if(!e)return;if(String(e).startsWith("vault://")&&typeof window.resolveVaultRefToUrl==="function"){try{const r=await window.resolveVaultRefToUrl(e);if(r)e=r}catch(_){}}const n=document.createElement("a");')
+        .replace(/async function T4\(e\)\{if\(!e\|\|!\/\^\\\/\?user\\\/images\\\/\/\.test\(Ei\(e\)\)\)return!1;const t=Ei\(e\);if\(fr\.has\(t\)\)return!0;if\(Pl\.has\(t\)\)return!1;Pl\.add\(t\);try\{const n=await j\$\(e\);return n&&!n\.exists\?\(fr\.add\(t\),!0\):!1\}finally\{Pl\.delete\(t\)\}\}/g, 'async function T4(e){if(!e||String(e).startsWith("data:"))return!1;if(String(e).startsWith("vault://")){if(typeof window.resolveVaultRefToUrl==="function"){try{const r=await window.resolveVaultRefToUrl(e);if(r&&r!==e&&!String(r).startsWith("vault://")){if(typeof window.__hydrateAllBbiShadowRoots==="function")window.__hydrateAllBbiShadowRoots(e,r);return!1}}catch(_){}}fr.add(Ei(e));return!0}const t=Ei(e);if(fr.has(t))return!0;if(/^\\/?user\\/files\\//.test(t)){const fn=t.split("user/files/").pop().split("?")[0];if(window.extension_settings&&window.extension_settings._userFilesB64&&window.extension_settings._userFilesB64[fn]){if(typeof window.__hydrateAllBbiShadowRoots==="function")window.__hydrateAllBbiShadowRoots();return!1}fr.add(t);return!0}if(String(e).startsWith("blob:")){fr.add(t);return!0}if(!/^\\/?user\\/images\\//.test(t))return!1;if(Pl.has(t))return!1;Pl.add(t);try{const n=await j$(e);return n&&!n.exists?(fr.add(t),!0):!1}finally{Pl.delete(t)}}')
+        .replace(/const i=jl\(s\.mes\?\?""\);if\(!\(i&&!await ai\(\{[\s\S]*?\}\)\)\)\{af\(e,!0\);try\{await wh\(t,\{replace:i\}\)\}finally\{af\(e,!1\)\}\}/g, 'e._bbiHandledTs=Date.now();const i=jl(s.mes??"");const ok=typeof n.callGenericPopup==="function"?(await n.callGenericPopup(i?"<div style=\\"font-weight:700;font-size:15px;margin-bottom:8px;\\">重新生成插图</div><div style=\\"line-height:1.6;\\">本楼已有柏宝绘生图内容，确定重新调用柏宝绘生成并覆盖当前插图吗？</div>":"<div style=\\"font-weight:700;font-size:15px;margin-bottom:8px;\\">调用柏宝绘生图</div><div style=\\"line-height:1.6;\\">确定调用柏宝绘为本层楼单独生成插图吗？</div>",2))===1:await ai(i?{title:"重新生成插图",text:"本楼已有生图内容，确定重新调用柏宝绘生成并覆盖当前插图吗？",confirmText:"确定覆盖"}:{title:"调用柏宝绘生图",text:"确定调用柏宝绘为本层楼单独生成插图吗？",confirmText:"确定调用"});if(ok){toastr.info("正在调用柏宝绘为本楼生成插图，请稍候...","柏宝绘");af(e,!0);try{await wh(t,{replace:i})}finally{af(e,!1)}}')
+        .replace(/const Ge=s\.swipe_id\?\?0,Ve=ye\.images\.length>0&&\(w\.autoTag\.autoGenerate\|\|!!r\);if\(Ve\)if\(r\)Jl\(u,e,Ge,r\.seq,"force"\);else for\(let z=0;z<ye\.images\.length;z\+\+\)Jl\(u,e,Ge,z\);/g, 'const Ge=s.swipe_id??0,Ve=ye.images.length>0&&(w.autoTag.autoGenerate||!!t.manual||!!r);if(Ve)if(r)Jl(u,e,Ge,r.seq,"force");else for(let z=0;z<ye.images.length;z++)Jl(u,e,Ge,z,t.manual?"force":"auto");');
+    }
     return relaxTopLevelConstLetDeclarations(transpiled);
   }
 
@@ -10729,42 +10794,8 @@ code, pre {
     }
     if (isTwintailPlugin(plugin)) {
       plugin.uiHtml = '';
-      if ((!plugin.code || !String(plugin.code).includes('__twintailPlugin__')) && !window._twintailPluginLoadInFlight) {
-        window._twintailPluginLoadInFlight = true;
-        fetch('assets/aistudio/twintail_plugin_v5.4.3.json')
-          .then(r => (r.ok ? r.text() : fetch('https://raw.githubusercontent.com/notfound-410/Twintail-Plugin/main/%E5%8F%8C%E9%A9%AC%E5%B0%BE%E6%8F%92%E4%BB%B6.json').then(r2 => (r2.ok ? r2.text() : ''))))
-          .then(async rawTxt => {
-            if (!rawTxt) return;
-            let jsTxt = rawTxt;
-            if (rawTxt.trim().startsWith('{')) {
-              try {
-                const parsed = JSON.parse(rawTxt);
-                jsTxt = parsed.content || parsed.code || parsed.script || '';
-                if (parsed.name && (!plugin.name || plugin.name === '双马尾插件')) {
-                  plugin.name = parsed.name;
-                }
-              } catch (_) {}
-            }
-            if (jsTxt && jsTxt.includes('__twintailPlugin__')) {
-              plugin.code = jsTxt;
-              plugin.content = jsTxt;
-              await saveTavernStore();
-              if (typeof window.renderApiSettingsPluginList === 'function') {
-                window.renderApiSettingsPluginList();
-              }
-              executeUserPluginScript(plugin, { forceRerun: true });
-            }
-          })
-          .catch(() => {})
-          .finally(() => { window._twintailPluginLoadInFlight = false; });
-        return;
-      }
-      if (window.__twintailPlugin__ && !execOpts.forceRerun) {
-        return;
-      }
-      if (window.__twintailPlugin__ && execOpts.forceRerun) {
-        try { window.__twintailPlugin__.dispose?.(); } catch (_) {}
-      }
+      ensureTwintailPluginRuntimeLoaded(plugin, execOpts);
+      return;
     }
     if (isBookExcerptPlugin(plugin)) {
       plugin.uiHtml = '';
@@ -24467,15 +24498,16 @@ function buildFallbackCodeFromItem(drinkObj) {
           }
         }
         if (isTwintailPlugin(p)) {
-          if (window.__twintailPlugin__ && typeof window.__twintailPlugin__.open === 'function') {
-            window.__twintailPlugin__.open();
-            return;
-          }
-          const ttEntry = document.getElementById('twintail-plugin-wand-entry');
-          if (ttEntry) {
-            ttEntry.click();
-            return;
-          }
+          ensureTwintailPluginRuntimeLoaded(p).then(api => {
+            if (api && typeof api.openPanel === 'function') {
+              api.openPanel();
+            } else if (api && typeof api.open === 'function') {
+              api.open();
+            } else {
+              document.getElementById('twintail-plugin-wand-entry')?.click();
+            }
+          });
+          return;
         }
         if (isThemeMgrPlugin(p)) {
           const tmEntry = document.getElementById('tm-ext-entry') || document.getElementById('tm-fab-main');
@@ -26691,11 +26723,10 @@ function buildFallbackCodeFromItem(drinkObj) {
           } else if (!p.enabled && isPinyinImePlugin(p)) {
             cleanupPinyinImeDom();
           } else if (!p.enabled && isTwintailPlugin(p)) {
-            try { window.__twintailPlugin__?.dispose?.(); } catch (_) {}
+            disposeTwintailPluginRuntime();
           }
           await saveTavernStore();
           refreshOpenDrawerOnly();
-          if (typeof window.renderApiSettingsPluginList === 'function') window.renderApiSettingsPluginList();
           if (uiRuntime.activePluginModalId) refreshActivePluginModalOnly();
         }
         return;
@@ -26726,9 +26757,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         }
         if (isTwintailPlugin(targetP)) {
           if (tavernState.extensionSettings) tavernState.extensionSettings._uninstalledTwintailPlugin = true;
-          try { window.__twintailPlugin__?.dispose?.(); } catch (_) {}
-          document.getElementById('twintail-plugin-modal-root')?.remove();
-          document.getElementById('twintail-plugin-wand-entry')?.remove();
+          disposeTwintailPluginRuntime();
         }
         if (isThemeMgrPlugin(targetP)) {
           document.getElementById('tm-ext-entry')?.remove();
@@ -28739,10 +28768,65 @@ function buildFallbackCodeFromItem(drinkObj) {
     bindDesktopTavernIcon();
     setTimeout(bindDesktopTavernIcon, 600);
 
+    const EPHONE_STANDALONE_PLUGINS_KEY = 'ephone_standalone_plugins_v1';
+    const EPHONE_TWINTAIL_UNINSTALLED_KEY = 'ephone_uninstalled_twintail_v1';
+    let ephoneStandalonePlugins = null;
+
+    const loadEPhoneStandalonePlugins = () => {
+      if (Array.isArray(ephoneStandalonePlugins)) return ephoneStandalonePlugins;
+      let list = [];
+      try {
+        const raw = localStorage.getItem(EPHONE_STANDALONE_PLUGINS_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) list = parsed.filter(x => x && x.id);
+        }
+      } catch (_) {}
+      const uninstalledTwintail = localStorage.getItem(EPHONE_TWINTAIL_UNINSTALLED_KEY) === '1';
+      if (!uninstalledTwintail && !list.some(p => isTwintailPlugin(p))) {
+        list.unshift({
+          id: 'ephone_plugin_twintail_v543',
+          name: '双马尾插件 v5.4.3',
+          enabled: true,
+          description: '双马尾思维链清洗与前缀提示词固化插件',
+          repoBaseUrl: 'https://raw.githubusercontent.com/notfound-410/Twintail-Plugin/main',
+          jsEntryPath: '双马尾插件.json'
+        });
+      }
+      ephoneStandalonePlugins = list;
+      return ephoneStandalonePlugins;
+    };
+
+    const saveEPhoneStandalonePlugins = () => {
+      const list = loadEPhoneStandalonePlugins();
+      try {
+        const lightList = list.map(p => ({
+          id: p.id,
+          name: p.name,
+          enabled: Boolean(p.enabled),
+          description: p.description || '',
+          repoBaseUrl: p.repoBaseUrl || '',
+          jsEntryPath: p.jsEntryPath || '',
+          code: isTwintailPlugin(p) ? '' : (p.code || '')
+        }));
+        localStorage.setItem(EPHONE_STANDALONE_PLUGINS_KEY, JSON.stringify(lightList));
+      } catch (_) {}
+    };
+
+    const ensureEPhoneStandalonePluginMounted = async (p, opts = {}) => {
+      if (!p || !p.enabled) return null;
+      installSillyTavernRuntimeGlobals();
+      if (isTwintailPlugin(p)) {
+        return await ensureTwintailPluginRuntimeLoaded(p, opts);
+      }
+      executeUserPluginScript(p, opts);
+      return null;
+    };
+
     const renderApiSettingsPluginList = () => {
       const listEl = document.getElementById('api-plugin-list');
       if (!listEl) return;
-      const plugins = (tavernState.plugins || []).filter(p => p && !p.builtInType && !isJsSlashRunnerPlugin(p) && !isStPromptTemplatePlugin(p));
+      const plugins = loadEPhoneStandalonePlugins();
       if (plugins.length === 0) {
         listEl.innerHTML = '<div style="text-align: center; color: var(--text-secondary); font-size: 12px; padding: 10px 0;">暂无已安装插件</div>';
         return;
@@ -28753,7 +28837,7 @@ function buildFallbackCodeFromItem(drinkObj) {
             <input type="checkbox" class="api-plugin-toggle-cb" data-plugin-id="${escapeHtmlSimple(p.id)}" ${p.enabled ? 'checked' : ''} style="width: 17px; height: 17px; flex-shrink: 0; margin: 0; cursor: pointer; accent-color: var(--accent-color);" />
             <div style="flex: 1; min-width: 0; overflow: hidden;">
               <div style="font-size: 12.5px; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtmlSimple(stripUiEmojis(p.name || '插件'))}</div>
-              <div style="font-size: 11px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtmlSimple(stripUiEmojis(p.description || '全局插件'))}</div>
+              <div style="font-size: 11px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtmlSimple(stripUiEmojis(p.description || '小手机插件'))}</div>
             </div>
           </div>
           <div style="display: flex; align-items: center; gap: 5px; flex-shrink: 0;">
@@ -28765,6 +28849,60 @@ function buildFallbackCodeFromItem(drinkObj) {
       `).join('');
     };
     window.renderApiSettingsPluginList = renderApiSettingsPluginList;
+
+    const importIntoEPhoneStandalonePlugins = async (rawName, rawText, sourceRepo = '', sourcePath = '') => {
+      if (!rawText || !String(rawText).trim()) return;
+      const list = loadEPhoneStandalonePlugins();
+      let name = String(rawName || '小手机插件').replace(/\.(?:js|json|txt)$/i, '');
+      let code = String(rawText);
+      let desc = '小手机插件';
+      if (code.trim().startsWith('{')) {
+        try {
+          const parsed = JSON.parse(code);
+          const item = Array.isArray(parsed.scripts) && parsed.scripts[0] ? parsed.scripts[0] : parsed;
+          if (item && (item.content || item.code || item.script)) {
+            code = item.content || item.code || item.script;
+            if (item.name) name = String(item.name);
+            if (item.info || item.description) desc = String(item.info || item.description).split('\n')[0].slice(0, 60);
+          }
+        } catch (_) {}
+      }
+      const isTT = isTwintailPlugin({ name, code });
+      if (isTT) {
+        localStorage.removeItem(EPHONE_TWINTAIL_UNINSTALLED_KEY);
+      }
+      const existing = list.find(p => p && (p.name === name || (isTT && isTwintailPlugin(p))));
+      if (existing) {
+        existing.name = name;
+        existing.enabled = true;
+        existing.description = desc || existing.description;
+        if (sourceRepo) existing.repoBaseUrl = sourceRepo;
+        if (sourcePath) existing.jsEntryPath = sourcePath;
+        if (isTT) {
+          existing._ephemeralCode = code;
+          existing.code = '';
+        } else {
+          existing.code = code;
+        }
+        saveEPhoneStandalonePlugins();
+        await ensureEPhoneStandalonePluginMounted(existing, { forceRerun: true });
+      } else {
+        const newPlugin = {
+          id: isTT ? 'ephone_plugin_twintail_v543' : ('ephone_plugin_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
+          name,
+          enabled: true,
+          description: desc,
+          repoBaseUrl: sourceRepo,
+          jsEntryPath: sourcePath,
+          code: isTT ? '' : code,
+          _ephemeralCode: isTT ? code : ''
+        };
+        list.push(newPlugin);
+        saveEPhoneStandalonePlugins();
+        await ensureEPhoneStandalonePluginMounted(newPlugin, { forceRerun: true });
+      }
+      renderApiSettingsPluginList();
+    };
 
     const bindApiSettingsPluginManagerCard = () => {
       const cardEl = document.getElementById('api-plugin-manager-card');
@@ -28780,20 +28918,37 @@ function buildFallbackCodeFromItem(drinkObj) {
         uploadBtn.addEventListener('click', () => fileInput.click());
         fileInput.addEventListener('change', async (e) => {
           const files = Array.from(e.target.files || []);
-          if (files.length > 0) {
-            if (!hasLoadedTavernStoreOnce) await loadTavernStore();
-            await handleBatchImportPlugins(files);
-            fileInput.value = '';
-            renderApiSettingsPluginList();
+          for (const f of files) {
+            try {
+              const txt = await f.text();
+              await importIntoEPhoneStandalonePlugins(f.name, txt);
+            } catch (_) {}
           }
+          fileInput.value = '';
+          renderApiSettingsPluginList();
         });
       }
       if (urlBtn && urlInput) {
         urlBtn.addEventListener('click', async () => {
           const rawUrl = (urlInput.value || '').trim();
           if (!rawUrl) return;
-          if (!hasLoadedTavernStoreOnce) await loadTavernStore();
-          await handleImportPluginFromUrl(rawUrl);
+          try {
+            let fetchUrl = rawUrl;
+            const ghMatch = rawUrl.match(/^https?:\/\/github\.com\/([^/]+)\/([^/]+)(?:\/(?:tree|blob)\/([^/]+)(?:\/(.*))?)?$/i);
+            if (ghMatch) {
+              const owner = ghMatch[1];
+              const repo = ghMatch[2].replace(/\.git$/i, '');
+              const branch = ghMatch[3] || 'main';
+              const subPath = ghMatch[4] || 'dist/index.js';
+              fetchUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${subPath}`;
+            }
+            const r = await fetch(fetchUrl);
+            if (r.ok) {
+              const txt = await r.text();
+              const fileName = decodeURIComponent(fetchUrl.split('/').pop() || '插件');
+              await importIntoEPhoneStandalonePlugins(fileName, txt);
+            }
+          } catch (_) {}
           urlInput.value = '';
           renderApiSettingsPluginList();
         });
@@ -28803,81 +28958,70 @@ function buildFallbackCodeFromItem(drinkObj) {
           const cb = e.target.closest('.api-plugin-toggle-cb');
           if (!cb) return;
           const pid = cb.getAttribute('data-plugin-id');
-          const p = (tavernState.plugins || []).find(x => x && x.id === pid);
+          const list = loadEPhoneStandalonePlugins();
+          const p = list.find(x => x && x.id === pid);
           if (!p) return;
           p.enabled = Boolean(cb.checked);
-          if (p.enabled) {
-            executeUserPluginScript(p, { forceRerun: true });
-          } else if (isTwintailPlugin(p)) {
-            try { window.__twintailPlugin__?.dispose?.(); } catch (_) {}
-          } else if (isPinyinImePlugin(p)) {
-            cleanupPinyinImeDom();
-          }
-          await saveTavernStore();
+          saveEPhoneStandalonePlugins();
           renderApiSettingsPluginList();
+          if (p.enabled) {
+            await ensureEPhoneStandalonePluginMounted(p, { forceRerun: true });
+          } else if (isTwintailPlugin(p)) {
+            disposeTwintailPluginRuntime();
+          }
         });
         listEl.addEventListener('click', async (e) => {
           const openBtn = e.target.closest('.api-plugin-open-btn');
           if (openBtn) {
             const pid = openBtn.getAttribute('data-plugin-id');
-            const p = (tavernState.plugins || []).find(x => x && x.id === pid);
+            const list = loadEPhoneStandalonePlugins();
+            const p = list.find(x => x && x.id === pid);
             if (!p) return;
             if (!p.enabled) {
               p.enabled = true;
-              await saveTavernStore();
+              saveEPhoneStandalonePlugins();
               renderApiSettingsPluginList();
             }
-            executeUserPluginScript(p);
+            const api = await ensureEPhoneStandalonePluginMounted(p);
             if (isTwintailPlugin(p)) {
-              if (window.__twintailPlugin__ && typeof window.__twintailPlugin__.open === 'function') {
-                window.__twintailPlugin__.open();
+              const ttApi = api || window.__twintailPlugin__;
+              if (ttApi && typeof ttApi.openPanel === 'function') {
+                ttApi.openPanel();
                 return;
               }
-              const ttEntry = document.getElementById('twintail-plugin-wand-entry');
-              if (ttEntry) {
-                ttEntry.click();
+              if (ttApi && typeof ttApi.open === 'function') {
+                ttApi.open();
                 return;
               }
-            }
-            if (isBurntChickenWingsPlugin(p) && window.__presetAtelier?.open) {
-              window.__presetAtelier.open();
-              return;
-            }
-            if (isBaiBaiBookPlugin(p)) {
-              await syncBaiBaiShadowDomCss();
-              (document.getElementById('bbs-menu-item') || document.getElementById('bbs-topbar-button'))?.click();
-              return;
-            }
-            if (isBaiBaiImagePlugin(p)) {
-              await syncBaiBaiShadowDomCss();
-              (document.getElementById('bbi-menu-item') || document.getElementById('bbi-topbar-button'))?.click();
-              return;
-            }
-            if (isBookExcerptPlugin(p)) {
-              (document.getElementById('be-menu-entry'))?.click();
-              return;
-            }
-            if (isThemeMgrPlugin(p)) {
-              (document.getElementById('tm-ext-entry') || document.getElementById('tm-fab-main'))?.click();
-              return;
+              const panelEl = document.getElementById('twintail-console-panel');
+              if (panelEl) {
+                panelEl.classList.add('visible');
+                panelEl.setAttribute('aria-hidden', 'false');
+                return;
+              }
             }
             return;
           }
           const updateBtn = e.target.closest('.api-plugin-update-btn');
           if (updateBtn) {
             const pid = updateBtn.getAttribute('data-plugin-id');
-            const p = (tavernState.plugins || []).find(x => x && x.id === pid);
+            const list = loadEPhoneStandalonePlugins();
+            const p = list.find(x => x && x.id === pid);
             if (!p) return;
-            if (isTwintailPlugin(p) && window.__twintailPlugin__) {
+            if (!p.enabled) {
+              p.enabled = true;
+              saveEPhoneStandalonePlugins();
+              renderApiSettingsPluginList();
+            }
+            const api = await ensureEPhoneStandalonePluginMounted(p);
+            if (isTwintailPlugin(p)) {
+              const ttApi = api || window.__twintailPlugin__;
               try {
-                if (typeof window.__twintailPlugin__.open === 'function') {
-                  window.__twintailPlugin__.open();
+                if (ttApi && typeof ttApi.openPanel === 'function') {
+                  ttApi.openPanel();
                 }
-                if (typeof window.__twintailPlugin__.checkForUpdate === 'function') {
-                  await window.__twintailPlugin__.checkForUpdate({ force: true, silent: false });
-                }
-                if (typeof window.__twintailPlugin__.openUpdateCard === 'function') {
-                  window.__twintailPlugin__.openUpdateCard();
+                if (ttApi && typeof ttApi.checkUpdate === 'function') {
+                  await ttApi.checkUpdate();
                 }
               } catch (_) {}
               renderApiSettingsPluginList();
@@ -28890,45 +29034,27 @@ function buildFallbackCodeFromItem(drinkObj) {
                 if (r.ok) {
                   const txt = await r.text();
                   if (txt) {
-                    p.code = txt;
-                    p.content = txt;
-                    executeUserPluginScript(p, { forceRerun: true });
-                    await saveTavernStore();
-                    renderApiSettingsPluginList();
+                    await importIntoEPhoneStandalonePlugins(p.name, txt, p.repoBaseUrl, p.jsEntryPath);
                   }
                 }
               } catch (_) {}
             } else {
-              executeUserPluginScript(p, { forceRerun: true });
+              await ensureEPhoneStandalonePluginMounted(p, { forceRerun: true });
             }
             return;
           }
           const delBtn = e.target.closest('.api-plugin-del-btn');
           if (delBtn) {
             const pid = delBtn.getAttribute('data-plugin-id');
-            const targetP = (tavernState.plugins || []).find(x => x && x.id === pid);
+            const list = loadEPhoneStandalonePlugins();
+            const targetP = list.find(x => x && x.id === pid);
             if (!targetP) return;
             if (isTwintailPlugin(targetP)) {
-              if (tavernState.extensionSettings) tavernState.extensionSettings._uninstalledTwintailPlugin = true;
-              try { window.__twintailPlugin__?.dispose?.(); } catch (_) {}
-              document.getElementById('twintail-plugin-modal-root')?.remove();
-              document.getElementById('twintail-plugin-wand-entry')?.remove();
+              localStorage.setItem(EPHONE_TWINTAIL_UNINSTALLED_KEY, '1');
+              disposeTwintailPluginRuntime();
             }
-            if (isBaiBaiBookPlugin(targetP)) {
-              if (tavernState.extensionSettings) tavernState.extensionSettings._uninstalledBaiBaiBook = true;
-              document.getElementById('bbs-app-host')?.remove();
-            }
-            if (isBaiBaiImagePlugin(targetP)) {
-              document.getElementById('bbi-app-host')?.remove();
-            }
-            if (isBurntChickenWingsPlugin(targetP)) {
-              try { window.__presetAtelier?.destroy?.(); } catch (_) {}
-              document.getElementById('pa-root')?.remove();
-            }
-            markTavernItemDeleted('plugins', pid);
-            if (targetP.name) markTavernItemDeleted('plugins', targetP.name);
-            tavernState.plugins = (tavernState.plugins || []).filter(x => x && x.id !== pid);
-            await saveTavernStore(true);
+            ephoneStandalonePlugins = list.filter(x => x && x.id !== pid);
+            saveEPhoneStandalonePlugins();
             renderApiSettingsPluginList();
           }
         });
@@ -28937,29 +29063,26 @@ function buildFallbackCodeFromItem(drinkObj) {
     };
     bindApiSettingsPluginManagerCard();
 
+    setTimeout(async () => {
+      try {
+        bindApiSettingsPluginManagerCard();
+        renderApiSettingsPluginList();
+        const standaloneList = loadEPhoneStandalonePlugins();
+        for (const sp of standaloneList) {
+          if (sp && sp.enabled) {
+            await ensureEPhoneStandalonePluginMounted(sp);
+          } else if (sp && !sp.enabled && isTwintailPlugin(sp)) {
+            disposeTwintailPluginRuntime();
+          }
+        }
+      } catch (_) {}
+    }, 80);
+
     if (isTavernActive()) {
       await loadTavernStore();
       hasRenderedTavernOnOpen = true;
       renderTavernShell({ deferHeavyWork: true });
-      renderApiSettingsPluginList();
       await tavernEventSource.emit(TAVERN_EVENT_TYPES.APP_READY);
-    } else {
-      setTimeout(async () => {
-        try {
-          if (!hasLoadedTavernStoreOnce) {
-            await loadTavernStore();
-          }
-          installSillyTavernRuntimeGlobals();
-          const globalEnabled = (tavernState.plugins || []).filter(
-            p => p && p.enabled && !p.builtInType && (p.code || isTwintailPlugin(p) || isBaiBaiPlugin(p))
-          );
-          for (const gp of globalEnabled) {
-            try { executeUserPluginScript(gp); } catch (_) {}
-          }
-          bindApiSettingsPluginManagerCard();
-          renderApiSettingsPluginList();
-        } catch (_) {}
-      }, 150);
     }
   }
 
