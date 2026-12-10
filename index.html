@@ -46,14 +46,14 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?ver=38.2" />
+    <link rel="stylesheet" href="style.css?ver=38.6" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?ver=38.2" defer></script>
+    <script src="game-hall.js?ver=38.6" defer></script>
     <script src="forum.js" defer></script>
     <script src="lovers-space.js" defer></script>
     <script src="taobao.js" defer></script>
@@ -61,7 +61,7 @@
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
     <script src="studio.js" defer></script>
-    <script src="sw.js?ver=38.2" defer></script>
+    <script src="sw.js?ver=38.6" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/darkreader@4.9.84/darkreader.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
@@ -78,10 +78,10 @@
     <script>if (typeof PDFLib === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"><\/script>'); }</script>
     <script src="pdf-decrypt.bundle.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
-    <script src="module-manager.js?ver=38.2" defer></script>
+    <script src="module-manager.js?ver=38.6" defer></script>
     <script src="inventory-manager.js" defer></script>
     <script src="combat-engine.js" defer></script>
-    <script src="peer-manager.js?ver=38.2" defer></script>
+    <script src="peer-manager.js?ver=38.6" defer></script>
 
     <style></style>
 
@@ -2639,7 +2639,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v38.5</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v38.6</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -5064,12 +5064,14 @@
             <button type="button" id="tc-set-default-btn" class="tc-btn-action" style="height: 26px; padding: 0 10px; font-size: 12px; white-space: nowrap; flex-shrink: 0;">设默认</button>
           </div>
           <span style="flex: 1; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; font-weight: 600;">思维链</span>
-          <div class="header-actions" style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+          <div class="header-actions" style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+            <button type="button" id="tc-import-tavern-btn" class="tc-btn-action" style="height: 26px; padding: 0 10px; font-size: 12px; white-space: nowrap; flex-shrink: 0;">酒馆</button>
             <button type="button" id="tc-import-btn" class="tc-btn-action" style="height: 26px; padding: 0 10px; font-size: 12px; white-space: nowrap; flex-shrink: 0;">导入</button>
             <span class="action-btn" id="tc-add-preset-btn" title="新建预设">+</span>
           </div>
         </div>
         <input type="file" id="tc-file-import-input" accept=".txt,text/plain" style="display: none;" multiple />
+        <input type="file" id="tc-tavern-file-import-input" accept=".json,.txt,application/json,text/plain" style="display: none;" multiple />
         <div class="list-container">
           <div id="tc-preset-list" class="tc-preset-list-container"></div>
         </div>
@@ -12388,56 +12390,98 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px; display: block;">预设名称</label>
             <input type="text" id="tc-preset-name-input" class="moe-input" placeholder="输入预设名称" style="width: 100%; box-sizing: border-box;" />
           </div>
-          <div class="form-group" style="margin-bottom: 14px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-              <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary); margin: 0;">头部</label>
-              <div style="display: flex; align-items: center; gap: 6px;">
-                <button type="button" class="tc-btn-action" id="tc-switch-header-btn" style="flex-shrink: 0;">切换</button>
-                <button type="button" class="tc-btn-action" id="tc-toggle-header-btn" style="flex-shrink: 0;">折叠</button>
+          <div id="tc-native-editor-sections">
+            <div class="form-group" style="margin-bottom: 14px;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary); margin: 0;">头部</label>
+                <div style="display: flex; align-items: center; gap: 6px;">
+                  <button type="button" class="tc-btn-action" id="tc-switch-header-btn" style="flex-shrink: 0;">切换</button>
+                  <button type="button" class="tc-btn-action" id="tc-toggle-header-btn" style="flex-shrink: 0;">折叠</button>
+                </div>
+              </div>
+              <div id="tc-preset-header-body">
+                <textarea id="tc-preset-header-input" class="moe-input" rows="4" placeholder="输入注入在最前方的头部内容..." style="width: 100%; box-sizing: border-box; resize: vertical; font-size: 13px; line-height: 1.5;"></textarea>
               </div>
             </div>
-            <div id="tc-preset-header-body">
-              <textarea id="tc-preset-header-input" class="moe-input" rows="4" placeholder="输入注入在最前方的头部内容..." style="width: 100%; box-sizing: border-box; resize: vertical; font-size: 13px; line-height: 1.5;"></textarea>
-            </div>
-          </div>
-          <div class="form-group" style="margin-bottom: 14px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-              <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary); margin: 0;">一般思维链内容</label>
-              <div style="display: flex; align-items: center; gap: 6px;">
-                <button type="button" class="tc-btn-action" id="tc-switch-general-btn" style="flex-shrink: 0;">切换</button>
-                <button type="button" class="tc-btn-action" id="tc-toggle-general-btn" style="flex-shrink: 0;">折叠</button>
+            <div class="form-group" style="margin-bottom: 14px;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary); margin: 0;">一般思维链内容</label>
+                <div style="display: flex; align-items: center; gap: 6px;">
+                  <button type="button" class="tc-btn-action" id="tc-switch-general-btn" style="flex-shrink: 0;">切换</button>
+                  <button type="button" class="tc-btn-action" id="tc-toggle-general-btn" style="flex-shrink: 0;">折叠</button>
+                </div>
+              </div>
+              <div id="tc-preset-general-body">
+                <textarea id="tc-preset-general-input" class="moe-input" rows="6" placeholder="输入思维链指导规则、思考步骤等内容..." style="width: 100%; box-sizing: border-box; resize: vertical; font-size: 13px; line-height: 1.5;"></textarea>
               </div>
             </div>
-            <div id="tc-preset-general-body">
-              <textarea id="tc-preset-general-input" class="moe-input" rows="6" placeholder="输入思维链指导规则、思考步骤等内容..." style="width: 100%; box-sizing: border-box; resize: vertical; font-size: 13px; line-height: 1.5;"></textarea>
-            </div>
-          </div>
-          <div class="form-group" style="margin-bottom: 14px; display: none;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-              <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary); margin: 0;">跑团模块内容</label>
-              <button type="button" class="tc-btn-action" id="tc-toggle-coc-btn" style="flex-shrink: 0;">折叠</button>
-            </div>
-            <div id="tc-preset-coc-body">
-              <textarea id="tc-preset-coc-input" class="moe-input" rows="4" placeholder="输入跑团模块专属指令..." style="width: 100%; box-sizing: border-box; resize: vertical; font-size: 13px; line-height: 1.5;"></textarea>
-            </div>
-          </div>
-          <div class="form-group" style="margin-bottom: 14px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-              <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary); margin: 0;">分组</label>
-              <div style="display: flex; align-items: center; gap: 6px;">
-                <button type="button" class="tc-btn-action" id="tc-add-group-btn" style="flex-shrink: 0;">添加</button>
-                <button type="button" class="tc-btn-action" id="tc-toggle-groups-btn" style="flex-shrink: 0;">折叠</button>
+            <div class="form-group" style="margin-bottom: 14px; display: none;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary); margin: 0;">跑团模块内容</label>
+                <button type="button" class="tc-btn-action" id="tc-toggle-coc-btn" style="flex-shrink: 0;">折叠</button>
+              </div>
+              <div id="tc-preset-coc-body">
+                <textarea id="tc-preset-coc-input" class="moe-input" rows="4" placeholder="输入跑团模块专属指令..." style="width: 100%; box-sizing: border-box; resize: vertical; font-size: 13px; line-height: 1.5;"></textarea>
               </div>
             </div>
-            <div id="tc-groups-list" style="display: flex; flex-direction: column; gap: 6px;"></div>
-          </div>
-          <div class="form-group" style="margin-bottom: 14px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-              <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary); margin: 0;">条目</label>
+            <div class="form-group" style="margin-bottom: 14px;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary); margin: 0;">分组</label>
+                <div style="display: flex; align-items: center; gap: 6px;">
+                  <button type="button" class="tc-btn-action" id="tc-add-group-btn" style="flex-shrink: 0;">添加</button>
+                  <button type="button" class="tc-btn-action" id="tc-toggle-groups-btn" style="flex-shrink: 0;">折叠</button>
+                </div>
+              </div>
+              <div id="tc-groups-list" style="display: flex; flex-direction: column; gap: 6px;"></div>
             </div>
-            <div id="tc-entries-list" style="display: flex; flex-direction: column; gap: 8px;"></div>
-            <div style="display: flex; justify-content: flex-end; align-items: center; margin-top: 8px;">
-              <button type="button" class="tc-btn-action" id="tc-add-entry-btn" style="flex-shrink: 0;">添加</button>
+            <div class="form-group" style="margin-bottom: 14px;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary); margin: 0;">条目</label>
+              </div>
+              <div id="tc-entries-list" style="display: flex; flex-direction: column; gap: 8px;"></div>
+              <div style="display: flex; justify-content: flex-end; align-items: center; margin-top: 8px;">
+                <button type="button" class="tc-btn-action" id="tc-add-entry-btn" style="flex-shrink: 0;">添加</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="tc-tavern-editor-sections" style="display: none;">
+            <div class="form-group" style="margin-bottom: 12px;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary); margin: 0;">引用</label>
+              </div>
+              <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;">
+                <button type="button" class="tc-btn-action tc-tavern-ref-btn" data-ref-slot="personaDescription" style="height: 28px; justify-content: center;">我设</button>
+                <button type="button" class="tc-btn-action tc-tavern-ref-btn" data-ref-slot="charDescription" style="height: 28px; justify-content: center;">群设</button>
+                <button type="button" class="tc-btn-action tc-tavern-ref-btn" data-ref-slot="worldInfoBefore" style="height: 28px; justify-content: center;">世书</button>
+                <button type="button" class="tc-btn-action tc-tavern-ref-btn" data-ref-slot="worldInfoAfter" style="height: 28px; justify-content: center;">后书</button>
+                <button type="button" class="tc-btn-action tc-tavern-ref-btn" data-ref-slot="scenario" style="height: 28px; justify-content: center;">场景</button>
+                <button type="button" class="tc-btn-action tc-tavern-ref-btn" data-ref-slot="chatHistory" style="height: 28px; justify-content: center;">历史</button>
+                <button type="button" class="tc-btn-action tc-tavern-ref-btn" data-ref-slot="dialogueExamples" style="height: 28px; justify-content: center;">示例</button>
+                <button type="button" class="tc-btn-action tc-tavern-ref-btn" data-ref-slot="enhanceDefinitions" style="height: 28px; justify-content: center;">增强</button>
+              </div>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 12px;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary); margin: 0;">顺序</label>
+                <div style="display: flex; align-items: center; gap: 6px;">
+                  <button type="button" class="tc-btn-action" id="tc-tavern-add-prompt-btn" style="flex-shrink: 0;">添加</button>
+                  <button type="button" class="tc-btn-action" id="tc-tavern-toggle-order-btn" style="flex-shrink: 0;">折叠</button>
+                </div>
+              </div>
+              <div id="tc-tavern-order-list" style="display: flex; flex-direction: column; gap: 8px;"></div>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 12px;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary); margin: 0;">正则</label>
+                <div style="display: flex; align-items: center; gap: 6px;">
+                  <button type="button" class="tc-btn-action" id="tc-tavern-add-regex-btn" style="flex-shrink: 0;">添加</button>
+                  <button type="button" class="tc-btn-action" id="tc-tavern-toggle-regex-btn" style="flex-shrink: 0;">折叠</button>
+                </div>
+              </div>
+              <div id="tc-tavern-regex-list" style="display: flex; flex-direction: column; gap: 8px;"></div>
             </div>
           </div>
         </div>
@@ -27542,6 +27586,13 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             titleSpan.textContent = preset.name;
             titleGroup.appendChild(titleSpan);
 
+            if (preset.isTavernFormat) {
+              const stBadge = document.createElement("span");
+              stBadge.className = "tc-badge-default";
+              stBadge.textContent = "酒馆";
+              titleGroup.appendChild(stBadge);
+            }
+
             if (isDefault) {
               const defBadge = document.createElement("span");
               defBadge.className = "tc-badge-default";
@@ -27855,11 +27906,11 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
         }
 
         const TC_BUILTIN_MASHU_TAGS = [
-          { name: "我的人设", canonical: "myPersona", desc: "我的PC人设与属性面板", aliases: ["PC人设", "我的pc人设", "我的PC人设", "用户设定", "用户人设", "我的设定"] },
+          { name: "我的人设", canonical: "myPersona", desc: "我的PC人设与属性面板", aliases: ["PC人设", "我的pc人设", "我的PC人设", "用户设定", "用户人设", "我的设定", "personaDescription", "persona", "userPersona", "c_user", "c user"] },
           { name: "真人人设", canonical: "peerPersona", desc: "其他真人玩家人设与面板", aliases: ["其他真人人设", "真人玩家人设"] },
-          { name: "对方人设", canonical: "aiPersona", desc: "AI角色或群成员人设档案", aliases: ["AI人设", "群成员人设", "角色人设", "人设", "角色设定", "他的人设", "她的人设", "TA的人设"] },
-          { name: "世界书", canonical: "worldBook", desc: "绑定的世界观与设定集", aliases: ["世界设定", "世界观"] },
-          { name: "上下文", canonical: "history", desc: "近期聊天历史对话记录", aliases: ["历史消息", "聊天记录", "近期消息"] },
+          { name: "对方人设", canonical: "aiPersona", desc: "AI角色或群成员人设档案", aliases: ["AI人设", "群成员人设", "角色人设", "人设", "角色设定", "他的人设", "她的人设", "TA的人设", "KPC人设", "kpc人设", "charDescription", "charPersonality", "description", "personality", "charPersona"] },
+          { name: "世界书", canonical: "worldBook", desc: "绑定的世界观与设定集", aliases: ["世界设定", "世界观", "worldInfoBefore", "worldInfoAfter", "world_info", "wiBefore", "wiAfter"] },
+          { name: "上下文", canonical: "history", desc: "近期聊天历史对话记录", aliases: ["历史消息", "聊天记录", "近期消息", "chatHistory", "chat_history"] },
           { name: "长期记忆", canonical: "summary", desc: "历史总结与长期回忆", aliases: ["历史总结", "总结"] },
           { name: "记忆互通", canonical: "linkedMemory", desc: "关联窗口或主线互通记忆", aliases: ["互通记忆"] },
           { name: "模组章节", canonical: "moduleChapters", desc: "跑团模组开启章节正文", aliases: ["模组", "跑团模组"] },
@@ -27870,7 +27921,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           { name: "分线设定", canonical: "soloLine", desc: "群聊单线分支独立规则", aliases: ["单线设定", "分线"] },
           { name: "群聊公告", canonical: "announcement", desc: "本群置顶群公告规则", aliases: ["群公告"] },
           { name: "好感系统", canonical: "affection", desc: "各角色当前好感度数值", aliases: ["好感度"] },
-          { name: "当前情境", canonical: "context", desc: "时间感知表情包与分享上下文", aliases: ["情境", "环境感知"] },
+          { name: "当前情境", canonical: "context", desc: "时间感知表情包与分享上下文", aliases: ["情境", "环境感知", "scenario", "dialogueExamples"] },
           { name: "输出格式", canonical: "format", desc: "系统JSON输出结构规范", aliases: ["格式", "格式规范"] },
           { name: "操作指令", canonical: "command", desc: "系统可用动作与特殊指令", aliases: ["指令", "动作指令"] },
           { name: "状态规范", canonical: "statusRule", desc: "系统状态栏输出规范", aliases: ["状态栏", "状态栏规范", "状态"] },
@@ -29965,6 +30016,376 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           } catch (e) {}
         }
 
+        let currentTcIsTavernFormat = false;
+        let currentTcTavernPrompts = [];
+        let currentTcTavernRegexScripts = [];
+        let currentTcTavernRawPreset = null;
+
+        const TAVERN_MARKER_META = {
+          main: { label: "主提示", defaultText: "" },
+          worldInfoBefore: { label: "前世界书", defaultText: "\x7b\x7b世界书\x7d\x7d" },
+          personaDescription: { label: "我的人设", defaultText: "\x7b\x7b我的人设\x7d\x7d" },
+          charDescription: { label: "角色与群设", defaultText: "\x7b\x7b对方人设\x7d\x7d" },
+          charPersonality: { label: "性格设定", defaultText: "" },
+          scenario: { label: "当前场景", defaultText: "\x7b\x7b当前情境\x7d\x7d" },
+          enhanceDefinitions: { label: "增强定义", defaultText: "" },
+          nsfw: { label: "辅助提示", defaultText: "" },
+          worldInfoAfter: { label: "后世界书", defaultText: "" },
+          dialogueExamples: { label: "对话示例", defaultText: "" },
+          chatHistory: { label: "聊天历史", defaultText: "\x7b\x7b上下文\x7d\x7d" },
+          jailbreak: { label: "历史后置", defaultText: "" },
+        };
+
+        function getActiveChatSnapshotForTavernPaste(identifier) {
+          const chat = state && state.activeChatId && state.chats ? state.chats[state.activeChatId] : null;
+          if (identifier === "personaDescription") {
+            if (chat && chat.settings && chat.settings.myPersona) {
+              const myName = chat.settings.myNickname || chat.settings.myName || "玩家";
+              return `姓名：${myName}\n人设：${chat.settings.myPersona}`;
+            }
+            return "\x7b\x7b我的人设\x7d\x7d";
+          }
+          if (identifier === "charDescription" || identifier === "charPersonality") {
+            if (chat) {
+              if (chat.isGroup && Array.isArray(chat.members) && chat.members.length > 0) {
+                return chat.members
+                  .map((m) => `角色：${m.groupNickname || m.name || "成员"}\n人设：${m.persona || m.prompt || ""}`)
+                  .join("\n\n");
+              }
+              if (chat.settings && chat.settings.aiPersona) {
+                return `角色：${chat.name || "对方"}\n人设：${chat.settings.aiPersona}`;
+              }
+            }
+            return "\x7b\x7b对方人设\x7d\x7d";
+          }
+          if (identifier === "worldInfoBefore" || identifier === "worldInfoAfter") {
+            return "\x7b\x7b世界书\x7d\x7d";
+          }
+          if (identifier === "scenario") {
+            return "\x7b\x7b当前情境\x7d\x7d";
+          }
+          if (identifier === "chatHistory") {
+            return "\x7b\x7b上下文\x7d\x7d";
+          }
+          return "";
+        }
+
+        function rebuildTavernThoughtChainGeneralContent(promptsList) {
+          const items = Array.isArray(promptsList) ? promptsList : [];
+          const lines = [];
+          let seenWorldBookPlaceholder = false;
+          items.forEach((item) => {
+            if (!item || item.enabled === false) return;
+            if (Number(item.injection_position) === 1 && !item.marker) return;
+            const id = String(item.identifier || "").trim();
+            let text = typeof item.content === "string" ? item.content.trim() : "";
+            if (item.marker || TAVERN_MARKER_META[id]) {
+              if (!text && TAVERN_MARKER_META[id] && TAVERN_MARKER_META[id].defaultText) {
+                text = TAVERN_MARKER_META[id].defaultText;
+              }
+            }
+            if (!text) return;
+            if (text === "\x7b\x7b世界书\x7d\x7d") {
+              if (seenWorldBookPlaceholder) return;
+              seenWorldBookPlaceholder = true;
+            }
+            lines.push(text);
+          });
+          return lines.join("\n\n");
+        }
+
+        function renderTcTavernOrderAndRegexLists() {
+          const orderListEl = document.getElementById("tc-tavern-order-list");
+          if (orderListEl) {
+            orderListEl.innerHTML = "";
+            currentTcTavernPrompts.forEach((item, idx) => {
+              const card = document.createElement("div");
+              card.style.cssText = "border: 1px solid var(--border-color); border-radius: 12px; padding: 8px 10px; background: var(--secondary-bg); display: flex; flex-direction: column; gap: 6px;";
+
+              const topRow = document.createElement("div");
+              topRow.style.cssText = "display: flex; align-items: center; gap: 6px; width: 100%;";
+
+              const cb = document.createElement("input");
+              cb.type = "checkbox";
+              cb.checked = item.enabled !== false;
+              cb.style.cssText = "width: 16px; height: 16px; margin: 0; flex-shrink: 0; cursor: pointer;";
+              cb.onchange = () => {
+                item.enabled = cb.checked;
+              };
+              topRow.appendChild(cb);
+
+              const roleSelect = document.createElement("select");
+              roleSelect.className = "moe-input";
+              roleSelect.style.cssText = "width: 62px; height: 26px; line-height: 24px; padding: 0 4px; font-size: 11px; flex-shrink: 0; box-sizing: border-box; text-align: center;";
+              [
+                { val: "system", text: "系统" },
+                { val: "user", text: "用户" },
+                { val: "assistant", text: "助手" },
+              ].forEach((optObj) => {
+                const opt = document.createElement("option");
+                opt.value = optObj.val;
+                opt.textContent = optObj.text;
+                if ((item.role || "system") === optObj.val) opt.selected = true;
+                roleSelect.appendChild(opt);
+              });
+              roleSelect.onchange = () => {
+                item.role = roleSelect.value;
+              };
+              topRow.appendChild(roleSelect);
+
+              const nameInput = document.createElement("input");
+              nameInput.type = "text";
+              nameInput.className = "moe-input";
+              const markerMeta = TAVERN_MARKER_META[item.identifier];
+              nameInput.value = item.name || (markerMeta ? markerMeta.label : item.identifier) || ("条目" + (idx + 1));
+              nameInput.placeholder = "条目名称";
+              nameInput.style.cssText = "flex: 1; min-width: 0; height: 26px; padding: 0 8px; font-size: 12px; box-sizing: border-box;";
+              nameInput.oninput = () => {
+                item.name = nameInput.value;
+              };
+              topRow.appendChild(nameInput);
+
+              const btnGroup = document.createElement("div");
+              btnGroup.style.cssText = "display: flex; align-items: center; gap: 4px; flex-shrink: 0;";
+
+              const upBtn = document.createElement("button");
+              upBtn.type = "button";
+              upBtn.className = "tc-btn-action";
+              upBtn.style.cssText = "height: 24px; padding: 0 6px; font-size: 11px;";
+              upBtn.textContent = "上移";
+              upBtn.onclick = () => {
+                if (idx <= 0) return;
+                const tmp = currentTcTavernPrompts[idx - 1];
+                currentTcTavernPrompts[idx - 1] = currentTcTavernPrompts[idx];
+                currentTcTavernPrompts[idx] = tmp;
+                renderTcTavernOrderAndRegexLists();
+              };
+              btnGroup.appendChild(upBtn);
+
+              const downBtn = document.createElement("button");
+              downBtn.type = "button";
+              downBtn.className = "tc-btn-action";
+              downBtn.style.cssText = "height: 24px; padding: 0 6px; font-size: 11px;";
+              downBtn.textContent = "下移";
+              downBtn.onclick = () => {
+                if (idx >= currentTcTavernPrompts.length - 1) return;
+                const tmp = currentTcTavernPrompts[idx + 1];
+                currentTcTavernPrompts[idx + 1] = currentTcTavernPrompts[idx];
+                currentTcTavernPrompts[idx] = tmp;
+                renderTcTavernOrderAndRegexLists();
+              };
+              btnGroup.appendChild(downBtn);
+
+              const expandBtn = document.createElement("button");
+              expandBtn.type = "button";
+              expandBtn.className = "tc-btn-action";
+              expandBtn.style.cssText = "height: 24px; padding: 0 6px; font-size: 11px;";
+              expandBtn.textContent = item.collapsed ? "展开" : "收起";
+              btnGroup.appendChild(expandBtn);
+
+              const delBtn = document.createElement("button");
+              delBtn.type = "button";
+              delBtn.className = "tc-btn-action danger";
+              delBtn.style.cssText = "height: 24px; padding: 0 6px; font-size: 11px;";
+              delBtn.textContent = "删除";
+              delBtn.onclick = () => {
+                currentTcTavernPrompts.splice(idx, 1);
+                renderTcTavernOrderAndRegexLists();
+              };
+              btnGroup.appendChild(delBtn);
+
+              topRow.appendChild(btnGroup);
+              card.appendChild(topRow);
+
+              const bodyDiv = document.createElement("div");
+              bodyDiv.style.cssText = (item.collapsed ? "display: none;" : "display: flex;") + " flex-direction: column; gap: 6px; margin-top: 2px;";
+
+              const posRow = document.createElement("div");
+              posRow.style.cssText = "display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;";
+
+              const posLeft = document.createElement("div");
+              posLeft.style.cssText = "display: flex; align-items: center; gap: 6px;";
+
+              const posSelect = document.createElement("select");
+              posSelect.className = "moe-input";
+              posSelect.style.cssText = "width: 72px; height: 26px; line-height: 24px; padding: 0 6px; font-size: 11px; box-sizing: border-box;";
+              [
+                { val: "0", text: "相对" },
+                { val: "1", text: "深度" },
+              ].forEach((pOpt) => {
+                const opt = document.createElement("option");
+                opt.value = pOpt.val;
+                opt.textContent = pOpt.text;
+                if (String(Number(item.injection_position) === 1 ? 1 : 0) === pOpt.val) opt.selected = true;
+                posSelect.appendChild(opt);
+              });
+              posLeft.appendChild(posSelect);
+
+              const depthInput = document.createElement("input");
+              depthInput.type = "number";
+              depthInput.className = "moe-input";
+              depthInput.value = Number(item.injection_depth ?? 4);
+              depthInput.title = "深度";
+              depthInput.style.cssText = (Number(item.injection_position) === 1 ? "display: inline-block;" : "display: none;") + " width: 52px; height: 26px; padding: 0 6px; font-size: 11px; box-sizing: border-box;";
+              depthInput.oninput = () => {
+                item.injection_depth = Number(depthInput.value || 0);
+              };
+              posLeft.appendChild(depthInput);
+
+              const orderInput = document.createElement("input");
+              orderInput.type = "number";
+              orderInput.className = "moe-input";
+              orderInput.value = Number(item.injection_order ?? 100);
+              orderInput.title = "次序";
+              orderInput.style.cssText = (Number(item.injection_position) === 1 ? "display: inline-block;" : "display: none;") + " width: 56px; height: 26px; padding: 0 6px; font-size: 11px; box-sizing: border-box;";
+              orderInput.oninput = () => {
+                item.injection_order = Number(orderInput.value || 100);
+              };
+              posLeft.appendChild(orderInput);
+
+              posSelect.onchange = () => {
+                item.injection_position = Number(posSelect.value);
+                const isDepth = item.injection_position === 1;
+                depthInput.style.display = isDepth ? "inline-block" : "none";
+                orderInput.style.display = isDepth ? "inline-block" : "none";
+              };
+              posRow.appendChild(posLeft);
+
+              const posRight = document.createElement("div");
+              posRight.style.cssText = "display: flex; align-items: center; gap: 4px;";
+
+              const pasteBtn = document.createElement("button");
+              pasteBtn.type = "button";
+              pasteBtn.className = "tc-btn-action";
+              pasteBtn.style.cssText = "height: 24px; padding: 0 8px; font-size: 11px;";
+              pasteBtn.textContent = "贴入";
+              posRight.appendChild(pasteBtn);
+
+              const linkBtn = document.createElement("button");
+              linkBtn.type = "button";
+              linkBtn.className = "tc-btn-action";
+              linkBtn.style.cssText = "height: 24px; padding: 0 8px; font-size: 11px;";
+              linkBtn.textContent = "关联";
+              posRight.appendChild(linkBtn);
+
+              posRow.appendChild(posRight);
+              bodyDiv.appendChild(posRow);
+
+              const contentTa = document.createElement("textarea");
+              contentTa.className = "moe-input";
+              contentTa.rows = 3;
+              contentTa.value = typeof item.content === "string" ? item.content : "";
+              contentTa.placeholder = markerMeta
+                ? "可直接粘贴人设或世界书文本，也可点击关联自动引用当前聊天"
+                : "输入该酒馆预设条目的提示词内容...";
+              contentTa.style.cssText = "width: 100%; box-sizing: border-box; resize: vertical; font-size: 12px; line-height: 1.45;";
+              contentTa.oninput = () => {
+                item.content = contentTa.value;
+              };
+              bodyDiv.appendChild(contentTa);
+
+              pasteBtn.onclick = async () => {
+                try {
+                  if (navigator.clipboard && typeof navigator.clipboard.readText === "function") {
+                    const clipTxt = await navigator.clipboard.readText();
+                    if (clipTxt && clipTxt.trim()) {
+                      contentTa.value = clipTxt;
+                      item.content = clipTxt;
+                      return;
+                    }
+                  }
+                } catch (_) {}
+                const snap = getActiveChatSnapshotForTavernPaste(item.identifier || "personaDescription");
+                contentTa.value = snap;
+                item.content = snap;
+              };
+
+              linkBtn.onclick = () => {
+                const defTag = (markerMeta && markerMeta.defaultText) ? markerMeta.defaultText : "\x7b\x7b我的人设\x7d\x7d";
+                contentTa.value = defTag;
+                item.content = defTag;
+              };
+
+              expandBtn.onclick = () => {
+                item.collapsed = !item.collapsed;
+                bodyDiv.style.display = item.collapsed ? "none" : "flex";
+                expandBtn.textContent = item.collapsed ? "展开" : "收起";
+              };
+
+              card.appendChild(bodyDiv);
+              orderListEl.appendChild(card);
+            });
+          }
+
+          const regexListEl = document.getElementById("tc-tavern-regex-list");
+          if (regexListEl) {
+            regexListEl.innerHTML = "";
+            currentTcTavernRegexScripts.forEach((rx, rIdx) => {
+              const rCard = document.createElement("div");
+              rCard.style.cssText = "border: 1px solid var(--border-color); border-radius: 12px; padding: 8px 10px; background: var(--secondary-bg); display: flex; flex-direction: column; gap: 6px;";
+
+              const rTop = document.createElement("div");
+              rTop.style.cssText = "display: flex; align-items: center; gap: 6px;";
+
+              const rCb = document.createElement("input");
+              rCb.type = "checkbox";
+              rCb.checked = !rx.disabled;
+              rCb.style.cssText = "width: 16px; height: 16px; margin: 0; flex-shrink: 0; cursor: pointer;";
+              rCb.onchange = () => {
+                rx.disabled = !rCb.checked;
+              };
+              rTop.appendChild(rCb);
+
+              const rName = document.createElement("input");
+              rName.type = "text";
+              rName.className = "moe-input";
+              rName.value = rx.scriptName || ("正则" + (rIdx + 1));
+              rName.placeholder = "正则名称";
+              rName.style.cssText = "flex: 1; min-width: 0; height: 26px; padding: 0 8px; font-size: 12px; box-sizing: border-box;";
+              rName.oninput = () => {
+                rx.scriptName = rName.value;
+              };
+              rTop.appendChild(rName);
+
+              const rDel = document.createElement("button");
+              rDel.type = "button";
+              rDel.className = "tc-btn-action danger";
+              rDel.style.cssText = "height: 24px; padding: 0 6px; font-size: 11px; flex-shrink: 0;";
+              rDel.textContent = "删除";
+              rDel.onclick = () => {
+                currentTcTavernRegexScripts.splice(rIdx, 1);
+                renderTcTavernOrderAndRegexLists();
+              };
+              rTop.appendChild(rDel);
+              rCard.appendChild(rTop);
+
+              const findInput = document.createElement("input");
+              findInput.type = "text";
+              findInput.className = "moe-input";
+              findInput.value = rx.findRegex || "";
+              findInput.placeholder = "查找正则";
+              findInput.style.cssText = "width: 100%; height: 26px; padding: 0 8px; font-size: 12px; box-sizing: border-box;";
+              findInput.oninput = () => {
+                rx.findRegex = findInput.value;
+              };
+              rCard.appendChild(findInput);
+
+              const repInput = document.createElement("textarea");
+              repInput.className = "moe-input";
+              repInput.rows = 2;
+              repInput.value = rx.replaceString || "";
+              repInput.placeholder = "替换内容";
+              repInput.style.cssText = "width: 100%; box-sizing: border-box; resize: vertical; font-size: 12px; line-height: 1.4;";
+              repInput.oninput = () => {
+                rx.replaceString = repInput.value;
+              };
+              rCard.appendChild(repInput);
+
+              regexListEl.appendChild(rCard);
+            });
+          }
+        }
+
         async function openThoughtChainEditor(presetId = null) {
           editingThoughtChainId = presetId;
           if (typeof bindThoughtChainEvents === "function") {
@@ -29976,11 +30397,19 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           const headerInput = document.getElementById("tc-preset-header-input");
           const generalInput = document.getElementById("tc-preset-general-input");
           const cocInput = document.getElementById("tc-preset-coc-input");
+          const nativeSections = document.getElementById("tc-native-editor-sections");
+          const tavernSections = document.getElementById("tc-tavern-editor-sections");
+
+          currentTcIsTavernFormat = false;
+          currentTcTavernPrompts = [];
+          currentTcTavernRegexScripts = [];
+          currentTcTavernRawPreset = null;
 
           if (presetId) {
             const preset = await db.thoughtChainPresets.get(presetId);
             if (preset) {
-              titleEl.textContent = "编辑思维链";
+              currentTcIsTavernFormat = Boolean(preset.isTavernFormat);
+              titleEl.textContent = currentTcIsTavernFormat ? "编辑酒馆思维链" : "编辑思维链";
               nameInput.value = preset.name || "";
               if (headerInput) headerInput.value = preset.headerContent || "";
               generalInput.value = preset.generalContent || "";
@@ -29996,6 +30425,13 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               currentTcEditorEntries = Array.isArray(preset.entries)
                 ? preset.entries.map((e) => ({ ...e }))
                 : [];
+              currentTcTavernPrompts = Array.isArray(preset.tavernPrompts)
+                ? preset.tavernPrompts.map((p) => ({ ...p }))
+                : [];
+              currentTcTavernRegexScripts = Array.isArray(preset.tavernRegexScripts)
+                ? preset.tavernRegexScripts.map((r) => ({ ...r }))
+                : [];
+              currentTcTavernRawPreset = preset.tavernRawPreset || null;
             }
           } else {
             titleEl.textContent = "新建思维链";
@@ -30012,71 +30448,82 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             currentTcEditorEntries = [];
           }
 
-          invalidateTcLookupCache();
-          syncStaticTcRichEditors();
-          const switchConfigs = [
-            { switchBtnId: "tc-switch-header-btn", taId: "tc-preset-header-input", bodyId: "tc-preset-header-body", foldBtnId: "tc-toggle-header-btn", foldKey: "headerCollapsed" },
-            { switchBtnId: "tc-switch-general-btn", taId: "tc-preset-general-input", bodyId: "tc-preset-general-body", foldBtnId: "tc-toggle-general-btn", foldKey: "generalCollapsed" },
-          ];
-          switchConfigs.forEach(({ switchBtnId, taId, bodyId, foldBtnId, foldKey }) => {
-            const sBtn = document.getElementById(switchBtnId);
-            const ta = document.getElementById(taId);
-            if (ta && typeof ta._setPreviewMode === "function") {
-              ta._setPreviewMode(false);
-            }
-            if (sBtn) {
-              sBtn.classList.remove("primary");
-              sBtn.onclick = () => {
-                if (!ta || !ta._richEl || typeof ta._setPreviewMode !== "function") return;
-                const body = document.getElementById(bodyId);
-                const fBtn = document.getElementById(foldBtnId);
-                if (body && body.style.display === "none") {
-                  body.style.display = "block";
-                  if (fBtn) fBtn.textContent = "折叠";
+          if (nativeSections && tavernSections) {
+            nativeSections.style.display = currentTcIsTavernFormat ? "none" : "block";
+            tavernSections.style.display = currentTcIsTavernFormat ? "block" : "none";
+          }
+
+          if (currentTcIsTavernFormat) {
+            renderTcTavernOrderAndRegexLists();
+          } else {
+            invalidateTcLookupCache();
+            syncStaticTcRichEditors();
+            const switchConfigs = [
+              { switchBtnId: "tc-switch-header-btn", taId: "tc-preset-header-input", bodyId: "tc-preset-header-body", foldBtnId: "tc-toggle-header-btn", foldKey: "headerCollapsed" },
+              { switchBtnId: "tc-switch-general-btn", taId: "tc-preset-general-input", bodyId: "tc-preset-general-body", foldBtnId: "tc-toggle-general-btn", foldKey: "generalCollapsed" },
+            ];
+            switchConfigs.forEach(({ switchBtnId, taId, bodyId, foldBtnId, foldKey }) => {
+              const sBtn = document.getElementById(switchBtnId);
+              const ta = document.getElementById(taId);
+              if (ta && typeof ta._setPreviewMode === "function") {
+                ta._setPreviewMode(false);
+              }
+              if (sBtn) {
+                sBtn.classList.remove("primary");
+                sBtn.onclick = () => {
+                  if (!ta || !ta._richEl || typeof ta._setPreviewMode !== "function") return;
+                  const body = document.getElementById(bodyId);
+                  const fBtn = document.getElementById(foldBtnId);
+                  if (body && body.style.display === "none") {
+                    body.style.display = "block";
+                    if (fBtn) fBtn.textContent = "折叠";
+                    if (foldKey) {
+                      currentTcSectionFoldState[foldKey] = false;
+                      persistTcFoldStateToDb();
+                    }
+                  }
+                  const nextMode = !ta._richEl._isPreviewMode;
+                  ta._setPreviewMode(nextMode);
+                  sBtn.classList.toggle("primary", nextMode);
+                };
+              }
+            });
+            const staticSections = [
+              { btnId: "tc-toggle-header-btn", bodyId: "tc-preset-header-body", displayShow: "block", foldKey: "headerCollapsed" },
+              { btnId: "tc-toggle-general-btn", bodyId: "tc-preset-general-body", displayShow: "block", foldKey: "generalCollapsed" },
+              { btnId: "tc-toggle-coc-btn", bodyId: "tc-preset-coc-body", displayShow: "block", foldKey: null },
+              { btnId: "tc-toggle-groups-btn", bodyId: "tc-groups-list", displayShow: "flex", foldKey: "groupsCollapsed" },
+            ];
+            staticSections.forEach(({ btnId, bodyId, displayShow, foldKey }) => {
+              const btn = document.getElementById(btnId);
+              const body = document.getElementById(bodyId);
+              if (btn && body) {
+                const isCollapsed = foldKey ? Boolean(currentTcSectionFoldState[foldKey]) : false;
+                body.style.display = isCollapsed ? "none" : (displayShow || "block");
+                btn.textContent = isCollapsed ? "展开" : "折叠";
+                btn.onclick = () => {
+                  const isHidden = body.style.display === "none";
+                  const nextCollapsed = !isHidden;
+                  body.style.display = nextCollapsed ? "none" : (displayShow || "block");
+                  btn.textContent = nextCollapsed ? "展开" : "折叠";
                   if (foldKey) {
-                    currentTcSectionFoldState[foldKey] = false;
+                    currentTcSectionFoldState[foldKey] = nextCollapsed;
                     persistTcFoldStateToDb();
                   }
-                }
-                const nextMode = !ta._richEl._isPreviewMode;
-                ta._setPreviewMode(nextMode);
-                sBtn.classList.toggle("primary", nextMode);
-              };
-            }
-          });
-          const staticSections = [
-            { btnId: "tc-toggle-header-btn", bodyId: "tc-preset-header-body", displayShow: "block", foldKey: "headerCollapsed" },
-            { btnId: "tc-toggle-general-btn", bodyId: "tc-preset-general-body", displayShow: "block", foldKey: "generalCollapsed" },
-            { btnId: "tc-toggle-coc-btn", bodyId: "tc-preset-coc-body", displayShow: "block", foldKey: null },
-            { btnId: "tc-toggle-groups-btn", bodyId: "tc-groups-list", displayShow: "flex", foldKey: "groupsCollapsed" },
-          ];
-          staticSections.forEach(({ btnId, bodyId, displayShow, foldKey }) => {
-            const btn = document.getElementById(btnId);
-            const body = document.getElementById(bodyId);
-            if (btn && body) {
-              const isCollapsed = foldKey ? Boolean(currentTcSectionFoldState[foldKey]) : false;
-              body.style.display = isCollapsed ? "none" : (displayShow || "block");
-              btn.textContent = isCollapsed ? "展开" : "折叠";
-              btn.onclick = () => {
-                const isHidden = body.style.display === "none";
-                const nextCollapsed = !isHidden;
-                body.style.display = nextCollapsed ? "none" : (displayShow || "block");
-                btn.textContent = nextCollapsed ? "展开" : "折叠";
-                if (foldKey) {
-                  currentTcSectionFoldState[foldKey] = nextCollapsed;
-                  persistTcFoldStateToDb();
-                }
-              };
-            }
-          });
-          renderTcEditorGroupsAndEntries(false);
+                };
+              }
+            });
+            renderTcEditorGroupsAndEntries(false);
+          }
           modal.classList.add("visible");
         }
         window.openThoughtChainEditor = openThoughtChainEditor;
 
         async function saveThoughtChainPreset() {
-          flushAllTcRichEditors();
-          syncTcEntriesOrderByBubbles();
+          if (!currentTcIsTavernFormat) {
+            flushAllTcRichEditors();
+            syncTcEntriesOrderByBubbles();
+          }
           const nameInput = document.getElementById("tc-preset-name-input");
           const headerInput = document.getElementById("tc-preset-header-input");
           const generalInput = document.getElementById("tc-preset-general-input");
@@ -30092,9 +30539,14 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             return;
           }
 
-          const headerContent = headerInput ? headerInput.value : "";
-          const generalContent = generalInput ? generalInput.value : "";
-          const cocContent = cocInput ? cocInput.value : "";
+          let headerContent = headerInput ? headerInput.value : "";
+          let generalContent = generalInput ? generalInput.value : "";
+          let cocContent = cocInput ? cocInput.value : "";
+          if (currentTcIsTavernFormat) {
+            headerContent = "";
+            generalContent = rebuildTavernThoughtChainGeneralContent(currentTcTavernPrompts);
+            cocContent = "";
+          }
           const headerCollapsed = Boolean(currentTcSectionFoldState.headerCollapsed);
           const generalCollapsed = Boolean(currentTcSectionFoldState.generalCollapsed);
           const groupsCollapsed = Boolean(currentTcSectionFoldState.groupsCollapsed);
@@ -30113,8 +30565,13 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             collapsed: Boolean(e.collapsed),
             content: String(e.content || ""),
           }));
+          const tavernPrompts = currentTcIsTavernFormat
+            ? currentTcTavernPrompts.map((p) => ({ ...p }))
+            : [];
+          const tavernRegexScripts = currentTcIsTavernFormat
+            ? currentTcTavernRegexScripts.map((r) => ({ ...r }))
+            : [];
 
-          // 立即关闭弹窗并刷新预设列表，确保点击保存零延迟反馈，不阻塞界面关闭
           const editorModalEl = document.getElementById("thought-chain-editor-modal");
           if (editorModalEl) {
             editorModalEl.classList.remove("visible");
@@ -30132,6 +30589,10 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               preset.groupsCollapsed = groupsCollapsed;
               preset.groups = groups;
               preset.entries = entries;
+              preset.isTavernFormat = Boolean(currentTcIsTavernFormat);
+              preset.tavernPrompts = tavernPrompts;
+              preset.tavernRegexScripts = tavernRegexScripts;
+              preset.tavernRawPreset = currentTcTavernRawPreset;
               preset.updatedAt = Date.now();
               await db.thoughtChainPresets.put(preset);
               if (typeof window.refreshMashuThoughtChainsCache === "function") {
@@ -30152,6 +30613,10 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               existing.groupsCollapsed = groupsCollapsed;
               existing.groups = groups;
               existing.entries = entries;
+              existing.isTavernFormat = Boolean(currentTcIsTavernFormat);
+              existing.tavernPrompts = tavernPrompts;
+              existing.tavernRegexScripts = tavernRegexScripts;
+              existing.tavernRawPreset = currentTcTavernRawPreset;
               existing.updatedAt = Date.now();
               await db.thoughtChainPresets.put(existing);
               if (typeof window.refreshMashuThoughtChainsCache === "function") {
@@ -30170,6 +30635,10 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                 groupsCollapsed,
                 groups,
                 entries,
+                isTavernFormat: Boolean(currentTcIsTavernFormat),
+                tavernPrompts,
+                tavernRegexScripts,
+                tavernRawPreset: currentTcTavernRawPreset,
                 createdAt: Date.now(),
                 updatedAt: Date.now(),
               });
@@ -30379,6 +30848,44 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
         }
 
         function formatThoughtChainAsText(preset) {
+          if (preset && preset.isTavernFormat) {
+            const baseRaw = (preset.tavernRawPreset && typeof preset.tavernRawPreset === "object")
+              ? JSON.parse(JSON.stringify(preset.tavernRawPreset))
+              : {};
+            baseRaw.name = (preset.name || "酒馆思维链").trim();
+            baseRaw._ephone_tavern_thought_chain = true;
+            const tPrompts = Array.isArray(preset.tavernPrompts) ? preset.tavernPrompts : [];
+            baseRaw.prompts = tPrompts.map((p, idx) => ({
+              identifier: p.identifier || ("prompt_" + idx),
+              name: p.name || p.identifier || ("条目_" + (idx + 1)),
+              role: p.role || "system",
+              content: typeof p.content === "string" ? p.content : "",
+              system_prompt: Boolean(p.system_prompt),
+              marker: Boolean(p.marker),
+              injection_position: Number(p.injection_position || 0),
+              injection_depth: Number(p.injection_depth ?? 4),
+              injection_order: Number(p.injection_order ?? 100),
+              forbid_overrides: Boolean(p.forbid_overrides),
+              enabled: p.enabled !== false,
+            }));
+            baseRaw.prompt_order = [
+              {
+                character_id: 100001,
+                order: baseRaw.prompts.map((p) => ({
+                  identifier: p.identifier,
+                  enabled: p.enabled !== false,
+                })),
+              },
+            ];
+            if (!baseRaw.extensions || typeof baseRaw.extensions !== "object") {
+              baseRaw.extensions = {};
+            }
+            baseRaw.extensions.regex_scripts = Array.isArray(preset.tavernRegexScripts)
+              ? preset.tavernRegexScripts
+              : [];
+            return JSON.stringify(baseRaw, null, 2);
+          }
+
           const name = (preset && preset.name ? preset.name : "未命名思维链").trim();
           const header = preset && typeof preset.headerContent === "string" ? preset.headerContent : "";
           const general = preset && typeof preset.generalContent === "string" ? preset.generalContent : "";
@@ -30405,6 +30912,169 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           }
           return out;
         }
+
+        function parseTavernThoughtChainFromJson(rawText, fallbackName = "酒馆思维链") {
+          const text = String(rawText || "").trim();
+          let parsedJson = null;
+          try {
+            parsedJson = JSON.parse(text);
+          } catch (_) {
+            return null;
+          }
+          if (!parsedJson || typeof parsedJson !== "object") return null;
+
+          const defaultMarkers = [
+            { identifier: "main", name: "Main Prompt", system_prompt: true, role: "system", content: "Write {{char}}'s next reply in a fictional chat between {{char}} and {{user}}." },
+            { identifier: "worldInfoBefore", name: "World Info (before)", system_prompt: true, marker: true, role: "system", content: "" },
+            { identifier: "personaDescription", name: "Persona Description", system_prompt: true, marker: true, role: "system", content: "" },
+            { identifier: "charDescription", name: "Char Description", system_prompt: true, marker: true, role: "system", content: "" },
+            { identifier: "charPersonality", name: "Char Personality", system_prompt: true, marker: true, role: "system", content: "" },
+            { identifier: "scenario", name: "Scenario", system_prompt: true, marker: true, role: "system", content: "" },
+            { identifier: "enhanceDefinitions", name: "Enhance Definitions", system_prompt: true, role: "system", marker: false, content: "" },
+            { identifier: "nsfw", name: "Auxiliary Prompt", system_prompt: true, role: "system", content: "" },
+            { identifier: "worldInfoAfter", name: "World Info (after)", system_prompt: true, marker: true, role: "system", content: "" },
+            { identifier: "dialogueExamples", name: "Chat Examples", system_prompt: true, marker: true, role: "system", content: "" },
+            { identifier: "chatHistory", name: "Chat History", system_prompt: true, marker: true, role: "system", content: "" },
+            { identifier: "jailbreak", name: "Post-History Instructions", system_prompt: true, role: "system", content: "" },
+          ];
+
+          const promptById = new Map();
+          defaultMarkers.forEach((dm) => {
+            promptById.set(dm.identifier, { ...dm });
+          });
+
+          const rawPrompts = Array.isArray(parsedJson.prompts)
+            ? parsedJson.prompts
+            : (parsedJson.prompts && typeof parsedJson.prompts === "object" ? Object.values(parsedJson.prompts) : []);
+
+          rawPrompts.forEach((p, idx) => {
+            if (!p || typeof p !== "object") return;
+            const pid = String(p.identifier || p.id || p.name || ("prompt_" + idx)).trim();
+            if (!pid) return;
+            const prev = promptById.get(pid) || {};
+            promptById.set(pid, {
+              ...prev,
+              ...p,
+              identifier: pid,
+            });
+          });
+
+          let orderedRefs = [];
+          if (Array.isArray(parsedJson.prompt_order) && parsedJson.prompt_order.length > 0) {
+            let chosenOrderObj =
+              parsedJson.prompt_order.find((o) => o && Number(o.character_id) === 100001 && Array.isArray(o.order)) ||
+              parsedJson.prompt_order.find((o) => o && Number(o.character_id) === 100000 && Array.isArray(o.order)) ||
+              null;
+            if (!chosenOrderObj) {
+              chosenOrderObj = parsedJson.prompt_order.reduce((best, cur) => {
+                if (!cur || !Array.isArray(cur.order)) return best;
+                if (!best || cur.order.length > best.order.length) return cur;
+                return best;
+              }, null);
+            }
+            if (chosenOrderObj && Array.isArray(chosenOrderObj.order)) {
+              orderedRefs = chosenOrderObj.order;
+            } else if (parsedJson.prompt_order.every((item) => item && item.identifier)) {
+              orderedRefs = parsedJson.prompt_order;
+            }
+          }
+
+          const seenIds = new Set();
+          const tavernPrompts = [];
+          const pushNormalizedItem = (p, isEnabled) => {
+            const id = String(p.identifier || "").trim();
+            if (!id || seenIds.has(id)) return;
+            seenIds.add(id);
+            const markerMeta = TAVERN_MARKER_META[id];
+            const isMarker = Boolean(p.marker || markerMeta);
+            let rawContent = typeof p.content === "string" ? p.content.replace(/\r\n/g, "\n") : "";
+            if (!rawContent.trim() && markerMeta && markerMeta.defaultText) {
+              rawContent = markerMeta.defaultText;
+            }
+            tavernPrompts.push({
+              identifier: id,
+              name: String(p.name || (markerMeta ? markerMeta.label : id)).trim(),
+              role: p.role === "user" || p.role === "assistant" ? p.role : "system",
+              content: rawContent,
+              system_prompt: Boolean(p.system_prompt),
+              marker: isMarker,
+              injection_position: Number(p.injection_position) === 1 ? 1 : 0,
+              injection_depth: Number(p.injection_depth ?? 4),
+              injection_order: Number(p.injection_order ?? 100),
+              forbid_overrides: Boolean(p.forbid_overrides),
+              enabled: Boolean(isEnabled),
+              collapsed: isMarker && (!rawContent || rawContent === (markerMeta && markerMeta.defaultText)),
+            });
+          };
+
+          if (orderedRefs.length > 0) {
+            orderedRefs.forEach((ref) => {
+              if (!ref || typeof ref !== "object") return;
+              const id = String(ref.identifier || "").trim();
+              if (!id) return;
+              const p = promptById.get(id);
+              if (!p) return;
+              const isEnabled = ref.enabled !== undefined ? Boolean(ref.enabled) : (p.enabled !== false);
+              pushNormalizedItem(p, isEnabled);
+            });
+          }
+
+          rawPrompts.forEach((p, idx) => {
+            if (!p || typeof p !== "object") return;
+            const id = String(p.identifier || p.id || p.name || ("prompt_" + idx)).trim();
+            const fullP = promptById.get(id) || p;
+            const isEnabled = orderedRefs.length > 0 ? false : (fullP.enabled !== false);
+            pushNormalizedItem(fullP, isEnabled);
+          });
+
+          if (tavernPrompts.length === 0) {
+            defaultMarkers.forEach((dm) => pushNormalizedItem(dm, true));
+          }
+
+          let rawRegexList = [];
+          if (parsedJson.extensions && Array.isArray(parsedJson.extensions.regex_scripts)) {
+            rawRegexList = parsedJson.extensions.regex_scripts;
+          } else if (parsedJson.extensions && Array.isArray(parsedJson.extensions.regexScripts)) {
+            rawRegexList = parsedJson.extensions.regexScripts;
+          } else if (Array.isArray(parsedJson.regex_scripts)) {
+            rawRegexList = parsedJson.regex_scripts;
+          } else if (Array.isArray(parsedJson.regexScripts)) {
+            rawRegexList = parsedJson.regexScripts;
+          }
+
+          const tavernRegexScripts = rawRegexList
+            .filter((r) => r && typeof r === "object" && (r.findRegex || r.regex))
+            .map((r, rIdx) => ({
+              id: r.id || ("st_rx_" + Date.now() + "_" + rIdx),
+              scriptName: String(r.scriptName || r.name || ("正则" + (rIdx + 1))).trim(),
+              findRegex: String(r.findRegex || r.regex || ""),
+              replaceString: String(r.replaceString ?? r.replacement ?? ""),
+              placement: Array.isArray(r.placement) ? r.placement : [1, 2],
+              disabled: Boolean(r.disabled),
+              promptOnly: Boolean(r.promptOnly),
+              markdownOnly: Boolean(r.markdownOnly),
+            }));
+
+          const presetName = String(parsedJson.name || fallbackName || "酒馆思维链").trim();
+          const generalContent = rebuildTavernThoughtChainGeneralContent(tavernPrompts);
+
+          return {
+            name: presetName,
+            headerContent: "",
+            generalContent,
+            cocContent: "",
+            headerCollapsed: false,
+            generalCollapsed: false,
+            groupsCollapsed: false,
+            groups: [],
+            entries: [],
+            isTavernFormat: true,
+            tavernPrompts,
+            tavernRegexScripts,
+            tavernRawPreset: parsedJson,
+          };
+        }
+        window.parseTavernThoughtChainFromJson = parseTavernThoughtChainFromJson;
 
         function parseThoughtChainFromText(rawText, fallbackName = "导入思维链") {
           const text = String(rawText || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
@@ -30470,7 +31140,6 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               headerContent,
               generalContent,
               cocContent,
-              headerCollapsed,
               headerCollapsed: Boolean(headerCollapsed),
               generalCollapsed: Boolean(generalCollapsed),
               groupsCollapsed: Boolean(groupsCollapsed),
@@ -30484,6 +31153,10 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             try {
               const parsedJson = JSON.parse(trimmedJsonCandidate);
               if (parsedJson && typeof parsedJson === "object") {
+                if (parsedJson._ephone_tavern_thought_chain) {
+                  const stParsed = parseTavernThoughtChainFromJson(trimmedJsonCandidate, fallbackName);
+                  if (stParsed) return stParsed;
+                }
                 if (Array.isArray(parsedJson.prompts)) {
                   const skipMarkers = new Set([
                     "personaDescription",
@@ -30687,19 +31360,34 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           if (!preset) return;
           const txtContent = formatThoughtChainAsText(preset);
           const safeName = (preset.name || "思维链预设").replace(/[/\\?%*:|"<>]/g, "_");
-          downloadTextFile(`${safeName}.txt`, txtContent);
+          const ext = preset.isTavernFormat ? "json" : "txt";
+          downloadTextFile(`${safeName}.${ext}`, txtContent);
         }
         window.exportThoughtChainPreset = exportThoughtChainPreset;
 
         function exportCurrentThoughtChainEditor() {
-          flushAllTcRichEditors();
-          syncTcEntriesOrderByBubbles();
+          if (!currentTcIsTavernFormat) {
+            flushAllTcRichEditors();
+            syncTcEntriesOrderByBubbles();
+          }
           const nameInput = document.getElementById("tc-preset-name-input");
           const headerInput = document.getElementById("tc-preset-header-input");
           const generalInput = document.getElementById("tc-preset-general-input");
           const cocInput = document.getElementById("tc-preset-coc-input");
 
           const name = (nameInput?.value || "").trim() || "未命名思维链";
+          if (currentTcIsTavernFormat) {
+            const jsonContent = formatThoughtChainAsText({
+              name,
+              isTavernFormat: true,
+              tavernPrompts: currentTcTavernPrompts,
+              tavernRegexScripts: currentTcTavernRegexScripts,
+              tavernRawPreset: currentTcTavernRawPreset,
+            });
+            const safeName = name.replace(/[/\\?%*:|"<>]/g, "_");
+            downloadTextFile(`${safeName}.json`, jsonContent);
+            return;
+          }
           const headerContent = headerInput?.value || "";
           const generalContent = generalInput?.value || "";
           const cocContent = cocInput?.value || "";
@@ -30735,6 +31423,82 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
         }
         window.exportCurrentThoughtChainEditor = exportCurrentThoughtChainEditor;
 
+        async function handleTavernThoughtChainFileImport(event) {
+          const files = event.target.files;
+          if (!files || files.length === 0) return;
+
+          let importedCount = 0;
+          let lastAddedId = null;
+          for (let i = 0; i < files.length; i++) {
+            const file = files[i];
+            const fallbackName = file.name.replace(/\.[^/.]+$/, "").trim() || "酒馆思维链";
+            try {
+              const text = await file.text();
+              let parsed = parseTavernThoughtChainFromJson(text, fallbackName);
+              if (!parsed) {
+                const rawParsed = parseThoughtChainFromText(text, fallbackName);
+                if (rawParsed) {
+                  parsed = {
+                    ...rawParsed,
+                    isTavernFormat: true,
+                    tavernPrompts: [
+                      { identifier: "worldInfoBefore", name: "前世界书", role: "system", marker: true, content: "\x7b\x7b世界书\x7d\x7d", enabled: true, injection_position: 0, injection_depth: 4, injection_order: 100, collapsed: true },
+                      { identifier: "personaDescription", name: "我的人设", role: "system", marker: true, content: "\x7b\x7b我的人设\x7d\x7d", enabled: true, injection_position: 0, injection_depth: 4, injection_order: 100, collapsed: true },
+                      { identifier: "charDescription", name: "角色与群设", role: "system", marker: true, content: "\x7b\x7b对方人设\x7d\x7d", enabled: true, injection_position: 0, injection_depth: 4, injection_order: 100, collapsed: true },
+                      { identifier: "main", name: "主思维链", role: "system", marker: false, content: rawParsed.generalContent || text, enabled: true, injection_position: 0, injection_depth: 4, injection_order: 100, collapsed: false },
+                      { identifier: "chatHistory", name: "聊天历史", role: "system", marker: true, content: "\x7b\x7b上下文\x7d\x7d", enabled: true, injection_position: 0, injection_depth: 4, injection_order: 100, collapsed: true },
+                    ],
+                    tavernRegexScripts: [],
+                  };
+                  parsed.generalContent = rebuildTavernThoughtChainGeneralContent(parsed.tavernPrompts);
+                }
+              }
+              if (parsed) {
+                const now = Date.now();
+                const newId = await db.thoughtChainPresets.add({
+                  name: parsed.name,
+                  headerContent: "",
+                  generalContent: parsed.generalContent || "",
+                  cocContent: "",
+                  headerCollapsed: false,
+                  generalCollapsed: false,
+                  groupsCollapsed: false,
+                  groups: [],
+                  entries: [],
+                  isTavernFormat: true,
+                  tavernPrompts: Array.isArray(parsed.tavernPrompts) ? parsed.tavernPrompts : [],
+                  tavernRegexScripts: Array.isArray(parsed.tavernRegexScripts) ? parsed.tavernRegexScripts : [],
+                  tavernRawPreset: parsed.tavernRawPreset || null,
+                  createdAt: now,
+                  updatedAt: now,
+                });
+                lastAddedId = newId;
+                const addedPreset = await db.thoughtChainPresets.get(newId);
+                if (addedPreset) {
+                  syncPresetToAllGroupSharedThoughtChains(addedPreset).catch(() => {});
+                }
+                importedCount++;
+              }
+            } catch (e) {
+              console.error("导入酒馆思维链失败:", e);
+            }
+          }
+
+          event.target.value = "";
+          if (importedCount > 0) {
+            if (typeof window.refreshMashuThoughtChainsCache === "function") {
+              window.refreshMashuThoughtChainsCache();
+            }
+            await renderThoughtChainPresets();
+            if (importedCount === 1 && lastAddedId !== null) {
+              await openThoughtChainEditor(lastAddedId);
+            } else if (typeof showCustomAlert === "function") {
+              await showCustomAlert("导入成功", `成功导入 ${importedCount} 个酒馆格式思维链`);
+            }
+          }
+        }
+        window.handleTavernThoughtChainFileImport = handleTavernThoughtChainFileImport;
+
         async function handleThoughtChainFileImport(event) {
           const files = event.target.files;
           if (!files || files.length === 0) return;
@@ -30758,6 +31522,10 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                   groupsCollapsed: Boolean(parsed.groupsCollapsed),
                   groups: Array.isArray(parsed.groups) ? parsed.groups : [],
                   entries: Array.isArray(parsed.entries) ? parsed.entries : [],
+                  isTavernFormat: Boolean(parsed.isTavernFormat),
+                  tavernPrompts: Array.isArray(parsed.tavernPrompts) ? parsed.tavernPrompts : [],
+                  tavernRegexScripts: Array.isArray(parsed.tavernRegexScripts) ? parsed.tavernRegexScripts : [],
+                  tavernRawPreset: parsed.tavernRawPreset || null,
                   createdAt: now,
                   updatedAt: now,
                 });
@@ -30794,6 +31562,21 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           const fallbackName = file.name.replace(/\.[^/.]+$/, "").trim() || "导入思维链";
           try {
             const text = await file.text();
+            if (currentTcIsTavernFormat) {
+              const stParsed = parseTavernThoughtChainFromJson(text, fallbackName);
+              if (stParsed) {
+                const nameInput = document.getElementById("tc-preset-name-input");
+                if (stParsed.name && (!nameInput.value || nameInput.value.trim() === "")) {
+                  nameInput.value = stParsed.name;
+                }
+                currentTcTavernPrompts = Array.isArray(stParsed.tavernPrompts) ? stParsed.tavernPrompts : [];
+                currentTcTavernRegexScripts = Array.isArray(stParsed.tavernRegexScripts) ? stParsed.tavernRegexScripts : [];
+                currentTcTavernRawPreset = stParsed.tavernRawPreset || null;
+                renderTcTavernOrderAndRegexLists();
+                event.target.value = "";
+                return;
+              }
+            }
             const parsed = parseThoughtChainFromText(text, fallbackName);
             if (parsed) {
               const nameInput = document.getElementById("tc-preset-name-input");
@@ -31359,6 +32142,16 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             tcSetDefBtn.onclick = () => setThoughtChainDefault();
           }
 
+          const tcImportTavernBtn = document.getElementById("tc-import-tavern-btn");
+          const tcTavernFileInput = document.getElementById("tc-tavern-file-import-input");
+          if (tcImportTavernBtn && tcTavernFileInput) {
+            tcImportTavernBtn.onclick = () => {
+              tcTavernFileInput.value = "";
+              tcTavernFileInput.click();
+            };
+            tcTavernFileInput.onchange = handleTavernThoughtChainFileImport;
+          }
+
           const tcImportBtn = document.getElementById("tc-import-btn");
           const tcFileInput = document.getElementById("tc-file-import-input");
           if (tcImportBtn && tcFileInput) {
@@ -31368,6 +32161,104 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               tcFileInput.click();
             };
             tcFileInput.onchange = handleThoughtChainFileImport;
+          }
+
+          document.querySelectorAll(".tc-tavern-ref-btn").forEach((refBtn) => {
+            refBtn.onclick = () => {
+              const slotId = refBtn.getAttribute("data-ref-slot");
+              if (!slotId) return;
+              const existingIdx = currentTcTavernPrompts.findIndex((p) => p && p.identifier === slotId);
+              if (existingIdx !== -1) {
+                currentTcTavernPrompts[existingIdx].enabled = true;
+                currentTcTavernPrompts[existingIdx].collapsed = false;
+                if (!currentTcTavernPrompts[existingIdx].content && TAVERN_MARKER_META[slotId]?.defaultText) {
+                  currentTcTavernPrompts[existingIdx].content = TAVERN_MARKER_META[slotId].defaultText;
+                }
+              } else {
+                const meta = TAVERN_MARKER_META[slotId] || { label: slotId, defaultText: "" };
+                currentTcTavernPrompts.push({
+                  identifier: slotId,
+                  name: meta.label,
+                  role: "system",
+                  marker: true,
+                  content: meta.defaultText || "",
+                  enabled: true,
+                  injection_position: 0,
+                  injection_depth: 4,
+                  injection_order: 100,
+                  collapsed: false,
+                });
+              }
+              renderTcTavernOrderAndRegexLists();
+            };
+          });
+
+          const tavernAddPromptBtn = document.getElementById("tc-tavern-add-prompt-btn");
+          if (tavernAddPromptBtn) {
+            tavernAddPromptBtn.onclick = () => {
+              const orderListEl = document.getElementById("tc-tavern-order-list");
+              const toggleOrderBtn = document.getElementById("tc-tavern-toggle-order-btn");
+              if (orderListEl && orderListEl.style.display === "none") {
+                orderListEl.style.display = "flex";
+                if (toggleOrderBtn) toggleOrderBtn.textContent = "折叠";
+              }
+              currentTcTavernPrompts.push({
+                identifier: "custom_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
+                name: "新条目",
+                role: "system",
+                marker: false,
+                content: "",
+                enabled: true,
+                injection_position: 0,
+                injection_depth: 4,
+                injection_order: 100,
+                collapsed: false,
+              });
+              renderTcTavernOrderAndRegexLists();
+            };
+          }
+
+          const tavernToggleOrderBtn = document.getElementById("tc-tavern-toggle-order-btn");
+          if (tavernToggleOrderBtn) {
+            tavernToggleOrderBtn.onclick = () => {
+              const orderListEl = document.getElementById("tc-tavern-order-list");
+              if (!orderListEl) return;
+              const isHidden = orderListEl.style.display === "none";
+              orderListEl.style.display = isHidden ? "flex" : "none";
+              tavernToggleOrderBtn.textContent = isHidden ? "折叠" : "展开";
+            };
+          }
+
+          const tavernAddRegexBtn = document.getElementById("tc-tavern-add-regex-btn");
+          if (tavernAddRegexBtn) {
+            tavernAddRegexBtn.onclick = () => {
+              const regexListEl = document.getElementById("tc-tavern-regex-list");
+              const toggleRegexBtn = document.getElementById("tc-tavern-toggle-regex-btn");
+              if (regexListEl && regexListEl.style.display === "none") {
+                regexListEl.style.display = "flex";
+                if (toggleRegexBtn) toggleRegexBtn.textContent = "折叠";
+              }
+              currentTcTavernRegexScripts.push({
+                id: "st_rx_" + Date.now(),
+                scriptName: "新正则",
+                findRegex: "",
+                replaceString: "",
+                placement: [1, 2],
+                disabled: false,
+              });
+              renderTcTavernOrderAndRegexLists();
+            };
+          }
+
+          const tavernToggleRegexBtn = document.getElementById("tc-tavern-toggle-regex-btn");
+          if (tavernToggleRegexBtn) {
+            tavernToggleRegexBtn.onclick = () => {
+              const regexListEl = document.getElementById("tc-tavern-regex-list");
+              if (!regexListEl) return;
+              const isHidden = regexListEl.style.display === "none";
+              regexListEl.style.display = isHidden ? "flex" : "none";
+              tavernToggleRegexBtn.textContent = isHidden ? "折叠" : "展开";
+            };
           }
 
           const addGroupBtn = document.getElementById("tc-add-group-btn");
@@ -31804,6 +32695,33 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           });
         }
 
+        function applyTavernThoughtChainRegex(text, regexScripts, placementType = 1) {
+          if (!text || typeof text !== "string" || !Array.isArray(regexScripts) || regexScripts.length === 0) {
+            return text;
+          }
+          let out = text;
+          regexScripts.forEach((rx) => {
+            if (!rx || rx.disabled || !rx.findRegex) return;
+            if (Array.isArray(rx.placement) && rx.placement.length > 0 && !rx.placement.includes(placementType) && !rx.placement.includes(0)) {
+              return;
+            }
+            try {
+              let pattern = String(rx.findRegex);
+              let flags = "g";
+              const slashMatch = pattern.match(/^\/([\s\S]+)\/([gimsuy]*)$/);
+              if (slashMatch) {
+                pattern = slashMatch[1];
+                flags = slashMatch[2] || "g";
+                if (!flags.includes("g")) flags += "g";
+              }
+              const re = new RegExp(pattern, flags);
+              out = out.replace(re, String(rx.replaceString ?? ""));
+            } catch (_) {}
+          });
+          return out;
+        }
+        window.applyTavernThoughtChainRegex = applyTavernThoughtChainRegex;
+
         function evaluateTavernMacrosInThoughtChain(rawText, chat) {
           if (!rawText || typeof rawText !== "string") return "";
           if (!chat || typeof chat !== "object") chat = {};
@@ -31812,6 +32730,22 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             chat.settings.tavernThoughtVars = {};
           }
           const vars = chat.settings.tavernThoughtVars;
+          const userName = String(
+            chat.settings.myNickname ||
+            chat.settings.myName ||
+            (state && state.qzoneSettings && state.qzoneSettings.nickname) ||
+            "玩家"
+          ).trim();
+          let charName = String(chat.name || "角色").trim();
+          if (chat.isGroup && Array.isArray(chat.members) && chat.members.length > 0) {
+            const memberNames = chat.members
+              .map((m) => String(m && (m.groupNickname || m.name || "")).trim())
+              .filter(Boolean);
+            if (memberNames.length > 0) {
+              charName = memberNames.join("、");
+            }
+          }
+
           let out = rawText;
 
           out = out.replace(/\{\{\/\/[\s\S]*?\}\}/g, "");
@@ -31823,8 +32757,33 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               const inner = String(innerRaw || "").trim();
               if (!inner) return fullMatch;
               const lower = inner.toLowerCase();
-              if (lower === "user" || lower === "char") {
-                return fullMatch;
+              if (lower === "user") {
+                changed = true;
+                return userName;
+              }
+              if (lower === "char") {
+                changed = true;
+                return charName;
+              }
+              if (lower === "persona" || lower === "personadescription") {
+                changed = true;
+                return "\x7b\x7b我的人设\x7d\x7d";
+              }
+              if (lower === "description" || lower === "chardescription" || lower === "personality" || lower === "charpersonality") {
+                changed = true;
+                return "\x7b\x7b对方人设\x7d\x7d";
+              }
+              if (lower === "world_info" || lower === "worldinfobefore" || lower === "worldinfoafter") {
+                changed = true;
+                return "\x7b\x7b世界书\x7d\x7d";
+              }
+              if (lower === "scenario") {
+                changed = true;
+                return "\x7b\x7b当前情境\x7d\x7d";
+              }
+              if (lower === "chathistory" || lower === "chat_history") {
+                changed = true;
+                return "\x7b\x7b上下文\x7d\x7d";
               }
 
               if (/^(?:setvar|setglobalvar)::/i.test(inner)) {
@@ -31923,6 +32882,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             });
             if (!changed) break;
           }
+          out = out.replace(/<user>/gi, userName).replace(/<char>/gi, charName);
           return out;
         }
         window.evaluateTavernMacrosInThoughtChain = evaluateTavernMacrosInThoughtChain;
@@ -31971,11 +32931,17 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               "  ]\n" +
               "}\n" +
               (preset.name ? "\n预设名称：" + preset.name + "\n" : "");
-            if (preset.generalContent) {
-              const resolvedGeneral = evaluateTavernMacrosInThoughtChain(
-                resolveThoughtChainEntries(preset.generalContent, preset),
+            const rawGeneralSource = preset.isTavernFormat && Array.isArray(preset.tavernPrompts) && preset.tavernPrompts.length > 0
+              ? rebuildTavernThoughtChainGeneralContent(preset.tavernPrompts)
+              : (preset.generalContent || "");
+            if (rawGeneralSource) {
+              let resolvedGeneral = evaluateTavernMacrosInThoughtChain(
+                resolveThoughtChainEntries(rawGeneralSource, preset),
                 chat
               );
+              if (preset.isTavernFormat && Array.isArray(preset.tavernRegexScripts) && preset.tavernRegexScripts.length > 0) {
+                resolvedGeneral = applyTavernThoughtChainRegex(resolvedGeneral, preset.tavernRegexScripts, 1);
+              }
               if (resolvedGeneral.trim()) {
                 block += "\n---------- 【思维链通用规则设定开始】 ----------\n" + resolvedGeneral + "\n---------- 【思维链通用规则设定结束】 ----------\n";
               }
@@ -69963,6 +70929,8 @@ ${recentHistoryText}
               }
             }
 
+            const activeTcPresetForTurn = isChatThoughtChainActive(chat) ? await getActiveThoughtChainPreset(chat) : null;
+            let activeMashuMapForTavernTc = null;
             let tcHeaderPromptBlock = await getThoughtChainHeaderBlock(chat);
             let thoughtChainPromptBlock = await getThoughtChainPromptBlock(chat);
             const usedMashuCanonicalKeys = getUsedMashuCanonicalKeys(tcHeaderPromptBlock + "\n" + thoughtChainPromptBlock);
@@ -70441,6 +71409,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 whisperRule: groupWhisperRuleBlock,
                 keeper: keeperPromptBlock,
               };
+              activeMashuMapForTavernTc = groupMashuMap;
               const consumedGroupMashuKeys = new Set();
               tcHeaderPromptBlock = replaceMashuPlaceholdersInText(tcHeaderPromptBlock, groupMashuMap, consumedGroupMashuKeys);
               thoughtChainPromptBlock = replaceMashuPlaceholdersInText(thoughtChainPromptBlock, groupMashuMap, consumedGroupMashuKeys);
@@ -71109,6 +72078,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 whisperRule: "",
                 keeper: keeperPromptBlock,
               };
+              activeMashuMapForTavernTc = singleMashuMap;
               const consumedSingleMashuKeys = new Set();
               tcHeaderPromptBlock = replaceMashuPlaceholdersInText(tcHeaderPromptBlock, singleMashuMap, consumedSingleMashuKeys);
               thoughtChainPromptBlock = replaceMashuPlaceholdersInText(thoughtChainPromptBlock, singleMashuMap, consumedSingleMashuKeys);
@@ -71604,6 +72574,41 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
             if (tcHeaderPromptBlock) {
               systemPrompt = tcHeaderPromptBlock + "\n\n" + systemPrompt;
+            }
+
+            if (activeTcPresetForTurn && activeTcPresetForTurn.isTavernFormat) {
+              const depthPrompts = (Array.isArray(activeTcPresetForTurn.tavernPrompts) ? activeTcPresetForTurn.tavernPrompts : [])
+                .filter((p) => p && p.enabled !== false && Number(p.injection_position) === 1 && !p.marker && String(p.content || "").trim())
+                .sort((a, b) => Number(a.injection_order ?? 100) - Number(b.injection_order ?? 100));
+              if (depthPrompts.length > 0) {
+                const byDepth = new Map();
+                depthPrompts.forEach((dp) => {
+                  const d = Math.max(0, Number(dp.injection_depth ?? 4));
+                  if (!byDepth.has(d)) byDepth.set(d, []);
+                  let resolvedText = evaluateTavernMacrosInThoughtChain(
+                    resolveThoughtChainEntries(String(dp.content || ""), activeTcPresetForTurn),
+                    chat
+                  );
+                  if (activeMashuMapForTavernTc) {
+                    resolvedText = replaceMashuPlaceholdersInText(resolvedText, activeMashuMapForTavernTc, new Set());
+                  }
+                  if (Array.isArray(activeTcPresetForTurn.tavernRegexScripts) && activeTcPresetForTurn.tavernRegexScripts.length > 0) {
+                    resolvedText = applyTavernThoughtChainRegex(resolvedText, activeTcPresetForTurn.tavernRegexScripts, 1);
+                  }
+                  if (resolvedText && resolvedText.trim()) {
+                    byDepth.get(d).push({
+                      role: dp.role === "user" || dp.role === "assistant" ? dp.role : "system",
+                      content: resolvedText.trim(),
+                    });
+                  }
+                });
+                const sortedDepths = Array.from(byDepth.keys()).sort((a, b) => b - a);
+                sortedDepths.forEach((depthVal) => {
+                  const itemsToInject = byDepth.get(depthVal);
+                  const insertIdx = Math.max(0, messagesPayload.length - depthVal);
+                  messagesPayload.splice(insertIdx, 0, ...itemsToInject);
+                });
+              }
             }
 
             let isGemini = proxyUrl === GEMINI_API_URL;
@@ -147184,18 +148189,24 @@ ${specificRules}`;
 
           async function fetchSingleFileFromGithubRepo(owner, repo, branch, filePath, token) {
             // 1. 优先通过 raw.githubusercontent.com 直接拉取纯文本流（避免 GitHub JSON Base64 解码在大文件下产生几倍内存峰值导致闪退）
+            const cleanFilePath = String(filePath || "").replace(/^\/+/, "");
+            const candidatePaths = cleanFilePath.startsWith("assets/")
+              ? [cleanFilePath, `public/${cleanFilePath}`]
+              : [cleanFilePath];
             const branchesToTry = branch ? [branch, "main", "master", "gh-pages"] : ["main", "master", "gh-pages"];
-            for (const br of Array.from(new Set(branchesToTry))) {
-              try {
-                const rawHeaders = {};
-                if (token) rawHeaders.Authorization = `token ${token}`;
-                const rawUrl = `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${encodeURIComponent(br)}/${filePath}?t=${Date.now()}`;
-                const rRes = await fetch(rawUrl, { method: "GET", headers: rawHeaders, cache: "no-store" });
-                if (rRes && rRes.ok) {
-                  const txt = await rRes.text();
-                  if (txt && txt.length > 0) return txt;
-                }
-              } catch (_) {}
+            for (const candidatePath of candidatePaths) {
+              for (const br of Array.from(new Set(branchesToTry))) {
+                try {
+                  const rawHeaders = {};
+                  if (token) rawHeaders.Authorization = `token ${token}`;
+                  const rawUrl = `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${encodeURIComponent(br)}/${candidatePath}?t=${Date.now()}`;
+                  const rRes = await fetch(rawUrl, { method: "GET", headers: rawHeaders, cache: "no-store" });
+                  if (rRes && rRes.ok) {
+                    const txt = await rRes.text();
+                    if (txt && txt.length > 0) return txt;
+                  }
+                } catch (_) {}
+              }
             }
 
             // 2. 尝试通过已验证的 GitHub Pages 拉取纯文本

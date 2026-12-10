@@ -1111,6 +1111,9 @@ code, pre {
     const personas = Array.isArray(st.personas) ? st.personas : [];
     if (personas.some(p => p && p.id && p.id !== 'persona_default_user' && (p.description || p.avatar))) return false;
     if (st.apiConfig && (st.apiConfig.apiKey || st.apiConfig.baseUrl)) return false;
+    const plugins = Array.isArray(st.plugins) ? st.plugins : [];
+    if (plugins.some(p => p && (!p.builtInType || p.enabled === false))) return false;
+    if (st.extensionSettings && typeof st.extensionSettings === 'object' && Object.keys(st.extensionSettings).length > 0) return false;
     return true;
   }
 
@@ -10617,8 +10620,20 @@ code, pre {
 
   function sanitizeTwintailHostWindowsCode(rawCode) {
     let out = String(rawCode || '').replace(
-      /function hostWindows\(\)\s*\{\s*const chain = \[\];\s*const pushIfNew = win => \{\s*if \(win && chain\.indexOf\(win\) === -1\) chain\.push\(win\);\s*\};/,
-      'function hostWindows() {\n        const chain = [];\n        const pushIfNew = win => {\n            try { if (win && win.document && chain.indexOf(win) === -1) chain.push(win); } catch (_) {}\n        };'
+      /function hostWindows\(\)\s*\{[\s\S]*?return chain\.length \? chain : \[window\];\s*\}/,
+      'function hostWindows() { return [window]; }'
+    );
+    out = out.replace(
+      /function rootWindow\(\)\s*\{[\s\S]*?return wins\[wins\.length - 1\] \|\| window;\s*\}/,
+      'function rootWindow() { return window; }'
+    );
+    out = out.replace(
+      /function hostDocument\(\)\s*\{[\s\S]*?return document;\s*\}/,
+      'function hostDocument() { return document; }'
+    );
+    out = out.replace(
+      /setTimeout\(\(\) => \{\s*try \{\s*init\(\);\s*\} catch \(error\) \{\s*console\.error\(`\[\$\{PLUGIN_NAME\}\] init failed`, error\);\s*\}\s*\}, 0\);/,
+      'try { init(); } catch (error) { console.error(`[${PLUGIN_NAME}] init failed`, error); }'
     );
     out = out.replace(
       "streamToolAntiRoute: { type: 'bool', def: false }",
@@ -10658,11 +10673,14 @@ code, pre {
   let _twintailRuntimeLoadPromise = null;
   async function ensureTwintailPluginRuntimeLoaded(plugin, execOpts = {}) {
     window.__twintailPluginDisposed = false;
-    const hasPanelInDom = Boolean(document.getElementById('twintail-console-panel'));
-    if (window.__twintailPlugin__ && hasPanelInDom && !execOpts.forceRerun) {
+    if (
+      window.__twintailPlugin__ &&
+      typeof window.__twintailPlugin__.openPanel === 'function' &&
+      !execOpts.forceRerun
+    ) {
       return window.__twintailPlugin__;
     }
-    if (window.__twintailPlugin__ && (execOpts.forceRerun || !hasPanelInDom)) {
+    if (window.__twintailPlugin__ && execOpts.forceRerun) {
       try { window.__twintailPlugin__.dispose?.('reload'); } catch (_) {}
     }
     if (_twintailRuntimeLoadPromise) {
@@ -10752,8 +10770,8 @@ code, pre {
         } catch (_) {}
         const safeCode = sanitizeTwintailHostWindowsCode(jsTxt);
         new Function(safeCode)();
-        for (let i = 0; i < 20; i++) {
-          if (window.__twintailPlugin__ && document.getElementById('twintail-console-panel')) break;
+        for (let i = 0; i < 25; i++) {
+          if (window.__twintailPlugin__ && typeof window.__twintailPlugin__.openPanel === 'function') break;
           await new Promise(r => setTimeout(r, 15));
         }
         return window.__twintailPlugin__ || null;
@@ -10766,6 +10784,36 @@ code, pre {
     })();
     return await _twintailRuntimeLoadPromise;
   }
+
+  async function openTwintailConfigPanelNow(plugin) {
+    let api = await ensureTwintailPluginRuntimeLoaded(plugin);
+    if (!api || typeof api.openPanel !== 'function') {
+      api = await ensureTwintailPluginRuntimeLoaded(plugin, { forceRerun: true });
+    }
+    const ttApi = api || window.__twintailPlugin__;
+    if (ttApi && typeof ttApi.openPanel === 'function') {
+      ttApi.openPanel();
+    } else if (ttApi && typeof ttApi.open === 'function') {
+      ttApi.open();
+    } else {
+      document.getElementById('twintail-plugin-wand-entry')?.click();
+    }
+    const modalRootEl = document.getElementById('twintail-plugin-modal-root');
+    if (modalRootEl) {
+      modalRootEl.style.zIndex = '2147483647';
+      modalRootEl.style.pointerEvents = 'none';
+    }
+    const panelEl = document.getElementById('twintail-console-panel');
+    if (panelEl) {
+      panelEl.style.zIndex = '2147483647';
+      panelEl.style.pointerEvents = 'auto';
+      panelEl.classList.add('visible');
+      panelEl.setAttribute('aria-hidden', 'false');
+      return true;
+    }
+    return false;
+  }
+  window.openTwintailConfigPanelNow = openTwintailConfigPanelNow;
 
   function disposeTwintailPluginRuntime() {
     window.__twintailPluginDisposed = true;
@@ -19944,7 +19992,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     if (jCfg.dev_mode === undefined) jCfg.dev_mode = false;
     if (jCfg.dev_url === undefined) jCfg.dev_url = 'http://localhost:8080';
 
-    const activeTab = uiRuntime.jsrActiveTab || '渲染';
+    const activeTab = uiRuntime.jsrActiveTab || ((cardScripts.length > 0 || globalHelperPlugins.length > 0) ? '脚本' : '渲染');
     const tabs = ['渲染', '脚本', '工具', '优化', '开发'];
 
     const editingTargetId = uiRuntime.editingJsrScriptId || '';
@@ -24592,15 +24640,7 @@ function buildFallbackCodeFromItem(drinkObj) {
           }
         }
         if (isTwintailPlugin(p)) {
-          ensureTwintailPluginRuntimeLoaded(p).then(api => {
-            if (api && typeof api.openPanel === 'function') {
-              api.openPanel();
-            } else if (api && typeof api.open === 'function') {
-              api.open();
-            } else {
-              document.getElementById('twintail-plugin-wand-entry')?.click();
-            }
-          });
+          openTwintailConfigPanelNow(p);
           return;
         }
         if (isThemeMgrPlugin(p)) {
@@ -26811,17 +26851,17 @@ function buildFallbackCodeFromItem(drinkObj) {
         const pid = actionEl.getAttribute('data-plugin-id');
         const p = (tavernState.plugins || []).find(x => x.id === pid);
         if (p) {
-          p.enabled = actionEl.checked;
+          p.enabled = Boolean(actionEl.checked);
+          saveTavernStore();
           if (p.enabled && !p.builtInType) {
-            executeUserPluginScript(p, { forceRerun: true });
+            setTimeout(() => {
+              try { executeUserPluginScript(p); } catch (_) {}
+            }, 16);
           } else if (!p.enabled && isPinyinImePlugin(p)) {
             cleanupPinyinImeDom();
           } else if (!p.enabled && isTwintailPlugin(p)) {
             disposeTwintailPluginRuntime();
           }
-          await saveTavernStore();
-          refreshOpenDrawerOnly();
-          if (uiRuntime.activePluginModalId) refreshActivePluginModalOnly();
         }
         return;
       }
@@ -29079,25 +29119,10 @@ function buildFallbackCodeFromItem(drinkObj) {
             const prevLabel = openBtn.textContent;
             openBtn.textContent = '加载';
             try {
-              const api = await ensureEPhoneStandalonePluginMounted(p);
               if (isTwintailPlugin(p)) {
-                const ttApi = api || window.__twintailPlugin__;
-                if (ttApi && typeof ttApi.openPanel === 'function') {
-                  ttApi.openPanel();
-                } else if (ttApi && typeof ttApi.open === 'function') {
-                  ttApi.open();
-                }
-                const modalRootEl = document.getElementById('twintail-plugin-modal-root');
-                if (modalRootEl) {
-                  modalRootEl.style.zIndex = '2147483647';
-                }
-                const panelEl = document.getElementById('twintail-console-panel');
-                if (panelEl) {
-                  panelEl.style.zIndex = '2147483647';
-                  panelEl.classList.add('visible');
-                  panelEl.setAttribute('aria-hidden', 'false');
-                  return;
-                }
+                await openTwintailConfigPanelNow(p);
+              } else {
+                await ensureEPhoneStandalonePluginMounted(p);
               }
             } finally {
               openBtn.textContent = prevLabel || '面板';
