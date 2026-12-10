@@ -4260,8 +4260,20 @@ app.use(express.static(__dirname, {
   }
 }));
 
-// Client-side fallback to index.html
+app.use(express.static(path.join(__dirname, 'public'), {
+  setHeaders: (res, filePath) => {
+    if (/\.(html|js|css)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'no-cache');
+    }
+  }
+}));
+
+// Client-side fallback to index.html (never return index.html for missing static assets)
 app.get('*', (req, res) => {
+  const reqPath = String(req.path || '');
+  if (reqPath.startsWith('/assets/') || reqPath.startsWith('/public/') || /\.(json|js|css|png|jpg|jpeg|gif|webp|svg|woff|woff2|ttf|mp3|wav)$/i.test(reqPath)) {
+    return res.status(404).end();
+  }
   res.setHeader('Cache-Control', 'no-cache');
   res.sendFile(path.join(__dirname, 'index.html'));
 });

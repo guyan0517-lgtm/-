@@ -10616,19 +10616,53 @@ code, pre {
   }
 
   function sanitizeTwintailHostWindowsCode(rawCode) {
-    return String(rawCode || '').replace(
+    let out = String(rawCode || '').replace(
       /function hostWindows\(\)\s*\{\s*const chain = \[\];\s*const pushIfNew = win => \{\s*if \(win && chain\.indexOf\(win\) === -1\) chain\.push\(win\);\s*\};/,
       'function hostWindows() {\n        const chain = [];\n        const pushIfNew = win => {\n            try { if (win && win.document && chain.indexOf(win) === -1) chain.push(win); } catch (_) {}\n        };'
     );
+    out = out.replace(
+      "streamToolAntiRoute: { type: 'bool', def: false }",
+      "streamToolAntiRoute: { type: 'bool', def: true }"
+    );
+    out = out.replace(
+      'const serialized = stringifyWithWireUnicodeEscape(body, wireEscapeAll);',
+      'if (!isSameOriginApiPath(targetUrl) && body && typeof body === "object") { delete body.type; delete body.chat_completion_source; delete body.custom_api_format; delete body.dryRun; }\n            const serialized = stringifyWithWireUnicodeEscape(body, wireEscapeAll);'
+    );
+    return out;
+  }
+
+  function extractValidTwintailScript(rawInput) {
+    const str = String(rawInput || '').trim();
+    if (!str || str.startsWith('<')) return '';
+    let candidate = str;
+    if (str.startsWith('{')) {
+      try {
+        const parsed = JSON.parse(str);
+        const item = Array.isArray(parsed.scripts) && parsed.scripts[0] ? parsed.scripts[0] : parsed;
+        candidate = String((item && (item.content || item.code || item.script)) || '');
+      } catch (_) {
+        return '';
+      }
+    }
+    if (
+      candidate &&
+      !candidate.trim().startsWith('<') &&
+      candidate.includes('__twintailPlugin__') &&
+      candidate.includes('twintail-console-panel')
+    ) {
+      return candidate;
+    }
+    return '';
   }
 
   let _twintailRuntimeLoadPromise = null;
   async function ensureTwintailPluginRuntimeLoaded(plugin, execOpts = {}) {
     window.__twintailPluginDisposed = false;
-    if (window.__twintailPlugin__ && !execOpts.forceRerun) {
+    const hasPanelInDom = Boolean(document.getElementById('twintail-console-panel'));
+    if (window.__twintailPlugin__ && hasPanelInDom && !execOpts.forceRerun) {
       return window.__twintailPlugin__;
     }
-    if (window.__twintailPlugin__ && execOpts.forceRerun) {
+    if (window.__twintailPlugin__ && (execOpts.forceRerun || !hasPanelInDom)) {
       try { window.__twintailPlugin__.dispose?.('reload'); } catch (_) {}
     }
     if (_twintailRuntimeLoadPromise) {
@@ -10636,30 +10670,90 @@ code, pre {
     }
     _twintailRuntimeLoadPromise = (async () => {
       try {
-        let jsTxt = (plugin && (plugin._ephemeralCode || plugin.code || plugin.content)) || '';
-        if (!jsTxt || !String(jsTxt).includes('__twintailPlugin__')) {
-          const res = await fetch('assets/aistudio/twintail_plugin_v5.4.3.json');
-          const rawTxt = res && res.ok
-            ? await res.text()
-            : await fetch('https://raw.githubusercontent.com/notfound-410/Twintail-Plugin/main/%E5%8F%8C%E9%A9%AC%E5%B0%BE%E6%8F%92%E4%BB%B6.json').then(r2 => (r2.ok ? r2.text() : ''));
-          if (rawTxt) {
-            if (rawTxt.trim().startsWith('{')) {
-              try {
-                const parsed = JSON.parse(rawTxt);
-                jsTxt = parsed.content || parsed.code || parsed.script || '';
-              } catch (_) {}
-            } else {
-              jsTxt = rawTxt;
-            }
+        let jsTxt = extractValidTwintailScript(
+          plugin && (plugin._ephemeralCode || plugin.code || plugin.content)
+        );
+        if (!jsTxt && window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.vaultReadText === 'function') {
+          try {
+            const diskTxt = window.EPhoneNativeBridge.vaultReadText('plugins/twintail_plugin_v5.4.3.js');
+            jsTxt = extractValidTwintailScript(diskTxt);
+          } catch (_) {}
+        }
+        if (!jsTxt) {
+          const localPaths = [
+            'assets/aistudio/twintail_plugin_v5.4.3.json',
+            'public/assets/aistudio/twintail_plugin_v5.4.3.json'
+          ];
+          for (const lp of localPaths) {
+            try {
+              const res = await fetch(lp, { cache: 'no-store' });
+              if (res && res.ok) {
+                const rawTxt = await res.text();
+                const extracted = extractValidTwintailScript(rawTxt);
+                if (extracted) {
+                  jsTxt = extracted;
+                  break;
+                }
+              }
+            } catch (_) {}
           }
         }
-        if (!jsTxt || !String(jsTxt).includes('__twintailPlugin__')) {
+        if (!jsTxt && typeof window.fetchSingleFileFromGithubRepo === 'function') {
+          try {
+            const creds = typeof window.getConfiguredGithubCreds === 'function' ? window.getConfiguredGithubCreds() : {};
+            const owner = (localStorage.getItem('ephone_update_gh_user') || creds.user || '').trim();
+            const repo = (localStorage.getItem('ephone_update_gh_repo') || creds.repo || '').trim();
+            const token = (creds.token || '').trim();
+            if (owner && repo) {
+              for (const ghPath of ['assets/aistudio/twintail_plugin_v5.4.3.json', 'public/assets/aistudio/twintail_plugin_v5.4.3.json']) {
+                const rawTxt = await window.fetchSingleFileFromGithubRepo(owner, repo, '', ghPath, token);
+                const extracted = extractValidTwintailScript(rawTxt);
+                if (extracted) {
+                  jsTxt = extracted;
+                  try {
+                    if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.saveHotUpdateFile === 'function') {
+                      window.EPhoneNativeBridge.saveHotUpdateFile('assets/aistudio/twintail_plugin_v5.4.3.json', rawTxt);
+                    }
+                  } catch (_) {}
+                  break;
+                }
+              }
+            }
+          } catch (_) {}
+        }
+        if (!jsTxt) {
+          const remoteMirrors = [
+            'https://testingcf.jsdelivr.net/gh/notfound-410/Twintail-Plugin@main/%E5%8F%8C%E9%A9%AC%E5%B0%BE%E6%8F%92%E4%BB%B6.json',
+            'https://fastly.jsdelivr.net/gh/notfound-410/Twintail-Plugin@main/%E5%8F%8C%E9%A9%AC%E5%B0%BE%E6%8F%92%E4%BB%B6.json',
+            'https://cdn.jsdelivr.net/gh/notfound-410/Twintail-Plugin@main/%E5%8F%8C%E9%A9%AC%E5%B0%BE%E6%8F%92%E4%BB%B6.json',
+            'https://raw.githubusercontent.com/notfound-410/Twintail-Plugin/main/%E5%8F%8C%E9%A9%AC%E5%B0%BE%E6%8F%92%E4%BB%B6.json'
+          ];
+          for (const mUrl of remoteMirrors) {
+            try {
+              const r2 = await fetch(mUrl, { cache: 'no-store' });
+              if (r2 && r2.ok) {
+                const rawTxt = await r2.text();
+                const extracted = extractValidTwintailScript(rawTxt);
+                if (extracted) {
+                  jsTxt = extracted;
+                  break;
+                }
+              }
+            } catch (_) {}
+          }
+        }
+        if (!jsTxt) {
           return null;
         }
+        try {
+          if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.vaultWriteText === 'function') {
+            window.EPhoneNativeBridge.vaultWriteText('plugins/twintail_plugin_v5.4.3.js', jsTxt);
+          }
+        } catch (_) {}
         const safeCode = sanitizeTwintailHostWindowsCode(jsTxt);
         new Function(safeCode)();
-        for (let i = 0; i < 15; i++) {
-          if (window.__twintailPlugin__) break;
+        for (let i = 0; i < 20; i++) {
+          if (window.__twintailPlugin__ && document.getElementById('twintail-console-panel')) break;
           await new Promise(r => setTimeout(r, 15));
         }
         return window.__twintailPlugin__ || null;
@@ -28982,23 +29076,31 @@ function buildFallbackCodeFromItem(drinkObj) {
               saveEPhoneStandalonePlugins();
               renderApiSettingsPluginList();
             }
-            const api = await ensureEPhoneStandalonePluginMounted(p);
-            if (isTwintailPlugin(p)) {
-              const ttApi = api || window.__twintailPlugin__;
-              if (ttApi && typeof ttApi.openPanel === 'function') {
-                ttApi.openPanel();
-                return;
+            const prevLabel = openBtn.textContent;
+            openBtn.textContent = '加载';
+            try {
+              const api = await ensureEPhoneStandalonePluginMounted(p);
+              if (isTwintailPlugin(p)) {
+                const ttApi = api || window.__twintailPlugin__;
+                if (ttApi && typeof ttApi.openPanel === 'function') {
+                  ttApi.openPanel();
+                } else if (ttApi && typeof ttApi.open === 'function') {
+                  ttApi.open();
+                }
+                const modalRootEl = document.getElementById('twintail-plugin-modal-root');
+                if (modalRootEl) {
+                  modalRootEl.style.zIndex = '2147483647';
+                }
+                const panelEl = document.getElementById('twintail-console-panel');
+                if (panelEl) {
+                  panelEl.style.zIndex = '2147483647';
+                  panelEl.classList.add('visible');
+                  panelEl.setAttribute('aria-hidden', 'false');
+                  return;
+                }
               }
-              if (ttApi && typeof ttApi.open === 'function') {
-                ttApi.open();
-                return;
-              }
-              const panelEl = document.getElementById('twintail-console-panel');
-              if (panelEl) {
-                panelEl.classList.add('visible');
-                panelEl.setAttribute('aria-hidden', 'false');
-                return;
-              }
+            } finally {
+              openBtn.textContent = prevLabel || '面板';
             }
             return;
           }

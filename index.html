@@ -2639,7 +2639,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v38.4</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v38.5</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -24301,12 +24301,18 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                     window.__ephoneRawTransportHook = async (hookUrl, hookInit = {}) => {
                       resetTimeout();
                       let hookBodyObj = hookInit.body;
+                      let isHookStream = isStreamReq;
                       if (typeof hookBodyObj === "string") {
-                        try {
-                          hookBodyObj = sanitizeForUpstream(JSON.parse(hookBodyObj));
-                        } catch (_) {}
+                        hookBodyObj = hookBodyObj
+                          .replace(/,\s*"(?:type|chat_completion_source|custom_api_format)"\s*:\s*"[^"]*"/g, "")
+                          .replace(/"(?:type|chat_completion_source|custom_api_format)"\s*:\s*"[^"]*"\s*,\s*/g, "")
+                          .replace(/,\s*"dryRun"\s*:\s*(?:true|false)/g, "")
+                          .replace(/"dryRun"\s*:\s*(?:true|false)\s*,\s*/g, "");
+                        if (/"stream"\s*:\s*true\b/.test(hookBodyObj)) isHookStream = true;
+                        else if (/"stream"\s*:\s*false\b/.test(hookBodyObj)) isHookStream = false;
                       } else if (hookBodyObj && typeof hookBodyObj === "object") {
                         hookBodyObj = sanitizeForUpstream(hookBodyObj);
+                        isHookStream = Boolean(hookBodyObj.stream);
                       }
                       const mergedHeaders = Object.assign({}, headers);
                       if (hookInit.headers) {
@@ -24317,7 +24323,6 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                         }
                       }
                       const targetU = typeof hookUrl === "string" && hookUrl ? hookUrl : finalUrl;
-                      const isHookStream = Boolean(hookBodyObj && typeof hookBodyObj === "object" ? hookBodyObj.stream : isStreamReq);
                       if (!isHookStream && !options._forceDirectFetch && (options._forceLocalProxy || isLocalBackendSwitchEnabled())) {
                         const localProxyRes = await executeLocalBackendProxyFetch(
                           targetU,
@@ -44224,13 +44229,23 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           const text = String(rawPrompt || "").trim();
           if (!text) return { cleanScenePrompt: "", flatCleanPrompt: "", charCaptions: [] };
 
+          const stripCharChannelPrefix = (rawStr) => {
+            let s = String(rawStr || "").replace(/^[`'"\s,，:：]+|[`'"\s,，:：]+$/g, "");
+            s = s.replace(
+              /^(?:第\s*[一二三四五六七八九十百千万零两0-9]+\s*(?:个人物|个人|个角色|名角色|位角色|人|角色|位)|(?:角色|人物)\s*[一二三四五六七八九十百千万零两0-9A-Za-z]+|char(?:acter)?\s*[a-z0-9])[^:：,，]*[:：\-—–]\s*/i,
+              ""
+            );
+            s = s.replace(/^[^,，:：<>＜＞]{1,24}[:：]\s*/, "");
+            return s.replace(/^[`'"\s,，:：]+|[`'"\s,，:：]+$/g, "");
+          };
+
           const buildBaiBaiChannels = (rawSceneStr, rawCharList) => {
-            const cleanScene = String(rawSceneStr || "")
+            let cleanScene = String(rawSceneStr || "")
               .replace(/^[`'"\s,，:：]+|[`'"\s,，:：]+$/g, "")
               .trim();
             const cleanedChars = (rawCharList || [])
               .map((cp) => {
-                return String(cp || "")
+                return stripCharChannelPrefix(cp)
                   .split(/[,，]+/)
                   .map((tok) => {
                     const s = tok.trim();
@@ -44242,7 +44257,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   .filter(Boolean)
                   .join(", ");
               })
-              .filter(Boolean);
+              .filter(Boolean)
+              .slice(0, 6);
 
             if (cleanedChars.length === 0) {
               return {
@@ -44250,6 +44266,26 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 flatCleanPrompt: cleanScene,
                 charCaptions: [],
               };
+            }
+
+            // 根据提取出的尖括号角色通道数量（上限6人）自动校准主提示词里的人数标签，防止主提示词残留双人数量导致第三人及以上被吞
+            let boyCount = 0;
+            let girlCount = 0;
+            for (const cStr of cleanedChars) {
+              const hasBoy = /\b(?:boy|1boy|male|mature_male)\b/i.test(cStr);
+              const hasGirl = /\b(?:girl|1girl|female|mature_female)\b/i.test(cStr);
+              if (hasBoy && !hasGirl) boyCount++;
+              else if (hasGirl && !hasBoy) girlCount++;
+            }
+            if (boyCount + girlCount === cleanedChars.length) {
+              const expectedCounts = [];
+              if (boyCount > 0) expectedCounts.push(boyCount === 1 ? "1boy" : `${boyCount}boys`);
+              if (girlCount > 0) expectedCounts.push(girlCount === 1 ? "1girl" : `${girlCount}girls`);
+              const sceneTokens = cleanScene
+                .split(/[,，]+/)
+                .map((t) => t.trim())
+                .filter((t) => t && !/^(?:\d+\s*boys?|\d+\s*girls?|solo|duo|trio|group)$/i.test(t));
+              cleanScene = [...expectedCounts, ...sceneTokens].filter(Boolean).join(", ");
             }
 
             const charCaptions = cleanedChars.map((cp) => ({
@@ -44267,19 +44303,13 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             };
           };
 
-          // 1. 仅在聊天生图中按成对尖括号 <...> 或 ＜...＞ 提取角色通道，绝对不触碰任何竖线 | 或双竖线 ||（保留给 NovelAI 原生语法）
+          // 1. 仅在聊天生图中按成对尖括号 <...> 或 ＜...＞ 提取角色通道（有几个尖括号提取几个人，NovelAI 上限最多6个人），绝对不触碰任何竖线 | 或双竖线 ||
           if (/[<＜][^<>＜＞]+[>＞]/.test(text)) {
             const charParts = [];
             const angleRegex = /[<＜]([^<>＜＞]+)[>＞]/g;
             let match;
             while ((match = angleRegex.exec(text)) !== null) {
-              const inner = String(match[1] || "")
-                .replace(/^[`'"\s,，:：]+|[`'"\s,，:：]+$/g, "")
-                .replace(
-                  /^(?:第\s*[一二三四五六七八九十百千万零两0-9]+\s*(?:个人物|个人|个角色|名角色|位角色|人|角色|位)|(?:角色|人物)\s*[一二三四五六七八九十百千万零两0-9A-Za-z]+|char(?:acter)?\s*[a-z0-9])\s*(?:[-—–]\s*[^:：,，]+)?\s*[:：\-—–]\s*/i,
-                  ""
-                )
-                .replace(/^[`'"\s,，:：]+|[`'"\s,，:：]+$/g, "");
+              const inner = stripCharChannelPrefix(match[1] || "");
               if (inner) {
                 charParts.push(inner);
               }
@@ -44295,7 +44325,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             }
           }
 
-          // 2. 兼容不带尖括号但写了 第一个人：... 第二个人：... 的情况
+          // 2. 兼容不带尖括号但写了 第一个人：... 第二个人：... 第三个人：... 的情况
           const inlinePersonRegex = /(?:^|[,，\s]+)(?:第\s*[一二三四五六七八九十0-9]+\s*(?:个人物|个人|个角色|名角色|位角色|人|角色))\s*[:：]\s*/gi;
           if (inlinePersonRegex.test(text)) {
             inlinePersonRegex.lastIndex = 0;
@@ -70304,7 +70334,7 @@ ${statusMember ? `- 输出系统状态栏: {"type": "system_status", "name": "${
 - 引用回复某人的消息: {"type": "quote_reply", "name": "角色名", "target_sender": "被引用者名字", "target_content": "被引用消息原文", "reply_content": "回复文本内容"}${isPeerGrpPrompt ? "。针对某个玩家做出的检定结果进行判定或回应时，AI必须使用引用回复引注该玩家的检定消息" : ""}
 ${isPeerGrpPrompt ? `- 无痕私密对话: 若某段话、私密线索或暗中传音只需让群里某一位特定玩家看到，可在消息对象中加上 "visibleTo": ["目标玩家群昵称"]，例如 {"type": "text", "name": "角色名", "content": "私密内容", "visibleTo": ["${myNickname}"]}\n` : ""}${isGroupMusicAllowed ? (typeof window.formatAiMusicInstruction === "function" ? window.formatAiMusicInstruction(chat?.settings?.aiMusicPreference) : "") : ""}- 发起进入战斗确认卡片: 当剧情推进到战斗爆发或遭遇强敌时，发送 {"type": "suggest_combat"}
 - 隐藏计数: 平时一般不用；仅当模组流程或特殊互动环节需要暗中累计某个条件次数或隐藏数值时，在你的文本消息末尾附带 [计数:名称+1]、[计数:名称-1] 或 [计数:名称=数值]，系统会自动无感记录并剥离该标记，不会显示在聊天气泡中；当模组结束或该计数事件完成结算不再需要时，附带 [计数:名称 清除] 即可停止追踪
-${groupModuleSwitchCmd}${chat.loadModuleImages && chat.activeModuleId ? `- 发送模组插图与CG: 模组正文中标记的【图1】、【图2】等插图节点，当带团推进到该节点所在位置时，直接在文本中原样输出该【图N】标记，系统会自动将其渲染为高清插图卡片。\n` : ""}${localStorage.getItem("novelai-enabled") === "true" ? `- NovelAI图片分享: {"type": "naiimag", "name": "你的角色名", "prompt": "纯英文Danbooru标签。写法规则：最前面写主提示词，只写总人数如 2girls 或 1boy, 1girl、景别构图词如 medium shot 或 full body、多人共同互动如 holding hands 或 facing each other、场景环境与光线氛围，禁止在主提示词里写某一个人的外貌、服装或个人动作；后面按顺序用成对尖括号 <第一个人：角色一词条> <第二个人：角色二词条> 分别包裹每个在场角色，尖括号里面在 第一个人： 或 第二个人： 后面依次写出该角色的性别 boy 或 girl、外貌发型发色瞳色体型、当前服装、表情、视线以及该角色自己的个人动作。示例: 1boy, 1girl, medium shot, indoors, tavern, warm lighting, facing each other <第一个人：boy, tall, black hair, red eyes, black coat, expressionless, looking at another, sitting, holding cup> <第二个人：girl, long blonde hair, blue eyes, white dress, smile, looking at another, standing, waving>"}${(() => { const cp = (chat.settings && chat.settings.keeperCharPrompts) || {}; const lines = Object.entries(cp).filter(([_, v]) => v && String(v).trim()).map(([k, v]) => `${k}: ${String(v).trim().replace(/^[<＜|｜]+|[>＞|｜]+$/g, "").trim()}`); return lines.length > 0 ? `\n  生图角色固定外貌标签(若画面出现对应人物必须将其外貌放进对应角色的 <第一个人：...> 或 <第二个人：...> 尖括号通道内): ${lines.join(" ； ")}` : ""; })()}\n` : ""}`);
+${groupModuleSwitchCmd}${chat.loadModuleImages && chat.activeModuleId ? `- 发送模组插图与CG: 模组正文中标记的【图1】、【图2】等插图节点，当带团推进到该节点所在位置时，直接在文本中原样输出该【图N】标记，系统会自动将其渲染为高清插图卡片。\n` : ""}${localStorage.getItem("novelai-enabled") === "true" ? `- NovelAI图片分享: {"type": "naiimag", "name": "你的角色名", "prompt": "纯英文Danbooru标签。写法规则：最前面写主提示词，如实写当前画面在场总人数与性别数量如 1boy, 1girl 或 1boy, 2girls 或 3girls、景别构图词如 medium shot 或 full body、多人共同互动如 holding hands 或 facing each other、场景环境与光线氛围，禁止在主提示词里写某一个人的外貌、服装或个人动作；后面画面中有几个人就按顺序写几个成对尖括号通道 <第一个人：角色一词条> <第二个人：角色二词条> <第三个人：角色三词条> 依次包裹每个在场角色，单张图最多支持六个人物即 <第一个人：...> 到 <第六个人：...>，每个尖括号里面依次写出该角色的性别 boy 或 girl、外貌发型发色瞳色体型、当前服装、表情、视线以及该角色自己的个人动作。三人示例: 1boy, 2girls, medium shot, indoors, tavern, warm lighting <第一个人：boy, tall, black hair, red eyes, black coat, expressionless, looking at another, sitting, holding cup> <第二个人：girl, long blonde hair, blue eyes, white dress, smile, looking at another, standing, waving> <第三个人：girl, short silver hair, green eyes, school uniform, blush, looking at viewer, sitting>"}${(() => { const cp = (chat.settings && chat.settings.keeperCharPrompts) || {}; const lines = Object.entries(cp).filter(([_, v]) => v && String(v).trim()).map(([k, v]) => `${k}: ${String(v).trim().replace(/^[<＜|｜]+|[>＞|｜]+$/g, "").trim()}`); return lines.length > 0 ? `\n  生图角色固定外貌标签(若画面出现对应人物必须将其外貌放进对应角色的 <第N个人：...> 尖括号通道内，有几个人在场就写几个尖括号通道，最多六个): ${lines.join(" ； ")}` : ""; })()}\n` : ""}`);
 
               const groupWhisperRuleBlock = isPeerGrpPrompt
                 ? window.formatPromptSection("无痕私密对话规范", `当当前信息为某个人的侦查结果、聆听结果、某个HO位的秘密、只有特定PC能看见的画面时，则必须使用私密内容（在消息对象中加上 "visibleTo": ["目标玩家群昵称"]）。且私密内容的范围仅仅包含可以被称作隐私的、短小的信息，即在模组中有标注的或者是检定的结果。而像其他不属于隐私的内容，比如场景描写、共通的场景描写、对话细节动作等，如果要进行描写的话，需要再分一个公共的气泡，否则另一个人将完全不知道这个场景发生了什么，就会缺少开头和结果，所以绝对不能误判。`)
@@ -71027,7 +71057,7 @@ ${chat.settings?.innerVoiceEnabled ? `- 类型: JSON对象 {}。
 - 发送语音: {"type": "voice_message", "content": "语音的文字内容..."}
 - 发送表情: {"type": "sticker", "sticker_name": "表情的名字"}，表情名必须在表情列表中，禁止杜撰
 - 隐藏计数: 平时一般不用；仅当模组流程或特殊互动环节需要暗中累计某个条件次数或隐藏数值时，在你的文本消息末尾附带 [计数:名称+1]、[计数:名称-1] 或 [计数:名称=数值]，系统会自动无感记录并剥离该标记，不会显示在聊天气泡中；当模组结束或该计数事件完成结算不再需要时，附带 [计数:名称 清除] 即可停止追踪
-${(((typeof state !== 'undefined' && state.apiConfig && state.apiConfig.globalAiMusicEnabled !== undefined) ? (state.apiConfig.globalAiMusicEnabled !== false) : (localStorage.getItem("global_ai_music_enabled") !== "false")) && (chat?.settings?.aiMusicEnabled !== false)) ? (typeof window.formatAiMusicInstruction === "function" ? window.formatAiMusicInstruction(chat?.settings?.aiMusicPreference) : "") : ""}${singleModuleSwitchCmd}${chat.loadModuleImages && chat.activeModuleId ? `- 发送模组插图与CG: 模组正文中标记的【图1】、【图2】等插图节点，当带团推进到该节点所在位置时，直接在文本中原样输出该【图N】标记，系统会自动将其渲染为高清插图卡片。\n` : ""}${localStorage.getItem("novelai-enabled") === "true" ? `- NovelAI真实图片分享: {"type": "naiimag", "prompt": "纯英文Danbooru标签。写法规则：最前面写主提示词，只写总人数如 2girls 或 1boy, 1girl、景别构图词如 medium shot 或 full body、多人共同互动如 holding hands 或 facing each other、场景环境与光线氛围，禁止在主提示词里写某一个人的外貌、服装或个人动作；后面按顺序用成对尖括号 <第一个人：角色一词条> <第二个人：角色二词条> 分别包裹每个在场角色，尖括号里面在 第一个人： 或 第二个人： 后面依次写出该角色的性别 boy 或 girl、外貌发型发色瞳色体型、当前服装、表情、视线以及该角色自己的个人动作。示例: 1boy, 1girl, medium shot, indoors, tavern, warm lighting, facing each other <第一个人：boy, tall, black hair, red eyes, black coat, expressionless, looking at another, sitting, holding cup> <第二个人：girl, long blonde hair, blue eyes, white dress, smile, looking at another, standing, waving>"}${(() => { const cp = (chat.settings && chat.settings.keeperCharPrompts) || {}; const lines = Object.entries(cp).filter(([_, v]) => v && String(v).trim()).map(([k, v]) => `${k === "me" ? (chat.settings.myName || "我") : (chat.name || k)}: ${String(v).trim().replace(/^[<＜|｜]+|[>＞|｜]+$/g, "").trim()}`); return lines.length > 0 ? `\n  生图角色固定外貌标签(若画面出现对应人物必须将其外貌放进对应角色的 <第一个人：...> 或 <第二个人：...> 尖括号通道内): ${lines.join(" ； ")}` : ""; })()}` : ""}`);
+${(((typeof state !== 'undefined' && state.apiConfig && state.apiConfig.globalAiMusicEnabled !== undefined) ? (state.apiConfig.globalAiMusicEnabled !== false) : (localStorage.getItem("global_ai_music_enabled") !== "false")) && (chat?.settings?.aiMusicEnabled !== false)) ? (typeof window.formatAiMusicInstruction === "function" ? window.formatAiMusicInstruction(chat?.settings?.aiMusicPreference) : "") : ""}${singleModuleSwitchCmd}${chat.loadModuleImages && chat.activeModuleId ? `- 发送模组插图与CG: 模组正文中标记的【图1】、【图2】等插图节点，当带团推进到该节点所在位置时，直接在文本中原样输出该【图N】标记，系统会自动将其渲染为高清插图卡片。\n` : ""}${localStorage.getItem("novelai-enabled") === "true" ? `- NovelAI真实图片分享: {"type": "naiimag", "prompt": "纯英文Danbooru标签。写法规则：最前面写主提示词，如实写当前画面在场总人数与性别数量如 1boy, 1girl 或 1boy, 2girls 或 3girls、景别构图词如 medium shot 或 full body、多人共同互动如 holding hands 或 facing each other、场景环境与光线氛围，禁止在主提示词里写某一个人的外貌、服装或个人动作；后面画面中有几个人就按顺序写几个成对尖括号通道 <第一个人：角色一词条> <第二个人：角色二词条> <第三个人：角色三词条> 依次包裹每个在场角色，单张图最多支持六个人物即 <第一个人：...> 到 <第六个人：...>，每个尖括号里面依次写出该角色的性别 boy 或 girl、外貌发型发色瞳色体型、当前服装、表情、视线以及该角色自己的个人动作。示例: 1boy, 1girl, medium shot, indoors, tavern, warm lighting, facing each other <第一个人：boy, tall, black hair, red eyes, black coat, expressionless, looking at another, sitting, holding cup> <第二个人：girl, long blonde hair, blue eyes, white dress, smile, looking at another, standing, waving>"}${(() => { const cp = (chat.settings && chat.settings.keeperCharPrompts) || {}; const lines = Object.entries(cp).filter(([_, v]) => v && String(v).trim()).map(([k, v]) => `${k === "me" ? (chat.settings.myName || "我") : (chat.name || k)}: ${String(v).trim().replace(/^[<＜|｜]+|[>＞|｜]+$/g, "").trim()}`); return lines.length > 0 ? `\n  生图角色固定外貌标签(若画面出现对应人物必须将其外貌放进对应角色的 <第N个人：...> 尖括号通道内，有几个人在场就写几个尖括号通道，最多六个): ${lines.join(" ； ")}` : ""; })()}` : ""}`);
 
               const singleMyPersonaBlock = window.formatPromptSection("我的人设", `
 对话者档案与COC面板:
@@ -95674,10 +95704,10 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
 4. prompt 内如需引用文字、对话、标语，一律使用中文引号“”，严禁使用英文双引号，防止 JSON 解析报错；
 5. JSON 对象前后不得出现任何其他文字、解释、代码块标记或符号。
 
-【场景人数拆分规则】
-1. 每张生图最多容纳两个人；
-2. 若当前场景中的人数超过两人（3人及以上），必须将人物拆分、生成多张图：每张图只包含其中两人（或两人以内），依次拆完，每人只出现一次；
-3. 拆分时各自保留完整的角色特征、动作与当前状态，不得张冠李戴。
+【场景人数与多角色通道规则】
+1. 单张生图最多支持 6 个人物同框（NovelAI 角色通道上限为 6 人）；
+2. 画面中有几个人，就在后面写几个成对尖括号角色通道：1 人写 <第一个人：...>，2 人写 <第一个人：...> <第二个人：...>，3 人写 <第一个人：...> <第二个人：...> <第三个人：...>，依此类推，最多写到 <第六个人：...>；
+3. 若当前场景在场人数超过 6 人，才需要拆分成多张图；6 人及以内直接放在同一张图的对应尖括号通道中即可，每个通道各自保留完整的角色外貌、动作与当前状态，不得漏掉在场第三人或第四人。
 
 【成年人画风修饰】
 1. 生图中出现的人物若为成年人（非幼年、非少年角色），必须在角色外貌词中加入以下画风特征词：small face、long slim eyes、long narrow face、beautiful 等修饰词；
@@ -95688,18 +95718,19 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
 2. 衣装以人物当前实际状态为准：若该角色在当前剧情中已经脱去衣物，则描写他现在的穿着状态，而不是他原本的服饰。
 
 【主提示词与尖括号角色通道分工规范】
-1. 整条 prompt 由最前面的【主提示词】加上后面的【尖括号角色通道】组成，系统会自动按尖括号 <...> 提取并依次送入 NovelAI 的单人通道或双人通道。
+1. 整条 prompt 由最前面的【主提示词】加上后面的【尖括号角色通道】组成，系统会自动按尖括号 <...> 提取所有的角色（有几个尖括号就提取几个人，上限 6 人）并依次送入 NovelAI 的多角色通道。
 2. 第一部分【主提示词】（写在最开头、第一个左尖括号 < 之前）：
-   - 只写全局内容：画面总人数与性别数量（如 1girl、1boy、2girls、1boy, 1girl、2boys）、镜头景别构图词（close-up、upper body、medium shot、full body、wide shot 中只选一个）、多人共同参与的互动动作（如 holding hands、hug、facing each other）、场景环境词（如 indoors、tavern、wooden table）与光线色调词（如 warm lighting、soft sunlight、warm colors、depth of field）；
+   - 只写全局内容：如实写出画面在场总人数与性别数量（如 1girl、1boy、1boy, 1girl、1boy, 2girls、3girls、2boys, 2girls 等，必须与后面尖括号的角色总数一致）、镜头景别构图词（close-up、upper body、medium shot、full body、wide shot 中只选一个）、多人共同参与的互动动作（如 holding hands、hug、facing each other、talking）、场景环境词（如 indoors、tavern、wooden table）与光线色调词（如 warm lighting、soft sunlight、warm colors、depth of field）；
    - 严禁把某一个人的外貌、服装、表情或个人独立动作混在最前面的主提示词里，以免被模型摊到同框所有人身上。
 3. 第二部分【尖括号角色通道】（写在主提示词之后，按从左到右顺序依次排列）：
-   - 每一个在场角色的词条都必须整体夹在一对尖括号 < 和 > 中间，并在尖括号内以 第一个人：、第二个人： 开头！
-   - 单人画面写一个通道：<第一个人：该角色的性别、外貌、服装、表情、视线、个人动作>
-   - 双人画面写两个通道，格式为：
-     <第一个人：角色一的性别、外貌、服装、表情、视线、个人动作> <第二个人：角色二的性别、外貌、服装、表情、视线、个人动作>
-   - 每个角色的尖括号通道内，在 第一个人： 或 第二个人： 后面全部使用英文 Danbooru 标签，依次写出：该角色的性别（写 boy 或 girl）、固定外貌（发型发色、瞳色、体型、五官修饰）、当前可见服装、表情（标准词如 smile、blush、expressionless、serious）、视线（如 looking at viewer、looking at another、looking away）以及该角色自己的个人动作与姿态（如 sitting、holding cup、standing、waving）。
-4. 双人完整标准格式示例：
-   1boy, 1girl, medium shot, indoors, tavern, wooden table, warm lighting, depth of field, facing each other <第一个人：boy, mature_male, tall, short black hair, red eyes, small face, long slim eyes, long narrow face, black coat, white shirt, expressionless, looking at another, sitting, holding cup> <第二个人：girl, mature_female, long blonde hair, blue eyes, small face, long slim eyes, long narrow face, beautiful, white dress, smile, looking at another, standing, waving>`;
+   - 每一个在场角色的词条都必须整体夹在一对尖括号 < 和 > 中间，并在尖括号内按顺序以 第一个人：、第二个人：、第三个人：、第四个人：、第五个人：、第六个人： 开头！
+   - 单人画面写 1 个通道：<第一个人：该角色的性别、外貌、服装、表情、视线、个人动作>
+   - 双人画面写 2 个通道：<第一个人：角色一词条> <第二个人：角色二词条>
+   - 三人画面写 3 个通道：<第一个人：角色一词条> <第二个人：角色二词条> <第三个人：角色三词条>
+   - 四至六人画面以此类推写 4 至 6 个尖括号通道。
+   - 每个角色的尖括号通道内，在 第N个人： 后面全部使用英文 Danbooru 标签，依次写出：该角色的性别（写 boy 或 girl）、固定外貌（发型发色、瞳色、体型、五官修饰）、当前可见服装、表情（标准词如 smile、blush、expressionless、serious）、视线（如 looking at viewer、looking at another、looking away）以及该角色自己的个人动作与姿态（如 sitting、holding cup、standing、waving）。
+4. 多人完整标准格式示例：
+   1boy, 2girls, medium shot, indoors, tavern, wooden table, warm lighting, depth of field <第一个人：boy, mature_male, tall, short black hair, red eyes, small face, long slim eyes, long narrow face, black coat, white shirt, expressionless, looking at another, sitting, holding cup> <第二个人：girl, mature_female, long blonde hair, blue eyes, small face, long slim eyes, long narrow face, beautiful, white dress, smile, looking at another, standing, waving> <第三个人：girl, mature_female, short silver hair, green eyes, small face, long slim eyes, long narrow face, beautiful, black dress, blush, looking at viewer, sitting>`;
 
         function upgradeLegacyKeeperPromptText(rawText) {
           const str = String(rawText || "");
@@ -95710,7 +95741,9 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
             str.includes("|第一个人:|") ||
             str.includes("| 第一个人：") ||
             str.includes("竖线角色通道") ||
-            str.includes("chara sitting")
+            str.includes("chara sitting") ||
+            str.includes("每张生图最多容纳两个人") ||
+            str.includes("单人通道或双人通道")
           ) {
             return DEFAULT_KEEPER_PROMPT;
           }
@@ -96028,50 +96061,34 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
 
         window.formatNovelAiHttpError = function (status, rawText = "") {
           const code = Number(status) || 0;
-          const txt = String(rawText || "");
-          if (code === 402 || /402|payment required|insufficient|anlas|subscription|quota/i.test(txt)) {
-            return "NovelAI 账号点数或免费额度已用完，或者订阅已到期，请充值点数或检查订阅状态";
+          let detail = String(rawText || "").trim();
+          if (detail.startsWith("{")) {
+            try {
+              const parsed = JSON.parse(detail);
+              if (parsed && (parsed.message || parsed.error)) {
+                detail = String(parsed.message || parsed.error);
+              }
+            } catch (_) {}
           }
-          if (code === 401 || /401|unauthorized|invalid token|invalid access token|invalid key/i.test(txt)) {
-            return "NovelAI 密钥无效或已过期，请在生图设置中检查并重新填写正确的密钥";
+          if (code && detail) {
+            return `HTTP ${code}: ${detail}`;
           }
-          if (code === 403 || /403|forbidden/i.test(txt)) {
-            return "NovelAI 拒绝访问，当前密钥权限不足或网络请求被拦截";
+          if (code) {
+            return `HTTP ${code}`;
           }
-          if (code === 409 || /409|conflict|already generating/i.test(txt)) {
-            return "NovelAI 当前账号已有另一张图片正在生成中，请等待上一张完成后再试";
-          }
-          if (code === 429 || /429|too many requests|concurrent|rate limit/i.test(txt)) {
-            return "NovelAI 生图请求过于频繁或并发受限，请稍候几秒再试";
-          }
-          if (code === 400 || /400|bad request|validation/i.test(txt)) {
-            return "NovelAI 生图参数或提示词格式有误，请检查模型与分辨率设置";
-          }
-          if (code >= 500) {
-            return "NovelAI 官方生图服务器暂时繁忙或维护中，请稍后再试";
-          }
-          return "NovelAI 生图请求失败，请检查网络连接或生图设置";
+          return detail || "HTTP 请求失败";
         };
 
         window.normalizeNovelAiErrorMessage = function (errOrMsg) {
-          const raw = errOrMsg && typeof errOrMsg === "object"
-            ? String(errOrMsg.message || errOrMsg)
-            : String(errOrMsg || "");
-          if (!raw) return "NovelAI 生图请求失败，请检查网络连接或生图设置";
-          if (raw.includes("账号点数或免费额度已用完") || raw.includes("密钥无效或已过期") || raw.includes("拒绝访问") || raw.includes("正在生成中") || raw.includes("请求过于频繁") || raw.includes("参数或提示词格式有误") || raw.includes("服务器暂时繁忙")) {
-            return raw;
+          if (errOrMsg && typeof errOrMsg === "object") {
+            const st = Number(errOrMsg.status || errOrMsg.statusCode || 0);
+            const msg = String(errOrMsg.message || errOrMsg).trim();
+            if (st && !msg.includes(String(st))) {
+              return msg ? `HTTP ${st}: ${msg}` : `HTTP ${st}`;
+            }
+            return msg || "HTTP 请求失败";
           }
-          const codeMatch = raw.match(/\b(400|401|402|403|409|429|500|502|503|504)\b/);
-          if (codeMatch) {
-            return window.formatNovelAiHttpError(Number(codeMatch[1]), raw);
-          }
-          if (/payment required|insufficient|anlas|quota/i.test(raw)) {
-            return window.formatNovelAiHttpError(402, raw);
-          }
-          if (/unauthorized|invalid token/i.test(raw)) {
-            return window.formatNovelAiHttpError(401, raw);
-          }
-          return raw;
+          return String(errOrMsg || "HTTP 请求失败").trim();
         };
 
         window.notifyNovelAiErrorOnce = function (errMsg) {
@@ -97608,14 +97625,14 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
 
             const keeperInstructionBlock = `
 # 【NovelAI 强制生图填写格式任务】
-请根据当前最新剧情进展、场景环境描写、在场人数以及上方的生图指令规则，自主判断本轮需要生成几张图片（例如单张图填 1 个对象，若场景人数超过两人需要拆分或需要生成两张图，则输出包含多个生图对象的 JSON 数组）。
+请根据当前最新剧情进展、场景环境描写、在场人数以及上方的生图指令规则，自主判断本轮需要生成几张图片（单张图最多支持 6 个人物通道同框）。
 【最高铁律】：
 1. 你的输出里只能包含生图 JSON 数据，除生图 JSON 外严禁输出任何解释、代码块标记、剧情正文或普通对话！
 2. 每个生图对象的 prompt 必须严格遵守【主提示词 + 尖括号角色通道】结构：
-   - 第一个左尖括号 < 之前（主提示词）：只写总人数与性别数量（如 1boy, 1girl 或 2girls）、景别构图词（如 medium shot 或 full body）、多人共同互动（如 holding hands 或 facing each other）、场景环境与光线氛围词，绝不能把某一个人的外貌、服装或个人动作写进主提示词；
-   - 后面用成对尖括号 <第一个人：角色一词条> <第二个人：角色二词条> 依次包裹在场的每一个角色；每个尖括号通道里面在 第一个人： 或 第二个人： 后面依次写出该角色的性别 boy 或 girl、外貌发型发色瞳色体型、当前服装、表情、视线以及该角色自己的个人动作！
+   - 第一个左尖括号 < 之前（主提示词）：如实写出当前画面总人数与性别数量（如 1boy, 1girl 或 1boy, 2girls 或 3girls，必须与后面的尖括号数量一致）、景别构图词（如 medium shot 或 full body）、多人共同互动（如 holding hands 或 facing each other）、场景环境与光线氛围词，绝不能把某一个人的外貌、服装或个人动作写进主提示词；
+   - 后面画面中有几个人就写几个成对尖括号 <第一个人：角色一词条> <第二个人：角色二词条> <第三个人：角色三词条> ...（最多到 <第六个人：角色六词条>）依次包裹在场的每一个角色；每个尖括号通道里面在 第N个人： 后面依次写出该角色的性别 boy 或 girl、外貌发型发色瞳色体型、当前服装、表情、视线以及该角色自己的个人动作！
    - 标准示例：
-     {"type": "naiimag", "prompt": "1boy, 1girl, medium shot, indoors, tavern, wooden table, warm lighting, depth of field, facing each other <第一个人：boy, mature_male, tall, short black hair, red eyes, small face, long slim eyes, black coat, white shirt, expressionless, looking at another, sitting, holding cup> <第二个人：girl, mature_female, long blonde hair, blue eyes, small face, long slim eyes, white dress, smile, looking at another, standing, waving>"}
+     {"type": "naiimag", "prompt": "1boy, 2girls, medium shot, indoors, tavern, wooden table, warm lighting, depth of field <第一个人：boy, mature_male, tall, short black hair, red eyes, small face, long slim eyes, black coat, white shirt, expressionless, looking at another, sitting, holding cup> <第二个人：girl, mature_female, long blonde hair, blue eyes, small face, long slim eyes, white dress, smile, looking at another, standing, waving> <第三个人：girl, mature_female, short silver hair, green eyes, small face, long slim eyes, black dress, blush, looking at viewer, sitting>"}
 3. 如果只需生成 1 张图，直接输出：
 [{"type": "naiimag", "prompt": "..."}]
 如果需要生成 2 张或多张图，输出多个对象：
@@ -97958,23 +97975,6 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
             let displayErr = typeof window.normalizeNovelAiErrorMessage === "function"
               ? window.normalizeNovelAiErrorMessage(err)
               : (err && err.message ? err.message : String(err || "未知错误"));
-            const httpMatch = displayErr.match(/HTTP\s*(\d{3})/i) || displayErr.match(/\b(400|401|402|403|404|405|429|500|502|503|504)\b/);
-            if (httpMatch) {
-              const codeNum = Number(httpMatch[1]);
-              if (codeNum === 402) {
-                displayErr = "账号或接口额度不足，请充值或检查订阅状态";
-              } else if (codeNum === 401) {
-                displayErr = "接口密钥无效或已过期，请检查密钥设置";
-              } else if (codeNum === 429) {
-                displayErr = "请求过于频繁或并发受限，请稍候再试";
-              } else if (codeNum >= 500) {
-                displayErr = "服务器暂时繁忙或维护中，请稍后再试";
-              } else {
-                displayErr = `请求异常状态码 ${httpMatch[1]}`;
-              }
-            } else if (/^<!DOCTYPE|<html/i.test(displayErr) || displayErr.includes("<head>") || displayErr.includes("<title>")) {
-              displayErr = "接口返回网页错误，请检查接口地址与网络";
-            }
             recordApiCallLog({
               source: effectiveSub ? "副API" : "主API",
               model: effectiveModel,
@@ -147073,7 +147073,8 @@ ${specificRules}`;
             { path: "tukey-accounting.js", mime: "application/javascript; charset=utf-8" },
             { path: "weibo.js", mime: "application/javascript; charset=utf-8" },
             { path: "date.js", mime: "application/javascript; charset=utf-8" },
-            { path: "avatar-frames.js", mime: "application/javascript; charset=utf-8" }
+            { path: "avatar-frames.js", mime: "application/javascript; charset=utf-8" },
+            { path: "assets/aistudio/twintail_plugin_v5.4.3.json", mime: "application/json; charset=utf-8" }
           ];
 
           function extractVersionNumFromHtml(htmlText) {
@@ -147209,7 +147210,21 @@ ${specificRules}`;
               }
             } catch (_) {}
 
-            // 3. 回退通过 GitHub Contents API 的 raw 格式拉取（仅接收 raw 文本流，绝不执行大体积 base64 atob 解码）
+            // 3. 尝试通过 jsDelivr 镜像节点拉取
+            for (const br of Array.from(new Set(branchesToTry))) {
+              for (const cdnHost of ["testingcf.jsdelivr.net", "fastly.jsdelivr.net", "cdn.jsdelivr.net"]) {
+                try {
+                  const cdnUrl = `https://${cdnHost}/gh/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}@${encodeURIComponent(br)}/${filePath}?t=${Date.now()}`;
+                  const cRes = await fetch(cdnUrl, { method: "GET", cache: "no-store" });
+                  if (cRes && cRes.ok) {
+                    const txt = await cRes.text();
+                    if (txt && txt.length > 0) return txt;
+                  }
+                } catch (_) {}
+              }
+            }
+
+            // 4. 回退通过 GitHub Contents API 的 raw 格式拉取（仅接收 raw 文本流，绝不执行大体积 base64 atob 解码）
             try {
               const headers = { Accept: "application/vnd.github.v3.raw" };
               if (token) headers.Authorization = `token ${token}`;
@@ -147217,15 +147232,17 @@ ${specificRules}`;
               const res = await fetch(apiUrl, { method: "GET", headers, cache: "no-store" });
               if (res && res.ok) {
                 const ct = (res.headers.get("content-type") || "").toLowerCase();
-                if (!ct.includes("application/json")) {
+                if (!ct.includes("application/json") || filePath.toLowerCase().endsWith(".json")) {
                   const txt = await res.text();
-                  if (txt && txt.length > 0) return txt;
+                  if (txt && txt.length > 0 && !txt.includes('"encoding":"base64"')) return txt;
                 }
               }
             } catch (_) {}
 
             return null;
           }
+          window.getConfiguredGithubCreds = getConfiguredGithubCreds;
+          window.fetchSingleFileFromGithubRepo = fetchSingleFileFromGithubRepo;
 
           async function resolveValidGithubCodeRepository() {
             const { token, user, repo } = getConfiguredGithubCreds();
