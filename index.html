@@ -46,14 +46,14 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?ver=38.9" />
+    <link rel="stylesheet" href="style.css?ver=39.0" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?ver=38.9" defer></script>
+    <script src="game-hall.js?ver=39.0" defer></script>
     <script src="forum.js" defer></script>
     <script src="lovers-space.js" defer></script>
     <script src="taobao.js" defer></script>
@@ -61,7 +61,7 @@
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
     <script src="studio.js" defer></script>
-    <script src="sw.js?ver=38.9" defer></script>
+    <script src="sw.js?ver=39.0" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/darkreader@4.9.84/darkreader.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
@@ -78,10 +78,10 @@
     <script>if (typeof PDFLib === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"><\/script>'); }</script>
     <script src="pdf-decrypt.bundle.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
-    <script src="module-manager.js?ver=38.9" defer></script>
+    <script src="module-manager.js?ver=39.0" defer></script>
     <script src="inventory-manager.js" defer></script>
     <script src="combat-engine.js" defer></script>
-    <script src="peer-manager.js?ver=38.9" defer></script>
+    <script src="peer-manager.js?ver=39.0" defer></script>
 
     <style></style>
 
@@ -2649,7 +2649,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v38.9</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v39.0</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -42656,19 +42656,70 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           }
         }
 
+        window.clearCustomFontFacesByFamily = function (familyName) {
+          if (!familyName || !document.fonts) return;
+          try {
+            const target = String(familyName).replace(/^['"]|['"]$/g, "");
+            const toDelete = [];
+            document.fonts.forEach((face) => {
+              const fn = String(face && face.family || "").replace(/^['"]|['"]$/g, "");
+              if (fn === target) toDelete.push(face);
+            });
+            toDelete.forEach((face) => {
+              try { document.fonts.delete(face); } catch (_) {}
+            });
+          } catch (_) {}
+        };
+
+        window.syncDynamicFontStyleOrder = function () {
+          try {
+            if (dynamicFontStyle && dynamicFontStyle.innerHTML.trim() && document.head && document.head.lastElementChild !== dynamicFontStyle) {
+              document.head.appendChild(dynamicFontStyle);
+            }
+          } catch (_) {}
+        };
+
         window.ensureCustomFontFaceLoaded = async function (familyName, resolvedUrl) {
           if (!familyName || !resolvedUrl || typeof FontFace !== "function" || !document.fonts) {
             return false;
           }
           window._customFontFacePromises = window._customFontFacePromises || new Map();
           const cacheKey = familyName + "::" + resolvedUrl;
+          if (familyName === "custom-user-font") {
+            window.clearCustomFontFacesByFamily(familyName);
+            for (const k of Array.from(window._customFontFacePromises.keys())) {
+              if (k.startsWith("custom-user-font::") && k !== cacheKey) {
+                window._customFontFacePromises.delete(k);
+              }
+            }
+          }
           if (window._customFontFacePromises.has(cacheKey)) {
-            return window._customFontFacePromises.get(cacheKey);
+            const ok = await window._customFontFacePromises.get(cacheKey);
+            if (ok && familyName === "custom-user-font") {
+              try {
+                let hasFace = false;
+                document.fonts.forEach((f) => {
+                  if (String(f && f.family || "").replace(/^['"]|['"]$/g, "") === familyName) hasFace = true;
+                });
+                if (!hasFace) {
+                  window._customFontFacePromises.delete(cacheKey);
+                } else {
+                  return true;
+                }
+              } catch (_) {
+                return true;
+              }
+            } else {
+              return ok;
+            }
           }
           const loadTask = (async () => {
             try {
               const ff = new FontFace(familyName, `url('${resolvedUrl}')`, { display: "block" });
               const loadedFace = await ff.load();
+              if (familyName === "custom-user-font") {
+                window.clearCustomFontFacesByFamily(familyName);
+              }
               document.fonts.add(loadedFace);
               return true;
             } catch (_) {
@@ -42693,6 +42744,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             } else {
               window._appliedCustomFontSourceUrl = "";
               window._appliedCustomFontResolvedUrl = "";
+              window.clearCustomFontFacesByFamily("custom-user-font");
+              document.getElementById("dynamic-font-css-link")?.remove();
               if (dynamicFontStyle.innerHTML !== "") {
                 dynamicFontStyle.innerHTML = "";
               }
@@ -42705,10 +42758,11 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             !isPreviewOnly &&
             window._appliedCustomFontSourceUrl === fontUrl &&
             window._appliedCustomFontResolvedUrl &&
-            dynamicFontStyle.innerHTML.includes("custom-user-font")
+            dynamicFontStyle.innerHTML.includes("--app-font-family")
           ) {
+            window.syncDynamicFontStyleOrder();
             if (previewEl) {
-              previewEl.style.fontFamily = `'custom-user-font', 'bulangni', sans-serif`;
+              previewEl.style.fontFamily = `var(--app-font-family, 'custom-user-font', 'bulangni', sans-serif)`;
             }
             return;
           }
@@ -42785,30 +42839,75 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           }
 
           const fontName = "custom-user-font";
-          if (
-            !isPreviewOnly &&
-            window._appliedCustomFontResolvedUrl === effectiveUrl &&
-            dynamicFontStyle.innerHTML.includes(fontName)
-          ) {
-            window._appliedCustomFontSourceUrl = fontUrl;
-            if (previewEl) {
-              previewEl.style.fontFamily = `'${fontName}', 'bulangni', sans-serif`;
+          const isStylesheetFontUrl =
+            typeof effectiveUrl === "string" &&
+            /^https?:\/\//i.test(effectiveUrl) &&
+            (/\.css(?:[?#].*)?$/i.test(effectiveUrl) || /[?&]family=/i.test(effectiveUrl));
+
+          let primaryFamilyStack = `'${fontName}'`;
+          let newStyle = "";
+
+          if (isStylesheetFontUrl) {
+            let linkEl = document.getElementById("dynamic-font-css-link");
+            if (!linkEl) {
+              linkEl = document.createElement("link");
+              linkEl.id = "dynamic-font-css-link";
+              linkEl.rel = "stylesheet";
+              document.head.appendChild(linkEl);
             }
-            return;
-          }
-
-          if (typeof window.ensureCustomFontFaceLoaded === "function") {
+            if (linkEl.href !== effectiveUrl) {
+              linkEl.href = effectiveUrl;
+            }
+            let extractedFamily = "";
             try {
-              await window.ensureCustomFontFaceLoaded(fontName, effectiveUrl);
+              const cssRes = await fetch(effectiveUrl);
+              if (cssRes && cssRes.ok) {
+                const cssTxt = await cssRes.text();
+                const fm = cssTxt.match(/font-family\s*:\s*(['"]?)([^'";\r\n]+)\1/i);
+                if (fm && fm[2]) extractedFamily = fm[2].trim();
+              }
             } catch (_) {}
-          }
+            if (!extractedFamily) {
+              try {
+                const u = new URL(effectiveUrl);
+                const famParam = u.searchParams.get("family");
+                if (famParam) extractedFamily = famParam.split(":")[0].replace(/\+/g, " ").trim();
+              } catch (_) {}
+            }
+            if (extractedFamily) {
+              const safeFam = extractedFamily.replace(/'/g, "\\'");
+              primaryFamilyStack = `'${safeFam}', '${fontName}'`;
+            }
+          } else {
+            if (!isPreviewOnly) {
+              document.getElementById("dynamic-font-css-link")?.remove();
+            }
+            if (
+              !isPreviewOnly &&
+              window._appliedCustomFontResolvedUrl === effectiveUrl &&
+              dynamicFontStyle.innerHTML.includes(fontName)
+            ) {
+              window._appliedCustomFontSourceUrl = fontUrl;
+              window.syncDynamicFontStyleOrder();
+              if (previewEl) {
+                previewEl.style.fontFamily = `'${fontName}', 'bulangni', sans-serif`;
+              }
+              return;
+            }
 
-          const newStyle = `
+            if (typeof window.ensureCustomFontFaceLoaded === "function") {
+              try {
+                await window.ensureCustomFontFaceLoaded(fontName, effectiveUrl);
+              } catch (_) {}
+            }
+
+            newStyle = `
 			        @font-face {
 			          font-family: '${fontName}';
 			          src: url('${effectiveUrl}');
 			          font-display: block;
 			        }`;
+          }
 
           if (isPreviewOnly) {
             window._appliedPreviewFontSourceUrl = fontUrl;
@@ -42824,23 +42923,62 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             if (!document.getElementById("preview-font-style"))
               document.head.appendChild(previewStyle);
             if (previewEl) {
-              previewEl.style.fontFamily = `'${fontName}', 'bulangni', sans-serif`;
+              previewEl.style.fontFamily = `${primaryFamilyStack}, 'bulangni', sans-serif`;
             }
           } else {
+            const fullFontStack = `${primaryFamilyStack}, 'bulangni', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif`;
             window._appliedCustomFontSourceUrl = fontUrl;
             window._appliedCustomFontResolvedUrl = effectiveUrl;
             dynamicFontStyle.setAttribute("data-resolved-url", effectiveUrl);
             dynamicFontStyle.innerHTML = `
 			            ${newStyle}
-			            :root, body {
-			              --app-font-family: '${fontName}', 'bulangni', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-			              font-family: '${fontName}', 'bulangni', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;
+			            :root, html, body {
+			              --app-font-family: ${fullFontStack};
+			              font-family: var(--app-font-family) !important;
 			            }
 			            input, textarea, select, button {
-			              font-family: var(--app-font-family);
+			              font-family: var(--app-font-family) !important;
+			            }
+			            #status-bar,
+			            .modal,
+			            .modal-content,
+			            #custom-modal-overlay,
+			            #custom-modal,
+			            #custom-modal-title,
+			            #custom-modal-body,
+			            #chat-interface-screen,
+			            #chat-interface-screen #chat-header-title,
+			            #chat-interface-screen #chat-messages,
+			            #chat-interface-screen #chat-messages .message-wrapper,
+			            #chat-interface-screen #chat-messages .message-bubble,
+			            #chat-interface-screen #chat-messages .message-bubble .content,
+			            #chat-interface-screen #chat-messages .message-bubble .content *:not(code):not(pre):not(.fa):not(.fas):not(.far):not(.fab):not(.fa-solid):not(.fa-regular),
+			            #chat-interface-screen #chat-messages .sender-name,
+			            #chat-interface-screen #chat-messages .quote-content,
+			            #chat-interface-screen #chat-messages .waimai-card,
+			            #chat-interface-screen #chat-messages .poll-card,
+			            #chat-interface-screen #chat-messages .gift-card,
+			            #chat-interface-screen #chat-messages .cart-share-card,
+			            #chat-interface-screen #chat-messages .waimai-meituan-card,
+			            #chat-interface-screen #chat-messages .ls-activity-snippet,
+			            #chat-interface-screen #chat-input-area,
+			            #chat-interface-screen #chat-input,
+			            #game-hall-screen #tavern-stage-root,
+			            #game-hall-screen #tavern-stage-root #chat,
+			            #game-hall-screen #tavern-stage-root .mes,
+			            #game-hall-screen #tavern-stage-root .mes_block,
+			            #game-hall-screen #tavern-stage-root .mes_text,
+			            #game-hall-screen #tavern-stage-root .mes_text *:not(code):not(pre):not(.fa):not(.fas):not(.far):not(.fab):not(.fa-solid):not(.fa-regular),
+			            #game-hall-screen #tavern-stage-root .mes_reasoning,
+			            #game-hall-screen #tavern-stage-root .mes_reasoning_header_title,
+			            #game-hall-screen #tavern-stage-root .name_text,
+			            #game-hall-screen #tavern-stage-root #send_textarea,
+			            #game-hall-screen #tavern-stage-root .tavern-section-card {
+			              font-family: var(--app-font-family) !important;
 			            }`;
+            window.syncDynamicFontStyleOrder();
             if (previewEl) {
-              previewEl.style.fontFamily = `'${fontName}', 'bulangni', sans-serif`;
+              previewEl.style.fontFamily = `${primaryFamilyStack}, 'bulangni', sans-serif`;
             }
           }
         }
@@ -42851,9 +42989,11 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               const isAlreadyApplied =
                 window._appliedCustomFontSourceUrl === targetFontUrl &&
                 Boolean(window._appliedCustomFontResolvedUrl) &&
-                dynamicFontStyle.innerHTML.includes("custom-user-font");
+                dynamicFontStyle.innerHTML.includes("--app-font-family");
               if (!isAlreadyApplied) {
                 applyCustomFont(targetFontUrl, false);
+              } else {
+                window.syncDynamicFontStyleOrder();
               }
             }
             if (typeof loadFontForPreview === "function" && state && Array.isArray(state.fontPresets)) {
@@ -42873,6 +43013,15 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           window._appliedCustomFontResolvedUrl = "";
           window._appliedPreviewFontSourceUrl = "";
           window._appliedPreviewFontResolvedUrl = "";
+          window.clearCustomFontFacesByFamily("custom-user-font");
+          if (window._customFontFacePromises) {
+            for (const k of Array.from(window._customFontFacePromises.keys())) {
+              if (k.startsWith("custom-user-font::")) {
+                window._customFontFacePromises.delete(k);
+              }
+            }
+          }
+          document.getElementById("dynamic-font-css-link")?.remove();
           dynamicFontStyle.removeAttribute("data-resolved-url");
           dynamicFontStyle.innerHTML = "";
 
@@ -81588,6 +81737,9 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
             );
 
           styleTag.innerHTML = scopedCss;
+          if (typeof window.syncDynamicFontStyleOrder === "function") {
+            window.syncDynamicFontStyleOrder();
+          }
         }
 
         function updateSettingsPreview() {
@@ -88648,6 +88800,9 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
               finalCss += "\n#wait-reply-btn img { display: none !important; }";
             }
             styleTag.innerHTML = finalCss;
+          }
+          if (typeof window.syncDynamicFontStyleOrder === "function") {
+            window.syncDynamicFontStyleOrder();
           }
           const phVal = extractChatInputPlaceholderFromCss(String(cssCode || ""));
           if (typeof phVal === "string" && phVal.length > 0) {

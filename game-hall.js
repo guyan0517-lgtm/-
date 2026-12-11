@@ -10293,8 +10293,8 @@ code, pre {
         --bbs-line-strong: ${borderStrong} !important;
         --bbs-overlay: ${overlayColor} !important;
         --bbs-shadow: 0 12px 28px -10px rgba(0, 0, 0, ${isNight ? '0.45' : '0.12'}), 0 4px 12px -4px rgba(0, 0, 0, ${isNight ? '0.25' : '0.06'}) !important;
-        --bbs-font-sans: "寒蝉全圆体", var(--app-font-family, "Inter", "Noto Sans SC", -apple-system, sans-serif) !important;
-        --bbs-font-serif: "寒蝉全圆体", var(--app-font-family, "Noto Serif SC", serif) !important;
+        --bbs-font-sans: var(--app-font-family, "寒蝉全圆体", "Inter", "Noto Sans SC", -apple-system, sans-serif) !important;
+        --bbs-font-serif: var(--app-font-family, "寒蝉全圆体", "Noto Serif SC", serif) !important;
         font-family: var(--bbs-font-sans) !important;
       }
       .bbs-fp-card {
@@ -10731,11 +10731,15 @@ code, pre {
   const EPHONE_TWINTAIL_FAB_STATE_KEY = 'ephone_twintail_fab_state_v1';
   let _ephoneTwintailFabRedockTimer = null;
   let _ephoneTwintailFabCleanup = null;
+  let _ephoneTwintailCustomIconMemory = '';
+  let _ephoneTwintailBootFailed = false;
 
   function ensureTwintailFabEnhanceCss() {
-    if (document.getElementById('ephone-twintail-fab-enhance-css')) return;
-    const st = document.createElement('style');
-    st.id = 'ephone-twintail-fab-enhance-css';
+    let st = document.getElementById('ephone-twintail-fab-enhance-css');
+    if (!st) {
+      st = document.createElement('style');
+      st.id = 'ephone-twintail-fab-enhance-css';
+    }
     st.textContent = `
       #twintail-floating-fab {
         z-index: 2147483640 !important;
@@ -10748,39 +10752,39 @@ code, pre {
         transition: left 0.24s cubic-bezier(0.22, 1, 0.36, 1), top 0.2s ease, opacity 0.22s ease, transform 0.2s ease !important;
       }
       #twintail-floating-fab.ephone-tt-fab-docked {
-        opacity: 0.38 !important;
+        opacity: 0.42 !important;
       }
       #twintail-floating-fab.ephone-tt-custom-icon {
         border-radius: 50% !important;
         overflow: hidden !important;
         padding: 0 !important;
         background: transparent !important;
+        background-image: none !important;
         box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18) !important;
       }
-      #twintail-floating-fab.ephone-tt-custom-icon .ufi-fab-img,
-      #twintail-floating-fab.ephone-tt-custom-icon .ufi-fab-gn,
-      #twintail-floating-fab.ephone-tt-custom-icon .ufi-fab-hspark,
-      #twintail-floating-fab.ephone-tt-custom-icon .ufi-fab-kpetal,
-      #twintail-floating-fab.ephone-tt-custom-icon .ufi-fab-hfeather,
-      #twintail-floating-fab.ephone-tt-custom-icon .ufi-fab-qb-actor,
-      #twintail-floating-fab.ephone-tt-custom-icon .ufi-fab-flash,
-      #twintail-floating-fab.ephone-tt-custom-icon .ufi-fab-xslash,
-      #twintail-floating-fab.ephone-tt-custom-icon .ufi-fab-hpulse,
-      #twintail-floating-fab.ephone-tt-custom-icon .ufi-fab-hzap,
-      #twintail-floating-fab.ephone-tt-custom-icon .ufi-fab-hbubble {
+      #twintail-floating-fab.ephone-tt-custom-icon::before,
+      #twintail-floating-fab.ephone-tt-custom-icon::after {
+        display: none !important;
+        content: none !important;
+      }
+      #twintail-floating-fab.ephone-tt-custom-icon > :not(.ephone-tt-custom-fab-img) {
         display: none !important;
         opacity: 0 !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
       }
       #twintail-floating-fab .ephone-tt-custom-fab-img {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-        border-radius: 50%;
-        display: block;
-        pointer-events: none;
-        z-index: 2;
+        position: absolute !important;
+        inset: 0 !important;
+        width: 100% !important;
+        height: 100% !important;
+        object-fit: cover !important;
+        border-radius: 50% !important;
+        display: block !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+        pointer-events: none !important;
+        z-index: 99 !important;
       }
       #twintail-console-panel.visible.ephone-tt-fullscreen {
         padding: 0 !important;
@@ -10795,7 +10799,10 @@ code, pre {
         border: none !important;
       }
     `;
-    (document.head || document.documentElement).appendChild(st);
+    const head = document.head || document.documentElement;
+    if (head && head.lastElementChild !== st) {
+      head.appendChild(st);
+    }
   }
 
   function isTwintailMasterEnabled() {
@@ -10817,14 +10824,46 @@ code, pre {
   }
   window.__ephoneIsTwintailMasterEnabled = isTwintailMasterEnabled;
 
-  function syncTwintailFabIconDom(targetBtn) {
+  function getTwintailLiveStatusText(plugin) {
+    if (!isTwintailMasterEnabled() || (plugin && plugin.enabled === false)) {
+      return '总开关已关闭，悬浮窗与拦截均已停用';
+    }
+    const apiLive = Boolean(window.__twintailPlugin__ && typeof window.__twintailPlugin__.openPanel === 'function');
+    const fabLive = Boolean(document.getElementById('twintail-floating-fab'));
+    if (apiLive && fabLive) {
+      return '已开机自启运行中，悬浮窗已挂载';
+    }
+    if (apiLive) {
+      return '已开机自启运行中';
+    }
+    if (_twintailRuntimeLoadPromise) {
+      return '正在开机自启加载中...';
+    }
+    if (_ephoneTwintailBootFailed) {
+      return '自启未就绪，点击面板可重试启动';
+    }
+    return '等待开机自启中...';
+  }
+
+  function getSavedTwintailCustomIconUrl() {
+    if (_ephoneTwintailCustomIconMemory) return _ephoneTwintailCustomIconMemory;
+    try {
+      const saved = localStorage.getItem(EPHONE_TWINTAIL_CUSTOM_ICON_KEY) || '';
+      if (saved) {
+        _ephoneTwintailCustomIconMemory = saved;
+        return saved;
+      }
+    } catch (_) {}
+    return '';
+  }
+
+  function syncTwintailFabIconDom(targetBtn, overrideUrl) {
     ensureTwintailFabEnhanceCss();
     const btn = targetBtn || document.getElementById('twintail-floating-fab');
     if (!btn) return;
-    let customUrl = '';
-    try {
-      customUrl = localStorage.getItem(EPHONE_TWINTAIL_CUSTOM_ICON_KEY) || '';
-    } catch (_) {}
+    const customUrl = (typeof overrideUrl === 'string' && overrideUrl)
+      ? overrideUrl
+      : getSavedTwintailCustomIconUrl();
     if (customUrl) {
       btn.classList.add('ephone-tt-custom-icon');
       let img = btn.querySelector('.ephone-tt-custom-fab-img');
@@ -10837,25 +10876,80 @@ code, pre {
       if (img.getAttribute('src') !== customUrl) {
         img.setAttribute('src', customUrl);
       }
+      Array.from(btn.children).forEach(child => {
+        if (child !== img) {
+          child.style.setProperty('display', 'none', 'important');
+        }
+      });
     } else {
       btn.classList.remove('ephone-tt-custom-icon');
       btn.querySelector('.ephone-tt-custom-fab-img')?.remove();
+      Array.from(btn.children).forEach(child => {
+        if (child.style && child.style.display === 'none') {
+          child.style.removeProperty('display');
+        }
+      });
     }
   }
   window.__ephoneSyncTwintailFabIcon = syncTwintailFabIconDom;
 
+  function persistTwintailCustomIconDataUrl(dataUrl) {
+    _ephoneTwintailCustomIconMemory = dataUrl;
+    try {
+      localStorage.setItem(EPHONE_TWINTAIL_CUSTOM_ICON_KEY, dataUrl);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function encodeTwintailIconCanvas(img, side, mime, quality) {
+    const cvs = document.createElement('canvas');
+    cvs.width = side;
+    cvs.height = side;
+    const ctx = cvs.getContext('2d');
+    const nw = img.naturalWidth || side;
+    const nh = img.naturalHeight || side;
+    const srcSide = Math.min(nw, nh);
+    const sx = Math.max(0, Math.floor((nw - srcSide) / 2));
+    const sy = Math.max(0, Math.floor((nh - srcSide) / 2));
+    ctx.clearRect(0, 0, side, side);
+    ctx.drawImage(img, sx, sy, srcSide, srcSide, 0, 0, side, side);
+    return typeof quality === 'number' ? cvs.toDataURL(mime, quality) : cvs.toDataURL(mime);
+  }
+
   function promptUploadTwintailFabIcon() {
     let input = document.getElementById('ephone-twintail-fab-icon-file-input');
-    if (!input) {
-      input = document.createElement('input');
-      input.id = 'ephone-twintail-fab-icon-file-input';
-      input.type = 'file';
-      input.accept = 'image/*';
-      input.style.display = 'none';
-      document.body.appendChild(input);
+    if (input) {
+      input.remove();
     }
-    input.value = '';
-    input.onchange = () => {
+    input = document.createElement('input');
+    input.id = 'ephone-twintail-fab-icon-file-input';
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;';
+    document.body.appendChild(input);
+
+    const applyUploadedUrl = async (finalUrl, savedOk) => {
+      _ephoneTwintailCustomIconMemory = finalUrl;
+      syncTwintailFabIconDom(null, finalUrl);
+      const fab = document.getElementById('twintail-floating-fab');
+      if (!fab && isTwintailMasterEnabled()) {
+        await ensureTwintailPluginRuntimeLoaded(null);
+        syncTwintailFabIconDom(null, finalUrl);
+      } else if (fab) {
+        const curDock = fab.dataset.ephoneDock || 'right';
+        const curY = parseFloat(fab.dataset.ephoneY || fab.style.top || '0');
+        if (curDock === 'left' || curDock === 'right') {
+          applyTwintailFabLayout(fab, { dock: curDock === 'left' ? 'peek-left' : 'peek-right', y: curY }, true);
+        }
+      }
+      if (typeof showTavernToast === 'function') {
+        showTavernToast(savedOk ? '双马尾图标已更换' : '图标已生效，本地缓存空间紧张未能持久化');
+      }
+    };
+
+    input.addEventListener('change', () => {
       const file = input.files && input.files[0];
       if (!file) return;
       const reader = new FileReader();
@@ -10864,38 +10958,36 @@ code, pre {
         if (!rawDataUrl) return;
         const img = new Image();
         img.onload = () => {
+          let chosenUrl = '';
+          let savedOk = false;
           try {
-            const maxDim = 192;
-            const side = Math.max(48, Math.min(maxDim, Math.max(img.naturalWidth || maxDim, img.naturalHeight || maxDim)));
-            const cvs = document.createElement('canvas');
-            cvs.width = side;
-            cvs.height = side;
-            const ctx = cvs.getContext('2d');
-            const srcSide = Math.min(img.naturalWidth || side, img.naturalHeight || side);
-            const sx = Math.max(0, Math.floor(((img.naturalWidth || srcSide) - srcSide) / 2));
-            const sy = Math.max(0, Math.floor(((img.naturalHeight || srcSide) - srcSide) / 2));
-            ctx.clearRect(0, 0, side, side);
-            ctx.drawImage(img, sx, sy, srcSide, srcSide, 0, 0, side, side);
-            const outUrl = cvs.toDataURL('image/png');
-            localStorage.setItem(EPHONE_TWINTAIL_CUSTOM_ICON_KEY, outUrl);
-            syncTwintailFabIconDom();
+            const webp128 = encodeTwintailIconCanvas(img, 128, 'image/webp', 0.86);
+            if (webp128 && webp128.startsWith('data:image/webp')) {
+              chosenUrl = webp128;
+            } else {
+              const png128 = encodeTwintailIconCanvas(img, 128, 'image/png');
+              chosenUrl = png128.length <= 45000 ? png128 : encodeTwintailIconCanvas(img, 128, 'image/jpeg', 0.86);
+            }
+            savedOk = persistTwintailCustomIconDataUrl(chosenUrl);
+            if (!savedOk) {
+              const compact96 = encodeTwintailIconCanvas(img, 96, 'image/jpeg', 0.72);
+              chosenUrl = compact96;
+              savedOk = persistTwintailCustomIconDataUrl(compact96);
+            }
           } catch (_) {
-            try {
-              localStorage.setItem(EPHONE_TWINTAIL_CUSTOM_ICON_KEY, rawDataUrl);
-              syncTwintailFabIconDom();
-            } catch (__) {}
+            chosenUrl = rawDataUrl;
+            savedOk = persistTwintailCustomIconDataUrl(rawDataUrl);
           }
+          applyUploadedUrl(chosenUrl || rawDataUrl, savedOk);
         };
         img.onerror = () => {
-          try {
-            localStorage.setItem(EPHONE_TWINTAIL_CUSTOM_ICON_KEY, rawDataUrl);
-            syncTwintailFabIconDom();
-          } catch (_) {}
+          const savedOk = persistTwintailCustomIconDataUrl(rawDataUrl);
+          applyUploadedUrl(rawDataUrl, savedOk);
         };
         img.src = rawDataUrl;
       };
       reader.readAsDataURL(file);
-    };
+    });
     input.click();
   }
   window.__ephonePromptTwintailFabIconUpload = promptUploadTwintailFabIcon;
@@ -11143,8 +11235,28 @@ code, pre {
     targetDoc.addEventListener('touchcancel', onCancel);
     window.addEventListener('resize', onResize);
 
+    let iconGuardObs = null;
+    if (typeof MutationObserver === 'function') {
+      iconGuardObs = new MutationObserver(() => {
+        if (getSavedTwintailCustomIconUrl() && !button.querySelector('.ephone-tt-custom-fab-img')) {
+          syncTwintailFabIconDom(button);
+        } else if (getSavedTwintailCustomIconUrl()) {
+          Array.from(button.children).forEach(ch => {
+            if (!ch.classList.contains('ephone-tt-custom-fab-img') && ch.style.display !== 'none') {
+              ch.style.setProperty('display', 'none', 'important');
+            }
+          });
+        }
+      });
+      iconGuardObs.observe(button, { childList: true });
+    }
+
     const cleanup = () => {
       clearRedockTimer();
+      if (iconGuardObs) {
+        try { iconGuardObs.disconnect(); } catch (_) {}
+        iconGuardObs = null;
+      }
       button.removeEventListener('mousedown', onDown);
       button.removeEventListener('touchstart', onDown);
       button.removeEventListener('contextmenu', onContext);
@@ -11189,8 +11301,16 @@ code, pre {
       "doc.body.appendChild(button);\n        runtime.launcher = button;\n        if (typeof window.__ephoneEnhanceTwintailFab === 'function') {\n            const stopEnhanced = window.__ephoneEnhanceTwintailFab(button, openConfigPanel, toggleFabQuickMenu, doc);\n            if (typeof stopEnhanced === 'function') runtime.floatingStops.push(stopEnhanced);\n        }"
     );
     out = out.replace(
+      'if (!clean.entryFloatingEnabled && !clean.entryQrEnabled && !clean.entryMenuEnabled) {',
+      'if (typeof window.__ephoneIsTwintailMasterEnabled === "function" && window.__ephoneIsTwintailMasterEnabled()) { clean.entryFloatingEnabled = true; }\n        if (!clean.entryFloatingEnabled && !clean.entryQrEnabled && !clean.entryMenuEnabled) {'
+    );
+    out = out.replace(
+      'const mounted = registerLauncher();',
+      'const mounted = registerLauncher();\n        try { if (typeof window.__ephoneSyncTwintailFabIcon === "function") window.__ephoneSyncTwintailFabIcon(runtime.launcher); } catch (_) {}\n        try { if (typeof window.renderApiSettingsPluginList === "function") window.renderApiSettingsPluginList(); } catch (_) {}'
+    );
+    out = out.replace(
       "if (vw > 160 && vh > 160 && !existing.classList.contains('ufi-dragging')) {",
-      "if (existing.dataset.ephoneManaged === '1') { if (typeof window.__ephoneRefitTwintailFab === 'function') window.__ephoneRefitTwintailFab(existing); } else if (vw > 160 && vh > 160 && !existing.classList.contains('ufi-dragging')) {"
+      "if (existing.dataset.ephoneManaged === '1') { if (typeof window.__ephoneRefitTwintailFab === 'function') window.__ephoneRefitTwintailFab(existing); if (typeof window.__ephoneSyncTwintailFabIcon === 'function') window.__ephoneSyncTwintailFabIcon(existing); } else if (vw > 160 && vh > 160 && !existing.classList.contains('ufi-dragging')) {"
     );
     out = out.replace(
       'try { syncQrAndMenuIndicators(); } catch (_) {}',
@@ -11327,6 +11447,8 @@ code, pre {
           }
         }
         if (!jsTxt) {
+          _ephoneTwintailBootFailed = true;
+          if (typeof window.renderApiSettingsPluginList === 'function') window.renderApiSettingsPluginList();
           return null;
         }
         try {
@@ -11337,16 +11459,20 @@ code, pre {
         if (!isTwintailMasterEnabled() && !execOpts.ignoreMasterOff) {
           return null;
         }
+        _ephoneTwintailBootFailed = false;
         const safeCode = sanitizeTwintailHostWindowsCode(jsTxt);
         new Function(safeCode)();
-        for (let i = 0; i < 25; i++) {
-          if (window.__twintailPlugin__ && typeof window.__twintailPlugin__.openPanel === 'function') break;
-          await new Promise(r => setTimeout(r, 15));
+        for (let i = 0; i < 60; i++) {
+          if (window.__twintailPlugin__ && typeof window.__twintailPlugin__.openPanel === 'function' && document.getElementById('twintail-floating-fab')) break;
+          await new Promise(r => setTimeout(r, 25));
         }
         syncTwintailFabIconDom();
+        if (typeof window.renderApiSettingsPluginList === 'function') window.renderApiSettingsPluginList();
         return window.__twintailPlugin__ || null;
       } catch (err) {
+        _ephoneTwintailBootFailed = true;
         console.error('Twintail plugin runtime error:', err);
+        if (typeof window.renderApiSettingsPluginList === 'function') window.renderApiSettingsPluginList();
         return null;
       } finally {
         _twintailRuntimeLoadPromise = null;
@@ -16898,6 +17024,9 @@ function buildFallbackCodeFromItem(drinkObj) {
         }
       }
       styleEl.textContent = baseThemeVarsCss + '\n' + scopeTavernThemeCss(rawCustomCss, isGousuStyle) + '\n' + buildTavernThemeOverridePatch(theme, uiCfg) + customPlaceholderOverrideCss;
+    }
+    if (typeof window.syncDynamicFontStyleOrder === 'function') {
+      window.syncDynamicFontStyleOrder();
     }
     applyCachedBaiBaiCssToShadowRoots();
   }
@@ -23536,7 +23665,7 @@ function buildFallbackCodeFromItem(drinkObj) {
                   <input type="checkbox" class="tavern-fixed-check" data-action="toggle-plugin-item" data-plugin-id="${p.id}" ${p.enabled ? 'checked' : ''} />
                   <div class="tavern-list-row-main">
                     <div>${escapeHtmlSimple(p.name)}</div>
-                    <div class="tavern-list-row-sub">${escapeHtmlSimple(p.description || '外部扩展脚本')}</div>
+                    <div class="tavern-list-row-sub">${escapeHtmlSimple(isTwintailPlugin(p) ? getTwintailLiveStatusText(p) : (p.description || '外部扩展脚本'))}</div>
                   </div>
                   ${!p.builtInType ? `
                     <div class="tavern-list-row-actions">
@@ -29764,7 +29893,7 @@ function buildFallbackCodeFromItem(drinkObj) {
             <input type="checkbox" class="api-plugin-toggle-cb" data-plugin-id="${escapeHtmlSimple(p.id)}" ${p.enabled ? 'checked' : ''} style="width: 17px; height: 17px; flex-shrink: 0; margin: 0; cursor: pointer; accent-color: var(--accent-color);" />
             <div style="flex: 1; min-width: 0; overflow: hidden;">
               <div style="font-size: 12.5px; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtmlSimple(stripUiEmojis(p.name || '插件'))}</div>
-              <div style="font-size: 11px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtmlSimple(stripUiEmojis(p.description || '小手机插件'))}</div>
+              <div style="font-size: 11px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtmlSimple(stripUiEmojis(isTwintailPlugin(p) ? getTwintailLiveStatusText(p) : (p.description || '小手机插件')))}</div>
             </div>
           </div>
           <div style="display: flex; align-items: center; gap: 5px; flex-shrink: 0;">
@@ -30013,8 +30142,10 @@ function buildFallbackCodeFromItem(drinkObj) {
             disposeTwintailPluginRuntime();
           }
         }
+        renderApiSettingsPluginList();
       } catch (bootErr) {
         console.error('[EPhone插件自启动异常]', bootErr);
+        renderApiSettingsPluginList();
       }
     };
     setTimeout(bootStandalonePluginsNow, 80);
@@ -30022,7 +30153,8 @@ function buildFallbackCodeFromItem(drinkObj) {
       const list = loadEPhoneStandalonePlugins();
       const tt = list.find(x => x && isTwintailPlugin(x));
       if (tt && tt.enabled && isTwintailMasterEnabled() && (!window.__twintailPlugin__ || !document.getElementById('twintail-floating-fab'))) {
-        await ensureEPhoneStandalonePluginMounted(tt);
+        await ensureEPhoneStandalonePluginMounted(tt, { forceRerun: Boolean(window.__twintailPlugin__) });
+        renderApiSettingsPluginList();
       }
     }, 1200);
 
