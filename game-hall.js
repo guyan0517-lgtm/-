@@ -1111,9 +1111,6 @@ code, pre {
     const personas = Array.isArray(st.personas) ? st.personas : [];
     if (personas.some(p => p && p.id && p.id !== 'persona_default_user' && (p.description || p.avatar))) return false;
     if (st.apiConfig && (st.apiConfig.apiKey || st.apiConfig.baseUrl)) return false;
-    const plugins = Array.isArray(st.plugins) ? st.plugins : [];
-    if (plugins.some(p => p && (!p.builtInType || p.enabled === false))) return false;
-    if (st.extensionSettings && typeof st.extensionSettings === 'object' && Object.keys(st.extensionSettings).length > 0) return false;
     return true;
   }
 
@@ -1287,6 +1284,9 @@ code, pre {
       if (inflightTavernLoadPromise) {
         await inflightTavernLoadPromise;
       }
+      if (!hasLoadedTavernStoreOnce) {
+        return;
+      }
       const activeSessNow = tavernState.activeCardId && tavernState.chatsByCardId ? tavernState.chatsByCardId[tavernState.activeCardId] : null;
       const nowStamp = Date.now();
       if (activeSessNow && typeof activeSessNow === 'object') {
@@ -1298,19 +1298,6 @@ code, pre {
       const baseUrl = getTermuxBaseUrl();
       // Never write a default starter-only state to disk if we only have the default starter state
       if (isDefaultStarterOnlyState(tavernState)) {
-        try {
-          if (typeof window.__ephoneAppLocalReadText === 'function') {
-            const localTxt = await window.__ephoneAppLocalReadText('tavern_store.json');
-            if (localTxt && String(localTxt).trim().startsWith('{')) {
-              const existingLocal = JSON.parse(localTxt);
-              if (existingLocal && !isDefaultStarterOnlyState(existingLocal)) {
-                await loadTavernStore(true);
-                if (isTavernActive()) renderTavernShell({ deferHeavyWork: true });
-                return;
-              }
-            }
-          }
-        } catch (_) {}
         return;
       }
 
@@ -2132,10 +2119,12 @@ code, pre {
           }
         })(), 8000, null);
 
+        let primaryStoreWasStarterOnly = false;
         if (useInternal) {
           let appLocalTxt = await fetchAppLocalStoreText();
           if (appLocalTxt) {
             addCandidate(appLocalTxt);
+            if (isDefaultStarterOnlyState(bestCandidate)) primaryStoreWasStarterOnly = true;
             appLocalTxt = null;
           }
           if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
@@ -2149,6 +2138,7 @@ code, pre {
           let termuxTxt = await fetchTermuxStoreText();
           if (termuxTxt) {
             addCandidate(termuxTxt);
+            if (isDefaultStarterOnlyState(bestCandidate)) primaryStoreWasStarterOnly = true;
             termuxTxt = null;
           }
           if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
@@ -2160,7 +2150,7 @@ code, pre {
           }
         }
 
-        // 仅当主存储源没有读到非初始角色卡数据时，才回退读取浏览器 OPFS / IDB 备用存储
+        // 仅当主存储源没有读到非初始角色卡数据时，才回退读取浏览器 OPFS / IDB / 备份与分卡存档
         if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
           const readOpfsTask = withTavernTimeout((async () => {
             try {
@@ -2211,6 +2201,108 @@ code, pre {
           }
         }
 
+        // 若仍仅有默认向导状态，尝试从 Termux/本地 backup.json 的 tavernStateBackup 字段自动恢复
+        if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
+          const tryExtractFromBackupText = (bkTxt) => {
+            if (!bkTxt || typeof bkTxt !== 'string') return false;
+            try {
+              const sliced = extractTavernBackupFromFullBackupText(bkTxt);
+              if (sliced && typeof sliced === 'object' && !isDefaultStarterOnlyState(sliced)) {
+                return addCandidate(sliced);
+              }
+            } catch (_) {}
+            return false;
+          };
+          const termuxBackupUrls = Array.from(new Set([
+            baseUrl + '/backup.json',
+            'http://127.0.0.1:8765/backup.json'
+          ]));
+          for (const bUrl of termuxBackupUrls) {
+            if (bestCandidate && !isDefaultStarterOnlyState(bestCandidate)) break;
+            try {
+              const bkTxt = await withTavernTimeout((async () => {
+                const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                const tid = ctrl ? setTimeout(() => ctrl.abort(), 2500) : null;
+                try {
+                  const res = await rawFetch(bUrl, { method: 'GET', cache: 'no-store', signal: ctrl ? ctrl.signal : undefined });
+                  if (tid) clearTimeout(tid);
+                  if (res && res.ok) return await res.text();
+                } catch (_) {
+                  if (tid) clearTimeout(tid);
+                }
+                return null;
+              })(), 6000, null);
+              if (bkTxt) tryExtractFromBackupText(bkTxt);
+            } catch (_) {}
+          }
+          if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
+            const localBackupReaders = [
+              () => (typeof window.__ephoneAppLocalReadText === 'function' ? window.__ephoneAppLocalReadText('backup.json') : Promise.resolve(null)),
+              () => readDirectOpfsVaultText('backup.json'),
+              () => readDirectFallbackIdbVaultText('backup.json')
+            ];
+            for (const reader of localBackupReaders) {
+              if (bestCandidate && !isDefaultStarterOnlyState(bestCandidate)) break;
+              try {
+                const bkTxt = await withTavernTimeout(reader(), 3500, null);
+                if (bkTxt) tryExtractFromBackupText(bkTxt);
+              } catch (_) {}
+            }
+          }
+        }
+
+        // 若主存档仍仅有初始向导，尝试扫描 tavern_chats 目录中的独立分卡对话文件并重建角色卡与楼层
+        if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
+          try {
+            if (typeof window.__ephoneAppLocalListFiles === 'function') {
+              const chatFiles = await withTavernTimeout(window.__ephoneAppLocalListFiles('tavern_chats'), 2500, []);
+              if (Array.isArray(chatFiles) && chatFiles.length > 0) {
+                if (!bestCandidate) bestCandidate = createDefaultTavernState();
+                if (!Array.isArray(bestCandidate.cards)) bestCandidate.cards = [];
+                if (!bestCandidate.chatsByCardId || typeof bestCandidate.chatsByCardId !== 'object') bestCandidate.chatsByCardId = {};
+                if (!bestCandidate.chatArchivesByCardId || typeof bestCandidate.chatArchivesByCardId !== 'object') bestCandidate.chatArchivesByCardId = {};
+                let richestRecoveredCardId = null;
+                let richestRecoveredCount = -1;
+                for (const fname of chatFiles) {
+                  const cleanName = String(fname || '').split('/').pop() || '';
+                  if (!cleanName.endsWith('.json')) continue;
+                  const cid = cleanName.slice(0, -5);
+                  if (!cid || cid === 'card_default_starter') continue;
+                  await withTavernTimeout(loadSingleCardChatArchiveFile(cid, bestCandidate, true), 2000, false);
+                  const recSess = bestCandidate.chatsByCardId[cid];
+                  if (recSess && Array.isArray(recSess.messages) && recSess.messages.length > 0) {
+                    if (!bestCandidate.cards.some(c => c && c.id === cid)) {
+                      const firstAiMsg = recSess.messages.find(m => m && !m.is_user && m.name && m.name !== '酒馆向导');
+                      const guessedName = (firstAiMsg && firstAiMsg.name) || (recSess.title && String(recSess.title).trim()) || cid;
+                      bestCandidate.cards.push({
+                        id: cid,
+                        name: guessedName,
+                        avatar: DEFAULT_AVATAR_SVG,
+                        description: '',
+                        personality: '',
+                        scenario: '',
+                        first_mes: String(recSess.messages[0]?.mes || ''),
+                        mes_example: '',
+                        alternate_greetings: [],
+                        regexScripts: [],
+                        helperScripts: [],
+                        extensions: {}
+                      });
+                    }
+                    if (recSess.messages.length > richestRecoveredCount) {
+                      richestRecoveredCount = recSess.messages.length;
+                      richestRecoveredCardId = cid;
+                    }
+                  }
+                }
+                if (richestRecoveredCardId) {
+                  bestCandidate.activeCardId = richestRecoveredCardId;
+                }
+              }
+            }
+          } catch (_) {}
+        }
+
         // 2. 仅按需读取当前激活角色卡的独立对话存档 /tavern_chats/<activeCardId>.json，避免一次性并发拉取所有角色卡历史撑爆内存
         if (bestCandidate && Array.isArray(bestCandidate.cards) && bestCandidate.cards.length > 0) {
           const activeCid = bestCandidate.activeCardId || (bestCandidate.cards.find(c => c && c.id && c.id !== 'card_default_starter')?.id) || (bestCandidate.cards[0] && bestCandidate.cards[0].id);
@@ -2225,6 +2317,11 @@ code, pre {
 
         if (bestCandidate && typeof bestCandidate === 'object') {
           applyLoadedTavernStateToMemory(bestCandidate, prevChatsByCardId, prevArchivesByCardId, prevCardsById);
+          if (primaryStoreWasStarterOnly && !isDefaultStarterOnlyState(tavernState)) {
+            setTimeout(() => {
+              try { performTavernStoreSaveNow(); } catch (_) {}
+            }, 300);
+          }
         } else {
           ensureCoreCompatibilityPluginsRegistered();
           hasLoadedTavernStoreOnce = true;
@@ -2258,6 +2355,9 @@ code, pre {
 
   function applyLoadedTavernStateToMemory(loaded, prevChatsByCardId = {}, prevArchivesByCardId = {}, prevCardsById = {}) {
     if (!loaded || typeof loaded !== 'object') return;
+    const prevBootExtSettings = (tavernState && tavernState.extensionSettings && typeof tavernState.extensionSettings === 'object')
+      ? Object.assign({}, tavernState.extensionSettings)
+      : {};
     tavernState = Object.assign({}, tavernState, loaded);
     tavernState.uiSettings = Object.assign({}, tavernState.uiSettings, loaded.uiSettings || {});
     tavernState.apiConfig = Object.assign({}, tavernState.apiConfig, loaded.apiConfig || {});
@@ -2272,7 +2372,7 @@ code, pre {
     if (!Array.isArray(tavernState.background.gallery)) {
       tavernState.background.gallery = [];
     }
-    tavernState.extensionSettings = Object.assign({}, tavernState.extensionSettings, loaded.extensionSettings || {});
+    tavernState.extensionSettings = Object.assign({}, prevBootExtSettings, loaded.extensionSettings || {});
 
     if (!Array.isArray(tavernState.cards) || tavernState.cards.length === 0) {
       tavernState.cards = [DEFAULT_STARTER_CARD];
@@ -5973,8 +6073,12 @@ code, pre {
         return await saveTavernStore(true);
       },
       saveMetadata: async () => saveTavernStore(true),
-      saveMetadataDebounced: () => saveTavernStore(false),
-      saveSettingsDebounced: () => saveTavernStore(false),
+      saveMetadataDebounced: () => {
+        if (hasLoadedTavernStoreOnce && !isDefaultStarterOnlyState(tavernState)) saveTavernStore(false);
+      },
+      saveSettingsDebounced: () => {
+        if (hasLoadedTavernStoreOnce && !isDefaultStarterOnlyState(tavernState)) saveTavernStore(false);
+      },
       getRequestHeaders: (opts) => (opts && opts.omitContentType ? {} : { 'Content-Type': 'application/json' }),
       updateMessageBlock: async (mesId) => {
         if (typeof mesId === 'number' && mesId >= 0) {
@@ -7463,8 +7567,12 @@ code, pre {
     window.callPopup = callGenericPopupShim;
     window.POPUP_TYPE = { TEXT: 1, CONFIRM: 2, INPUT: 3, DISPLAY: 4 };
     window.POPUP_RESULT = { AFFIRMATIVE: 1, NEGATIVE: 0, CANCELLED: null };
-    window.saveSettingsDebounced = () => saveTavernStore();
-    window.saveMetadataDebounced = () => saveTavernStore();
+    window.saveSettingsDebounced = () => {
+      if (hasLoadedTavernStoreOnce && !isDefaultStarterOnlyState(tavernState)) saveTavernStore();
+    };
+    window.saveMetadataDebounced = () => {
+      if (hasLoadedTavernStoreOnce && !isDefaultStarterOnlyState(tavernState)) saveTavernStore();
+    };
     window.getRequestHeaders = (opts) => (opts && opts.omitContentType ? {} : { 'Content-Type': 'application/json' });
     window.getThumbnailUrl = (type, file) => resolvePluginThumbnailUrlSync('/thumbnail?type=' + encodeURIComponent(type || 'avatar') + '&file=' + encodeURIComponent(file || ''));
     window.background_settings = window.background_settings || { name: '' };
@@ -10618,6 +10726,439 @@ code, pre {
     return out;
   }
 
+  const EPHONE_TWINTAIL_MASTER_ENABLED_KEY = 'ephone_twintail_master_enabled_v1';
+  const EPHONE_TWINTAIL_CUSTOM_ICON_KEY = 'ephone_twintail_custom_fab_icon_v1';
+  const EPHONE_TWINTAIL_FAB_STATE_KEY = 'ephone_twintail_fab_state_v1';
+  let _ephoneTwintailFabRedockTimer = null;
+  let _ephoneTwintailFabCleanup = null;
+
+  function ensureTwintailFabEnhanceCss() {
+    if (document.getElementById('ephone-twintail-fab-enhance-css')) return;
+    const st = document.createElement('style');
+    st.id = 'ephone-twintail-fab-enhance-css';
+    st.textContent = `
+      #twintail-floating-fab {
+        z-index: 2147483640 !important;
+        touch-action: none !important;
+        user-select: none !important;
+        -webkit-user-select: none !important;
+        -webkit-tap-highlight-color: transparent !important;
+      }
+      #twintail-floating-fab.ephone-tt-fab-anim {
+        transition: left 0.24s cubic-bezier(0.22, 1, 0.36, 1), top 0.2s ease, opacity 0.22s ease, transform 0.2s ease !important;
+      }
+      #twintail-floating-fab.ephone-tt-fab-docked {
+        opacity: 0.38 !important;
+      }
+      #twintail-floating-fab.ephone-tt-custom-icon {
+        border-radius: 50% !important;
+        overflow: hidden !important;
+        padding: 0 !important;
+        background: transparent !important;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18) !important;
+      }
+      #twintail-floating-fab.ephone-tt-custom-icon .ufi-fab-img,
+      #twintail-floating-fab.ephone-tt-custom-icon .ufi-fab-gn,
+      #twintail-floating-fab.ephone-tt-custom-icon .ufi-fab-hspark,
+      #twintail-floating-fab.ephone-tt-custom-icon .ufi-fab-kpetal,
+      #twintail-floating-fab.ephone-tt-custom-icon .ufi-fab-hfeather,
+      #twintail-floating-fab.ephone-tt-custom-icon .ufi-fab-qb-actor,
+      #twintail-floating-fab.ephone-tt-custom-icon .ufi-fab-flash,
+      #twintail-floating-fab.ephone-tt-custom-icon .ufi-fab-xslash,
+      #twintail-floating-fab.ephone-tt-custom-icon .ufi-fab-hpulse,
+      #twintail-floating-fab.ephone-tt-custom-icon .ufi-fab-hzap,
+      #twintail-floating-fab.ephone-tt-custom-icon .ufi-fab-hbubble {
+        display: none !important;
+        opacity: 0 !important;
+      }
+      #twintail-floating-fab .ephone-tt-custom-fab-img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        border-radius: 50%;
+        display: block;
+        pointer-events: none;
+        z-index: 2;
+      }
+      #twintail-console-panel.visible.ephone-tt-fullscreen {
+        padding: 0 !important;
+        z-index: 2147483647 !important;
+      }
+      #twintail-console-panel.visible.ephone-tt-fullscreen .ufi-frame {
+        width: 100% !important;
+        max-width: 100% !important;
+        height: 100% !important;
+        max-height: 100% !important;
+        border-radius: 0 !important;
+        border: none !important;
+      }
+    `;
+    (document.head || document.documentElement).appendChild(st);
+  }
+
+  function isTwintailMasterEnabled() {
+    try {
+      if (localStorage.getItem('ephone_uninstalled_twintail_v1') === '1') return false;
+      const v = localStorage.getItem(EPHONE_TWINTAIL_MASTER_ENABLED_KEY);
+      if (v === '0') return false;
+      if (v === '1') return true;
+      const raw = localStorage.getItem('ephone_standalone_plugins_v1');
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) {
+          const tt = arr.find(x => x && isTwintailPlugin(x));
+          if (tt) return tt.enabled !== false;
+        }
+      }
+    } catch (_) {}
+    return true;
+  }
+  window.__ephoneIsTwintailMasterEnabled = isTwintailMasterEnabled;
+
+  function syncTwintailFabIconDom(targetBtn) {
+    ensureTwintailFabEnhanceCss();
+    const btn = targetBtn || document.getElementById('twintail-floating-fab');
+    if (!btn) return;
+    let customUrl = '';
+    try {
+      customUrl = localStorage.getItem(EPHONE_TWINTAIL_CUSTOM_ICON_KEY) || '';
+    } catch (_) {}
+    if (customUrl) {
+      btn.classList.add('ephone-tt-custom-icon');
+      let img = btn.querySelector('.ephone-tt-custom-fab-img');
+      if (!img) {
+        img = document.createElement('img');
+        img.className = 'ephone-tt-custom-fab-img';
+        img.alt = '';
+        btn.appendChild(img);
+      }
+      if (img.getAttribute('src') !== customUrl) {
+        img.setAttribute('src', customUrl);
+      }
+    } else {
+      btn.classList.remove('ephone-tt-custom-icon');
+      btn.querySelector('.ephone-tt-custom-fab-img')?.remove();
+    }
+  }
+  window.__ephoneSyncTwintailFabIcon = syncTwintailFabIconDom;
+
+  function promptUploadTwintailFabIcon() {
+    let input = document.getElementById('ephone-twintail-fab-icon-file-input');
+    if (!input) {
+      input = document.createElement('input');
+      input.id = 'ephone-twintail-fab-icon-file-input';
+      input.type = 'file';
+      input.accept = 'image/*';
+      input.style.display = 'none';
+      document.body.appendChild(input);
+    }
+    input.value = '';
+    input.onchange = () => {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const rawDataUrl = String(reader.result || '');
+        if (!rawDataUrl) return;
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const maxDim = 192;
+            const side = Math.max(48, Math.min(maxDim, Math.max(img.naturalWidth || maxDim, img.naturalHeight || maxDim)));
+            const cvs = document.createElement('canvas');
+            cvs.width = side;
+            cvs.height = side;
+            const ctx = cvs.getContext('2d');
+            const srcSide = Math.min(img.naturalWidth || side, img.naturalHeight || side);
+            const sx = Math.max(0, Math.floor(((img.naturalWidth || srcSide) - srcSide) / 2));
+            const sy = Math.max(0, Math.floor(((img.naturalHeight || srcSide) - srcSide) / 2));
+            ctx.clearRect(0, 0, side, side);
+            ctx.drawImage(img, sx, sy, srcSide, srcSide, 0, 0, side, side);
+            const outUrl = cvs.toDataURL('image/png');
+            localStorage.setItem(EPHONE_TWINTAIL_CUSTOM_ICON_KEY, outUrl);
+            syncTwintailFabIconDom();
+          } catch (_) {
+            try {
+              localStorage.setItem(EPHONE_TWINTAIL_CUSTOM_ICON_KEY, rawDataUrl);
+              syncTwintailFabIconDom();
+            } catch (__) {}
+          }
+        };
+        img.onerror = () => {
+          try {
+            localStorage.setItem(EPHONE_TWINTAIL_CUSTOM_ICON_KEY, rawDataUrl);
+            syncTwintailFabIconDom();
+          } catch (_) {}
+        };
+        img.src = rawDataUrl;
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
+  }
+  window.__ephonePromptTwintailFabIconUpload = promptUploadTwintailFabIcon;
+
+  function readTwintailFabState() {
+    try {
+      const raw = localStorage.getItem(EPHONE_TWINTAIL_FAB_STATE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function saveTwintailFabState(st) {
+    try {
+      localStorage.setItem(EPHONE_TWINTAIL_FAB_STATE_KEY, JSON.stringify(st));
+    } catch (_) {}
+  }
+
+  function applyTwintailFabLayout(button, stateObj, animate = true) {
+    if (!button) return;
+    const vw = window.innerWidth || document.documentElement.clientWidth || 360;
+    const vh = window.innerHeight || document.documentElement.clientHeight || 640;
+    const rect = button.getBoundingClientRect();
+    const size = Math.max(36, Math.round(rect.width || parseFloat(getComputedStyle(button).width) || 48));
+    const minY = 24;
+    const maxY = Math.max(minY, vh - size - 24);
+    const y = Math.min(maxY, Math.max(minY, Math.round(Number.isFinite(stateObj.y) ? stateObj.y : vh * 0.62)));
+    const dock = stateObj.dock || 'right';
+    let x;
+    if (dock === 'left') {
+      x = -Math.round(size * 0.38);
+      button.classList.add('ephone-tt-fab-docked');
+    } else if (dock === 'right') {
+      x = vw - Math.round(size * 0.62);
+      button.classList.add('ephone-tt-fab-docked');
+    } else if (dock === 'peek-left') {
+      x = 14;
+      button.classList.remove('ephone-tt-fab-docked');
+    } else if (dock === 'peek-right') {
+      x = Math.max(14, vw - size - 14);
+      button.classList.remove('ephone-tt-fab-docked');
+    } else {
+      x = Math.min(Math.max(12, vw - size - 12), Math.max(12, Math.round(Number.isFinite(stateObj.x) ? stateObj.x : (vw - size - 16))));
+      button.classList.remove('ephone-tt-fab-docked');
+    }
+    if (animate) {
+      button.classList.add('ephone-tt-fab-anim');
+    } else {
+      button.classList.remove('ephone-tt-fab-anim');
+    }
+    button.dataset.ephoneDock = dock;
+    button.dataset.ephoneY = String(y);
+    button.dataset.ephoneX = String(x);
+    button.style.left = x + 'px';
+    button.style.top = y + 'px';
+    button.style.right = 'auto';
+    button.style.bottom = 'auto';
+  }
+
+  window.__ephoneRefitTwintailFab = function (btn) {
+    const button = btn || document.getElementById('twintail-floating-fab');
+    if (!button || button.classList.contains('ufi-dragging')) return;
+    const dock = button.dataset.ephoneDock || 'right';
+    const y = parseFloat(button.dataset.ephoneY || button.style.top || '0');
+    const x = parseFloat(button.dataset.ephoneX || button.style.left || '0');
+    applyTwintailFabLayout(button, { dock, x, y }, false);
+  };
+
+  window.__ephoneOnTwintailPanelClosed = function () {
+    const button = document.getElementById('twintail-floating-fab');
+    if (!button) return;
+    const curDock = button.dataset.ephoneDock || '';
+    if (curDock === 'peek-left' || curDock === 'peek-right') {
+      const targetEdge = curDock === 'peek-left' ? 'left' : 'right';
+      const y = parseFloat(button.dataset.ephoneY || button.style.top || '0');
+      applyTwintailFabLayout(button, { dock: targetEdge, y }, true);
+      saveTwintailFabState({ dock: targetEdge, y });
+    }
+  };
+
+  window.__ephoneEnhanceTwintailFab = function (button, openConfigPanelFn, toggleQuickMenuFn, doc) {
+    if (!button) return;
+    ensureTwintailFabEnhanceCss();
+    if (_ephoneTwintailFabCleanup) {
+      try { _ephoneTwintailFabCleanup(); } catch (_) {}
+      _ephoneTwintailFabCleanup = null;
+    }
+    if (_ephoneTwintailFabRedockTimer) {
+      clearTimeout(_ephoneTwintailFabRedockTimer);
+      _ephoneTwintailFabRedockTimer = null;
+    }
+    button.dataset.ephoneManaged = '1';
+    const saved = readTwintailFabState();
+    const vw0 = window.innerWidth || document.documentElement.clientWidth || 360;
+    const vh0 = window.innerHeight || document.documentElement.clientHeight || 640;
+    const initState = (saved && typeof saved.y === 'number')
+      ? { dock: saved.dock === 'left' || saved.dock === 'right' || saved.dock === 'none' ? saved.dock : 'right', x: saved.x, y: saved.y }
+      : { dock: 'right', x: vw0 - 56, y: Math.round(vh0 * 0.62) };
+
+    const targetDoc = doc || document;
+    if (!button.isConnected && targetDoc.body) {
+      targetDoc.body.appendChild(button);
+    }
+    applyTwintailFabLayout(button, initState, false);
+    syncTwintailFabIconDom(button);
+
+    let drag = null;
+    let lastTouchUpAt = 0;
+
+    const clearRedockTimer = () => {
+      if (_ephoneTwintailFabRedockTimer) {
+        clearTimeout(_ephoneTwintailFabRedockTimer);
+        _ephoneTwintailFabRedockTimer = null;
+      }
+    };
+
+    const scheduleRedock = (edgeSide) => {
+      clearRedockTimer();
+      _ephoneTwintailFabRedockTimer = setTimeout(() => {
+        _ephoneTwintailFabRedockTimer = null;
+        if (!button.isConnected || button.classList.contains('ufi-dragging')) return;
+        const panel = document.getElementById('twintail-console-panel');
+        if (panel && panel.classList.contains('visible')) return;
+        const curY = parseFloat(button.dataset.ephoneY || button.style.top || '0');
+        applyTwintailFabLayout(button, { dock: edgeSide, y: curY }, true);
+        saveTwintailFabState({ dock: edgeSide, y: curY });
+      }, 5000);
+    };
+
+    const onDown = (ev) => {
+      if (ev.type === 'mousedown' && ev.button !== 0) return;
+      const pt = ev.touches ? ev.touches[0] : ev;
+      if (!pt) return;
+      clearRedockTimer();
+      drag = {
+        sx: pt.clientX,
+        sy: pt.clientY,
+        ox: parseFloat(button.style.left) || 0,
+        oy: parseFloat(button.style.top) || 0,
+        moved: false
+      };
+    };
+
+    const onMove = (ev) => {
+      if (!drag) return;
+      const pt = ev.touches ? ev.touches[0] : ev;
+      if (!pt) return;
+      const dx = pt.clientX - drag.sx;
+      const dy = pt.clientY - drag.sy;
+      if (!drag.moved && Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+      drag.moved = true;
+      button.classList.add('ufi-dragging');
+      button.classList.remove('ephone-tt-fab-anim', 'ephone-tt-fab-docked');
+      if (ev.cancelable) ev.preventDefault();
+      const vw = window.innerWidth || document.documentElement.clientWidth || 360;
+      const vh = window.innerHeight || document.documentElement.clientHeight || 640;
+      const size = Math.max(36, Math.round(button.getBoundingClientRect().width || 48));
+      const nextX = Math.min(vw - Math.round(size * 0.4), Math.max(-Math.round(size * 0.6), drag.ox + dx));
+      const nextY = Math.min(vh - size - 12, Math.max(12, drag.oy + dy));
+      button.style.left = Math.round(nextX) + 'px';
+      button.style.top = Math.round(nextY) + 'px';
+      button.dataset.ephoneX = String(Math.round(nextX));
+      button.dataset.ephoneY = String(Math.round(nextY));
+    };
+
+    const onUp = (ev) => {
+      if (!drag) return;
+      const wasMoved = drag.moved;
+      drag = null;
+      button.classList.remove('ufi-dragging');
+      if (wasMoved) {
+        const vw = window.innerWidth || document.documentElement.clientWidth || 360;
+        const size = Math.max(36, Math.round(button.getBoundingClientRect().width || 48));
+        const curX = parseFloat(button.style.left) || 0;
+        const curY = parseFloat(button.style.top) || 0;
+        const snapThreshold = 72;
+        let nextState;
+        if (curX <= snapThreshold) {
+          nextState = { dock: 'left', y: curY };
+        } else if (curX + size >= vw - snapThreshold) {
+          nextState = { dock: 'right', y: curY };
+        } else {
+          nextState = { dock: 'none', x: curX, y: curY };
+        }
+        applyTwintailFabLayout(button, nextState, true);
+        saveTwintailFabState(nextState);
+        return;
+      }
+
+      const now = Date.now();
+      if (ev && ev.type === 'touchend') lastTouchUpAt = now;
+      else if (ev && ev.type === 'mouseup' && now - lastTouchUpAt < 450) return;
+
+      const curDock = button.dataset.ephoneDock || 'right';
+      const curY = parseFloat(button.dataset.ephoneY || button.style.top || '0');
+      if (curDock === 'left' || curDock === 'right') {
+        const peekDock = curDock === 'left' ? 'peek-left' : 'peek-right';
+        applyTwintailFabLayout(button, { dock: peekDock, y: curY }, true);
+        scheduleRedock(curDock);
+        return;
+      }
+
+      clearRedockTimer();
+      if (typeof openConfigPanelFn === 'function') {
+        openConfigPanelFn();
+      }
+      const panelEl = document.getElementById('twintail-console-panel');
+      if (panelEl) {
+        panelEl.classList.add('visible', 'ephone-tt-fullscreen');
+        panelEl.setAttribute('aria-hidden', 'false');
+        panelEl.style.zIndex = '2147483647';
+        panelEl.style.pointerEvents = 'auto';
+      }
+    };
+
+    const onCancel = () => {
+      if (!drag) return;
+      drag = null;
+      button.classList.remove('ufi-dragging');
+    };
+
+    const onContext = (ev) => {
+      onCancel();
+      ev.preventDefault?.();
+      ev.stopPropagation?.();
+      if (typeof toggleQuickMenuFn === 'function') {
+        toggleQuickMenuFn(button);
+      }
+    };
+
+    const onResize = () => {
+      window.__ephoneRefitTwintailFab(button);
+    };
+
+    button.addEventListener('mousedown', onDown);
+    button.addEventListener('touchstart', onDown, { passive: true });
+    button.addEventListener('contextmenu', onContext);
+    targetDoc.addEventListener('mousemove', onMove);
+    targetDoc.addEventListener('touchmove', onMove, { passive: false });
+    targetDoc.addEventListener('mouseup', onUp);
+    targetDoc.addEventListener('touchend', onUp);
+    targetDoc.addEventListener('touchcancel', onCancel);
+    window.addEventListener('resize', onResize);
+
+    const cleanup = () => {
+      clearRedockTimer();
+      button.removeEventListener('mousedown', onDown);
+      button.removeEventListener('touchstart', onDown);
+      button.removeEventListener('contextmenu', onContext);
+      targetDoc.removeEventListener('mousemove', onMove);
+      targetDoc.removeEventListener('touchmove', onMove);
+      targetDoc.removeEventListener('mouseup', onUp);
+      targetDoc.removeEventListener('touchend', onUp);
+      targetDoc.removeEventListener('touchcancel', onCancel);
+      window.removeEventListener('resize', onResize);
+    };
+    _ephoneTwintailFabCleanup = cleanup;
+    return cleanup;
+  };
+
   function sanitizeTwintailHostWindowsCode(rawCode) {
     let out = String(rawCode || '').replace(
       /function hostWindows\(\)\s*\{[\s\S]*?return chain\.length \? chain : \[window\];\s*\}/,
@@ -10642,6 +11183,26 @@ code, pre {
     out = out.replace(
       'const serialized = stringifyWithWireUnicodeEscape(body, wireEscapeAll);',
       'if (!isSameOriginApiPath(targetUrl) && body && typeof body === "object") { delete body.type; delete body.chat_completion_source; delete body.custom_api_format; delete body.dryRun; }\n            const serialized = stringifyWithWireUnicodeEscape(body, wireEscapeAll);'
+    );
+    out = out.replace(
+      /button\.addEventListener\('mousedown', onDown\);[\s\S]*?doc\.body\.appendChild\(button\);\s*runtime\.launcher = button;/,
+      "doc.body.appendChild(button);\n        runtime.launcher = button;\n        if (typeof window.__ephoneEnhanceTwintailFab === 'function') {\n            const stopEnhanced = window.__ephoneEnhanceTwintailFab(button, openConfigPanel, toggleFabQuickMenu, doc);\n            if (typeof stopEnhanced === 'function') runtime.floatingStops.push(stopEnhanced);\n        }"
+    );
+    out = out.replace(
+      "if (vw > 160 && vh > 160 && !existing.classList.contains('ufi-dragging')) {",
+      "if (existing.dataset.ephoneManaged === '1') { if (typeof window.__ephoneRefitTwintailFab === 'function') window.__ephoneRefitTwintailFab(existing); } else if (vw > 160 && vh > 160 && !existing.classList.contains('ufi-dragging')) {"
+    );
+    out = out.replace(
+      'try { syncQrAndMenuIndicators(); } catch (_) {}',
+      'try { if (typeof window.__ephoneSyncTwintailFabIcon === "function") window.__ephoneSyncTwintailFabIcon(runtime.launcher); } catch (_) {}\n        try { syncQrAndMenuIndicators(); } catch (_) {}'
+    );
+    out = out.replace(
+      /panel\.classList\.add\('visible'\);\s*panel\.setAttribute\('aria-hidden', 'false'\);/,
+      "panel.classList.add('visible', 'ephone-tt-fullscreen');\n        panel.setAttribute('aria-hidden', 'false');"
+    );
+    out = out.replace(
+      "try { runtime.launcher?.classList.remove('ufi-fab-under-panel'); } catch (_) {}",
+      "try { runtime.launcher?.classList.remove('ufi-fab-under-panel'); } catch (_) {}\n        try { if (typeof window.__ephoneOnTwintailPanelClosed === 'function') window.__ephoneOnTwintailPanelClosed(); } catch (_) {}"
     );
     return out;
   }
@@ -10672,12 +11233,17 @@ code, pre {
 
   let _twintailRuntimeLoadPromise = null;
   async function ensureTwintailPluginRuntimeLoaded(plugin, execOpts = {}) {
+    if (!isTwintailMasterEnabled() && !execOpts.ignoreMasterOff) {
+      disposeTwintailPluginRuntime();
+      return null;
+    }
     window.__twintailPluginDisposed = false;
     if (
       window.__twintailPlugin__ &&
       typeof window.__twintailPlugin__.openPanel === 'function' &&
       !execOpts.forceRerun
     ) {
+      syncTwintailFabIconDom();
       return window.__twintailPlugin__;
     }
     if (window.__twintailPlugin__ && execOpts.forceRerun) {
@@ -10768,12 +11334,16 @@ code, pre {
             window.EPhoneNativeBridge.vaultWriteText('plugins/twintail_plugin_v5.4.3.js', jsTxt);
           }
         } catch (_) {}
+        if (!isTwintailMasterEnabled() && !execOpts.ignoreMasterOff) {
+          return null;
+        }
         const safeCode = sanitizeTwintailHostWindowsCode(jsTxt);
         new Function(safeCode)();
         for (let i = 0; i < 25; i++) {
           if (window.__twintailPlugin__ && typeof window.__twintailPlugin__.openPanel === 'function') break;
           await new Promise(r => setTimeout(r, 15));
         }
+        syncTwintailFabIconDom();
         return window.__twintailPlugin__ || null;
       } catch (err) {
         console.error('Twintail plugin runtime error:', err);
@@ -10786,9 +11356,9 @@ code, pre {
   }
 
   async function openTwintailConfigPanelNow(plugin) {
-    let api = await ensureTwintailPluginRuntimeLoaded(plugin);
+    let api = await ensureTwintailPluginRuntimeLoaded(plugin, { ignoreMasterOff: true });
     if (!api || typeof api.openPanel !== 'function') {
-      api = await ensureTwintailPluginRuntimeLoaded(plugin, { forceRerun: true });
+      api = await ensureTwintailPluginRuntimeLoaded(plugin, { forceRerun: true, ignoreMasterOff: true });
     }
     const ttApi = api || window.__twintailPlugin__;
     if (ttApi && typeof ttApi.openPanel === 'function') {
@@ -10807,7 +11377,7 @@ code, pre {
     if (panelEl) {
       panelEl.style.zIndex = '2147483647';
       panelEl.style.pointerEvents = 'auto';
-      panelEl.classList.add('visible');
+      panelEl.classList.add('visible', 'ephone-tt-fullscreen');
       panelEl.setAttribute('aria-hidden', 'false');
       return true;
     }
@@ -10817,6 +11387,14 @@ code, pre {
 
   function disposeTwintailPluginRuntime() {
     window.__twintailPluginDisposed = true;
+    if (_ephoneTwintailFabRedockTimer) {
+      clearTimeout(_ephoneTwintailFabRedockTimer);
+      _ephoneTwintailFabRedockTimer = null;
+    }
+    if (_ephoneTwintailFabCleanup) {
+      try { _ephoneTwintailFabCleanup(); } catch (_) {}
+      _ephoneTwintailFabCleanup = null;
+    }
     try { window.__twintailPlugin__?.dispose?.('disabled'); } catch (_) {}
     if (window.__wbmCacheInspectorPatchState && window._ephoneRawUpstreamTransportFetch) {
       window.__wbmCacheInspectorPatchState.delegateFetch = window._ephoneRawUpstreamTransportFetch;
@@ -12826,9 +13404,9 @@ code, pre {
         const store = scope === 'global' ? globalVars : localVars;
         const parsed = parseAutoValue(val);
         setDeepVarByPath(store, String(key ?? ''), parsed);
-        if (!uiRuntime._inStptPreload && !uiRuntime._isRenderingFloors) {
+        if (!(envObj && envObj.skipTavernSave) && !uiRuntime._inStptPreload && !uiRuntime._isRenderingFloors) {
           saveTavernStore();
-        } else {
+        } else if (!(envObj && envObj.skipTavernSave)) {
           uiRuntime._stptVarsDirty = true;
         }
         return '';
@@ -12848,9 +13426,9 @@ code, pre {
       const delvar = (key, opts) => {
         const scope = (opts && typeof opts === 'object' && opts.scope) ? opts.scope : 'local';
         deleteDeepVarByPath(scope === 'global' ? globalVars : localVars, String(key ?? ''));
-        if (!uiRuntime._inStptPreload && !uiRuntime._isRenderingFloors) {
+        if (!(envObj && envObj.skipTavernSave) && !uiRuntime._inStptPreload && !uiRuntime._isRenderingFloors) {
           saveTavernStore();
-        } else {
+        } else if (!(envObj && envObj.skipTavernSave)) {
           uiRuntime._stptVarsDirty = true;
         }
         return '';
@@ -13025,6 +13603,153 @@ code, pre {
       step2 = evaluateStPromptTemplate(step2, cardObj);
     }
     return step2;
+  };
+
+  window.evaluateTavernPresetTextWithEjsAndMacros = function (rawText, chatContext = {}) {
+    if (!rawText || typeof rawText !== 'string') return '';
+    const chatVars = (chatContext && chatContext.variables && typeof chatContext.variables === 'object')
+      ? chatContext.variables
+      : {};
+    const userName = String(chatContext.userName || '玩家').trim();
+    const charName = String(chatContext.charName || '角色').trim();
+    const fakeCard = {
+      id: chatContext.chatId || 'ephone_chat_card',
+      name: charName,
+      description: String(chatContext.charDescription || ''),
+      personality: '',
+      scenario: String(chatContext.scenario || ''),
+      first_mes: '',
+      mes_example: ''
+    };
+    const envObj = {
+      variables: chatVars,
+      skipTavernSave: true,
+      user: userName,
+      char: charName
+    };
+    let out = String(rawText);
+    // Support SillyTavern <initvar>...</initvar> blocks
+    out = out.replace(/<initvar>([\s\S]*?)<\/initvar>/gi, (_, inner) => {
+      const trimmed = String(inner || '').trim();
+      if (trimmed) {
+        try {
+          const parsed = JSON.parse(trimmed);
+          if (parsed && typeof parsed === 'object') {
+            Object.keys(parsed).forEach(k => {
+              if (chatVars[k] === undefined) chatVars[k] = parsed[k];
+            });
+          }
+        } catch (_) {
+          trimmed.split(/\r?\n/).forEach(line => {
+            const m = line.match(/^\s*([^:=#]+?)\s*[:=]\s*(.+?)\s*$/);
+            if (m && m[1] && chatVars[m[1].trim()] === undefined) {
+              chatVars[m[1].trim()] = m[2].trim();
+            }
+          });
+        }
+      }
+      return '';
+    });
+    if (out.includes('<%')) {
+      out = evaluateStPromptTemplate(out, fakeCard, envObj);
+    }
+    // Strip comments and trim macro
+    out = out.replace(/\{\{\/\/[\s\S]*?\}\}/g, '').replace(/\{\{trim\}\}/gi, '');
+    // Multi-pass macro resolution supporting multi-line {{random::...}} / {{pick::...}} and variable macros
+    for (let pass = 0; pass < 4; pass++) {
+      let changed = false;
+      out = out.replace(/\{\{([^{}]+)\}\}/g, (fullMatch, innerRaw) => {
+        const inner = String(innerRaw || '').trim();
+        if (!inner) return fullMatch;
+        const lower = inner.toLowerCase();
+        if (lower === 'user') { changed = true; return userName; }
+        if (lower === 'char') { changed = true; return charName; }
+        if (/^(?:setvar|setglobalvar)::/i.test(inner)) {
+          const parts = inner.split('::');
+          const k = String(parts[1] || '').trim();
+          const v = parts.slice(2).join('::');
+          if (k) chatVars[k] = v;
+          changed = true;
+          return '';
+        }
+        if (/^(?:getvar|getglobalvar)::/i.test(inner)) {
+          const parts = inner.split('::');
+          const k = String(parts[1] || '').trim();
+          changed = true;
+          return k && chatVars[k] !== undefined ? String(chatVars[k]) : '';
+        }
+        if (/^(?:addvar|addglobalvar)::/i.test(inner)) {
+          const parts = inner.split('::');
+          const k = String(parts[1] || '').trim();
+          const deltaRaw = parts.slice(2).join('::').trim();
+          if (k) {
+            const curNum = Number(chatVars[k]);
+            const addNum = Number(deltaRaw);
+            if (!Number.isNaN(curNum) && !Number.isNaN(addNum) && chatVars[k] !== undefined && deltaRaw !== '') {
+              chatVars[k] = String(curNum + addNum);
+            } else {
+              chatVars[k] = String(chatVars[k] || '') + deltaRaw;
+            }
+          }
+          changed = true;
+          return '';
+        }
+        if (/^(?:incvar|incglobalvar)::/i.test(inner)) {
+          const k = String(inner.split('::')[1] || '').trim();
+          if (k) {
+            const curNum = Number(chatVars[k] || 0);
+            chatVars[k] = String((Number.isNaN(curNum) ? 0 : curNum) + 1);
+          }
+          changed = true;
+          return chatVars[k] || '1';
+        }
+        if (/^(?:decvar|decglobalvar)::/i.test(inner)) {
+          const k = String(inner.split('::')[1] || '').trim();
+          if (k) {
+            const curNum = Number(chatVars[k] || 0);
+            chatVars[k] = String((Number.isNaN(curNum) ? 0 : curNum) - 1);
+          }
+          changed = true;
+          return chatVars[k] || '0';
+        }
+        if (/^(?:random|pick)::/i.test(inner) || /^(?:random|pick):/i.test(inner)) {
+          let list = [];
+          if (inner.includes('::')) {
+            list = inner.split('::').slice(1);
+          } else {
+            list = inner.replace(/^(?:random|pick):/i, '').split(',');
+          }
+          const cleanList = list.map(item => String(item || '').trim()).filter(Boolean);
+          changed = true;
+          if (cleanList.length === 0) return '';
+          return cleanList[Math.floor(Math.random() * cleanList.length)];
+        }
+        if (/^(?:roll)::/i.test(inner) || /^(?:roll):/i.test(inner)) {
+          const expr = inner.includes('::')
+            ? String(inner.split('::')[1] || '').trim()
+            : inner.replace(/^roll:/i, '').trim();
+          const dMatch = expr.match(/^(\d+)?d(\d+)([+-]\d+)?$/i);
+          changed = true;
+          if (dMatch) {
+            const cnt = Math.max(1, Math.min(100, parseInt(dMatch[1] || '1', 10)));
+            const sides = Math.max(1, parseInt(dMatch[2] || '6', 10));
+            const mod = dMatch[3] ? parseInt(dMatch[3], 10) : 0;
+            let sum = mod;
+            for (let r = 0; r < cnt; r++) sum += Math.floor(Math.random() * sides) + 1;
+            return String(sum);
+          }
+          const maxVal = parseInt(expr, 10);
+          return (!Number.isNaN(maxVal) && maxVal > 0) ? String(Math.floor(Math.random() * maxVal) + 1) : '1';
+        }
+        return fullMatch;
+      });
+      if (!changed) break;
+    }
+    if (out.includes('<%')) {
+      out = evaluateStPromptTemplate(out, fakeCard, envObj);
+    }
+    out = out.replace(/<user>/gi, userName).replace(/<char>/gi, charName);
+    return out;
   };
 
   const regexCompileCache = new Map();
@@ -18137,6 +18862,12 @@ function buildFallbackCodeFromItem(drinkObj) {
         overflow: hidden !important;
         background: #f5f5f7;
       }
+      #game-hall-screen:not(.active) {
+        display: none !important;
+        opacity: 0 !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
+      }
       #tavern-app-shell,
       #tavern-stage-root {
         position: relative;
@@ -22809,6 +23540,7 @@ function buildFallbackCodeFromItem(drinkObj) {
                   </div>
                   ${!p.builtInType ? `
                     <div class="tavern-list-row-actions">
+                      ${isTwintailPlugin(p) ? `<button type="button" class="tavern-btn small" data-action="upload-twintail-fab-icon">图标</button>` : ''}
                       <button type="button" class="tavern-btn small primary" data-action="open-plugin-modal" data-plugin-id="${p.id}">打开面板</button>
                       <button type="button" class="tavern-btn small" data-action="rerun-plugin-item" data-plugin-id="${p.id}">重运行</button>
                       <button type="button" class="tavern-btn small danger" data-action="del-plugin-item" data-plugin-id="${p.id}">卸载</button>
@@ -26847,20 +27579,30 @@ function buildFallbackCodeFromItem(drinkObj) {
         document.getElementById('tavern-file-plugins')?.click();
         return;
       }
+      if (action === 'upload-twintail-fab-icon') {
+        promptUploadTwintailFabIcon();
+        return;
+      }
       if (action === 'toggle-plugin-item') {
         const pid = actionEl.getAttribute('data-plugin-id');
         const p = (tavernState.plugins || []).find(x => x.id === pid);
         if (p) {
           p.enabled = Boolean(actionEl.checked);
           saveTavernStore();
-          if (p.enabled && !p.builtInType) {
+          if (isTwintailPlugin(p)) {
+            if (typeof window.__ephoneSyncTwintailMasterSwitch === 'function') {
+              window.__ephoneSyncTwintailMasterSwitch(p.enabled, p);
+            } else {
+              try { localStorage.setItem(EPHONE_TWINTAIL_MASTER_ENABLED_KEY, p.enabled ? '1' : '0'); } catch (_) {}
+              if (p.enabled) ensureTwintailPluginRuntimeLoaded(p, { forceRerun: true });
+              else disposeTwintailPluginRuntime();
+            }
+          } else if (p.enabled && !p.builtInType) {
             setTimeout(() => {
               try { executeUserPluginScript(p); } catch (_) {}
             }, 16);
           } else if (!p.enabled && isPinyinImePlugin(p)) {
             cleanupPinyinImeDom();
-          } else if (!p.enabled && isTwintailPlugin(p)) {
-            disposeTwintailPluginRuntime();
           }
         }
         return;
@@ -28570,6 +29312,9 @@ function buildFallbackCodeFromItem(drinkObj) {
         }
       });
       if (!isTavernVisible) {
+        screenEl.style.display = '';
+        screenEl.style.visibility = '';
+        screenEl.style.opacity = '';
         stopAllTavernAudioAndMedia();
         return;
       }
@@ -28632,6 +29377,13 @@ function buildFallbackCodeFromItem(drinkObj) {
     document.querySelectorAll('[id^="gourmet-fixed-"], [id^="th-fixed-"], #th-detail-popup-ui, #th-infra-room-edit-mask, #adv-codex-panel, #adv-codex-toggle').forEach(el => {
       el.style.display = 'none';
     });
+    const gameHallScreenEl = document.getElementById('game-hall-screen');
+    if (gameHallScreenEl) {
+      gameHallScreenEl.classList.remove('active');
+      gameHallScreenEl.style.display = '';
+      gameHallScreenEl.style.visibility = '';
+      gameHallScreenEl.style.opacity = '';
+    }
     if (typeof window.showScreen === 'function') {
       window.showScreen('home-screen');
     } else {
@@ -28917,14 +29669,21 @@ function buildFallbackCodeFromItem(drinkObj) {
         }
       } catch (_) {}
       const uninstalledTwintail = localStorage.getItem(EPHONE_TWINTAIL_UNINSTALLED_KEY) === '1';
+      const savedMasterVal = localStorage.getItem(EPHONE_TWINTAIL_MASTER_ENABLED_KEY);
       if (!uninstalledTwintail && !list.some(p => isTwintailPlugin(p))) {
         list.unshift({
           id: 'ephone_plugin_twintail_v543',
           name: '双马尾插件 v5.4.3',
-          enabled: true,
+          enabled: savedMasterVal !== '0',
           description: '双马尾思维链清洗与前缀提示词固化插件',
           repoBaseUrl: 'https://raw.githubusercontent.com/notfound-410/Twintail-Plugin/main',
           jsEntryPath: '双马尾插件.json'
+        });
+      } else if (savedMasterVal === '0' || savedMasterVal === '1') {
+        list.forEach(p => {
+          if (p && isTwintailPlugin(p)) {
+            p.enabled = savedMasterVal === '1';
+          }
         });
       }
       ephoneStandalonePlugins = list;
@@ -28957,6 +29716,38 @@ function buildFallbackCodeFromItem(drinkObj) {
       return null;
     };
 
+    const syncTwintailMasterSwitch = async (enabledFlag, triggerPlugin = null) => {
+      const nextOn = Boolean(enabledFlag);
+      try {
+        localStorage.setItem(EPHONE_TWINTAIL_MASTER_ENABLED_KEY, nextOn ? '1' : '0');
+        if (nextOn) localStorage.removeItem(EPHONE_TWINTAIL_UNINSTALLED_KEY);
+      } catch (_) {}
+      const list = loadEPhoneStandalonePlugins();
+      let matchedStandalone = null;
+      list.forEach(item => {
+        if (item && isTwintailPlugin(item)) {
+          item.enabled = nextOn;
+          matchedStandalone = item;
+        }
+      });
+      saveEPhoneStandalonePlugins();
+      if (Array.isArray(tavernState.plugins)) {
+        tavernState.plugins.forEach(tp => {
+          if (tp && isTwintailPlugin(tp)) {
+            tp.enabled = nextOn;
+          }
+        });
+      }
+      renderApiSettingsPluginList();
+      if (nextOn) {
+        const target = triggerPlugin || matchedStandalone || { id: 'ephone_plugin_twintail_v543', name: '双马尾插件 v5.4.3', enabled: true };
+        await ensureEPhoneStandalonePluginMounted(target, { forceRerun: true });
+      } else {
+        disposeTwintailPluginRuntime();
+      }
+    };
+    window.__ephoneSyncTwintailMasterSwitch = syncTwintailMasterSwitch;
+
     const renderApiSettingsPluginList = () => {
       const listEl = document.getElementById('api-plugin-list');
       if (!listEl) return;
@@ -28975,6 +29766,7 @@ function buildFallbackCodeFromItem(drinkObj) {
             </div>
           </div>
           <div style="display: flex; align-items: center; gap: 5px; flex-shrink: 0;">
+            ${isTwintailPlugin(p) ? `<button type="button" class="moe-btn-small api-plugin-icon-btn" data-plugin-id="${escapeHtmlSimple(p.id)}" style="height: 26px; min-height: 26px; padding: 0 9px; font-size: 11px; margin: 0; width: auto; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;">图标</button>` : ''}
             <button type="button" class="moe-btn-small api-plugin-open-btn" data-plugin-id="${escapeHtmlSimple(p.id)}" style="height: 26px; min-height: 26px; padding: 0 9px; font-size: 11px; margin: 0; width: auto; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;">面板</button>
             <button type="button" class="moe-btn-small api-plugin-update-btn" data-plugin-id="${escapeHtmlSimple(p.id)}" style="height: 26px; min-height: 26px; padding: 0 9px; font-size: 11px; margin: 0; width: auto; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;">更新</button>
             <button type="button" class="moe-btn-small api-plugin-del-btn" data-plugin-id="${escapeHtmlSimple(p.id)}" style="height: 26px; min-height: 26px; padding: 0 9px; font-size: 11px; margin: 0; width: auto; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;">删除</button>
@@ -29004,6 +29796,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       const isTT = isTwintailPlugin({ name, code });
       if (isTT) {
         localStorage.removeItem(EPHONE_TWINTAIL_UNINSTALLED_KEY);
+        localStorage.setItem(EPHONE_TWINTAIL_MASTER_ENABLED_KEY, '1');
       }
       const existing = list.find(p => p && (p.name === name || (isTT && isTwintailPlugin(p))));
       if (existing) {
@@ -29095,16 +29888,23 @@ function buildFallbackCodeFromItem(drinkObj) {
           const list = loadEPhoneStandalonePlugins();
           const p = list.find(x => x && x.id === pid);
           if (!p) return;
+          if (isTwintailPlugin(p)) {
+            await syncTwintailMasterSwitch(Boolean(cb.checked), p);
+            return;
+          }
           p.enabled = Boolean(cb.checked);
           saveEPhoneStandalonePlugins();
           renderApiSettingsPluginList();
           if (p.enabled) {
             await ensureEPhoneStandalonePluginMounted(p, { forceRerun: true });
-          } else if (isTwintailPlugin(p)) {
-            disposeTwintailPluginRuntime();
           }
         });
         listEl.addEventListener('click', async (e) => {
+          const iconBtn = e.target.closest('.api-plugin-icon-btn');
+          if (iconBtn) {
+            promptUploadTwintailFabIcon();
+            return;
+          }
           const openBtn = e.target.closest('.api-plugin-open-btn');
           if (openBtn) {
             const pid = openBtn.getAttribute('data-plugin-id');
@@ -29112,9 +29912,13 @@ function buildFallbackCodeFromItem(drinkObj) {
             const p = list.find(x => x && x.id === pid);
             if (!p) return;
             if (!p.enabled) {
-              p.enabled = true;
-              saveEPhoneStandalonePlugins();
-              renderApiSettingsPluginList();
+              if (isTwintailPlugin(p)) {
+                await syncTwintailMasterSwitch(true, p);
+              } else {
+                p.enabled = true;
+                saveEPhoneStandalonePlugins();
+                renderApiSettingsPluginList();
+              }
             }
             const prevLabel = openBtn.textContent;
             openBtn.textContent = '加载';
@@ -29136,9 +29940,13 @@ function buildFallbackCodeFromItem(drinkObj) {
             const p = list.find(x => x && x.id === pid);
             if (!p) return;
             if (!p.enabled) {
-              p.enabled = true;
-              saveEPhoneStandalonePlugins();
-              renderApiSettingsPluginList();
+              if (isTwintailPlugin(p)) {
+                await syncTwintailMasterSwitch(true, p);
+              } else {
+                p.enabled = true;
+                saveEPhoneStandalonePlugins();
+                renderApiSettingsPluginList();
+              }
             }
             const api = await ensureEPhoneStandalonePluginMounted(p);
             if (isTwintailPlugin(p)) {
@@ -29178,6 +29986,7 @@ function buildFallbackCodeFromItem(drinkObj) {
             if (!targetP) return;
             if (isTwintailPlugin(targetP)) {
               localStorage.setItem(EPHONE_TWINTAIL_UNINSTALLED_KEY, '1');
+              localStorage.setItem(EPHONE_TWINTAIL_MASTER_ENABLED_KEY, '0');
               disposeTwintailPluginRuntime();
             }
             ephoneStandalonePlugins = list.filter(x => x && x.id !== pid);
@@ -29190,7 +29999,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     };
     bindApiSettingsPluginManagerCard();
 
-    setTimeout(async () => {
+    const bootStandalonePluginsNow = async () => {
       try {
         bindApiSettingsPluginManagerCard();
         renderApiSettingsPluginList();
@@ -29203,7 +30012,17 @@ function buildFallbackCodeFromItem(drinkObj) {
           }
         }
       } catch (_) {}
-    }, 80);
+    };
+    setTimeout(bootStandalonePluginsNow, 80);
+    setTimeout(() => {
+      try {
+        const list = loadEPhoneStandalonePlugins();
+        const tt = list.find(x => x && isTwintailPlugin(x));
+        if (tt && tt.enabled && isTwintailMasterEnabled() && (!window.__twintailPlugin__ || !document.getElementById('twintail-floating-fab'))) {
+          ensureEPhoneStandalonePluginMounted(tt);
+        }
+      } catch (_) {}
+    }, 1200);
 
     if (isTavernActive()) {
       await loadTavernStore();
@@ -29274,8 +30093,8 @@ function buildFallbackCodeFromItem(drinkObj) {
         });
         targetScreen.classList.add('active');
         targetScreen.style.display = '';
-        targetScreen.style.visibility = 'visible';
-        targetScreen.style.opacity = '1';
+        targetScreen.style.visibility = '';
+        targetScreen.style.opacity = '';
         bindTavernScreenEdgeSwipeBack(targetScreen);
       }
       if (typeof window.pushMobileBackGuard === 'function') {
