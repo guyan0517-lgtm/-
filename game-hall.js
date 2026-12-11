@@ -29708,7 +29708,9 @@ function buildFallbackCodeFromItem(drinkObj) {
 
     const ensureEPhoneStandalonePluginMounted = async (p, opts = {}) => {
       if (!p || !p.enabled) return null;
-      installSillyTavernRuntimeGlobals();
+      if (!window.SillyTavern) {
+        setupSillyTavernGlobalBridge();
+      }
       if (isTwintailPlugin(p)) {
         return await ensureTwintailPluginRuntimeLoaded(p, opts);
       }
@@ -30011,17 +30013,17 @@ function buildFallbackCodeFromItem(drinkObj) {
             disposeTwintailPluginRuntime();
           }
         }
-      } catch (_) {}
+      } catch (bootErr) {
+        console.error('[EPhone插件自启动异常]', bootErr);
+      }
     };
     setTimeout(bootStandalonePluginsNow, 80);
-    setTimeout(() => {
-      try {
-        const list = loadEPhoneStandalonePlugins();
-        const tt = list.find(x => x && isTwintailPlugin(x));
-        if (tt && tt.enabled && isTwintailMasterEnabled() && (!window.__twintailPlugin__ || !document.getElementById('twintail-floating-fab'))) {
-          ensureEPhoneStandalonePluginMounted(tt);
-        }
-      } catch (_) {}
+    setTimeout(async () => {
+      const list = loadEPhoneStandalonePlugins();
+      const tt = list.find(x => x && isTwintailPlugin(x));
+      if (tt && tt.enabled && isTwintailMasterEnabled() && (!window.__twintailPlugin__ || !document.getElementById('twintail-floating-fab'))) {
+        await ensureEPhoneStandalonePluginMounted(tt);
+      }
     }, 1200);
 
     if (isTavernActive()) {
