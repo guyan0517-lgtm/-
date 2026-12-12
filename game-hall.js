@@ -5434,11 +5434,14 @@ code, pre {
       /__presetAtelier|pa-menu-entry/i.test(c);
   }
 
+  const TWINTAIL_OFFICIAL_SCRIPT_ID = '5ded9f42-51af-4026-bfe6-05712d91db24';
+
   function isTwintailPlugin(plugin) {
     if (!plugin) return false;
+    if (plugin.id === TWINTAIL_OFFICIAL_SCRIPT_ID || plugin.id === 'ephone_plugin_twintail_v543') return true;
     const n = String(plugin.name || '');
     const u = String(plugin.repoBaseUrl || '');
-    const c = String(plugin.code || plugin.content || '');
+    const c = String(plugin._ephemeralCode || plugin.code || plugin.content || '');
     return /双马尾|Twintail-Plugin|__twintailPlugin__/i.test(n) ||
       /Twintail-Plugin/i.test(u) ||
       /__twintailPlugin__|twintail-plugin-modal-root|twintail_plugin_settings/i.test(c);
@@ -9407,59 +9410,187 @@ code, pre {
         return (tavernState.cards || []).find(c => c && (c.name === target || c.id === target)) || getActiveCard();
       },
       getCharData: (target) => window.TavernHelper.getCharacterData(target),
-      getScriptTrees: () => {
-        return (tavernState.plugins || [])
-          .filter(p => p && !p.builtInType)
-          .map(p => ({
+      getScriptId: () => TWINTAIL_OFFICIAL_SCRIPT_ID,
+      getScriptTrees: (option = { type: 'global' }) => {
+        const scope = (option && typeof option === 'object' && option.type) ? String(option.type) : 'global';
+        if (scope !== 'global') return [];
+        const nodes = [];
+        let hasTwintailNode = false;
+        const pushScriptNode = (p) => {
+          if (!p || p.builtInType) return;
+          const isTT = isTwintailPlugin(p);
+          if (isTT) {
+            if (hasTwintailNode) return;
+            hasTwintailNode = true;
+          }
+          const ttMeta = isTT ? readTwintailLocalMeta() : null;
+          nodes.push({
             type: 'script',
-            id: p.id,
-            name: p.name,
-            enabled: Boolean(p.enabled),
-            content: p.code || p.content || '',
-            info: p.description || '',
+            id: isTT ? TWINTAIL_OFFICIAL_SCRIPT_ID : p.id,
+            name: (isTT && ttMeta && ttMeta.name) ? ttMeta.name : (p.name || '双马尾插件'),
+            enabled: isTT ? isTwintailMasterEnabled() : Boolean(p.enabled),
+            content: p._ephemeralCode || p.code || p.content || '',
+            info: (isTT && ttMeta && ttMeta.info) ? ttMeta.info : (p.description || ''),
             button: {
               enabled: true,
               buttons: Array.isArray(p.buttons) ? p.buttons : []
             },
             data: p.data || {}
-          }));
+          });
+        };
+        const standaloneTT = typeof window.__ephoneGetStandaloneTwintailPlugin === 'function'
+          ? window.__ephoneGetStandaloneTwintailPlugin()
+          : null;
+        if (standaloneTT) pushScriptNode(standaloneTT);
+        (tavernState.plugins || []).forEach(pushScriptNode);
+        if (!hasTwintailNode && (window.__twintailPlugin__ || isTwintailMasterEnabled())) {
+          const ttMeta = readTwintailLocalMeta();
+          const liveVer = (window.__twintailPlugin__ && window.__twintailPlugin__.version) || (ttMeta && ttMeta.version) || '5.4.3';
+          nodes.unshift({
+            type: 'script',
+            id: TWINTAIL_OFFICIAL_SCRIPT_ID,
+            name: (ttMeta && ttMeta.name) || `双马尾插件 v${liveVer}`,
+            enabled: isTwintailMasterEnabled(),
+            content: '',
+            info: (ttMeta && ttMeta.info) || '双马尾思维链清洗与前缀提示词固化插件',
+            button: { enabled: true, buttons: [] },
+            data: {}
+          });
+        }
+        return nodes;
       },
-      replaceScriptTrees: async (nextTrees) => {
+      replaceScriptTrees: async (nextTrees, option = { type: 'global' }) => {
         if (!Array.isArray(nextTrees)) return false;
-        let updatedTwintail = null;
-        for (const node of nextTrees) {
-          if (!node || typeof node !== 'object') continue;
-          const items = (node.type === 'folder' && Array.isArray(node.value)) ? node.value : [node];
-          for (const item of items) {
-            if (!item || typeof item !== 'object') continue;
-            const codeVal = item.content || item.code || '';
-            const found = (tavernState.plugins || []).find(p => p && (
-              (item.id && p.id === item.id) ||
-              (item.name && p.name === item.name) ||
-              (isTwintailPlugin(p) && isTwintailPlugin({ name: item.name, code: codeVal }))
-            ));
-            if (found) {
-              if (item.name) found.name = item.name;
-              if (codeVal) {
-                found.code = codeVal;
-                found.content = codeVal;
-              }
-              if (item.info) found.description = item.info;
-              if (item.enabled !== undefined) found.enabled = Boolean(item.enabled);
-              if (isTwintailPlugin(found)) updatedTwintail = found;
+        const scope = (option && typeof option === 'object' && option.type) ? String(option.type) : 'global';
+        if (scope !== 'global') return false;
+        let updatedTwintailPayload = null;
+        const flatItems = [];
+        const walkCollect = (list) => {
+          if (!Array.isArray(list)) return;
+          for (const node of list) {
+            if (!node || typeof node !== 'object') continue;
+            if (node.type === 'folder') {
+              if (Array.isArray(node.scripts)) walkCollect(node.scripts);
+              if (Array.isArray(node.value)) walkCollect(node.value);
+            } else {
+              flatItems.push(node);
             }
           }
+        };
+        walkCollect(nextTrees);
+        for (const item of flatItems) {
+          const codeVal = String(item.content || item.code || '');
+          const isTTItem = item.id === TWINTAIL_OFFICIAL_SCRIPT_ID ||
+            item.id === 'ephone_plugin_twintail_v543' ||
+            isTwintailPlugin({ id: item.id, name: item.name, code: codeVal });
+          if (isTTItem && codeVal) {
+            const validJs = extractValidTwintailScript(codeVal);
+            if (!validJs) {
+              throw new Error('新版双马尾脚本校验失败，未执行覆写');
+            }
+            const parsedVer = extractTwintailVersionFromCode(validJs);
+            const nextName = String(item.name || (parsedVer ? `双马尾插件 v${parsedVer}` : '双马尾插件')).trim();
+            const nextInfo = typeof item.info === 'string' ? item.info : '';
+            const savedOk = await saveTwintailPluginScriptLocally(validJs, {
+              version: parsedVer,
+              name: nextName,
+              info: nextInfo
+            });
+            if (!savedOk) {
+              throw new Error('本地存储写入新版双马尾脚本失败');
+            }
+            if (typeof window.__ephoneSyncStandaloneTwintailMeta === 'function') {
+              window.__ephoneSyncStandaloneTwintailMeta({
+                name: nextName,
+                description: nextInfo ? nextInfo.split('\n')[0].slice(0, 60) : '',
+                code: validJs,
+                enabled: item.enabled !== undefined ? Boolean(item.enabled) : true
+              });
+            }
+            const foundTavernTT = (tavernState.plugins || []).find(p => p && isTwintailPlugin(p));
+            if (foundTavernTT) {
+              foundTavernTT.name = nextName;
+              foundTavernTT.code = '';
+              foundTavernTT.content = '';
+              foundTavernTT._ephemeralCode = validJs;
+              if (nextInfo) foundTavernTT.description = nextInfo.split('\n')[0].slice(0, 60);
+              if (item.enabled !== undefined) foundTavernTT.enabled = Boolean(item.enabled);
+              if (item.data && typeof item.data === 'object') foundTavernTT.data = item.data;
+            }
+            updatedTwintailPayload = {
+              id: 'ephone_plugin_twintail_v543',
+              name: nextName,
+              enabled: item.enabled !== undefined ? Boolean(item.enabled) : isTwintailMasterEnabled(),
+              version: parsedVer,
+              _ephemeralCode: validJs
+            };
+            continue;
+          }
+          const found = (tavernState.plugins || []).find(p => p && (
+            (item.id && p.id === item.id) ||
+            (item.name && p.name === item.name)
+          ));
+          if (found) {
+            if (item.name) found.name = item.name;
+            if (codeVal) {
+              found.code = codeVal;
+              found.content = codeVal;
+            }
+            if (item.info) found.description = item.info;
+            if (item.enabled !== undefined) found.enabled = Boolean(item.enabled);
+          }
         }
-        await saveTavernStore();
+        if (hasLoadedTavernStoreOnce && !isDefaultStarterOnlyState(tavernState)) {
+          await saveTavernStore();
+        }
         if (typeof window.renderApiSettingsPluginList === 'function') {
           window.renderApiSettingsPluginList();
         }
-        if (updatedTwintail && updatedTwintail.enabled) {
-          setTimeout(() => {
-            executeUserPluginScript(updatedTwintail, { forceRerun: true });
-          }, 60);
+        if (updatedTwintailPayload && updatedTwintailPayload.enabled) {
+          const wasPanelVisible = Boolean(
+            document.getElementById('twintail-console-panel')?.classList?.contains('visible')
+          );
+          setTimeout(async () => {
+            try {
+              disposeTwintailPluginRuntime();
+              const loadedApi = await ensureTwintailPluginRuntimeLoaded(updatedTwintailPayload, {
+                forceRerun: true,
+                ignoreMasterOff: wasPanelVisible
+              });
+              if (wasPanelVisible && loadedApi) {
+                await openTwintailConfigPanelNow(updatedTwintailPayload);
+              }
+              if (typeof window.renderApiSettingsPluginList === 'function') {
+                window.renderApiSettingsPluginList();
+              }
+              if (typeof showTavernToast === 'function') {
+                showTavernToast(
+                  updatedTwintailPayload.version
+                    ? `双马尾已本地更新至 v${updatedTwintailPayload.version}`
+                    : '双马尾已本地更新完成'
+                );
+              }
+            } catch (reloadErr) {
+              console.error('[Twintail in-place reload error]', reloadErr);
+              if (typeof showTavernToast === 'function') {
+                showTavernToast('新版双马尾已保存，重载失败，请重启应用');
+              }
+            }
+          }, 400);
         }
         return true;
+      },
+      updateScriptTreesWith: async (updaterFn, option = { type: 'global' }) => {
+        if (typeof updaterFn !== 'function') {
+          throw new Error('updateScriptTreesWith 缺少更新回调');
+        }
+        const currentTrees = await window.TavernHelper.getScriptTrees(option);
+        const nextTrees = await updaterFn(currentTrees);
+        if (!Array.isArray(nextTrees)) {
+          throw new Error('updateScriptTreesWith 未返回有效脚本数组');
+        }
+        await window.TavernHelper.replaceScriptTrees(nextTrees, option);
+        return nextTrees;
       },
       getCharAvatarPath: (target) => {
         const c = window.TavernHelper.getCharacterData(target);
@@ -10729,12 +10860,169 @@ code, pre {
   const EPHONE_TWINTAIL_MASTER_ENABLED_KEY = 'ephone_twintail_master_enabled_v1';
   const EPHONE_TWINTAIL_CUSTOM_ICON_KEY = 'ephone_twintail_custom_fab_icon_v1';
   const EPHONE_TWINTAIL_FAB_STATE_KEY = 'ephone_twintail_fab_state_v1';
+  const EPHONE_TWINTAIL_LOCAL_META_KEY = 'ephone_twintail_local_meta_v1';
+  const TWINTAIL_LOCAL_SCRIPT_PATH = 'plugins/twintail_plugin_current.js';
+  const TWINTAIL_LEGACY_SCRIPT_PATH = 'plugins/twintail_plugin_v5.4.3.js';
   let _ephoneTwintailFabRedockTimer = null;
   let _ephoneTwintailFabCleanup = null;
   let _ephoneTwintailCustomIconRefMemory = '';
   let _ephoneTwintailCustomIconResolvedMemory = '';
   let _ephoneTwintailIconResolveRetryCount = 0;
   let _ephoneTwintailBootFailed = false;
+
+  function extractTwintailVersionFromCode(codeStr) {
+    const s = String(codeStr || '');
+    if (!s) return '';
+    const m1 = s.match(/\bconst\s+VERSION\s*=\s*['"]([0-9]+(?:\.[0-9]+){1,3}[A-Za-z]?)['"]/);
+    if (m1 && m1[1]) return m1[1];
+    const m2 = s.match(/\bconst\s+SCRIPT_NAME\s*=\s*['"][^'"]*?v([0-9]+(?:\.[0-9]+){1,3}[A-Za-z]?)['"]/i);
+    if (m2 && m2[1]) return m2[1];
+    return '';
+  }
+
+  function readTwintailLocalMeta() {
+    try {
+      const raw = localStorage.getItem(EPHONE_TWINTAIL_LOCAL_META_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function writeTwintailLocalMeta(meta) {
+    try {
+      if (!meta || typeof meta !== 'object') return;
+      const prev = readTwintailLocalMeta() || {};
+      const next = {
+        version: String(meta.version || prev.version || '').trim(),
+        name: String(meta.name || prev.name || '').trim(),
+        info: String(meta.info || prev.info || '').slice(0, 200),
+        updatedAt: Date.now()
+      };
+      localStorage.setItem(EPHONE_TWINTAIL_LOCAL_META_KEY, JSON.stringify(next));
+    } catch (_) {}
+  }
+
+  function clearTwintailLocalMeta() {
+    try { localStorage.removeItem(EPHONE_TWINTAIL_LOCAL_META_KEY); } catch (_) {}
+    try {
+      if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.vaultDeleteFile === 'function') {
+        window.EPhoneNativeBridge.vaultDeleteFile(TWINTAIL_LOCAL_SCRIPT_PATH);
+        window.EPhoneNativeBridge.vaultDeleteFile(TWINTAIL_LEGACY_SCRIPT_PATH);
+      }
+    } catch (_) {}
+    try {
+      if (typeof window.__ephoneAppLocalDelete === 'function') {
+        window.__ephoneAppLocalDelete(TWINTAIL_LOCAL_SCRIPT_PATH);
+      }
+    } catch (_) {}
+  }
+
+  async function saveTwintailPluginScriptLocally(rawCode, meta = {}) {
+    const validJs = extractValidTwintailScript(rawCode);
+    if (!validJs) return false;
+    let savedOk = false;
+    let wroteNativeCurrent = false;
+    if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.vaultWriteText === 'function') {
+      try {
+        if (window.EPhoneNativeBridge.vaultWriteText(TWINTAIL_LOCAL_SCRIPT_PATH, validJs)) {
+          wroteNativeCurrent = true;
+          savedOk = true;
+        }
+      } catch (_) {}
+      if (!wroteNativeCurrent && typeof window.EPhoneNativeBridge.vaultDeleteFile === 'function') {
+        try { window.EPhoneNativeBridge.vaultDeleteFile(TWINTAIL_LOCAL_SCRIPT_PATH); } catch (_) {}
+      }
+      try {
+        if (wroteNativeCurrent) {
+          window.EPhoneNativeBridge.vaultWriteText(TWINTAIL_LEGACY_SCRIPT_PATH, validJs);
+        } else if (typeof window.EPhoneNativeBridge.vaultDeleteFile === 'function') {
+          window.EPhoneNativeBridge.vaultDeleteFile(TWINTAIL_LEGACY_SCRIPT_PATH);
+        }
+      } catch (_) {}
+    }
+    if (!savedOk && typeof window.__ephoneAppLocalWriteText === 'function') {
+      try {
+        savedOk = Boolean(await window.__ephoneAppLocalWriteText(TWINTAIL_LOCAL_SCRIPT_PATH, validJs));
+      } catch (_) {}
+    }
+    if (!savedOk) {
+      try {
+        savedOk = await new Promise((resolve) => {
+          const req = indexedDB.open('EPhoneAppLocalFilesFallbackV1', 1);
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains('files')) db.createObjectStore('files');
+          };
+          req.onsuccess = () => {
+            const db = req.result;
+            try {
+              const tx = db.transaction('files', 'readwrite');
+              tx.objectStore('files').put(validJs, TWINTAIL_LOCAL_SCRIPT_PATH);
+              tx.oncomplete = () => { try { db.close(); } catch (_) {} resolve(true); };
+              tx.onerror = () => { try { db.close(); } catch (_) {} resolve(false); };
+            } catch (_) {
+              try { db.close(); } catch (_) {}
+              resolve(false);
+            }
+          };
+          req.onerror = () => resolve(false);
+        });
+      } catch (_) {}
+    }
+    if (savedOk) {
+      const ver = String(meta.version || extractTwintailVersionFromCode(validJs) || '').trim();
+      const name = String(meta.name || (ver ? `双马尾插件 v${ver}` : '双马尾插件')).trim();
+      writeTwintailLocalMeta({ version: ver, name, info: meta.info || '' });
+    }
+    return savedOk;
+  }
+
+  async function readTwintailPluginScriptLocally() {
+    if (typeof window.__ephoneAppLocalReadText === 'function') {
+      try {
+        const curTxt = await window.__ephoneAppLocalReadText(TWINTAIL_LOCAL_SCRIPT_PATH);
+        const validCur = extractValidTwintailScript(curTxt);
+        if (validCur) return validCur;
+      } catch (_) {}
+    }
+    if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.vaultReadText === 'function') {
+      for (const path of [TWINTAIL_LOCAL_SCRIPT_PATH, TWINTAIL_LEGACY_SCRIPT_PATH]) {
+        try {
+          const diskTxt = window.EPhoneNativeBridge.vaultReadText(path);
+          const validDisk = extractValidTwintailScript(diskTxt);
+          if (validDisk) return validDisk;
+        } catch (_) {}
+      }
+    }
+    try {
+      const idbTxt = await new Promise((resolve) => {
+        const req = indexedDB.open('EPhoneAppLocalFilesFallbackV1', 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains('files')) db.createObjectStore('files');
+        };
+        req.onsuccess = () => {
+          const db = req.result;
+          try {
+            const tx = db.transaction('files', 'readonly');
+            const getReq = tx.objectStore('files').get(TWINTAIL_LOCAL_SCRIPT_PATH);
+            getReq.onsuccess = () => { const v = getReq.result; try { db.close(); } catch (_) {} resolve(typeof v === 'string' ? v : ''); };
+            getReq.onerror = () => { try { db.close(); } catch (_) {} resolve(''); };
+          } catch (_) {
+            try { db.close(); } catch (_) {}
+            resolve('');
+          }
+        };
+        req.onerror = () => resolve('');
+      });
+      const validIdb = extractValidTwintailScript(idbTxt);
+      if (validIdb) return validIdb;
+    } catch (_) {}
+    return '';
+  }
 
   function ensureTwintailFabEnhanceCss() {
     let st = document.getElementById('ephone-twintail-fab-enhance-css');
@@ -11432,11 +11720,9 @@ code, pre {
         let jsTxt = extractValidTwintailScript(
           plugin && (plugin._ephemeralCode || plugin.code || plugin.content)
         );
-        if (!jsTxt && window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.vaultReadText === 'function') {
-          try {
-            const diskTxt = window.EPhoneNativeBridge.vaultReadText('plugins/twintail_plugin_v5.4.3.js');
-            jsTxt = extractValidTwintailScript(diskTxt);
-          } catch (_) {}
+        const loadedFromExplicitOverride = Boolean(jsTxt);
+        if (!jsTxt) {
+          jsTxt = await readTwintailPluginScriptLocally();
         }
         if (!jsTxt) {
           const localPaths = [
@@ -11506,11 +11792,20 @@ code, pre {
           if (typeof window.renderApiSettingsPluginList === 'function') window.renderApiSettingsPluginList();
           return null;
         }
-        try {
-          if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.vaultWriteText === 'function') {
-            window.EPhoneNativeBridge.vaultWriteText('plugins/twintail_plugin_v5.4.3.js', jsTxt);
-          }
-        } catch (_) {}
+        if (loadedFromExplicitOverride) {
+          await saveTwintailPluginScriptLocally(jsTxt, { name: plugin && plugin.name });
+        } else if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.vaultWriteText === 'function') {
+          try {
+            window.EPhoneNativeBridge.vaultWriteText(TWINTAIL_LEGACY_SCRIPT_PATH, jsTxt);
+          } catch (_) {}
+        }
+        const liveVerFromCode = extractTwintailVersionFromCode(jsTxt);
+        if (liveVerFromCode && typeof window.__ephoneSyncStandaloneTwintailMeta === 'function') {
+          window.__ephoneSyncStandaloneTwintailMeta({
+            name: `双马尾插件 v${liveVerFromCode}`,
+            keepExistingCode: true
+          });
+        }
         if (!isTwintailMasterEnabled() && !execOpts.ignoreMasterOff) {
           return null;
         }
@@ -11581,8 +11876,10 @@ code, pre {
       window.__wbmCacheInspectorPatchState.delegateFetch = window._ephoneRawUpstreamTransportFetch;
     }
     document.getElementById('twintail-console-panel')?.remove();
+    document.getElementById('twintail-console-style')?.remove();
     document.getElementById('twintail-floating-fab')?.remove();
     document.getElementById('twintail-floating-fab-menu')?.remove();
+    document.getElementById('twintail-upgrade-modal')?.remove();
     document.getElementById('twintail-plugin-modal-root')?.remove();
     document.getElementById('twintail-plugin-wand-entry')?.remove();
   }
@@ -29854,24 +30151,62 @@ function buildFallbackCodeFromItem(drinkObj) {
       } catch (_) {}
       const uninstalledTwintail = localStorage.getItem(EPHONE_TWINTAIL_UNINSTALLED_KEY) === '1';
       const savedMasterVal = localStorage.getItem(EPHONE_TWINTAIL_MASTER_ENABLED_KEY);
+      const savedTTMeta = readTwintailLocalMeta();
+      const ttDisplayName = (savedTTMeta && savedTTMeta.name) || (savedTTMeta && savedTTMeta.version ? `双马尾插件 v${savedTTMeta.version}` : '双马尾插件 v5.4.3');
       if (!uninstalledTwintail && !list.some(p => isTwintailPlugin(p))) {
         list.unshift({
           id: 'ephone_plugin_twintail_v543',
-          name: '双马尾插件 v5.4.3',
+          name: ttDisplayName,
           enabled: savedMasterVal !== '0',
-          description: '双马尾思维链清洗与前缀提示词固化插件',
+          description: (savedTTMeta && savedTTMeta.info) ? savedTTMeta.info.split('\n')[0].slice(0, 60) : '双马尾思维链清洗与前缀提示词固化插件',
           repoBaseUrl: 'https://raw.githubusercontent.com/notfound-410/Twintail-Plugin/main',
           jsEntryPath: '双马尾插件.json'
         });
-      } else if (savedMasterVal === '0' || savedMasterVal === '1') {
+      } else {
         list.forEach(p => {
           if (p && isTwintailPlugin(p)) {
-            p.enabled = savedMasterVal === '1';
+            if (savedMasterVal === '0' || savedMasterVal === '1') {
+              p.enabled = savedMasterVal === '1';
+            }
+            if (savedTTMeta && savedTTMeta.name) {
+              p.name = savedTTMeta.name;
+            }
           }
         });
       }
       ephoneStandalonePlugins = list;
       return ephoneStandalonePlugins;
+    };
+
+    window.__ephoneGetStandaloneTwintailPlugin = () => {
+      const list = loadEPhoneStandalonePlugins();
+      return list.find(p => p && isTwintailPlugin(p)) || null;
+    };
+
+    window.__ephoneSyncStandaloneTwintailMeta = (patch = {}) => {
+      const list = loadEPhoneStandalonePlugins();
+      let tt = list.find(p => p && isTwintailPlugin(p));
+      if (!tt) {
+        tt = {
+          id: 'ephone_plugin_twintail_v543',
+          name: patch.name || '双马尾插件 v5.4.3',
+          enabled: patch.enabled !== undefined ? Boolean(patch.enabled) : isTwintailMasterEnabled(),
+          description: patch.description || '双马尾思维链清洗与前缀提示词固化插件',
+          repoBaseUrl: 'https://raw.githubusercontent.com/notfound-410/Twintail-Plugin/main',
+          jsEntryPath: '双马尾插件.json',
+          code: ''
+        };
+        list.unshift(tt);
+      }
+      if (patch.name) tt.name = patch.name;
+      if (patch.description) tt.description = patch.description;
+      if (patch.enabled !== undefined) tt.enabled = Boolean(patch.enabled);
+      if (patch.code && !patch.keepExistingCode) {
+        tt._ephemeralCode = patch.code;
+        tt.code = '';
+      }
+      saveEPhoneStandalonePlugins();
+      return tt;
     };
 
     const saveEPhoneStandalonePlugins = () => {
@@ -29981,6 +30316,16 @@ function buildFallbackCodeFromItem(drinkObj) {
       }
       const isTT = isTwintailPlugin({ name, code });
       if (isTT) {
+        const validTT = extractValidTwintailScript(code);
+        if (!validTT) {
+          throw new Error('导入的双马尾文件不包含有效脚本内容');
+        }
+        code = validTT;
+        const parsedVer = extractTwintailVersionFromCode(validTT);
+        if (parsedVer && !/v\d+\.\d+/i.test(name)) {
+          name = `双马尾插件 v${parsedVer}`;
+        }
+        await saveTwintailPluginScriptLocally(validTT, { version: parsedVer, name, info: desc });
         localStorage.removeItem(EPHONE_TWINTAIL_UNINSTALLED_KEY);
         localStorage.setItem(EPHONE_TWINTAIL_MASTER_ENABLED_KEY, '1');
       }
@@ -30138,9 +30483,7 @@ function buildFallbackCodeFromItem(drinkObj) {
             if (isTwintailPlugin(p)) {
               const ttApi = api || window.__twintailPlugin__;
               try {
-                if (ttApi && typeof ttApi.openPanel === 'function') {
-                  ttApi.openPanel();
-                }
+                await openTwintailConfigPanelNow(p);
                 if (ttApi && typeof ttApi.checkUpdate === 'function') {
                   await ttApi.checkUpdate();
                 }
@@ -30173,6 +30516,7 @@ function buildFallbackCodeFromItem(drinkObj) {
             if (isTwintailPlugin(targetP)) {
               localStorage.setItem(EPHONE_TWINTAIL_UNINSTALLED_KEY, '1');
               localStorage.setItem(EPHONE_TWINTAIL_MASTER_ENABLED_KEY, '0');
+              clearTwintailLocalMeta();
               disposeTwintailPluginRuntime();
             }
             ephoneStandalonePlugins = list.filter(x => x && x.id !== pid);

@@ -279,14 +279,17 @@
         const map = this.getSavedFriendsBackup();
         const prev = map[chat.peerCode] || {};
         const isGenericName = (n) => !n || n === "我" || n === "密友" || n === "你的昵称" || n === "点击修改昵称";
-        const defaultAva = window.defaultAvatar || "https://api.iconify.design/lucide:user.svg?color=%23888888";
+        const defaultAva = window.defaultAvatar || "https://i.postimg.cc/PxZrFFFL/o-o-1.jpg";
         const isRealAva = (a) =>
           Boolean(
             a &&
               typeof a === "string" &&
               !a.startsWith("blob:") &&
               !a.startsWith("data:image/gif;base64,R0lGODlhAQAB") &&
+              !a.startsWith("data:image/svg+xml") &&
+              !a.includes("lucide:user") &&
               a !== defaultAva &&
+              a !== "https://i.postimg.cc/PxZrFFFL/o-o-1.jpg" &&
               a !== "https://i.postimg.cc/qRqpK5kP/anime-avatar.jpg" &&
               a !== "https://i.postimg.cc/y8xWzCqj/anime-boy.jpg"
           );
@@ -296,13 +299,15 @@
         const curRemark = hasCustomRemark ? rawRemark.trim() : "";
         const rawAva = chat.settings && chat.settings.aiAvatar;
         const curAva = isRealAva(rawAva) ? rawAva : (isRealAva(prev.avatar) ? prev.avatar : (rawAva || prev.avatar || ""));
+        const rawFrame = chat.settings && chat.settings.aiAvatarFrame;
+        const cleanFrame = rawFrame && typeof rawFrame === "string" && !rawFrame.startsWith("blob:") ? rawFrame : "";
         map[chat.peerCode] = {
           peerCode: chat.peerCode,
           name: curName,
           remarkName: curRemark,
           hasCustomRemark: hasCustomRemark,
           avatar: curAva,
-          avatarFrame: (chat.settings && chat.settings.aiAvatarFrame) || prev.avatarFrame || "",
+          avatarFrame: cleanFrame || prev.avatarFrame || "",
           groupId: chat.groupId || prev.groupId || null
         };
         localStorage.setItem("tukey_peer_friends_backup", JSON.stringify(map));
@@ -550,9 +555,12 @@
       if (!s) return true;
       if (s.startsWith("blob:")) return true;
       if (s.startsWith("data:image/gif;base64,R0lGODlhAQAB")) return true;
-      const defaultAva = window.defaultAvatar || "https://api.iconify.design/lucide:user.svg?color=%23888888";
+      if (s.startsWith("data:image/svg+xml")) return true;
+      if (s.includes("lucide:user")) return true;
+      const defaultAva = window.defaultAvatar || "https://i.postimg.cc/PxZrFFFL/o-o-1.jpg";
       if (
         s === defaultAva ||
+        s === "https://i.postimg.cc/PxZrFFFL/o-o-1.jpg" ||
         s === window.defaultGroupMemberAvatar ||
         s === window.defaultMyGroupAvatar ||
         s === window.defaultGroupAvatar ||
@@ -581,7 +589,7 @@
       const profileFrameEl = document.getElementById("profile-avatar-frame");
       const defaultAva =
         window.defaultAvatar ||
-        "https://api.iconify.design/lucide:user.svg?color=%23888888";
+        "https://i.postimg.cc/PxZrFFFL/o-o-1.jpg";
 
       let name = "我";
       let avatar = defaultAva;
@@ -597,7 +605,7 @@
             avatar = gs.widgetData["profile-avatar-img"];
           }
         }
-        if (gs.homeAvatarFrame) {
+        if (gs.homeAvatarFrame && typeof gs.homeAvatarFrame === "string" && !gs.homeAvatarFrame.startsWith("blob:")) {
           myAvatarFrame = gs.homeAvatarFrame;
         }
       }
@@ -615,13 +623,27 @@
           avatar = vRef;
         } else if (
           !profileAvatarEl.hasAttribute("data-vault-pending") &&
+          profileAvatarEl.getAttribute("data-avatar-fallback-active") !== "1" &&
           !this.isPlaceholderAvatar(profileAvatarEl.src)
         ) {
           avatar = profileAvatarEl.src;
         }
       }
-      if (profileFrameEl && profileFrameEl.style.display !== "none" && profileFrameEl.getAttribute("src")) {
-        myAvatarFrame = profileFrameEl.getAttribute("src");
+      if (profileFrameEl && profileFrameEl.style.display !== "none") {
+        const rawFrameAttr = profileFrameEl.getAttribute("src") || "";
+        const fVaultRef =
+          profileFrameEl.getAttribute("data-vault-ref") ||
+          (window.blobUrlToVaultRefMap && (window.blobUrlToVaultRefMap.get(rawFrameAttr) || window.blobUrlToVaultRefMap.get(profileFrameEl.src)));
+        if (fVaultRef && fVaultRef.startsWith("vault://")) {
+          myAvatarFrame = fVaultRef;
+        } else if (
+          rawFrameAttr &&
+          !profileFrameEl.hasAttribute("data-vault-pending") &&
+          !rawFrameAttr.startsWith("blob:") &&
+          !rawFrameAttr.startsWith("data:image/gif;base64,R0lGODlhAQAB")
+        ) {
+          myAvatarFrame = rawFrameAttr;
+        }
       }
 
       return { name, avatar, myAvatarFrame };
@@ -651,12 +673,12 @@
       if (mp.avatar && !this.isPlaceholderAvatar(mp.avatar)) {
         return mp.avatar;
       }
-      return (chat && chat.settings && chat.settings.myAvatar) || mp.avatar || window.defaultMyGroupAvatar || window.defaultAvatar;
+      return (chat && chat.settings && chat.settings.myAvatar) || mp.avatar || window.defaultMyGroupAvatar || window.defaultAvatar || "https://i.postimg.cc/PxZrFFFL/o-o-1.jpg";
     },
 
     resolvePeerDisplayInfo: function (peerCode, incomingName, incomingAvatar, existingMember) {
       const normCode = this.normalizePeerCode(peerCode);
-      const defaultAva = window.defaultAvatar || "https://api.iconify.design/lucide:user.svg?color=%23888888";
+      const defaultAva = window.defaultAvatar || "https://i.postimg.cc/PxZrFFFL/o-o-1.jpg";
 
       let pChat = null;
       if (normCode && window.state && window.state.chats) {
@@ -849,7 +871,7 @@
               }
             }
           } catch (_) {}
-          resolve(src);
+          resolve(isVaultOrBlob ? "" : src);
           return;
         }
         if (!isVaultOrBlob && loadSrc.length < rawThreshold) {
@@ -899,6 +921,181 @@
         };
         img.src = loadSrc;
       });
+    },
+
+    compressAvatarFrameForWire: async function (src) {
+      if (!src || typeof src !== "string") return "";
+      const trimmed = src.trim();
+      if (!trimmed || trimmed.startsWith("data:image/gif;base64,R0lGODlhAQAB")) return "";
+      if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+        return trimmed;
+      }
+      if (!this._wireFrameCache) {
+        this._wireFrameCache = new Map();
+      }
+      if (this._wireFrameCache.has(trimmed)) {
+        return this._wireFrameCache.get(trimmed);
+      }
+
+      let loadSrc = trimmed;
+      if (loadSrc.startsWith("blob:") && window.blobUrlToVaultRefMap && window.blobUrlToVaultRefMap.has(loadSrc)) {
+        loadSrc = window.blobUrlToVaultRefMap.get(loadSrc);
+      }
+      if (loadSrc.startsWith("vault://")) {
+        if (typeof window.resolveVaultRefToDataUrl === "function") {
+          try {
+            const dataUrl = await window.resolveVaultRefToDataUrl(loadSrc);
+            if (dataUrl && dataUrl.startsWith("data:image")) {
+              loadSrc = dataUrl;
+            }
+          } catch (_) {}
+        }
+        if (loadSrc.startsWith("vault://") && typeof window.resolveVaultRefToUrl === "function") {
+          try {
+            const resolved = await window.resolveVaultRefToUrl(loadSrc);
+            if (resolved && !resolved.startsWith("vault://")) {
+              loadSrc = resolved;
+            }
+          } catch (_) {}
+        }
+      }
+      if (loadSrc.startsWith("blob:")) {
+        try {
+          const res = await fetch(loadSrc);
+          if (res && res.ok) {
+            const blob = await res.blob();
+            const dUrl = await new Promise((r) => {
+              const fr = new FileReader();
+              fr.onload = () => r(typeof fr.result === "string" ? fr.result : "");
+              fr.onerror = () => r("");
+              fr.readAsDataURL(blob);
+            });
+            if (dUrl && dUrl.startsWith("data:image")) {
+              loadSrc = dUrl;
+            }
+          }
+        } catch (_) {}
+      }
+      if (!loadSrc.startsWith("data:image")) {
+        return "";
+      }
+
+      const saveCache = (val) => {
+        if (!val) return "";
+        if (this._wireFrameCache.size >= 24) {
+          const firstKey = this._wireFrameCache.keys().next().value;
+          if (firstKey !== undefined) this._wireFrameCache.delete(firstKey);
+        }
+        this._wireFrameCache.set(trimmed, val);
+        return val;
+      };
+
+      if (loadSrc.startsWith("data:image/gif")) {
+        return saveCache(loadSrc);
+      }
+
+      if (loadSrc.length < 150000) {
+        return saveCache(loadSrc);
+      }
+
+      const encoded = await new Promise((resolve) => {
+        const img = new Image();
+        img.onload = function () {
+          try {
+            const maxDim = 320;
+            let w = img.naturalWidth || img.width || maxDim;
+            let h = img.naturalHeight || img.height || maxDim;
+            if (w > maxDim || h > maxDim) {
+              if (w >= h) {
+                h = Math.max(1, Math.round((h * maxDim) / w));
+                w = maxDim;
+              } else {
+                w = Math.max(1, Math.round((w * maxDim) / h));
+                h = maxDim;
+              }
+            }
+            const canvas = document.createElement("canvas");
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext("2d");
+            if (ctx) {
+              ctx.clearRect(0, 0, w, h);
+              ctx.imageSmoothingEnabled = true;
+              ctx.imageSmoothingQuality = "high";
+              ctx.drawImage(img, 0, 0, w, h);
+            }
+            let out = "";
+            try {
+              const webpOut = canvas.toDataURL("image/webp", 0.88);
+              if (webpOut && webpOut.startsWith("data:image/webp")) {
+                out = webpOut;
+              }
+            } catch (_) {}
+            if (!out) {
+              out = canvas.toDataURL("image/png");
+            }
+            canvas.width = 0;
+            canvas.height = 0;
+            resolve(out && out.length < loadSrc.length ? out : loadSrc);
+          } catch (_) {
+            resolve(loadSrc);
+          }
+        };
+        img.onerror = function () {
+          resolve(loadSrc);
+        };
+        img.src = loadSrc;
+      });
+      return saveCache(encoded || loadSrc);
+    },
+
+    normalizeIncomingPeerMedia: async function (rawVal, kind) {
+      if (!rawVal || typeof rawVal !== "string") return "";
+      const s = rawVal.trim();
+      if (!s) return "";
+      if (s.startsWith("blob:") || s.startsWith("data:image/gif;base64,R0lGODlhAQAB")) {
+        return "";
+      }
+      if (kind === "avatar" && (s.includes("lucide:user") || s.startsWith("data:image/svg+xml"))) {
+        return "";
+      }
+      if (s.startsWith("vault://")) {
+        const cached = typeof window.getCachedVaultBlobUrl === "function" ? window.getCachedVaultBlobUrl(s) : null;
+        if (cached) return s;
+        if (typeof window.resolveVaultRefToUrl === "function") {
+          try {
+            const resolved = await window.resolveVaultRefToUrl(s);
+            if (resolved && resolved !== s && !resolved.startsWith("vault://")) {
+              return s;
+            }
+          } catch (_) {}
+        }
+        return "";
+      }
+      if (s.startsWith("data:image/")) {
+        if (!this._incomingVaultRefCache) {
+          this._incomingVaultRefCache = new Map();
+        }
+        const fp = s.length + "_" + s.slice(0, 48) + "_" + s.slice(-32);
+        if (this._incomingVaultRefCache.has(fp)) {
+          return this._incomingVaultRefCache.get(fp);
+        }
+        if (typeof window.saveStickerToLocalVault === "function") {
+          try {
+            const vRef = await window.saveStickerToLocalVault(s, false);
+            if (vRef && typeof vRef === "string" && vRef.startsWith("vault://")) {
+              if (this._incomingVaultRefCache.size >= 60) {
+                const firstKey = this._incomingVaultRefCache.keys().next().value;
+                if (firstKey !== undefined) this._incomingVaultRefCache.delete(firstKey);
+              }
+              this._incomingVaultRefCache.set(fp, vRef);
+              return vRef;
+            }
+          } catch (_) {}
+        }
+        return s;
+      }
+      return s;
     },
 
     sanitizeCocPanelForPeerUI: function (cocPanel) {
@@ -1680,6 +1877,7 @@
         }
       }
       const smallAva = await this.compressAvatarForWire(pubAva || profile.avatar);
+      const wireFrame = await this.compressAvatarFrameForWire(pubFrame);
       const profilePayload = {
         type: "profile_update",
         isRetainedProfile: true,
@@ -1687,10 +1885,10 @@
         peerCode: myCode,
         name: pubName || undefined,
         avatar: smallAva || undefined,
-        myAvatarFrame: pubFrame,
+        myAvatarFrame: wireFrame,
         timestamp: Date.now()
       };
-      if (!profilePayload.name && !profilePayload.avatar) return;
+      if (!profilePayload.name && !profilePayload.avatar && !profilePayload.myAvatarFrame) return;
       const pkt = JSON.stringify(profilePayload);
 
       clients.forEach((c) => {
@@ -1783,13 +1981,14 @@
 
         ws.onopen = async () => {
           const smallAva = await this.compressAvatarForWire(profile.avatar);
+          const wireFrame = await this.compressAvatarFrameForWire(profile.myAvatarFrame || "");
           ws.send(
             JSON.stringify({
               type: "register",
               peerCode: myCode,
               name: profile.name,
               avatar: smallAva,
-              myAvatarFrame: profile.myAvatarFrame || ""
+              myAvatarFrame: wireFrame
             })
           );
           this.retryOutboxPackets();
@@ -1821,6 +2020,7 @@
       const myCode = this.normalizePeerCode(this.getOrCreateMyPeerCode());
       const profile = this.getMyProfile();
       const smallAva = await this.compressAvatarForWire(profile.avatar);
+      const wireFrame = await this.compressAvatarFrameForWire(profile.myAvatarFrame || "");
       fetch(this.getApiUrl("/api/peer/register"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1828,7 +2028,7 @@
           peerCode: myCode,
           name: profile.name,
           avatar: smallAva,
-          myAvatarFrame: profile.myAvatarFrame || ""
+          myAvatarFrame: wireFrame
         })
       })
         .then((res) => {
@@ -2600,7 +2800,7 @@
       const opts = options || {};
       const title = opts.title || "密友通知";
       const message = opts.message || titleOrText || "";
-      const defaultAva = window.defaultAvatar || "https://api.iconify.design/lucide:user.svg?color=%23888888";
+      const defaultAva = window.defaultAvatar || "https://i.postimg.cc/PxZrFFFL/o-o-1.jpg";
       const avatarUrl = opts.avatar || defaultAva;
 
       const isViewingThisChat =
@@ -3198,26 +3398,22 @@
     ) {
       const myCode = this.getOrCreateMyPeerCode();
       const existing = await this.findPeerChatByCodeAsync(peerCode);
-      const defaultAva = window.defaultAvatar || "https://api.iconify.design/lucide:user.svg?color=%23888888";
+      const defaultAva = window.defaultAvatar || "https://i.postimg.cc/PxZrFFFL/o-o-1.jpg";
       const myProfile = this.getMyProfile();
       const isGeneric = (n) => !n || n === "我" || n === "密友" || n === "你的昵称" || n === "点击修改昵称";
       const cleanPeerName = peerName && !isGeneric(peerName) ? peerName.trim() : "";
       const cleanRemark = remarkName && !isGeneric(remarkName) ? remarkName.trim() : "";
       const finalName = cleanPeerName || cleanRemark || peerName || remarkName || "密友";
       const finalRemark = cleanRemark && cleanRemark !== finalName ? cleanRemark : "";
-      const finalAva = peerAvatar || defaultAva;
+      const normalizedPeerAva = await this.normalizeIncomingPeerMedia(peerAvatar, "avatar");
+      const normalizedPeerFrame = await this.normalizeIncomingPeerMedia(peerAvatarFrame, "frame");
+      const finalAva = normalizedPeerAva || defaultAva;
       const finalGroupId = groupId || (await this.ensureDefaultGroupId());
 
       this.unmarkPeerDeletedByUser(peerCode);
 
       if (existing) {
-        const isPlaceholderAva = (a) =>
-          !a ||
-          String(a).startsWith("blob:") ||
-          String(a).startsWith("data:image/gif;base64,R0lGODlhAQAB") ||
-          a === defaultAva ||
-          a === "https://i.postimg.cc/qRqpK5kP/anime-avatar.jpg" ||
-          a === "https://i.postimg.cc/y8xWzCqj/anime-boy.jpg";
+        const isPlaceholderAva = (a) => this.isPlaceholderAvatar(a);
         if (cleanPeerName) {
           existing.name = cleanPeerName;
         } else if (cleanRemark && isGeneric(existing.name)) {
@@ -3229,11 +3425,13 @@
         } else if (!existing.settings.hasCustomRemark) {
           existing.settings.remarkName = "";
         }
-        if (peerAvatar && (!isPlaceholderAva(peerAvatar) || !existing.settings.aiAvatar)) {
-          existing.settings.aiAvatar = peerAvatar;
+        if (normalizedPeerAva && (!isPlaceholderAva(normalizedPeerAva) || !existing.settings.aiAvatar || isPlaceholderAva(existing.settings.aiAvatar))) {
+          existing.settings.aiAvatar = normalizedPeerAva;
+        } else if (!existing.settings.aiAvatar || isPlaceholderAva(existing.settings.aiAvatar)) {
+          existing.settings.aiAvatar = defaultAva;
         }
-        if (peerAvatarFrame !== undefined && peerAvatarFrame !== "") {
-          existing.settings.aiAvatarFrame = peerAvatarFrame;
+        if (normalizedPeerFrame) {
+          existing.settings.aiAvatarFrame = normalizedPeerFrame;
         }
         if (groupId) existing.groupId = groupId;
         existing.myPeerCode = myCode;
@@ -3269,7 +3467,7 @@
           remarkName: finalRemark,
           hasCustomRemark: false,
           aiAvatar: finalAva,
-          aiAvatarFrame: peerAvatarFrame || "",
+          aiAvatarFrame: normalizedPeerFrame || "",
           aiCocPanel: this.sanitizeCocPanelForPeerUI(null),
           myName: myProfile.name,
           myAvatar: myProfile.avatar,
@@ -3301,15 +3499,17 @@
 
       const list = this.getIncomingRequests();
       const existingIdx = list.findIndex((r) => this.normalizePeerCode(r.fromCode) === fromCode);
+      const cleanFromAva = await this.normalizeIncomingPeerMedia(data.fromAvatar, "avatar");
+      const cleanFromFrame = await this.normalizeIncomingPeerMedia(data.fromAvatarFrame, "frame");
       const reqItem = {
         fromCode: fromCode,
         fromName: data.fromName || "密友",
         fromAvatar:
-          data.fromAvatar ||
+          cleanFromAva ||
           (this.peerAvatarCache && this.peerAvatarCache.get(fromCode)) ||
           window.defaultAvatar ||
-          "https://api.iconify.design/lucide:user.svg?color=%23888888",
-        fromAvatarFrame: data.fromAvatarFrame || "",
+          "https://i.postimg.cc/PxZrFFFL/o-o-1.jpg",
+        fromAvatarFrame: cleanFromFrame || "",
         timestamp: data.timestamp || Date.now()
       };
       if (existingIdx >= 0) {
@@ -3380,6 +3580,7 @@
       const myCode = this.getOrCreateMyPeerCode();
       const myProfile = this.getMyProfile();
       const smallAva = await this.compressAvatarForWire(myProfile.avatar);
+      const wireFrame = await this.compressAvatarFrameForWire(myProfile.myAvatarFrame || "");
 
       const acceptPayload = {
         type: "friend_accept",
@@ -3388,7 +3589,7 @@
         toCode: fromCode,
         fromName: myProfile.name,
         fromAvatar: smallAva,
-        fromAvatarFrame: myProfile.myAvatarFrame || "",
+        fromAvatarFrame: wireFrame,
         timestamp: Date.now()
       };
 
@@ -3475,8 +3676,9 @@
 
       const myNick = this.resolveBestMyName(groupChat);
       const myAva = await this.compressAvatarForWire(this.resolveBestMyAvatar(groupChat));
+      const myWireFrame = await this.compressAvatarFrameForWire((groupChat.settings && groupChat.settings.myAvatarFrame) || "");
       const grpAva = await this.compressAvatarForWire(
-        (groupChat.settings && groupChat.settings.groupAvatar) || window.defaultGroupAvatar || window.defaultAvatar
+        (groupChat.settings && groupChat.settings.groupAvatar) || window.defaultGroupAvatar || window.defaultAvatar || "https://i.postimg.cc/PxZrFFFL/o-o-1.jpg"
       );
 
       const humanPeers = [
@@ -3485,7 +3687,7 @@
           originalName: myNick,
           groupNickname: myNick,
           avatar: myAva,
-          avatarFrame: (groupChat.settings && groupChat.settings.myAvatarFrame) || "",
+          avatarFrame: myWireFrame,
           age: (groupChat.settings && groupChat.settings.myAge) || "",
           birthday: (groupChat.settings && groupChat.settings.myBirthday) || "",
           gender: (groupChat.settings && groupChat.settings.myGender) || "",
@@ -3502,12 +3704,13 @@
           if (m.peerCode && m.peerCode !== myCode) {
             const resolvedPeer = this.resolvePeerDisplayInfo(m.peerCode, m.groupNickname || m.originalName, m.avatar, m);
             const cAva = await this.compressAvatarForWire(resolvedPeer.avatar);
+            const cFrame = await this.compressAvatarFrameForWire(m.avatarFrame || "");
             humanPeers.push({
               peerCode: m.peerCode,
               originalName: resolvedPeer.name,
               groupNickname: resolvedPeer.name,
               avatar: cAva || resolvedPeer.avatar,
-              avatarFrame: m.avatarFrame || "",
+              avatarFrame: cFrame,
               age: m.age || "",
               birthday: m.birthday || "",
               gender: m.gender || "",
@@ -3527,12 +3730,13 @@
           const cAiAva = isMashuMem
             ? (window.MASHU_AVATAR_URL || await this.compressAvatarForWire(m.avatar))
             : await this.compressAvatarForWire(m.avatar);
+          const cAiFrame = await this.compressAvatarFrameForWire(m.avatarFrame || "");
           aiMembers.push({
             id: m.id,
             originalName: m.originalName || m.groupNickname || "角色",
             groupNickname: m.groupNickname || m.originalName || "角色",
             avatar: cAiAva,
-            avatarFrame: m.avatarFrame || "",
+            avatarFrame: cAiFrame,
             persona: m.persona || "",
             age: m.age || "",
             birthday: m.birthday || "",
@@ -3776,13 +3980,14 @@
       const inviteItem = {
         groupId: data.groupId,
         groupName: data.groupName || "联机群聊",
-        groupAvatar: data.groupAvatar || window.defaultGroupAvatar || window.defaultAvatar,
+        groupAvatar: (await this.normalizeIncomingPeerMedia(data.groupAvatar, "avatar")) || window.defaultGroupAvatar || window.defaultAvatar || "https://i.postimg.cc/PxZrFFFL/o-o-1.jpg",
         fromCode: fromCode,
         fromName: data.fromName || "密友",
         fromAvatar:
-          data.fromAvatar ||
+          (await this.normalizeIncomingPeerMedia(data.fromAvatar, "avatar")) ||
           (this.peerAvatarCache && this.peerAvatarCache.get(fromCode)) ||
-          window.defaultAvatar,
+          window.defaultAvatar ||
+          "https://i.postimg.cc/PxZrFFFL/o-o-1.jpg",
         humanPeers: Array.isArray(data.humanPeers) ? data.humanPeers : [],
         aiMembers: Array.isArray(data.aiMembers) ? data.aiMembers : [],
         timestamp: data.timestamp || Date.now()
@@ -3833,7 +4038,9 @@
       const builtMembers = [];
       for (const hp of invite.humanPeers || []) {
         if (!hp || !hp.peerCode || hp.peerCode === myCode) continue;
-        const resolvedHp = this.resolvePeerDisplayInfo(hp.peerCode, hp.groupNickname || hp.originalName, hp.avatar, null);
+        const cleanHpAva = await this.normalizeIncomingPeerMedia(hp.avatar, "avatar");
+        const cleanHpFrame = await this.normalizeIncomingPeerMedia(hp.avatarFrame, "frame");
+        const resolvedHp = this.resolvePeerDisplayInfo(hp.peerCode, hp.groupNickname || hp.originalName, cleanHpAva, null);
         builtMembers.push({
           id: "peer_mem_" + hp.peerCode.replace(/[^a-zA-Z0-9]/g, ""),
           peerCode: hp.peerCode,
@@ -3843,7 +4050,7 @@
           originalName: resolvedHp.name,
           groupNickname: resolvedHp.name,
           avatar: resolvedHp.avatar,
-          avatarFrame: hp.avatarFrame || "",
+          avatarFrame: cleanHpFrame || "",
           persona: "",
           secretPersona: hp.secretPersona || "",
           age: hp.age || "",
@@ -3859,12 +4066,14 @@
 
       for (const am of invite.aiMembers || []) {
         if (!am) continue;
+        const cleanAmAva = await this.normalizeIncomingPeerMedia(am.avatar, "avatar");
+        const cleanAmFrame = await this.normalizeIncomingPeerMedia(am.avatarFrame, "frame");
         builtMembers.push({
           id: am.id || "ai_mem_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
           originalName: am.originalName || am.groupNickname || "角色",
           groupNickname: am.groupNickname || am.originalName || "角色",
-          avatar: am.avatar || window.defaultAvatar,
-          avatarFrame: am.avatarFrame || "",
+          avatar: cleanAmAva || window.defaultAvatar || "https://i.postimg.cc/PxZrFFFL/o-o-1.jpg",
+          avatarFrame: cleanAmFrame || "",
           persona: am.persona || "",
           age: am.age || "",
           birthday: am.birthday || "",
@@ -3914,8 +4123,8 @@
             myName: myProfile.name || "我",
             myCocPanel: defaultCoc,
             maxMemory: 10,
-            groupAvatar: invite.groupAvatar || window.defaultGroupAvatar || window.defaultAvatar,
-            myAvatar: myProfile.avatar || window.defaultMyGroupAvatar || window.defaultAvatar,
+            groupAvatar: invite.groupAvatar || window.defaultGroupAvatar || window.defaultAvatar || "https://i.postimg.cc/PxZrFFFL/o-o-1.jpg",
+            myAvatar: myProfile.avatar || window.defaultMyGroupAvatar || window.defaultAvatar || "https://i.postimg.cc/PxZrFFFL/o-o-1.jpg",
             myAvatarFrame: myProfile.myAvatarFrame || "",
             background: "",
             theme: "default",
@@ -3951,6 +4160,7 @@
 
       const bestMyNick = this.resolveBestMyName(groupChat);
       const smallMyAva = await this.compressAvatarForWire(this.resolveBestMyAvatar(groupChat));
+      const wireMyFrame = await this.compressAvatarFrameForWire(groupChat.settings.myAvatarFrame || "");
       const notifyPeerCodes = new Set();
       if (invite.fromCode && invite.fromCode !== myCode) {
         notifyPeerCodes.add(invite.fromCode);
@@ -3972,7 +4182,7 @@
             originalName: bestMyNick,
             groupNickname: bestMyNick,
             avatar: smallMyAva,
-            avatarFrame: groupChat.settings.myAvatarFrame || "",
+            avatarFrame: wireMyFrame,
             age: groupChat.settings.myAge || "",
             birthday: groupChat.settings.myBirthday || "",
             gender: groupChat.settings.myGender || "",
@@ -4012,7 +4222,9 @@
       groupChat.isPeerGroup = true;
       if (!Array.isArray(groupChat.members)) groupChat.members = [];
       let member = groupChat.members.find((m) => this.normalizePeerCode(m.peerCode) === this.normalizePeerCode(mp.peerCode));
-      const resolvedMp = this.resolvePeerDisplayInfo(mp.peerCode, mp.groupNickname || mp.originalName, mp.avatar, member);
+      const cleanMpAva = await this.normalizeIncomingPeerMedia(mp.avatar, "avatar");
+      const cleanMpFrame = await this.normalizeIncomingPeerMedia(mp.avatarFrame, "frame");
+      const resolvedMp = this.resolvePeerDisplayInfo(mp.peerCode, mp.groupNickname || mp.originalName, cleanMpAva, member);
       if (!member) {
         member = {
           id: "peer_mem_" + mp.peerCode.replace(/[^a-zA-Z0-9]/g, ""),
@@ -4023,7 +4235,7 @@
           originalName: resolvedMp.name,
           groupNickname: resolvedMp.name,
           avatar: resolvedMp.avatar,
-          avatarFrame: mp.avatarFrame || "",
+          avatarFrame: cleanMpFrame || "",
           persona: "",
           secretPersona: mp.secretPersona || "",
           age: mp.age || "",
@@ -4042,7 +4254,11 @@
         member.groupNickname = resolvedMp.name;
         member.originalName = resolvedMp.name;
         member.avatar = resolvedMp.avatar;
-        if (mp.avatarFrame !== undefined) member.avatarFrame = mp.avatarFrame;
+        if (cleanMpFrame) {
+          member.avatarFrame = cleanMpFrame;
+        } else if (mp.avatarFrame === "") {
+          member.avatarFrame = "";
+        }
         member.cocPanel = this.sanitizeCocPanelForPeerUI(mp.cocPanel);
         member.secretPersona = mp.secretPersona || "";
       }
@@ -4126,7 +4342,7 @@
       const peerMemberFrames = {};
       for (const m of groupChat.members || []) {
         if (m.peerCode) {
-          peerMemberFrames[m.peerCode] = m.avatarFrame || "";
+          peerMemberFrames[m.peerCode] = await this.compressAvatarFrameForWire(m.avatarFrame || "");
         }
       }
 
@@ -4241,10 +4457,18 @@
         }
       }
       if (!groupChat.settings) groupChat.settings = {};
-      if (data.groupAvatar) groupChat.settings.groupAvatar = data.groupAvatar;
+      if (data.groupAvatar) {
+        const cleanGrpAva = await this.normalizeIncomingPeerMedia(data.groupAvatar, "avatar");
+        if (cleanGrpAva) groupChat.settings.groupAvatar = cleanGrpAva;
+      }
 
       if (data.peerMemberFrames && data.peerMemberFrames[myCode] !== undefined) {
-        groupChat.settings.myAvatarFrame = data.peerMemberFrames[myCode] || "";
+        const cleanMyFrame = await this.normalizeIncomingPeerMedia(data.peerMemberFrames[myCode], "frame");
+        if (cleanMyFrame) {
+          groupChat.settings.myAvatarFrame = cleanMyFrame;
+        } else if (data.peerMemberFrames[myCode] === "") {
+          groupChat.settings.myAvatarFrame = "";
+        }
       }
 
       if (!Array.isArray(groupChat.members)) groupChat.members = [];
@@ -4270,7 +4494,9 @@
       for (const hp of data.humanPeers || []) {
         if (!hp || !hp.peerCode || hp.peerCode === myCode) continue;
         let existing = groupChat.members.find((m) => this.normalizePeerCode(m.peerCode) === this.normalizePeerCode(hp.peerCode));
-        const resolvedHp = this.resolvePeerDisplayInfo(hp.peerCode, hp.groupNickname || hp.originalName, hp.avatar, existing);
+        const cleanHpAva = await this.normalizeIncomingPeerMedia(hp.avatar, "avatar");
+        const cleanHpFrame = await this.normalizeIncomingPeerMedia(hp.avatarFrame, "frame");
+        const resolvedHp = this.resolvePeerDisplayInfo(hp.peerCode, hp.groupNickname || hp.originalName, cleanHpAva, existing);
         if (!existing) {
           existing = {
             id: "peer_mem_" + hp.peerCode.replace(/[^a-zA-Z0-9]/g, ""),
@@ -4281,7 +4507,7 @@
             originalName: resolvedHp.name,
             groupNickname: resolvedHp.name,
             avatar: resolvedHp.avatar,
-            avatarFrame: hp.avatarFrame || "",
+            avatarFrame: cleanHpFrame || "",
             persona: "",
             secretPersona: hp.secretPersona || "",
             age: hp.age || "",
@@ -4302,7 +4528,11 @@
           existing.originalName = resolvedHp.name;
           existing.avatar = resolvedHp.avatar;
           if (hp.peerCode === data.fromCode) {
-            if (hp.avatarFrame !== undefined) existing.avatarFrame = hp.avatarFrame;
+            if (cleanHpFrame) {
+              existing.avatarFrame = cleanHpFrame;
+            } else if (hp.avatarFrame === "") {
+              existing.avatarFrame = "";
+            }
             if (hp.age !== undefined) existing.age = hp.age;
             if (hp.birthday !== undefined) existing.birthday = hp.birthday;
             if (hp.gender !== undefined) existing.gender = hp.gender;
@@ -4319,6 +4549,8 @@
 
       for (const am of data.aiMembers || []) {
         if (!am) continue;
+        const cleanAmAva = await this.normalizeIncomingPeerMedia(am.avatar, "avatar");
+        const cleanAmFrame = await this.normalizeIncomingPeerMedia(am.avatarFrame, "frame");
         let existingAi = groupChat.members.find(
           (m) => !m.isPeerMember && (m.id === am.id || m.originalName === am.originalName)
         );
@@ -4327,8 +4559,8 @@
             id: am.id || "ai_mem_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
             originalName: am.originalName || am.groupNickname || "角色",
             groupNickname: am.groupNickname || am.originalName || "角色",
-            avatar: am.avatar || window.defaultAvatar,
-            avatarFrame: am.avatarFrame || "",
+            avatar: cleanAmAva || window.defaultAvatar || "https://i.postimg.cc/PxZrFFFL/o-o-1.jpg",
+            avatarFrame: cleanAmFrame || "",
             persona: am.persona || "",
             age: am.age || "",
             birthday: am.birthday || "",
@@ -4345,8 +4577,12 @@
           });
         } else {
           if (am.groupNickname) existingAi.groupNickname = am.groupNickname;
-          if (am.avatar) existingAi.avatar = am.avatar;
-          if (am.avatarFrame !== undefined) existingAi.avatarFrame = am.avatarFrame;
+          if (cleanAmAva) existingAi.avatar = cleanAmAva;
+          if (cleanAmFrame) {
+            existingAi.avatarFrame = cleanAmFrame;
+          } else if (am.avatarFrame === "") {
+            existingAi.avatarFrame = "";
+          }
           if (am.persona !== undefined) existingAi.persona = am.persona;
           if (am.roleType) existingAi.roleType = am.roleType;
           if (am.triggerMode) existingAi.triggerMode = am.triggerMode;
@@ -4852,7 +5088,10 @@
 
       const myNick = this.resolveBestMyName(groupChat);
       const myAva = await this.compressAvatarForWire(this.resolveBestMyAvatar(groupChat));
-      const myFrame = (groupChat.settings && groupChat.settings.myAvatarFrame) || "";
+      const myFrame = await this.compressAvatarFrameForWire((groupChat.settings && groupChat.settings.myAvatarFrame) || "");
+      const wireMsgSenderFrame = isFromLocalUser
+        ? myFrame
+        : await this.compressAvatarFrameForWire(msg.senderAvatarFrame || "");
 
       const baseEventId = msg.eventId || "gmsg_" + (msg.timestamp || Date.now()) + "_" + Math.random().toString(36).slice(2, 7);
       msg.eventId = baseEventId;
@@ -4891,7 +5130,7 @@
           isFromHumanPeer: Boolean(isFromLocalUser),
           senderName: isFromLocalUser ? myNick : (msg.senderName || msg.sender || "角色"),
           senderAvatar: isFromLocalUser ? myAva : (msg.senderAvatar || ""),
-          senderAvatarFrame: isFromLocalUser ? myFrame : (msg.senderAvatarFrame || ""),
+          senderAvatarFrame: wireMsgSenderFrame,
           msgPayload: normalizedMsg,
           timestamp: msg.timestamp || Date.now()
         };
@@ -4910,6 +5149,8 @@
       if (!Array.isArray(groupChat.history)) groupChat.history = [];
       const incomingRaw = data.msgPayload;
       const msgEvtId = data.msgEventId || incomingRaw.eventId || "";
+      const cleanIncomingAva = await this.normalizeIncomingPeerMedia(data.senderAvatar || incomingRaw.senderAvatar, "avatar");
+      const cleanIncomingFrame = await this.normalizeIncomingPeerMedia(data.senderAvatarFrame || incomingRaw.senderAvatarFrame, "frame");
 
       let resolvedHumanSender = null;
       if (data.isFromHumanPeer && data.fromCode) {
@@ -4918,7 +5159,7 @@
         resolvedHumanSender = this.resolvePeerDisplayInfo(
           data.fromCode,
           data.senderName || incomingRaw.senderName || incomingRaw.sender,
-          data.senderAvatar || incomingRaw.senderAvatar,
+          cleanIncomingAva,
           peerMem
         );
         if (!peerMem) {
@@ -4931,7 +5172,7 @@
             originalName: resolvedHumanSender.name,
             groupNickname: resolvedHumanSender.name,
             avatar: resolvedHumanSender.avatar,
-            avatarFrame: data.senderAvatarFrame || "",
+            avatarFrame: cleanIncomingFrame || "",
             persona: "",
             secretPersona: "",
             cocPanel: this.sanitizeCocPanelForPeerUI(null),
@@ -4944,7 +5185,11 @@
           peerMem.groupNickname = resolvedHumanSender.name;
           peerMem.originalName = resolvedHumanSender.name;
           peerMem.avatar = resolvedHumanSender.avatar;
-          if (data.senderAvatarFrame !== undefined) peerMem.avatarFrame = data.senderAvatarFrame;
+          if (cleanIncomingFrame) {
+            peerMem.avatarFrame = cleanIncomingFrame;
+          } else if (data.senderAvatarFrame === "") {
+            peerMem.avatarFrame = "";
+          }
         }
       }
 
@@ -4953,7 +5198,7 @@
         : (data.senderName || incomingRaw.senderName || incomingRaw.sender || "成员");
       const finalSenderAvatar = resolvedHumanSender
         ? resolvedHumanSender.avatar
-        : (data.senderAvatar || incomingRaw.senderAvatar || window.defaultAvatar);
+        : (cleanIncomingAva || window.defaultAvatar || "https://i.postimg.cc/PxZrFFFL/o-o-1.jpg");
 
       const rawIncomingContent = incomingRaw.content;
       if (msgEvtId) {
@@ -4972,7 +5217,7 @@
         sender: finalSenderName,
         senderName: finalSenderName,
         senderAvatar: finalSenderAvatar,
-        senderAvatarFrame: data.senderAvatarFrame || incomingRaw.senderAvatarFrame || "",
+        senderAvatarFrame: cleanIncomingFrame || "",
         timestamp: incomingRaw.timestamp || data.timestamp || Date.now()
       };
       if (
@@ -5671,7 +5916,7 @@
       }
 
       section.style.display = "flex";
-      const defaultAva = window.defaultAvatar || "https://api.iconify.design/lucide:user.svg?color=%23888888";
+      const defaultAva = window.defaultAvatar || "https://i.postimg.cc/PxZrFFFL/o-o-1.jpg";
 
       groupInvs.forEach((inv) => {
         const row = document.createElement("div");
@@ -5917,6 +6162,10 @@
         return;
       }
 
+      const cleanSenderAva = await this.normalizeIncomingPeerMedia(data.senderAvatar, "avatar");
+      const cleanSenderFrame = await this.normalizeIncomingPeerMedia(data.senderAvatarFrame, "frame");
+      const cleanPeerFrame = await this.normalizeIncomingPeerMedia(data.peerAvatarFrame, "frame");
+
       let peerChat = await this.findPeerChatByCodeAsync(fromCode);
       if (!peerChat) {
         const backupMap = this.getSavedFriendsBackup();
@@ -5928,10 +6177,10 @@
         peerChat = await this.createOrUpdatePeerChatSession(
           fromCode,
           data.senderName || savedInfo.name || "密友",
-          data.senderAvatar || savedInfo.avatar || "",
+          cleanSenderAva || savedInfo.avatar || "",
           savedInfo.groupId || null,
           savedInfo.hasCustomRemark ? (savedInfo.remarkName || "") : "",
-          data.senderAvatarFrame || savedInfo.avatarFrame || ""
+          cleanSenderFrame || savedInfo.avatarFrame || ""
         );
       }
 
@@ -5939,6 +6188,8 @@
 
       if (!peerChat.settings) peerChat.settings = {};
       const prevPeerName = peerChat.name;
+      const prevAiFrame = peerChat.settings.aiAvatarFrame || "";
+      const prevMyFrame = peerChat.settings.myAvatarFrame || "";
       if (data.senderName && !this.isGenericPeerName(data.senderName)) {
         peerChat.name = data.senderName.trim();
         if (
@@ -5950,15 +6201,20 @@
           peerChat.settings.hasCustomRemark = false;
         }
       }
-      if (data.senderAvatar && !this.isPlaceholderAvatar(data.senderAvatar)) {
-        peerChat.settings.aiAvatar = data.senderAvatar;
+      if (cleanSenderAva && !this.isPlaceholderAvatar(cleanSenderAva)) {
+        peerChat.settings.aiAvatar = cleanSenderAva;
+      } else if (!peerChat.settings.aiAvatar || this.isPlaceholderAvatar(peerChat.settings.aiAvatar)) {
+        peerChat.settings.aiAvatar = window.defaultAvatar || "https://i.postimg.cc/PxZrFFFL/o-o-1.jpg";
       }
-      if (data.senderAvatarFrame !== undefined && data.senderAvatarFrame !== "") {
-        peerChat.settings.aiAvatarFrame = data.senderAvatarFrame;
+      if (cleanSenderFrame) {
+        peerChat.settings.aiAvatarFrame = cleanSenderFrame;
       }
-      if (data.peerAvatarFrame !== undefined && data.peerAvatarFrame !== "") {
-        peerChat.settings.myAvatarFrame = data.peerAvatarFrame;
+      if (cleanPeerFrame) {
+        peerChat.settings.myAvatarFrame = cleanPeerFrame;
       }
+      const frameChangedOnMsg =
+        (peerChat.settings.aiAvatarFrame || "") !== prevAiFrame ||
+        (peerChat.settings.myAvatarFrame || "") !== prevMyFrame;
       this.saveFriendToBackup(peerChat);
 
       if (!Array.isArray(peerChat.history)) {
@@ -5984,7 +6240,7 @@
         senderAvatar:
           peerChat.settings?.aiAvatar ||
           window.defaultAvatar ||
-          "https://api.iconify.design/lucide:user.svg?color=%23888888",
+          "https://i.postimg.cc/PxZrFFFL/o-o-1.jpg",
         content: content,
         meaning: data.meaning || "",
         isPeerOnlySticker: isSticker,
@@ -6023,7 +6279,9 @@
         const titleEl = document.getElementById("chat-header-title");
         const showName = (peerChat.settings && peerChat.settings.remarkName) || peerChat.name;
         if (titleEl && showName) titleEl.textContent = showName;
-        if (typeof window.appendMessage === "function") {
+        if (frameChangedOnMsg && typeof window.renderChatInterfaceProxy === "function") {
+          window.renderChatInterfaceProxy(peerChat.id);
+        } else if (typeof window.appendMessage === "function") {
           window.appendMessage(incomingMsg, peerChat);
         } else if (typeof window.renderChatInterfaceProxy === "function") {
           window.renderChatInterfaceProxy(peerChat.id);
@@ -6065,23 +6323,16 @@
     receivePeerProfileUpdate: async function (data) {
       const peerCode = data.peerCode;
       const newName = typeof data.name === "string" ? data.name.trim() : "";
-      const newAvatar = data.avatar;
-      const newPeerOwnFrame = data.myAvatarFrame;
-      const newFrameForMe = data.peerAvatarFrame;
+      const newAvatar = await this.normalizeIncomingPeerMedia(data.avatar, "avatar");
+      const newPeerOwnFrame = await this.normalizeIncomingPeerMedia(data.myAvatarFrame, "frame");
+      const newFrameForMe = await this.normalizeIncomingPeerMedia(data.peerAvatarFrame, "frame");
       const myCode = this.getOrCreateMyPeerCode();
       if (!peerCode || peerCode === myCode) return;
       if (this.isPeerDeletedByUser(peerCode)) return;
 
       const isGenericName = (n) => !n || n === "我" || n === "密友" || n === "你的昵称" || n === "点击修改昵称";
-      const defaultAva = window.defaultAvatar || "https://api.iconify.design/lucide:user.svg?color=%23888888";
-      const isPlaceholderAva = (a) =>
-        !a ||
-        typeof a !== "string" ||
-        a.startsWith("blob:") ||
-        a.startsWith("data:image/gif;base64,R0lGODlhAQAB") ||
-        a === defaultAva ||
-        a === "https://i.postimg.cc/qRqpK5kP/anime-avatar.jpg" ||
-        a === "https://i.postimg.cc/y8xWzCqj/anime-boy.jpg";
+      const defaultAva = window.defaultAvatar || "https://i.postimg.cc/PxZrFFFL/o-o-1.jpg";
+      const isPlaceholderAva = (a) => this.isPlaceholderAvatar(a);
 
       let chat = await this.findPeerChatByCodeAsync(peerCode);
       if (!chat) {
@@ -6103,6 +6354,8 @@
       if (!chat) return;
 
       if (!chat.settings) chat.settings = {};
+      const prevAiFrame = chat.settings.aiAvatarFrame || "";
+      const prevMyFrame = chat.settings.myAvatarFrame || "";
       const isRetained = Boolean(data.isRetainedProfile && !data.isSingleChatProfile);
       const canOverwriteSingle = !isRetained || !chat.settings.hasSyncedSingleProfile;
       if (!isRetained) {
@@ -6118,15 +6371,22 @@
       }
       if (newAvatar && !isPlaceholderAva(newAvatar) && (canOverwriteSingle || isPlaceholderAva(chat.settings.aiAvatar))) {
         chat.settings.aiAvatar = newAvatar;
-      } else if (newAvatar && !String(newAvatar).startsWith("blob:") && !chat.settings.aiAvatar) {
-        chat.settings.aiAvatar = newAvatar;
+      } else if (!chat.settings.aiAvatar || isPlaceholderAva(chat.settings.aiAvatar)) {
+        chat.settings.aiAvatar = newAvatar || defaultAva;
       }
-      if (newPeerOwnFrame !== undefined && newPeerOwnFrame !== "") {
+      if (newPeerOwnFrame) {
         chat.settings.aiAvatarFrame = newPeerOwnFrame;
+      } else if (data.isSingleChatProfile && data.myAvatarFrame === "") {
+        chat.settings.aiAvatarFrame = "";
       }
-      if (newFrameForMe !== undefined && newFrameForMe !== "") {
+      if (newFrameForMe) {
         chat.settings.myAvatarFrame = newFrameForMe;
+      } else if (data.isSingleChatProfile && data.peerAvatarFrame === "") {
+        chat.settings.myAvatarFrame = "";
       }
+      const frameChanged =
+        (chat.settings.aiAvatarFrame || "") !== prevAiFrame ||
+        (chat.settings.myAvatarFrame || "") !== prevMyFrame;
       if (Array.isArray(chat.history)) {
         for (const hm of chat.history) {
           if (hm && hm.role === "assistant") {
@@ -6159,18 +6419,32 @@
         if (titleEl && showName && !titleEl.classList.contains("typing-status")) {
           titleEl.textContent = showName;
         }
+        const applyImgSafe = (imgEl, urlVal) => {
+          if (!imgEl || !urlVal) return;
+          imgEl.removeAttribute("data-avatar-fallback-active");
+          imgEl.removeAttribute("data-bear-svg-fallback");
+          imgEl.removeAttribute("data-original-failed-src");
+          if (typeof window.setCleanPreviewImgSrc === "function") {
+            window.setCleanPreviewImgSrc(imgEl, urlVal);
+          } else {
+            imgEl.src = urlVal;
+          }
+        };
         const chatAvatarEl = document.getElementById("chat-header-avatar");
         if (chatAvatarEl && chat.settings.aiAvatar) {
-          chatAvatarEl.src = chat.settings.aiAvatar;
+          applyImgSafe(chatAvatarEl, chat.settings.aiAvatar);
         }
-        if (chat.settings.aiAvatar) {
+        if (frameChanged && typeof window.renderChatInterfaceProxy === "function") {
+          window.renderChatInterfaceProxy(chat.id);
+        } else if (chat.settings.aiAvatar) {
           const msgBox = document.getElementById("chat-messages");
           if (msgBox) {
-            msgBox.querySelectorAll(".message-wrapper.ai .message-avatar").forEach((imgEl) => {
-              if (imgEl && imgEl.src !== chat.settings.aiAvatar) {
-                imgEl.src = chat.settings.aiAvatar;
-              }
+            msgBox.querySelectorAll(".message-wrapper.ai .message-avatar, .message-wrapper.ai .avatar, .message-wrapper.ai .avatar-img").forEach((imgEl) => {
+              applyImgSafe(imgEl, chat.settings.aiAvatar);
             });
+            if (typeof window.hydrateDomVaultImages === "function") {
+              window.hydrateDomVaultImages(msgBox);
+            }
           }
         }
       }
@@ -6186,6 +6460,8 @@
       const myProfile = this.getMyProfile();
       const rawAva = chat.settings?.myAvatar || myProfile.avatar;
       const smallAva = await this.compressAvatarForWire(rawAva);
+      const wireMyFrame = await this.compressAvatarFrameForWire(chat.settings?.myAvatarFrame || "");
+      const wirePeerFrame = await this.compressAvatarFrameForWire(chat.settings?.aiAvatarFrame || "");
       const eventId = msg.eventId || "evt_" + Date.now() + "_" + Math.random().toString(36).slice(2, 9);
       msg.eventId = eventId;
       const isSticker = msg.type === "sticker" || Boolean(msg.isPeerOnlySticker) || Boolean(msg.meaning);
@@ -6203,8 +6479,8 @@
         audioDuration: msg.audioDuration || 0,
         senderName: (chat.settings?.myName && chat.settings.myName !== "我" ? chat.settings.myName : "") || myProfile.name || "我",
         senderAvatar: smallAva,
-        senderAvatarFrame: chat.settings?.myAvatarFrame || "",
-        peerAvatarFrame: chat.settings?.aiAvatarFrame || "",
+        senderAvatarFrame: wireMyFrame,
+        peerAvatarFrame: wirePeerFrame,
         ...(msg.quote
           ? {
               quote:
@@ -6227,10 +6503,12 @@
       const name = (rawName && !this.isGenericPeerName(rawName) ? rawName.trim() : "") || (myProfile.name && !this.isGenericPeerName(myProfile.name) ? myProfile.name.trim() : "");
       const rawAvatar = (chat.settings && chat.settings.myAvatar) || "";
       const avatar = (rawAvatar && !this.isPlaceholderAvatar(rawAvatar) ? rawAvatar : "") || (!this.isPlaceholderAvatar(myProfile.avatar) ? myProfile.avatar : "");
-      const myFrame = (chat.settings && chat.settings.myAvatarFrame) || myProfile.myAvatarFrame || "";
-      const peerFrame = (chat.settings && chat.settings.aiAvatarFrame) || "";
+      const rawMyFrame = (chat.settings && chat.settings.myAvatarFrame !== undefined) ? chat.settings.myAvatarFrame : (myProfile.myAvatarFrame || "");
+      const rawPeerFrame = (chat.settings && chat.settings.aiAvatarFrame) || "";
       const smallAva = await this.compressAvatarForWire(avatar);
-      if (!name && !smallAva) return;
+      const wireMyFrame = await this.compressAvatarFrameForWire(rawMyFrame);
+      const wirePeerFrame = await this.compressAvatarFrameForWire(rawPeerFrame);
+      if (!name && !smallAva && !wireMyFrame && !wirePeerFrame && rawMyFrame !== "") return;
 
       const payload = {
         type: "profile_update",
@@ -6240,8 +6518,8 @@
         toCode: chat.peerCode,
         name: name || undefined,
         avatar: smallAva || undefined,
-        myAvatarFrame: myFrame,
-        peerAvatarFrame: peerFrame,
+        myAvatarFrame: wireMyFrame,
+        peerAvatarFrame: wirePeerFrame,
         targetCodes: [chat.peerCode],
         timestamp: Date.now()
       };
@@ -7116,6 +7394,7 @@
 
       const myProfile = this.getMyProfile();
       const smallAva = await this.compressAvatarForWire(myProfile.avatar);
+      const wireFrame = await this.compressAvatarFrameForWire(myProfile.myAvatarFrame || "");
 
       const reqPayload = {
         type: "friend_request",
@@ -7124,7 +7403,7 @@
         toCode: targetCode,
         fromName: myProfile.name,
         fromAvatar: smallAva,
-        fromAvatarFrame: myProfile.myAvatarFrame || "",
+        fromAvatarFrame: wireFrame,
         timestamp: Date.now()
       };
 
@@ -7267,7 +7546,8 @@
         const resolvedMyAva =
           (chat.settings && !this.isPlaceholderAvatar(chat.settings.myAvatar) ? chat.settings.myAvatar : "") ||
           myProfile.avatar ||
-          window.defaultAvatar;
+          window.defaultAvatar ||
+          "https://i.postimg.cc/PxZrFFFL/o-o-1.jpg";
         if (myAvaPreview && resolvedMyAva) {
           if (typeof window.setCleanPreviewImgSrc === "function") {
             window.setCleanPreviewImgSrc(myAvaPreview, resolvedMyAva);

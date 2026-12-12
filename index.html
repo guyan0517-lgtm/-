@@ -46,14 +46,14 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?ver=39.1" />
+    <link rel="stylesheet" href="style.css?ver=39.3" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?ver=39.1" defer></script>
+    <script src="game-hall.js?ver=39.3" defer></script>
     <script src="forum.js" defer></script>
     <script src="lovers-space.js" defer></script>
     <script src="taobao.js" defer></script>
@@ -61,7 +61,7 @@
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
     <script src="studio.js" defer></script>
-    <script src="sw.js?ver=39.1" defer></script>
+    <script src="sw.js?ver=39.3" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/darkreader@4.9.84/darkreader.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
@@ -78,10 +78,10 @@
     <script>if (typeof PDFLib === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"><\/script>'); }</script>
     <script src="pdf-decrypt.bundle.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
-    <script src="module-manager.js?ver=39.1" defer></script>
+    <script src="module-manager.js?ver=39.3" defer></script>
     <script src="inventory-manager.js" defer></script>
     <script src="combat-engine.js" defer></script>
-    <script src="peer-manager.js?ver=39.1" defer></script>
+    <script src="peer-manager.js?ver=39.3" defer></script>
 
     <style></style>
 
@@ -2649,7 +2649,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v39.1</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v39.3</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -23039,6 +23039,28 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
         "https://i.postimg.cc/gc3QYCDy/1-NINE7-Five.jpg";
       const DEFAULT_STATUS_AVATAR =
         "https://api.iconify.design/lucide:activity.svg?color=%2310b981";
+      const LOCAL_BEAR_FALLBACK_SVG =
+        "data:image/svg+xml;charset=utf-8," +
+        encodeURIComponent(
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">' +
+            '<rect width="120" height="120" rx="60" fill="#f5ede4"/>' +
+            '<circle cx="34" cy="36" r="16" fill="#c69c72"/>' +
+            '<circle cx="34" cy="36" r="9" fill="#e8cbb0"/>' +
+            '<circle cx="86" cy="36" r="16" fill="#c69c72"/>' +
+            '<circle cx="86" cy="36" r="9" fill="#e8cbb0"/>' +
+            '<circle cx="60" cy="64" r="36" fill="#c69c72"/>' +
+            '<ellipse cx="60" cy="73" rx="16" ry="13" fill="#f3e1cf"/>' +
+            '<circle cx="46" cy="58" r="4" fill="#4a3728"/>' +
+            '<circle cx="74" cy="58" r="4" fill="#4a3728"/>' +
+            '<ellipse cx="60" cy="68" rx="5.5" ry="4" fill="#4a3728"/>' +
+            '<path d="M54 75 Q60 80 66 75" fill="none" stroke="#4a3728" stroke-width="2.6" stroke-linecap="round"/>' +
+          '</svg>'
+        );
+      window.defaultAvatar = defaultAvatar;
+      window.defaultMyGroupAvatar = defaultMyGroupAvatar;
+      window.defaultGroupMemberAvatar = defaultGroupMemberAvatar;
+      window.defaultGroupAvatar = defaultGroupAvatar;
+      window.LOCAL_BEAR_FALLBACK_SVG = LOCAL_BEAR_FALLBACK_SVG;
 
       const GEMINI_API_URL =
         "https://generativelanguage.googleapis.com/v1beta/models";
@@ -40960,20 +40982,30 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             if (vaultAttr && vaultAttr.startsWith("vault://")) {
               return vaultAttr;
             }
-            const rawAttrSrc = (el.getAttribute("src") || "").trim();
-            if (rawAttrSrc) {
-              if (
-                rawAttrSrc.startsWith("blob:") &&
-                window.blobUrlToVaultRefMap &&
-                window.blobUrlToVaultRefMap.has(rawAttrSrc)
-              ) {
-                return window.blobUrlToVaultRefMap.get(rawAttrSrc);
+            if (
+              el.getAttribute("data-avatar-fallback-active") === "1" ||
+              el.getAttribute("data-img-fallback-active") === "1"
+            ) {
+              const origFailed = (el.getAttribute("data-original-failed-src") || "").trim();
+              if (origFailed && !origFailed.startsWith("blob:") && !origFailed.startsWith("data:image/gif;base64,R0lGODlhAQAB")) {
+                return origFailed;
               }
-              if (
-                !rawAttrSrc.startsWith("data:image/gif;base64,R0lGODlhAQAB") &&
-                !rawAttrSrc.startsWith("blob:")
-              ) {
-                return rawAttrSrc;
+            } else {
+              const rawAttrSrc = (el.getAttribute("src") || "").trim();
+              if (rawAttrSrc) {
+                if (
+                  rawAttrSrc.startsWith("blob:") &&
+                  window.blobUrlToVaultRefMap &&
+                  window.blobUrlToVaultRefMap.has(rawAttrSrc)
+                ) {
+                  return window.blobUrlToVaultRefMap.get(rawAttrSrc);
+                }
+                if (
+                  !rawAttrSrc.startsWith("data:image/gif;base64,R0lGODlhAQAB") &&
+                  !rawAttrSrc.startsWith("blob:")
+                ) {
+                  return rawAttrSrc;
+                }
               }
             }
           }
@@ -61797,6 +61829,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           if (typeof window.normalizeAndRecoverAvatarSrc === "function") {
             avatarSrc = window.normalizeAndRecoverAvatarSrc(avatarSrc, chat, msg, isUser);
           }
+          if (!avatarSrc || avatarSrc === "undefined" || avatarSrc === "null") {
+            avatarSrc = defaultAvatar;
+          }
           let avatarVaultAttr = "";
           if (typeof avatarSrc === "string" && avatarSrc.startsWith("vault://")) {
             const cachedAva = typeof window.getCachedVaultBlobUrl === "function" ? window.getCachedVaultBlobUrl(avatarSrc) : null;
@@ -61811,13 +61846,36 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             avatarVaultAttr = ` data-vault-ref="${window.blobUrlToVaultRefMap.get(avatarSrc)}" data-vault-hydrated-src="${avatarSrc}"`;
           }
 
+          let frameVaultAttr = "";
+          if (typeof avatarFrameSrc === "string") {
+            avatarFrameSrc = avatarFrameSrc.trim();
+            if (avatarFrameSrc.startsWith("vault://")) {
+              const cachedFrame = typeof window.getCachedVaultBlobUrl === "function" ? window.getCachedVaultBlobUrl(avatarFrameSrc) : null;
+              if (cachedFrame) {
+                frameVaultAttr = ` data-vault-ref="${avatarFrameSrc}" data-vault-hydrated-src="${cachedFrame}"`;
+                avatarFrameSrc = cachedFrame;
+              } else {
+                frameVaultAttr = ` data-vault-ref="${avatarFrameSrc}" data-vault-pending="1"`;
+                avatarFrameSrc = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+              }
+            } else if (avatarFrameSrc.startsWith("blob:")) {
+              if (window.blobUrlToVaultRefMap && window.blobUrlToVaultRefMap.has(avatarFrameSrc)) {
+                frameVaultAttr = ` data-vault-ref="${window.blobUrlToVaultRefMap.get(avatarFrameSrc)}" data-vault-hydrated-src="${avatarFrameSrc}"`;
+              } else {
+                avatarFrameSrc = "";
+              }
+            } else if (avatarFrameSrc.startsWith("data:image/gif;base64,R0lGODlhAQAB")) {
+              avatarFrameSrc = "";
+            }
+          }
+
           let avatarHtml;
           // 如果存在头像框URL
           if (avatarFrameSrc) {
             avatarHtml = `
 			            <div class="avatar-with-frame">
 			                <img src="${avatarSrc}"${avatarVaultAttr} class="avatar-img">
-			                <img src="${avatarFrameSrc}" class="avatar-frame">
+			                <img src="${avatarFrameSrc}"${frameVaultAttr} class="avatar-frame">
 			            </div>
 			        `;
           } else {
@@ -88614,9 +88672,33 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
           const item = document.createElement("div");
           item.className = "frame-item";
           item.title = frame.name;
+          let pAvaSrc = previewAvatarSrc || defaultAvatar;
+          let pAvaAttr = "";
+          if (typeof pAvaSrc === "string" && pAvaSrc.startsWith("vault://")) {
+            const cachedA = typeof window.getCachedVaultBlobUrl === "function" ? window.getCachedVaultBlobUrl(pAvaSrc) : null;
+            if (cachedA) {
+              pAvaAttr = ` data-vault-ref="${pAvaSrc}" data-vault-hydrated-src="${cachedA}"`;
+              pAvaSrc = cachedA;
+            } else {
+              pAvaAttr = ` data-vault-ref="${pAvaSrc}" data-vault-pending="1"`;
+              pAvaSrc = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+            }
+          }
+          let pFrameSrc = frame.url || "";
+          let pFrameAttr = "";
+          if (typeof pFrameSrc === "string" && pFrameSrc.startsWith("vault://")) {
+            const cachedF = typeof window.getCachedVaultBlobUrl === "function" ? window.getCachedVaultBlobUrl(pFrameSrc) : null;
+            if (cachedF) {
+              pFrameAttr = ` data-vault-ref="${pFrameSrc}" data-vault-hydrated-src="${cachedF}"`;
+              pFrameSrc = cachedF;
+            } else {
+              pFrameAttr = ` data-vault-ref="${pFrameSrc}" data-vault-pending="1"`;
+              pFrameSrc = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+            }
+          }
           item.innerHTML = `
-			        <img src="${previewAvatarSrc}" class="preview-avatar">
-			        ${frame.url ? `<img src="${frame.url}" class="preview-frame" style="pointer-events: none;">` : ""}
+			        <img src="${pAvaSrc}"${pAvaAttr} class="preview-avatar">
+			        ${pFrameSrc ? `<img src="${pFrameSrc}"${pFrameAttr} class="preview-frame" style="pointer-events: none;">` : ""}
 			    `;
           item.addEventListener("click", () => {
             document
@@ -93993,24 +94075,40 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
           const frameImg = document.getElementById("profile-avatar-frame");
           if (frameImg) {
             if (frameUrl) {
+              frameImg.removeAttribute("data-frame-hidden-on-err");
+              frameImg.removeAttribute("data-frame-load-failed");
               if (frameUrl.startsWith("vault://")) {
                 frameImg.setAttribute("data-vault-ref", frameUrl);
-                if (typeof window.resolveVaultRefToUrl === "function") {
-                  window.resolveVaultRefToUrl(frameUrl).then((resolved) => {
-                    if (resolved && !resolved.startsWith("vault://")) {
-                      frameImg.src = resolved;
-                    }
-                  }).catch(() => {});
+                const cachedHomeFrame = typeof window.getCachedVaultBlobUrl === "function" ? window.getCachedVaultBlobUrl(frameUrl) : null;
+                if (cachedHomeFrame) {
+                  frameImg.removeAttribute("data-vault-pending");
+                  frameImg.setAttribute("data-vault-hydrated-src", cachedHomeFrame);
+                  frameImg.src = cachedHomeFrame;
                 } else {
-                  frameImg.src = frameUrl;
+                  frameImg.setAttribute("data-vault-pending", "1");
+                  frameImg.src = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+                  if (typeof window.resolveVaultRefToUrl === "function") {
+                    window.resolveVaultRefToUrl(frameUrl).then((resolved) => {
+                      if (frameImg.getAttribute("data-vault-ref") !== frameUrl) return;
+                      if (resolved && !resolved.startsWith("vault://")) {
+                        frameImg.removeAttribute("data-vault-pending");
+                        frameImg.setAttribute("data-vault-hydrated-src", resolved);
+                        frameImg.src = resolved;
+                      }
+                    }).catch(() => {});
+                  }
                 }
               } else {
                 frameImg.removeAttribute("data-vault-ref");
+                frameImg.removeAttribute("data-vault-pending");
+                frameImg.removeAttribute("data-vault-hydrated-src");
                 frameImg.src = frameUrl;
               }
               frameImg.style.display = "block";
             } else {
               frameImg.removeAttribute("data-vault-ref");
+              frameImg.removeAttribute("data-vault-pending");
+              frameImg.removeAttribute("data-vault-hydrated-src");
               frameImg.src = "";
               frameImg.style.display = "none";
             }
@@ -118938,7 +119036,14 @@ ${specificRules}`;
                   // 2. 如果是全量导出或单项导出等 JSON 数据文件，一律导出为标准 .json 文件到 Download 目录，绝不存入手机相册
                   if (!isImg && typeof window.EPhoneNativeBridge.saveFileToDownloads === "function") {
                     try {
-                      const ok = window.EPhoneNativeBridge.saveFileToDownloads(dataUrl, fileName, "application/json");
+                      const pureB64 = dataUrl.includes(",") ? dataUrl.split(",").pop() : dataUrl;
+                      let ok = false;
+                      if (pureB64) {
+                        ok = Boolean(window.EPhoneNativeBridge.saveFileToDownloads(pureB64, fileName, "application/json"));
+                      }
+                      if (!ok && dataUrl !== pureB64) {
+                        ok = Boolean(window.EPhoneNativeBridge.saveFileToDownloads(dataUrl, fileName, "application/json"));
+                      }
                       if (ok) {
                         if (typeof window.showDownloadToast === "function") {
                           window.showDownloadToast("已导出 JSON 文件至手机 Download/四半世紀/" + fileName, "success");
@@ -139924,6 +140029,10 @@ ${specificRules}`;
                 imgEl.setAttribute("data-vault-ref", mappedRef);
                 imgEl.removeAttribute("data-vault-pending");
                 imgEl.removeAttribute("data-vault-dead");
+                imgEl.removeAttribute("data-avatar-fallback-active");
+                imgEl.removeAttribute("data-img-fallback-active");
+                imgEl.removeAttribute("data-bear-svg-fallback");
+                imgEl.removeAttribute("data-original-failed-src");
                 imgEl.setAttribute("data-vault-hydrated-src", val);
                 imgEl.setAttribute("src", val);
               } else {
@@ -139931,6 +140040,10 @@ ${specificRules}`;
                 imgEl.removeAttribute("data-vault-hydrated-src");
                 imgEl.removeAttribute("data-vault-pending");
                 imgEl.removeAttribute("data-vault-dead");
+                imgEl.removeAttribute("data-avatar-fallback-active");
+                imgEl.removeAttribute("data-img-fallback-active");
+                imgEl.removeAttribute("data-bear-svg-fallback");
+                imgEl.removeAttribute("data-original-failed-src");
                 imgEl._vaultResolvingRef = null;
                 imgEl.setAttribute("src", val);
               }
@@ -139946,14 +140059,22 @@ ${specificRules}`;
             if (mappedFromBlob && mappedFromBlob.startsWith("vault://")) return mappedFromBlob;
             const vRef = imgEl.getAttribute("data-vault-ref");
             const hydratedSrc = imgEl.getAttribute("data-vault-hydrated-src");
+            const isFallbackShown =
+              imgEl.getAttribute("data-avatar-fallback-active") === "1" ||
+              imgEl.getAttribute("data-img-fallback-active") === "1";
             if (
               vRef &&
               vRef.startsWith("vault://") &&
               ((hydratedSrc && (rawAttr === hydratedSrc || propSrc === hydratedSrc)) ||
                 rawAttr === VAULT_TRANSPARENT_PIXEL ||
-                rawAttr.startsWith("data:image/gif;base64,R0lGODlhAQAB"))
+                rawAttr.startsWith("data:image/gif;base64,R0lGODlhAQAB") ||
+                isFallbackShown)
             ) {
               return vRef;
+            }
+            if (isFallbackShown) {
+              const origFailed = imgEl.getAttribute("data-original-failed-src");
+              if (origFailed) return origFailed;
             }
             return propSrc;
           };
@@ -139966,7 +140087,15 @@ ${specificRules}`;
             if (!isUser && chat && !chat.isGroup && window.isMashuChat && window.isMashuChat(chat) && window.MASHU_AVATAR_URL) {
               return window.MASHU_AVATAR_URL;
             }
-            if (!avatarSrc || typeof avatarSrc !== "string") return avatarSrc;
+            if (
+              !avatarSrc ||
+              typeof avatarSrc !== "string" ||
+              avatarSrc === "undefined" ||
+              avatarSrc === "null" ||
+              avatarSrc.includes("lucide:user")
+            ) {
+              return typeof defaultAvatar !== "undefined" ? defaultAvatar : "https://i.postimg.cc/PxZrFFFL/o-o-1.jpg";
+            }
             if (avatarSrc.startsWith("blob:")) {
               if (blobUrlToVaultRefMap.has(avatarSrc)) {
                 return blobUrlToVaultRefMap.get(avatarSrc);
@@ -144389,6 +144518,9 @@ ${specificRules}`;
               const existingRef = img.getAttribute("data-vault-ref");
               const hydratedSrc = img.getAttribute("data-vault-hydrated-src");
               const isTransparentPlaceholder = attrSrc.startsWith("data:image/gif;base64,R0lGODlhAQAB");
+              const isFallbackPlaceholder =
+                img.getAttribute("data-avatar-fallback-active") === "1" ||
+                img.getAttribute("data-img-fallback-active") === "1";
               const isExpiredBlob = attrSrc.startsWith("blob:") && !liveSessionBlobUrls.has(attrSrc);
               if (
                 existingRef &&
@@ -144396,6 +144528,7 @@ ${specificRules}`;
                 !attrSrc.startsWith("vault://") &&
                 !img.hasAttribute("data-vault-pending") &&
                 !isTransparentPlaceholder &&
+                !isFallbackPlaceholder &&
                 !isExpiredBlob &&
                 !img.closest("#module-nai-panel")
               ) {
@@ -144431,10 +144564,29 @@ ${specificRules}`;
                 }
                 return;
               }
+              const clearFallbackOnHydrated = (el) => {
+                el.removeAttribute("data-avatar-fallback-active");
+                el.removeAttribute("data-img-fallback-active");
+                el.removeAttribute("data-bear-svg-fallback");
+                el.removeAttribute("data-original-failed-src");
+                el.removeAttribute("data-frame-load-failed");
+                if (el.getAttribute("data-frame-hidden-on-err") === "1") {
+                  const prevDisp = el.getAttribute("data-frame-prev-display") || "";
+                  el.style.display = prevDisp;
+                  el.removeAttribute("data-frame-hidden-on-err");
+                  el.removeAttribute("data-frame-prev-display");
+                }
+              };
+              const applyDeadVaultFallback = (el) => {
+                if (typeof window.applyDefaultImageFallbackForEl === "function") {
+                  window.applyDefaultImageFallbackForEl(el);
+                }
+              };
               const cachedFast = window.getCachedVaultBlobUrl ? window.getCachedVaultBlobUrl(ref) : null;
               if (cachedFast) {
                 img.removeAttribute("data-vault-pending");
                 img.removeAttribute("data-vault-dead");
+                clearFallbackOnHydrated(img);
                 if (img.classList.contains("cleared-image-placeholder") && img.closest(".message-bubble.is-realimag")) {
                   img.className = "realimag-image";
                 }
@@ -144457,6 +144609,7 @@ ${specificRules}`;
                     img._vaultRetryCount = 0;
                     img.removeAttribute("data-vault-pending");
                     img.removeAttribute("data-vault-dead");
+                    clearFallbackOnHydrated(img);
                     if (img.classList.contains("cleared-image-placeholder") && img.closest(".message-bubble.is-realimag")) {
                       img.className = "realimag-image";
                     }
@@ -144465,18 +144618,28 @@ ${specificRules}`;
                       img.setAttribute("src", resolved);
                     }
                   } else {
-                    const retries = img._vaultRetryCount || 0;
-                    if (!img._vaultRetryScheduled && retries < 3) {
+                    const runVaultFallbackRetry = () => {
+                      const retries = img._vaultRetryCount || 0;
+                      if (retries >= 2) {
+                        img._vaultRetryScheduled = false;
+                        img.removeAttribute("data-vault-pending");
+                        img.setAttribute("data-vault-dead", "1");
+                        applyDeadVaultFallback(img);
+                        return;
+                      }
+                      if (img._vaultRetryScheduled) return;
                       img._vaultRetryScheduled = true;
                       img._vaultRetryCount = retries + 1;
                       setTimeout(() => {
                         img._vaultRetryScheduled = false;
+                        if (img.getAttribute("data-vault-ref") !== ref) return;
                         resolveVaultRefToUrl(ref).then((retryResolved) => {
                           if (img.getAttribute("data-vault-ref") !== ref) return;
                           if (retryResolved && retryResolved !== ref && !retryResolved.startsWith("vault://")) {
                             img._vaultRetryCount = 0;
                             img.removeAttribute("data-vault-pending");
                             img.removeAttribute("data-vault-dead");
+                            clearFallbackOnHydrated(img);
                             if (img.classList.contains("cleared-image-placeholder") && img.closest(".message-bubble.is-realimag")) {
                               img.className = "realimag-image";
                             }
@@ -144484,16 +144647,15 @@ ${specificRules}`;
                             if (img.getAttribute("src") !== retryResolved) {
                               img.setAttribute("src", retryResolved);
                             }
-                          } else if ((img._vaultRetryCount || 0) >= 3) {
-                            img.removeAttribute("data-vault-pending");
-                            img.setAttribute("data-vault-dead", "1");
+                          } else {
+                            runVaultFallbackRetry();
                           }
+                        }).catch(() => {
+                          runVaultFallbackRetry();
                         });
-                      }, 1500 * (retries + 1));
-                    } else if (retries >= 3) {
-                      img.removeAttribute("data-vault-pending");
-                      img.setAttribute("data-vault-dead", "1");
-                    }
+                      }, 1200 * (retries + 1));
+                    };
+                    runVaultFallbackRetry();
                   }
                 })
                 .catch(() => {
@@ -144576,6 +144738,205 @@ ${specificRules}`;
             }
           }
           window.hydrateDomVaultImages = hydrateDomVaultImages;
+
+          function isAvatarFrameImgEl(img) {
+            if (!img || img.tagName !== "IMG") return false;
+            return Boolean(
+              img.classList.contains("avatar-frame") ||
+              img.classList.contains("preview-frame") ||
+              img.classList.contains("weibo-avatar-frame") ||
+              img.id === "profile-avatar-frame" ||
+              img.id === "weibo-avatar-frame" ||
+              img.id === "weibo-char-avatar-frame" ||
+              img.id === "inner-voice-avatar-frame"
+            );
+          }
+
+          function isAvatarImgEl(img) {
+            if (!img || img.tagName !== "IMG") return false;
+            if (isAvatarFrameImgEl(img)) return false;
+            if (
+              img.classList.contains("avatar") ||
+              img.classList.contains("avatar-img") ||
+              img.classList.contains("message-avatar") ||
+              img.classList.contains("preview-avatar") ||
+              img.classList.contains("weibo-following-avatar") ||
+              img.classList.contains("inventory-transfer-avatar") ||
+              img.classList.contains("ls-share-avatar-img") ||
+              img.id === "profile-avatar-img" ||
+              img.id === "chat-header-avatar" ||
+              img.id === "notification-avatar" ||
+              img.id === "my-avatar-preview" ||
+              img.id === "ai-avatar-preview" ||
+              img.id === "weibo-avatar-img" ||
+              img.id === "weibo-char-avatar-img" ||
+              img.id === "persona-edit-avatar"
+            ) {
+              return true;
+            }
+            if (
+              img.closest &&
+              img.closest(".avatar-with-frame, .chat-list-item, .contact-item, #peer-requests-list, .profile-avatar-container, .weibo-avatar-container")
+            ) {
+              return true;
+            }
+            return false;
+          }
+
+          function applyDefaultImageFallbackForEl(img) {
+            if (!img || img.tagName !== "IMG") return;
+            if (isAvatarFrameImgEl(img)) {
+              if (img.getAttribute("data-frame-hidden-on-err") !== "1") {
+                img.setAttribute("data-frame-prev-display", img.style.display || "");
+                img.setAttribute("data-frame-hidden-on-err", "1");
+              }
+              img.setAttribute("data-frame-load-failed", "1");
+              img.style.display = "none";
+              return;
+            }
+            const bearUrl = window.defaultAvatar || "https://i.postimg.cc/PxZrFFFL/o-o-1.jpg";
+            const svgBear = window.LOCAL_BEAR_FALLBACK_SVG || "";
+            const curAttr = (img.getAttribute("src") || "").trim();
+            const isAva = isAvatarImgEl(img);
+            if (!isAva && img.hasAttribute("onerror")) return;
+            if (!isAva && img.closest && img.closest("#module-nai-panel")) return;
+            if (curAttr === bearUrl || img.src === bearUrl) {
+              if (svgBear && img.getAttribute("data-bear-svg-fallback") !== "1") {
+                img.setAttribute("data-bear-svg-fallback", "1");
+                img.setAttribute(isAva ? "data-avatar-fallback-active" : "data-img-fallback-active", "1");
+                img.src = svgBear;
+              }
+              return;
+            }
+            if (svgBear && (curAttr === svgBear || img.src === svgBear)) {
+              return;
+            }
+            if (
+              curAttr &&
+              !curAttr.startsWith("data:image/gif;base64,R0lGODlhAQAB") &&
+              !curAttr.startsWith("vault://") &&
+              !img.getAttribute("data-original-failed-src")
+            ) {
+              img.setAttribute("data-original-failed-src", curAttr);
+            }
+            img.setAttribute(isAva ? "data-avatar-fallback-active" : "data-img-fallback-active", "1");
+            img.src = bearUrl;
+          }
+          window.applyDefaultImageFallbackForEl = applyDefaultImageFallbackForEl;
+
+          if (!window.__ephoneGlobalImgFallbackInstalled) {
+            window.__ephoneGlobalImgFallbackInstalled = true;
+            document.addEventListener(
+              "error",
+              function (ev) {
+                const img = ev && ev.target;
+                if (!img || img.tagName !== "IMG") return;
+                const rawAttr = (img.getAttribute("src") || "").trim();
+                if (!rawAttr || rawAttr === "#" || rawAttr.startsWith("data:image/gif;base64,R0lGODlhAQAB")) {
+                  return;
+                }
+                if (img._hasNaiVaultErrorRecovery && img.closest && img.closest("#module-nai-panel")) {
+                  return;
+                }
+                const isFrame = isAvatarFrameImgEl(img);
+                const isAva = isAvatarImgEl(img);
+                if (!isFrame && !isAva && img.hasAttribute("onerror")) {
+                  return;
+                }
+                if (!isFrame && !isAva && img.style && img.style.display === "none") {
+                  return;
+                }
+                const vRef = img.getAttribute("data-vault-ref") || (rawAttr.startsWith("vault://") ? rawAttr : "");
+                if (vRef && vRef.startsWith("vault://") && img.getAttribute("data-vault-dead") !== "1") {
+                  const retries = img._globalVaultErrRetry || 0;
+                  if (retries < 2 && typeof window.resolveVaultRefToUrl === "function") {
+                    const attemptRecover = (attemptNo) => {
+                      img._globalVaultErrRetry = attemptNo;
+                      if (typeof window.evictVaultBlobCacheByRef === "function") {
+                        try { window.evictVaultBlobCacheByRef(vRef); } catch (_) {}
+                      }
+                      window.resolveVaultRefToUrl(vRef).then((resolved) => {
+                        if (img.getAttribute("data-vault-ref") !== vRef) return;
+                        if (resolved && resolved !== vRef && !resolved.startsWith("vault://")) {
+                          img.removeAttribute("data-vault-pending");
+                          img.removeAttribute("data-vault-dead");
+                          img.removeAttribute("data-avatar-fallback-active");
+                          img.removeAttribute("data-img-fallback-active");
+                          img.removeAttribute("data-bear-svg-fallback");
+                          img.removeAttribute("data-original-failed-src");
+                          img.removeAttribute("data-frame-load-failed");
+                          if (img.getAttribute("data-frame-hidden-on-err") === "1") {
+                            const prevDisp = img.getAttribute("data-frame-prev-display") || "";
+                            img.style.display = prevDisp;
+                            img.removeAttribute("data-frame-hidden-on-err");
+                            img.removeAttribute("data-frame-prev-display");
+                          }
+                          img.setAttribute("data-vault-hydrated-src", resolved);
+                          img.src = resolved;
+                        } else if (attemptNo < 2) {
+                          setTimeout(() => {
+                            if (img.getAttribute("data-vault-ref") !== vRef) return;
+                            attemptRecover(attemptNo + 1);
+                          }, 1200);
+                        } else {
+                          img.setAttribute("data-vault-dead", "1");
+                          applyDefaultImageFallbackForEl(img);
+                        }
+                      }).catch(() => {
+                        if (attemptNo < 2) {
+                          setTimeout(() => {
+                            if (img.getAttribute("data-vault-ref") !== vRef) return;
+                            attemptRecover(attemptNo + 1);
+                          }, 1200);
+                        } else {
+                          img.setAttribute("data-vault-dead", "1");
+                          applyDefaultImageFallbackForEl(img);
+                        }
+                      });
+                    };
+                    attemptRecover(retries + 1);
+                    return;
+                  }
+                }
+                applyDefaultImageFallbackForEl(img);
+              },
+              true
+            );
+
+            document.addEventListener(
+              "load",
+              function (ev) {
+                const img = ev && ev.target;
+                if (!img || img.tagName !== "IMG") return;
+                const rawAttr = (img.getAttribute("src") || "").trim();
+                if (!rawAttr || rawAttr.startsWith("data:image/gif;base64,R0lGODlhAQAB")) return;
+                const bearUrl = window.defaultAvatar || "https://i.postimg.cc/PxZrFFFL/o-o-1.jpg";
+                const svgBear = window.LOCAL_BEAR_FALLBACK_SVG || "";
+                if (img.getAttribute("data-frame-hidden-on-err") === "1") {
+                  const prevDisp = img.getAttribute("data-frame-prev-display") || "";
+                  img.style.display = prevDisp;
+                  img.removeAttribute("data-frame-hidden-on-err");
+                  img.removeAttribute("data-frame-prev-display");
+                  img.removeAttribute("data-frame-load-failed");
+                }
+                if (rawAttr !== bearUrl && (!svgBear || rawAttr !== svgBear) && img.src !== bearUrl && (!svgBear || img.src !== svgBear)) {
+                  if (img.getAttribute("data-avatar-fallback-active") === "1") {
+                    img.removeAttribute("data-avatar-fallback-active");
+                  }
+                  if (img.getAttribute("data-img-fallback-active") === "1") {
+                    img.removeAttribute("data-img-fallback-active");
+                  }
+                  if (img.getAttribute("data-bear-svg-fallback") === "1") {
+                    img.removeAttribute("data-bear-svg-fallback");
+                  }
+                  if (img.getAttribute("data-original-failed-src")) {
+                    img.removeAttribute("data-original-failed-src");
+                  }
+                }
+              },
+              true
+            );
+          }
 
           window.toggleStorageTutorialPanel = function () {
             const card = document.getElementById("storage-tutorial-card");
