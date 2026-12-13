@@ -1,6 +1,6 @@
-// Service Worker v39.3 - Push Notifications & Version-Safe Hot Update Cache
-const CACHE_NAME = "ephone-tuk-cache-v39.3";
-const CURRENT_SW_VERSION = 39.3;
+// Service Worker v39.5 - Push Notifications & Version-Safe Hot Update Cache
+const CACHE_NAME = "ephone-tuk-cache-v39.5";
+const CURRENT_SW_VERSION = 39.5;
 const HOT_UPDATE_CACHE = "ephone-hot-update-bundle-v1";
 let verifiedHotCacheState = 0; // 0 = unknown, 1 = valid, -1 = invalidated
 
@@ -137,7 +137,7 @@ if (typeof window === "undefined" && typeof self !== "undefined" && typeof self.
     const tag = data.tag || ("peer_notif_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6));
     const notifData = {
       chatId: data.chatId || "",
-      openRequests: !!notifData.openRequests
+      openRequests: !!data.openRequests
     };
     const options = {
       body: data.body || "",

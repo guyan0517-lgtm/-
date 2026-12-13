@@ -46,14 +46,14 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?ver=39.3" />
+    <link rel="stylesheet" href="style.css?ver=39.5" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?ver=39.3" defer></script>
+    <script src="game-hall.js?ver=39.5" defer></script>
     <script src="forum.js" defer></script>
     <script src="lovers-space.js" defer></script>
     <script src="taobao.js" defer></script>
@@ -61,7 +61,7 @@
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
     <script src="studio.js" defer></script>
-    <script src="sw.js?ver=39.3" defer></script>
+    <script src="sw.js?ver=39.5" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/darkreader@4.9.84/darkreader.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
@@ -78,10 +78,10 @@
     <script>if (typeof PDFLib === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"><\/script>'); }</script>
     <script src="pdf-decrypt.bundle.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
-    <script src="module-manager.js?ver=39.3" defer></script>
+    <script src="module-manager.js?ver=39.5" defer></script>
     <script src="inventory-manager.js" defer></script>
     <script src="combat-engine.js" defer></script>
-    <script src="peer-manager.js?ver=39.3" defer></script>
+    <script src="peer-manager.js?ver=39.5" defer></script>
 
     <style></style>
 
@@ -2649,7 +2649,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v39.3</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v39.5</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -23616,23 +23616,25 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                   if (typeof ensureBackgroundKeepAlive === "function") {
                     try { ensureBackgroundKeepAlive(); } catch (_) {}
                   }
-                  await sleepOneSec();
                   if (typeof onProgressTick === "function") {
                     try { onProgressTick(); } catch (_) {}
                   }
-                  if (callerSignal && callerSignal.aborted) {
-                    origFetch(tBase + "/proxy-abort?id=" + encodeURIComponent(tid), { method: "POST" }).catch(() => {});
-                    throw makeAbortErr();
+                  const pollStartTs = Date.now();
+                  let shouldSleepAfterPoll = false;
+                  const pollCtrl = new AbortController();
+                  const pollTimer = setTimeout(() => pollCtrl.abort(), 30000);
+                  const onCallerAbort = () => {
+                    try { pollCtrl.abort(); } catch (_) {}
+                  };
+                  if (callerSignal) {
+                    try { callerSignal.addEventListener("abort", onCallerAbort, { once: true }); } catch (_) {}
                   }
                   try {
-                    const pollCtrl = new AbortController();
-                    const pollTimer = setTimeout(() => pollCtrl.abort(), 4000);
-                    const pollRes = await origFetch(tBase + "/proxy-task?id=" + encodeURIComponent(tid), {
+                    const pollRes = await origFetch(tBase + "/proxy-task?id=" + encodeURIComponent(tid) + "&wait=25", {
                       method: "GET",
                       cache: "no-store",
                       signal: pollCtrl.signal,
                     });
-                    clearTimeout(pollTimer);
                     if (pollRes && pollRes.status === 404) {
                       throw new Error("本地后台任务已丢失，请检查 Termux 是否被重启");
                     }
@@ -23646,12 +23648,29 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                           headers: { "Content-Type": pollData.contentType || "application/json" },
                         });
                       }
+                      if (Date.now() - pollStartTs < 250) {
+                        shouldSleepAfterPoll = true;
+                      }
+                    } else {
+                      shouldSleepAfterPoll = true;
                     }
                   } catch (pollErr) {
-                    if (pollErr && (pollErr.name === "AbortError" || String(pollErr.message || "").includes("本地后台任务已丢失"))) {
-                      if (callerSignal && callerSignal.aborted) throw makeAbortErr();
-                      if (String(pollErr.message || "").includes("本地后台任务已丢失")) throw pollErr;
+                    if (callerSignal && callerSignal.aborted) {
+                      origFetch(tBase + "/proxy-abort?id=" + encodeURIComponent(tid), { method: "POST" }).catch(() => {});
+                      throw makeAbortErr();
                     }
+                    if (pollErr && String(pollErr.message || "").includes("本地后台任务已丢失")) {
+                      throw pollErr;
+                    }
+                    shouldSleepAfterPoll = true;
+                  } finally {
+                    clearTimeout(pollTimer);
+                    if (callerSignal) {
+                      try { callerSignal.removeEventListener("abort", onCallerAbort); } catch (_) {}
+                    }
+                  }
+                  if (shouldSleepAfterPoll) {
+                    await sleepOneSec();
                   }
                 }
               }
@@ -23729,7 +23748,8 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
         window.__ephoneWindowBlurred = false;
         window.addEventListener("blur", () => {
           setTimeout(() => {
-            if (document.activeElement && document.activeElement.tagName === "IFRAME") return;
+            const docLostFocus = typeof document.hasFocus === "function" && !document.hasFocus();
+            if (!document.hidden && !docLostFocus && document.activeElement && document.activeElement.tagName === "IFRAME") return;
             window.__ephoneWindowBlurred = true;
           }, 60);
         });
@@ -23758,6 +23778,9 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
 
         window.isEPhoneAppInBackground = function() {
           if (document.hidden || document.visibilityState === "hidden") return true;
+          if (typeof document.hasFocus === "function" && !document.hasFocus() && window.__ephoneWindowBlurred) {
+            return true;
+          }
           if (window.__ephoneWindowBlurred && (!document.activeElement || document.activeElement.tagName !== "IFRAME")) {
             return true;
           }
@@ -23816,14 +23839,22 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             const delayMs = Math.max(16, Number(ms) || 16);
             return new Promise((resolve) => {
               const id = seqId++;
+              const startTime = Date.now();
               const finish = () => {
                 if (pendingCallbacks.has(id)) {
                   const entry = pendingCallbacks.get(id);
                   pendingCallbacks.delete(id);
                   clearTimeout(entry.fallbackTimer);
                 }
+                document.removeEventListener("visibilitychange", onVisWake);
                 resolve();
               };
+              const onVisWake = () => {
+                if (!document.hidden && Date.now() - startTime >= Math.min(delayMs, 200)) {
+                  finish();
+                }
+              };
+              document.addEventListener("visibilitychange", onVisWake);
               const fallbackTimer = setTimeout(finish, delayMs + 250);
               pendingCallbacks.set(id, { resolve: finish, fallbackTimer });
               if (worker) {
@@ -24104,6 +24135,38 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           );
         });
         document.addEventListener("keydown", ensureBackgroundKeepAlive, { passive: true });
+        function flushPendingForegroundChatRender() {
+          try {
+            const chatScreen = document.getElementById("chat-interface-screen");
+            if (chatScreen && chatScreen.classList.contains("active") && state && state.activeChatId && state.chats && state.chats[state.activeChatId]) {
+              const activeChat = state.chats[state.activeChatId];
+              const msgContainer = document.getElementById("chat-messages");
+              const hasPendingFlag = window.__ephonePendingForegroundRenderChatId && String(window.__ephonePendingForegroundRenderChatId) === String(state.activeChatId);
+              if (msgContainer && Array.isArray(activeChat.history) && activeChat.history.length > 0) {
+                const lastMsg = activeChat.history[activeChat.history.length - 1];
+                const missingLastNode = Boolean(lastMsg && lastMsg.timestamp && !msgContainer.querySelector(`[data-timestamp="${lastMsg.timestamp}"]`));
+                if (hasPendingFlag || missingLastNode) {
+                  window.__ephonePendingForegroundRenderChatId = null;
+                  if (activeChat.unreadCount) {
+                    activeChat.unreadCount = 0;
+                    if (typeof renderChatList === "function") renderChatList();
+                    if (typeof updateGlobalChatUnreadBadge === "function") updateGlobalChatUnreadBadge();
+                  }
+                  if (typeof renderChatInterface === "function") {
+                    renderChatInterface(state.activeChatId);
+                  }
+                } else {
+                  msgContainer.scrollTop = msgContainer.scrollHeight;
+                }
+              } else if (hasPendingFlag) {
+                window.__ephonePendingForegroundRenderChatId = null;
+              }
+            }
+          } catch (_) {}
+        }
+        window.addEventListener("focus", () => {
+          flushPendingForegroundChatRender();
+        });
         document.addEventListener("visibilitychange", () => {
           ensureBackgroundKeepAlive(null, true);
           if (!document.hidden) {
@@ -24114,23 +24177,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             if (typeof window.hydrateDomVaultImages === "function") {
               setTimeout(() => window.hydrateDomVaultImages(), 80);
             }
-            try {
-              const chatScreen = document.getElementById("chat-interface-screen");
-              if (chatScreen && chatScreen.classList.contains("active") && state && state.activeChatId && state.chats && state.chats[state.activeChatId]) {
-                const activeChat = state.chats[state.activeChatId];
-                const msgContainer = document.getElementById("chat-messages");
-                if (msgContainer && Array.isArray(activeChat.history) && activeChat.history.length > 0) {
-                  const lastMsg = activeChat.history[activeChat.history.length - 1];
-                  if (lastMsg && lastMsg.timestamp && !msgContainer.querySelector(`[data-timestamp="${lastMsg.timestamp}"]`)) {
-                    if (typeof renderChatInterface === "function") {
-                      renderChatInterface(state.activeChatId);
-                    }
-                  } else {
-                    msgContainer.scrollTop = msgContainer.scrollHeight;
-                  }
-                }
-              }
-            } catch (_) {}
+            flushPendingForegroundChatRender();
           }
         });
 
@@ -44036,96 +44083,98 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               state.globalSettings.enableSystemNotifications !== false;
 
             if (isSystemNotifyEnabled) {
-              const uniqueTag = "ai_msg_" + chatId;
+              const uniqueTag = "ai_msg_" + String(chat.id) + "_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5);
               const safeIcon = "./icon-192.png";
               const safeBody = String(messageContent || "收到一条新消息");
               const targetChatIdStr = String(chat.id);
 
-              (async () => {
-                let delivered = false;
-                if (
-                  window.EPhoneNativeBridge &&
-                  typeof window.EPhoneNativeBridge.showNativeNotification === "function"
-                ) {
-                  try {
-                    delivered = Boolean(
-                      window.EPhoneNativeBridge.showNativeNotification(
+              let deliveredSync = false;
+              if (
+                window.EPhoneNativeBridge &&
+                typeof window.EPhoneNativeBridge.showNativeNotification === "function"
+              ) {
+                try {
+                  const nativeRet = window.EPhoneNativeBridge.showNativeNotification(
+                    notifName,
+                    safeBody,
+                    targetChatIdStr,
+                    uniqueTag
+                  );
+                  deliveredSync = nativeRet !== false;
+                } catch (_) {
+                  deliveredSync = false;
+                }
+              }
+
+              if (!deliveredSync) {
+                (async () => {
+                  let delivered = false;
+                  if (
+                    window.PeerManager &&
+                    typeof window.PeerManager.triggerMobileSystemNotification ===
+                      "function"
+                  ) {
+                    try {
+                      delivered = await window.PeerManager.triggerMobileSystemNotification(
                         notifName,
                         safeBody,
-                        targetChatIdStr,
-                        uniqueTag
-                      )
-                    );
-                  } catch (_) {
-                    delivered = false;
+                        safeIcon,
+                        {
+                          chatId: targetChatIdStr,
+                          tag: uniqueTag,
+                        },
+                      );
+                    } catch (_) {
+                      delivered = false;
+                    }
                   }
-                }
-                if (
-                  !delivered &&
-                  window.PeerManager &&
-                  typeof window.PeerManager.triggerMobileSystemNotification ===
-                    "function"
-                ) {
-                  try {
-                    delivered = await window.PeerManager.triggerMobileSystemNotification(
-                      notifName,
-                      safeBody,
-                      safeIcon,
-                      {
-                        chatId: targetChatIdStr,
-                        tag: uniqueTag,
-                      },
-                    );
-                  } catch (_) {
-                    delivered = false;
-                  }
-                }
-                if (!delivered && "Notification" in window && Notification.permission === "granted") {
-                  const options = {
-                    body: safeBody,
-                    icon: safeIcon,
-                    tag: uniqueTag,
-                    renotify: true,
-                    silent: false,
-                    badge: "./icon-192.png",
-                    data: { chatId: targetChatIdStr },
-                  };
-                  try {
-                    let shown = false;
-                    if ("serviceWorker" in navigator) {
-                      const reg = await navigator.serviceWorker.getRegistration();
-                      if (reg && typeof reg.showNotification === "function") {
-                        try {
-                          await reg.showNotification(notifName, options);
-                          shown = true;
-                        } catch (_) {
-                          await reg.showNotification(notifName, {
-                            body: safeBody,
-                            icon: safeIcon,
-                            tag: uniqueTag,
-                            data: { chatId: targetChatIdStr },
-                          });
-                          shown = true;
+                  if (!delivered && "Notification" in window && Notification.permission === "granted") {
+                    const options = {
+                      body: safeBody,
+                      icon: safeIcon,
+                      tag: uniqueTag,
+                      renotify: true,
+                      silent: false,
+                      badge: "./icon-192.png",
+                      data: { chatId: targetChatIdStr },
+                    };
+                    try {
+                      let shown = false;
+                      if ("serviceWorker" in navigator) {
+                        const reg = await navigator.serviceWorker.getRegistration();
+                        if (reg && typeof reg.showNotification === "function") {
+                          try {
+                            await reg.showNotification(notifName, options);
+                            shown = true;
+                          } catch (_) {
+                            await reg.showNotification(notifName, {
+                              body: safeBody,
+                              icon: safeIcon,
+                              tag: uniqueTag,
+                              data: { chatId: targetChatIdStr },
+                            });
+                            shown = true;
+                          }
                         }
                       }
+                      if (!shown) {
+                        const n = new Notification(notifName, {
+                          body: safeBody,
+                          icon: safeIcon,
+                          tag: uniqueTag,
+                        });
+                        n.onclick = () => {
+                          try { window.focus(); } catch (_) {}
+                          if (typeof openChat === "function") openChat(chatId);
+                          try { n.close(); } catch (_) {}
+                        };
+                      }
+                    } catch (e) {
+                      console.error("系统通知发送失败:", e.message);
                     }
-                    if (!shown) {
-                      const n = new Notification(notifName, {
-                        body: safeBody,
-                        icon: safeIcon,
-                        tag: uniqueTag,
-                      });
-                      n.onclick = () => {
-                        try { window.focus(); } catch (_) {}
-                        if (typeof openChat === "function") openChat(chatId);
-                        try { n.close(); } catch (_) {}
-                      };
-                    }
-                  } catch (e) {
-                    console.error("系统通知发送失败:", e.message);
                   }
-                }
-              })();
+                })();
+              }
             }
             return;
           }
@@ -58685,8 +58734,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             if (typeof savedNotifState !== "undefined") {
               newSysSwitch.checked = savedNotifState;
             } else {
-              newSysSwitch.checked = hasPerm;
+              newSysSwitch.checked = hasNativeNotifBridge ? true : hasPerm;
             }
+            newSysSwitch.dataset.ephoneNotifHydrated = "1";
 
             // 4. 绑定新的、唯一的点击事件
             newSysSwitch.addEventListener("change", async (e) => {
@@ -70521,14 +70571,33 @@ ${recentHistoryText}
                 document
                   .getElementById("chat-interface-screen")
                   .classList.contains("active") &&
-                state.activeChatId === chatId;
+                String(state.activeChatId) === String(chatId);
+              const isOfflineInBg = Boolean(
+                (typeof window.isEPhoneAppInBackground === "function" && window.isEPhoneAppInBackground()) ||
+                document.hidden ||
+                document.visibilityState === "hidden"
+              );
               const maxExistingOfflineTs = Array.isArray(chat.history)
                 ? chat.history.reduce((max, m) => (m && typeof m.timestamp === "number" && m.timestamp > max ? m.timestamp : max), 0)
                 : 0;
               let messageTimestamp = Math.max(Date.now(), (window.lastAssignedMessageTimestamp || 0) + 1, maxExistingOfflineTs + 1);
               let offlineNotifShown = false;
 
+              if ((!isViewingThisChat || isOfflineInBg) && Array.isArray(messagesArray)) {
+                const firstOfflineTextObj = messagesArray.find((m) => m && m.type !== "naiimag" && String(m.content || "").trim());
+                if (firstOfflineTextObj) {
+                  offlineNotifShown = true;
+                  const offPrev = String(firstOfflineTextObj.content || "").trim();
+                  showNotification(chatId, offPrev.substring(0, 60) + (offPrev.length > 60 ? "..." : ""));
+                }
+              }
+
               for (const msgData of messagesArray) {
+                const isNowInBg = Boolean(
+                  (typeof window.isEPhoneAppInBackground === "function" && window.isEPhoneAppInBackground()) ||
+                  document.hidden ||
+                  document.visibilityState === "hidden"
+                );
                 // 2.1 如果是 naiimag 类型，执行生图逻辑 (复用线上代码)
                 if (msgData.type === "naiimag") {
                   if (!enableNai) continue; // 如果开关关了，跳过
@@ -70557,8 +70626,10 @@ ${recentHistoryText}
                   offlineNotifShown = true;
                   chat.history.push(imgMsg);
                   await db.chats.put(chat);
-                  if (isViewingThisChat) {
+                  if (isViewingThisChat && !isNowInBg) {
                     appendMessage(imgMsg, chat);
+                  } else if (isViewingThisChat && isNowInBg) {
+                    window.__ephonePendingForegroundRenderChatId = String(chatId);
                   }
                   if (typeof window.executeChatNaiImageGeneration === "function") {
                     window.executeChatNaiImageGeneration(chat, imgMsg).catch((err) => {
@@ -70577,13 +70648,22 @@ ${recentHistoryText}
                   content: rawOfflineText,
                 };
                 chat.history.push(aiMessage);
-                await incrementMessageCount(chatId);
-                if (!offlineNotifShown && (!isViewingThisChat || document.hidden)) {
+                if (!offlineNotifShown && (!isViewingThisChat || isNowInBg)) {
                   offlineNotifShown = true;
-                  showNotification(chatId, aiMessage.content);
+                  const offFallback = String(aiMessage.content || "收到一条新回复").trim();
+                  showNotification(chatId, offFallback.substring(0, 60) + (offFallback.length > 60 ? "..." : ""));
                 }
-                if (isViewingThisChat) {
-                  appendMessage(aiMessage, chat);
+                await incrementMessageCount(chatId);
+                if (isViewingThisChat && !isNowInBg) {
+                  const msgBoxOff = document.getElementById("chat-messages");
+                  if (!msgBoxOff || !msgBoxOff.querySelector(`[data-timestamp="${aiMessage.timestamp}"]`)) {
+                    appendMessage(aiMessage, chat);
+                  }
+                } else {
+                  chat.unreadCount = (chat.unreadCount || 0) + 1;
+                  if (isViewingThisChat && isNowInBg) {
+                    window.__ephonePendingForegroundRenderChatId = String(chatId);
+                  }
                 }
               }
               if (messageTimestamp > (window.lastAssignedMessageTimestamp || 0)) {
@@ -74568,14 +74648,28 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
               document.visibilityState === "hidden"
             );
             if (!notificationShown && (!isCurrentlyViewingPreLoop || isAppInBackgroundPreLoop) && Array.isArray(messagesArray)) {
+              const isIgnoredPreNotifType = (t) =>
+                t === "system_status" ||
+                t === "status_bar" ||
+                t === "update_status" ||
+                t === "system_message" ||
+                t === "thinking" ||
+                t === "thought" ||
+                t === "weibo_post" ||
+                t === "weibo_comment" ||
+                t === "weibo_reply" ||
+                t === "qzone_post" ||
+                t === "qzone_comment" ||
+                t === "qzone_like" ||
+                t === "create_memory" ||
+                t === "create_countdown" ||
+                t === "change_avatar" ||
+                t === "change_music";
               for (const preItem of messagesArray) {
                 if (!preItem || typeof preItem !== "object") continue;
                 const pType = String(preItem.type || "").trim();
                 if (
-                  pType === "system_status" ||
-                  pType === "status_bar" ||
-                  pType === "thinking" ||
-                  pType === "thought" ||
+                  isIgnoredPreNotifType(pType) ||
                   (pType === "naiimag" && !preItem.imageUrl)
                 ) {
                   continue;
@@ -74632,6 +74726,17 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                   preAvatar
                 );
                 break;
+              }
+              if (!notificationShown && isAppInBackgroundPreLoop) {
+                const hasAnyVisibleMsg = messagesArray.some((item) => {
+                  if (!item || typeof item !== "object") return false;
+                  const t = String(item.type || "").trim();
+                  return !isIgnoredPreNotifType(t) && !(t === "naiimag" && !item.imageUrl);
+                });
+                if (hasAnyVisibleMsg) {
+                  notificationShown = true;
+                  showNotification(chat.id, "收到一条新回复", chat.isGroup ? null : (chat.settings?.aiAvatar || null));
+                }
               }
             }
 
@@ -75732,7 +75837,10 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
 
                   await db.weiboPosts.add(newPost);
 
-                  showNotification(chatId, `${chat.name} 发了一条新微博`);
+                  if (!notificationShown) {
+                    notificationShown = true;
+                    showNotification(chatId, `${chat.name} 发了一条新微博`);
+                  }
 
                   if (
                     document
@@ -78452,21 +78560,32 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                   chat.unreadCount = 0;
                 }
 
-                // 2. 只要当前活跃会话 ID 是此聊天（包含用户在聊天设置、调试台、世界书等子页面），都同步追加到 #chat-messages DOM，确保返回聊天时立即看到新消息
+                // 2. 只要当前活跃会话 ID 是此聊天，前台立即上屏；后台时先存库与发通知，切回前台瞬间再统一上屏避免卡顿
                 const isThisChatLoadedInDom = String(state.activeChatId) === String(chat.id);
                 if ((isCurrentlyViewingThisChat || isThisChatLoadedInDom) && isVisibleToMeLocal) {
-                  appendMessage(aiMessage, chat);
-                  if (aiMessage.type === "naiimag" && !aiMessage.imageUrl && typeof window.executeChatNaiImageGeneration === "function") {
-                    window.executeChatNaiImageGeneration(chat, aiMessage);
-                  }
-                  if (isCurrentlyViewingThisChat && !isAppInBackground) {
-                    playNotificationSound();
-                    if (typeof window.waitDelay === "function") {
-                      await window.waitDelay(Math.random() * 600 + 300);
-                    } else {
-                      await new Promise((resolve) =>
-                        setTimeout(resolve, Math.random() * 600 + 300),
-                      );
+                  if (isAppInBackground) {
+                    window.__ephonePendingForegroundRenderChatId = String(chat.id);
+                    if (aiMessage.type === "naiimag" && !aiMessage.imageUrl && typeof window.executeChatNaiImageGeneration === "function") {
+                      window.executeChatNaiImageGeneration(chat, aiMessage);
+                    }
+                  } else {
+                    const msgBoxCur = document.getElementById("chat-messages");
+                    const alreadyRendered = Boolean(msgBoxCur && aiMessage.timestamp && msgBoxCur.querySelector(`[data-timestamp="${aiMessage.timestamp}"]`));
+                    if (!alreadyRendered) {
+                      appendMessage(aiMessage, chat);
+                    }
+                    if (aiMessage.type === "naiimag" && !aiMessage.imageUrl && typeof window.executeChatNaiImageGeneration === "function") {
+                      window.executeChatNaiImageGeneration(chat, aiMessage);
+                    }
+                    if (isCurrentlyViewingThisChat) {
+                      playNotificationSound();
+                      if (typeof window.waitDelay === "function") {
+                        await window.waitDelay(Math.random() * 600 + 300);
+                      } else {
+                        await new Promise((resolve) =>
+                          setTimeout(resolve, Math.random() * 600 + 300),
+                        );
+                      }
                     }
                   }
                 } else if (aiMessage.type === "naiimag" && !aiMessage.imageUrl && typeof window.executeChatNaiImageGeneration === "function") {
@@ -99962,7 +100081,7 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                 document.hidden ||
                 document.visibilityState === "hidden"
               );
-              if (isAppBgForKeeper && typeof showNotification === "function") {
+              if (isAppBgForKeeper && !targetMsg._suppressTurnNotify && typeof showNotification === "function") {
                 const notifTxt = chat.isGroup ? `${targetMsg.senderName || chat.name}: [图片]` : "[图片]";
                 const notifyAv = targetMsg.senderAvatar || (chat.isGroup ? chat.settings?.groupAvatar : chat.settings?.aiAvatar) || defaultAvatar;
                 showNotification(chat.id, notifTxt, notifyAv);
@@ -123476,8 +123595,14 @@ ${specificRules}`;
               // 如果开启了自动备份，立即重启定时器
               handleAutoBackupTimer();
               await db.apiConfig.put(state.apiConfig);
-              state.globalSettings.enableSystemNotifications =
-                document.getElementById("system-notification-switch").checked;
+              const sysNotifSwitchEl = document.getElementById("system-notification-switch");
+              if (
+                sysNotifSwitchEl &&
+                (sysNotifSwitchEl.dataset.ephoneNotifHydrated === "1" ||
+                  typeof state.globalSettings.enableSystemNotifications !== "undefined")
+              ) {
+                state.globalSettings.enableSystemNotifications = sysNotifSwitchEl.checked;
+              }
               console.log(
                 "保存系统通知开关状态:",
                 state.globalSettings.enableSystemNotifications,
@@ -123485,8 +123610,6 @@ ${specificRules}`;
               state.globalSettings.imageCompressionQuality = parseFloat(
                 document.getElementById("image-quality-slider").value,
               );
-              state.globalSettings.enableSystemNotifications =
-                document.getElementById("system-notification-switch").checked;
               const backgroundSwitch = document.getElementById(
                 "background-activity-switch",
               );
@@ -146158,18 +146281,27 @@ ${specificRules}`;
               "   s.send_response(200); s._c(len(out),'application/json'); s.end_headers(); s.wfile.write(out); return",
               "  if s.path.startswith('/proxy-task'):",
               "   qs=s.path.split('?',1)[1] if '?' in s.path else ''",
-              "   tid=''",
+              "   tid=''; wait_sec=0.0",
               "   for kv in qs.split('&'):",
-              "    if kv.startswith('id='): tid=urllib.request.unquote(kv[3:]); break",
-              "   with tlock:",
-              "    t=tasks.get(tid)",
-              "    if not t:",
-              "     out=b'{\"status\":\"not_found\"}'",
-              "     s.send_response(404); s._c(len(out),'application/json'); s.end_headers(); s.wfile.write(out); return",
-              "    if t.get('status')=='pending':",
-              "     out=json.dumps({'status':'pending','elapsedMs':int((time.time()-t.get('created',time.time()))*1000)}).encode('utf-8')",
+              "    if kv.startswith('id='): tid=urllib.request.unquote(kv[3:])",
+              "    elif kv.startswith('wait='):",
+              "     try: wait_sec=max(0.0,min(30.0,float(urllib.request.unquote(kv[5:]))))",
+              "     except Exception: wait_sec=0.0",
+              "   deadline=time.time()+wait_sec",
+              "   while True:",
+              "    with tlock:",
+              "     t=tasks.get(tid)",
+              "     if not t:",
+              "      out=b'{\"status\":\"not_found\"}'",
+              "      s.send_response(404); s._c(len(out),'application/json'); s.end_headers(); s.wfile.write(out); return",
+              "     if t.get('status')!='pending':",
+              "      tasks.pop(tid,None)",
+              "      break",
+              "     created_ts=t.get('created',time.time())",
+              "    if time.time()>=deadline:",
+              "     out=json.dumps({'status':'pending','elapsedMs':int((time.time()-created_ts)*1000)}).encode('utf-8')",
               "     s.send_response(200); s._c(len(out),'application/json'); s.end_headers(); s.wfile.write(out); return",
-              "    tasks.pop(tid,None)",
+              "    time.sleep(0.15)",
               "   out=json.dumps(t,ensure_ascii=False).encode('utf-8')",
               "   s.send_response(200); s._c(len(out),'application/json'); s.end_headers(); s.wfile.write(out); return",
               "  if s.path.startswith('/qqbot-info') or s.path.startswith('/load'):",

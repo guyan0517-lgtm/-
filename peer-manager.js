@@ -2698,7 +2698,7 @@
               String(chatIdStr),
               String(tag)
             );
-            if (ok) return true;
+            if (ok !== false) return true;
           } catch (_) {}
         }
         if (!("Notification" in window)) return false;

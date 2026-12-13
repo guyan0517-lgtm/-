@@ -10863,11 +10863,15 @@ code, pre {
   const EPHONE_TWINTAIL_LOCAL_META_KEY = 'ephone_twintail_local_meta_v1';
   const TWINTAIL_LOCAL_SCRIPT_PATH = 'plugins/twintail_plugin_current.js';
   const TWINTAIL_LEGACY_SCRIPT_PATH = 'plugins/twintail_plugin_v5.4.3.js';
+  const TWINTAIL_LOCAL_ICON_PATH = 'plugins/twintail_custom_icon.dat';
+  const TWINTAIL_LOCAL_ICON_META_PATH = 'plugins/twintail_custom_icon_meta.json';
   let _ephoneTwintailFabRedockTimer = null;
   let _ephoneTwintailFabCleanup = null;
   let _ephoneTwintailCustomIconRefMemory = '';
   let _ephoneTwintailCustomIconResolvedMemory = '';
   let _ephoneTwintailIconResolveRetryCount = 0;
+  let _ephoneTwintailDiskIconProbed = false;
+  let _ephoneTwintailIconLoadingPromise = null;
   let _ephoneTwintailBootFailed = false;
 
   function extractTwintailVersionFromCode(codeStr) {
@@ -11147,6 +11151,266 @@ code, pre {
     return '等待开机自启中...';
   }
 
+  function twintailBytesToBase64(bytes) {
+    const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || 0);
+    let bin = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < arr.length; i += chunk) {
+      bin += String.fromCharCode.apply(null, arr.subarray(i, i + chunk));
+    }
+    return btoa(bin);
+  }
+
+  function twintailBase64ToBytes(b64) {
+    const clean = String(b64 || '').replace(/\s+/g, '');
+    if (!clean) return null;
+    const bin = atob(clean);
+    const len = bin.length;
+    const out = new Uint8Array(len);
+    for (let i = 0; i < len; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function detectTwintailImageMime(bytes, fallbackMime = 'image/png') {
+    if (bytes && bytes.byteLength >= 12) {
+      if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) return 'image/gif';
+      if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47) return 'image/png';
+      if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+          bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) return 'image/webp';
+      if (bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) return 'image/jpeg';
+    }
+    const fb = String(fallbackMime || '').toLowerCase();
+    return fb.startsWith('image/') ? fb : 'image/png';
+  }
+
+  function openTwintailFallbackIdb() {
+    return new Promise((resolve) => {
+      try {
+        const req = indexedDB.open('EPhoneAppLocalFilesFallbackV1', 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains('files')) db.createObjectStore('files');
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      } catch (_) {
+        resolve(null);
+      }
+    });
+  }
+
+  async function deleteTwintailIconFromFallbackIdb() {
+    const db = await openTwintailFallbackIdb();
+    if (!db) return;
+    await new Promise((resolve) => {
+      try {
+        const tx = db.transaction('files', 'readwrite');
+        tx.objectStore('files').delete(TWINTAIL_LOCAL_ICON_PATH);
+        tx.objectStore('files').delete(TWINTAIL_LOCAL_ICON_META_PATH);
+        tx.oncomplete = () => { try { db.close(); } catch (_) {} resolve(); };
+        tx.onerror = () => { try { db.close(); } catch (_) {} resolve(); };
+      } catch (_) {
+        try { db.close(); } catch (_) {}
+        resolve();
+      }
+    });
+  }
+
+  async function saveTwintailCustomIconLocally(rawBytes, mimeType) {
+    const bytes = rawBytes instanceof Uint8Array ? rawBytes : new Uint8Array(rawBytes || 0);
+    if (!bytes.byteLength) throw new Error('图片文件为空');
+    const finalMime = detectTwintailImageMime(bytes, mimeType);
+    const metaJson = JSON.stringify({ mime: finalMime, size: bytes.byteLength, updatedAt: Date.now() });
+    let savedOk = false;
+
+    if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.vaultWriteBase64 === 'function') {
+      const b64 = twintailBytesToBase64(bytes);
+      const nativeRet = window.EPhoneNativeBridge.vaultWriteBase64(TWINTAIL_LOCAL_ICON_PATH, b64);
+      if (nativeRet) {
+        savedOk = true;
+        if (typeof window.EPhoneNativeBridge.vaultWriteText === 'function') {
+          try { window.EPhoneNativeBridge.vaultWriteText(TWINTAIL_LOCAL_ICON_META_PATH, metaJson); } catch (_) {}
+        }
+        deleteTwintailIconFromFallbackIdb().catch(() => {});
+      }
+    }
+
+    if (!savedOk && typeof window.__ephoneAppLocalWriteBytes === 'function') {
+      const okBytes = await window.__ephoneAppLocalWriteBytes(TWINTAIL_LOCAL_ICON_PATH, bytes);
+      if (okBytes) {
+        savedOk = true;
+        if (typeof window.__ephoneAppLocalWriteText === 'function') {
+          try { await window.__ephoneAppLocalWriteText(TWINTAIL_LOCAL_ICON_META_PATH, metaJson); } catch (_) {}
+        }
+      }
+    }
+
+    if (!savedOk) {
+      const db = await openTwintailFallbackIdb();
+      if (db) {
+        savedOk = await new Promise((resolve) => {
+          try {
+            const tx = db.transaction('files', 'readwrite');
+            tx.objectStore('files').put(bytes, TWINTAIL_LOCAL_ICON_PATH);
+            tx.objectStore('files').put(metaJson, TWINTAIL_LOCAL_ICON_META_PATH);
+            tx.oncomplete = () => { try { db.close(); } catch (_) {} resolve(true); };
+            tx.onerror = () => { try { db.close(); } catch (_) {} resolve(false); };
+          } catch (_) {
+            try { db.close(); } catch (_) {}
+            resolve(false);
+          }
+        });
+      }
+    }
+
+    if (!savedOk) {
+      throw new Error('写入本地存储失败，请检查应用存储权限');
+    }
+
+    const marker = `local-file://${TWINTAIL_LOCAL_ICON_PATH}?mime=${encodeURIComponent(finalMime)}&t=${Date.now()}`;
+    _ephoneTwintailCustomIconRefMemory = marker;
+    _ephoneTwintailDiskIconProbed = true;
+    try {
+      localStorage.setItem(EPHONE_TWINTAIL_CUSTOM_ICON_KEY, marker);
+    } catch (_) {}
+    return { marker, mime: finalMime };
+  }
+
+  function createTwintailIconObjectUrl(bytes, fallbackMime) {
+    if (!bytes || !bytes.byteLength) return '';
+    const mime = detectTwintailImageMime(bytes, fallbackMime);
+    const nextUrl = URL.createObjectURL(new Blob([bytes], { type: mime }));
+    const prevUrl = _ephoneTwintailCustomIconResolvedMemory;
+    _ephoneTwintailCustomIconResolvedMemory = nextUrl;
+    if (prevUrl && prevUrl !== nextUrl && prevUrl.startsWith('blob:')) {
+      try { URL.revokeObjectURL(prevUrl); } catch (_) {}
+    }
+    return nextUrl;
+  }
+
+  function readTwintailCustomIconSyncFromNative() {
+    if (!(window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.vaultReadBase64 === 'function')) {
+      return '';
+    }
+    try {
+      const b64 = window.EPhoneNativeBridge.vaultReadBase64(TWINTAIL_LOCAL_ICON_PATH);
+      if (typeof b64 === 'string' && b64.length > 0) {
+        const bytes = twintailBase64ToBytes(b64);
+        if (bytes && bytes.byteLength > 0) {
+          let metaMime = '';
+          if (typeof window.EPhoneNativeBridge.vaultReadText === 'function') {
+            try {
+              const metaTxt = window.EPhoneNativeBridge.vaultReadText(TWINTAIL_LOCAL_ICON_META_PATH);
+              if (metaTxt) metaMime = JSON.parse(metaTxt)?.mime || '';
+            } catch (_) {}
+          }
+          const mime = detectTwintailImageMime(bytes, metaMime);
+          const marker = `local-file://${TWINTAIL_LOCAL_ICON_PATH}?mime=${encodeURIComponent(mime)}`;
+          _ephoneTwintailCustomIconRefMemory = marker;
+          try {
+            if (!localStorage.getItem(EPHONE_TWINTAIL_CUSTOM_ICON_KEY)) {
+              localStorage.setItem(EPHONE_TWINTAIL_CUSTOM_ICON_KEY, marker);
+            }
+          } catch (_) {}
+          return createTwintailIconObjectUrl(bytes, mime);
+        }
+      }
+    } catch (_) {}
+    return '';
+  }
+
+  async function readTwintailCustomIconAsyncFromLocal() {
+    const syncUrl = readTwintailCustomIconSyncFromNative();
+    if (syncUrl) return syncUrl;
+
+    if (typeof window.__ephoneAppLocalReadBytes === 'function') {
+      try {
+        const bytes = await window.__ephoneAppLocalReadBytes(TWINTAIL_LOCAL_ICON_PATH);
+        if (bytes && bytes.byteLength > 0) {
+          let metaMime = '';
+          if (typeof window.__ephoneAppLocalReadText === 'function') {
+            try {
+              const metaTxt = await window.__ephoneAppLocalReadText(TWINTAIL_LOCAL_ICON_META_PATH);
+              if (metaTxt) metaMime = JSON.parse(metaTxt)?.mime || '';
+            } catch (_) {}
+          }
+          const mime = detectTwintailImageMime(bytes, metaMime);
+          const marker = `local-file://${TWINTAIL_LOCAL_ICON_PATH}?mime=${encodeURIComponent(mime)}`;
+          _ephoneTwintailCustomIconRefMemory = marker;
+          try {
+            if (!localStorage.getItem(EPHONE_TWINTAIL_CUSTOM_ICON_KEY)) {
+              localStorage.setItem(EPHONE_TWINTAIL_CUSTOM_ICON_KEY, marker);
+            }
+          } catch (_) {}
+          return createTwintailIconObjectUrl(bytes, mime);
+        }
+      } catch (_) {}
+    }
+
+    const db = await openTwintailFallbackIdb();
+    if (db) {
+      const idbRes = await new Promise((resolve) => {
+        try {
+          const tx = db.transaction('files', 'readonly');
+          const reqBytes = tx.objectStore('files').get(TWINTAIL_LOCAL_ICON_PATH);
+          const reqMeta = tx.objectStore('files').get(TWINTAIL_LOCAL_ICON_META_PATH);
+          let gotBytes = null;
+          let gotMeta = '';
+          reqBytes.onsuccess = () => { gotBytes = reqBytes.result; };
+          reqMeta.onsuccess = () => { gotMeta = typeof reqMeta.result === 'string' ? reqMeta.result : ''; };
+          tx.oncomplete = () => { try { db.close(); } catch (_) {} resolve({ gotBytes, gotMeta }); };
+          tx.onerror = () => { try { db.close(); } catch (_) {} resolve(null); };
+        } catch (_) {
+          try { db.close(); } catch (_) {}
+          resolve(null);
+        }
+      });
+      if (idbRes && idbRes.gotBytes) {
+        const rawBytes = idbRes.gotBytes instanceof Uint8Array
+          ? idbRes.gotBytes
+          : (typeof idbRes.gotBytes === 'string' ? twintailBase64ToBytes(idbRes.gotBytes) : new Uint8Array(idbRes.gotBytes));
+        if (rawBytes && rawBytes.byteLength > 0) {
+          let metaMime = '';
+          try { metaMime = idbRes.gotMeta ? (JSON.parse(idbRes.gotMeta)?.mime || '') : ''; } catch (_) {}
+          const mime = detectTwintailImageMime(rawBytes, metaMime);
+          const marker = `local-file://${TWINTAIL_LOCAL_ICON_PATH}?mime=${encodeURIComponent(mime)}`;
+          _ephoneTwintailCustomIconRefMemory = marker;
+          return createTwintailIconObjectUrl(rawBytes, mime);
+        }
+      }
+    }
+    return '';
+  }
+
+  async function clearTwintailCustomIconLocally() {
+    const prevSavedRef = getSavedTwintailCustomIconRef();
+    _ephoneTwintailCustomIconRefMemory = '';
+    _ephoneTwintailDiskIconProbed = true;
+    if (_ephoneTwintailCustomIconResolvedMemory && _ephoneTwintailCustomIconResolvedMemory.startsWith('blob:')) {
+      try { URL.revokeObjectURL(_ephoneTwintailCustomIconResolvedMemory); } catch (_) {}
+    }
+    _ephoneTwintailCustomIconResolvedMemory = '';
+    try { localStorage.removeItem(EPHONE_TWINTAIL_CUSTOM_ICON_KEY); } catch (_) {}
+
+    if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.vaultDeleteFile === 'function') {
+      try { window.EPhoneNativeBridge.vaultDeleteFile(TWINTAIL_LOCAL_ICON_PATH); } catch (_) {}
+      try { window.EPhoneNativeBridge.vaultDeleteFile(TWINTAIL_LOCAL_ICON_META_PATH); } catch (_) {}
+    }
+    if (typeof window.__ephoneAppLocalDeleteFile === 'function') {
+      try { await window.__ephoneAppLocalDeleteFile(TWINTAIL_LOCAL_ICON_PATH); } catch (_) {}
+      try { await window.__ephoneAppLocalDeleteFile(TWINTAIL_LOCAL_ICON_META_PATH); } catch (_) {}
+    }
+    await deleteTwintailIconFromFallbackIdb();
+    if (prevSavedRef && prevSavedRef.startsWith('vault://') && typeof window.deleteVaultMediaRefIfUnreferenced === 'function') {
+      window.deleteVaultMediaRefIfUnreferenced(prevSavedRef).catch(() => {});
+    }
+    syncTwintailFabIconDom();
+    syncTwintailPanelIconPreview();
+    if (typeof showTavernToast === 'function') {
+      showTavernToast('已恢复默认图标');
+    }
+  }
+
   function getSavedTwintailCustomIconRef() {
     if (_ephoneTwintailCustomIconRefMemory) return _ephoneTwintailCustomIconRefMemory;
     try {
@@ -11179,32 +11443,135 @@ code, pre {
     }
   }
 
+  function syncTwintailPanelIconPreview(panelEl) {
+    const panel = panelEl || document.getElementById('twintail-console-panel');
+    if (!panel) return;
+    const previewImg = panel.querySelector('[data-role="ephoneCustomIconPreview"]');
+    const resetBtn = panel.querySelector('[data-role="ephoneResetCustomIconBtn"]');
+    const savedRef = getSavedTwintailCustomIconRef();
+    const displayUrl = _ephoneTwintailCustomIconResolvedMemory || (savedRef && !savedRef.startsWith('local-file://') && !savedRef.startsWith('vault://') ? savedRef : '');
+    const hasCustom = Boolean(displayUrl || savedRef);
+    if (previewImg) {
+      if (displayUrl) {
+        if (previewImg.getAttribute('src') !== displayUrl) previewImg.setAttribute('src', displayUrl);
+        previewImg.style.display = 'block';
+      } else {
+        previewImg.removeAttribute('src');
+        previewImg.style.display = 'none';
+      }
+    }
+    if (resetBtn) {
+      resetBtn.style.display = hasCustom ? '' : 'none';
+    }
+  }
+
+  function enhanceTwintailPanel(panelEl) {
+    const panel = panelEl || document.getElementById('twintail-console-panel');
+    if (!panel) return;
+    let row = panel.querySelector('[data-role="ephoneCustomIconRow"]');
+    if (!row) {
+      const entryView = panel.querySelector('section[data-view="entry"]') || panel.querySelector('.ufi-views section');
+      if (!entryView) return;
+      row = document.createElement('div');
+      row.className = 'ufi-item';
+      row.setAttribute('data-role', 'ephoneCustomIconRow');
+      row.innerHTML = `
+        <div class="ufi-item-main">
+          <div class="ufi-item-title">图标</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+          <img data-role="ephoneCustomIconPreview" alt="" style="width:28px;height:28px;object-fit:contain;border-radius:6px;display:none;flex-shrink:0;background:transparent;" />
+          <button class="ufi-btn" type="button" data-role="ephoneUploadCustomIconBtn">换图</button>
+          <button class="ufi-btn" type="button" data-role="ephoneResetCustomIconBtn" style="display:none;">恢复</button>
+        </div>
+      `;
+      const uploadBtn = row.querySelector('[data-role="ephoneUploadCustomIconBtn"]');
+      const resetBtn = row.querySelector('[data-role="ephoneResetCustomIconBtn"]');
+      if (uploadBtn) {
+        uploadBtn.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          promptUploadTwintailFabIcon();
+        });
+      }
+      if (resetBtn) {
+        resetBtn.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          clearTwintailCustomIconLocally();
+        });
+      }
+      const themeRow = entryView.querySelector('[data-role="uiThemeRow"]') || entryView.querySelector('[data-role="uiLightModeRow"]');
+      if (themeRow && themeRow.parentNode) {
+        themeRow.parentNode.insertBefore(row, themeRow.nextSibling);
+      } else {
+        entryView.insertBefore(row, entryView.firstChild);
+      }
+    }
+    syncTwintailPanelIconPreview(panel);
+  }
+  window.__ephoneEnhanceTwintailPanel = enhanceTwintailPanel;
+
   function syncTwintailFabIconDom(targetBtn, overrideDisplayUrl) {
     ensureTwintailFabEnhanceCss();
     const btn = targetBtn || document.getElementById('twintail-floating-fab');
-    if (!btn) return;
-    const savedRef = getSavedTwintailCustomIconRef();
-    const directDisplay = (typeof overrideDisplayUrl === 'string' && overrideDisplayUrl && !overrideDisplayUrl.startsWith('vault://'))
+    const directDisplay = (typeof overrideDisplayUrl === 'string' && overrideDisplayUrl && !overrideDisplayUrl.startsWith('vault://') && !overrideDisplayUrl.startsWith('local-file://'))
       ? overrideDisplayUrl
       : '';
 
     if (directDisplay) {
-      _ephoneTwintailCustomIconResolvedMemory = directDisplay;
-      applyTwintailCustomImgSrc(btn, directDisplay, savedRef);
+      if (btn) applyTwintailCustomImgSrc(btn, directDisplay, getSavedTwintailCustomIconRef());
+      syncTwintailPanelIconPreview();
+      return;
+    }
+
+    if (_ephoneTwintailCustomIconResolvedMemory) {
+      if (btn) applyTwintailCustomImgSrc(btn, _ephoneTwintailCustomIconResolvedMemory, getSavedTwintailCustomIconRef());
+      syncTwintailPanelIconPreview();
+      return;
+    }
+
+    const savedRef = getSavedTwintailCustomIconRef();
+    const shouldLoadLocalFile = savedRef.startsWith('local-file://') || (!savedRef && !_ephoneTwintailDiskIconProbed);
+    if (shouldLoadLocalFile) {
+      _ephoneTwintailDiskIconProbed = true;
+      const syncUrl = readTwintailCustomIconSyncFromNative();
+      if (syncUrl) {
+        if (btn) applyTwintailCustomImgSrc(btn, syncUrl, getSavedTwintailCustomIconRef());
+        syncTwintailPanelIconPreview();
+        return;
+      }
+      if (!_ephoneTwintailIconLoadingPromise) {
+        _ephoneTwintailIconLoadingPromise = readTwintailCustomIconAsyncFromLocal()
+          .then((resolvedUrl) => {
+            if (resolvedUrl) {
+              const liveBtn = document.getElementById('twintail-floating-fab') || btn;
+              if (liveBtn) applyTwintailCustomImgSrc(liveBtn, resolvedUrl, getSavedTwintailCustomIconRef());
+              syncTwintailPanelIconPreview();
+            }
+          })
+          .finally(() => {
+            _ephoneTwintailIconLoadingPromise = null;
+          });
+      }
       return;
     }
 
     if (!savedRef) {
-      btn.classList.remove('ephone-tt-custom-icon');
-      btn.querySelector('.ephone-tt-custom-fab-img')?.remove();
+      if (btn) {
+        btn.classList.remove('ephone-tt-custom-icon');
+        btn.querySelector('.ephone-tt-custom-fab-img')?.remove();
+      }
+      syncTwintailPanelIconPreview();
       return;
     }
 
     if (savedRef.startsWith('vault://')) {
-      const fastCached = (typeof window.getCachedVaultBlobUrl === 'function' ? window.getCachedVaultBlobUrl(savedRef) : '')
-        || _ephoneTwintailCustomIconResolvedMemory;
+      const fastCached = typeof window.getCachedVaultBlobUrl === 'function' ? window.getCachedVaultBlobUrl(savedRef) : '';
       if (fastCached && !fastCached.startsWith('vault://')) {
-        applyTwintailCustomImgSrc(btn, fastCached, savedRef);
+        _ephoneTwintailCustomIconResolvedMemory = fastCached;
+        if (btn) applyTwintailCustomImgSrc(btn, fastCached, savedRef);
+        syncTwintailPanelIconPreview();
         return;
       }
       if (typeof window.resolveVaultRefToUrl === 'function') {
@@ -11214,6 +11581,7 @@ code, pre {
             _ephoneTwintailIconResolveRetryCount = 0;
             const liveBtn = document.getElementById('twintail-floating-fab') || btn;
             if (liveBtn) applyTwintailCustomImgSrc(liveBtn, resolved, savedRef);
+            syncTwintailPanelIconPreview();
           } else if (_ephoneTwintailIconResolveRetryCount < 10) {
             _ephoneTwintailIconResolveRetryCount++;
             setTimeout(() => syncTwintailFabIconDom(), 450);
@@ -11231,34 +11599,11 @@ code, pre {
       return;
     }
 
-    applyTwintailCustomImgSrc(btn, savedRef, '');
+    _ephoneTwintailCustomIconResolvedMemory = savedRef;
+    if (btn) applyTwintailCustomImgSrc(btn, savedRef, '');
+    syncTwintailPanelIconPreview();
   }
   window.__ephoneSyncTwintailFabIcon = syncTwintailFabIconDom;
-
-  function normalizeUploadedImageDataUrl(rawDataUrl, file) {
-    const str = String(rawDataUrl || '');
-    const commaIdx = str.indexOf(',');
-    if (commaIdx < 0) return str;
-    const header = str.slice(0, commaIdx).toLowerCase();
-    const b64 = str.slice(commaIdx + 1);
-    const fileName = String((file && file.name) || '').toLowerCase();
-    const fileType = String((file && file.type) || '').toLowerCase();
-    let mime = '';
-    if (b64.startsWith('R0lGOD') || fileType === 'image/gif' || fileName.endsWith('.gif')) {
-      mime = 'image/gif';
-    } else if (b64.startsWith('iVBORw') || fileType === 'image/png' || fileName.endsWith('.png')) {
-      mime = 'image/png';
-    } else if (b64.startsWith('UklGR') || fileType === 'image/webp' || fileName.endsWith('.webp')) {
-      mime = 'image/webp';
-    } else if (b64.startsWith('/9j/') || fileType === 'image/jpeg' || fileName.endsWith('.jpg') || fileName.endsWith('.jpeg')) {
-      mime = 'image/jpeg';
-    } else if (header.startsWith('data:image/')) {
-      return str;
-    } else {
-      mime = 'image/png';
-    }
-    return `data:${mime};base64,${b64}`;
-  }
 
   function promptUploadTwintailFabIcon() {
     let input = document.getElementById('ephone-twintail-fab-icon-file-input');
@@ -11272,54 +11617,25 @@ code, pre {
     input.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;';
     document.body.appendChild(input);
 
-    input.addEventListener('change', () => {
+    input.addEventListener('change', async () => {
       const file = input.files && input.files[0];
       if (!file) return;
-      const instantPreviewUrl = typeof URL !== 'undefined' && URL.createObjectURL ? URL.createObjectURL(file) : '';
       const prevSavedRef = getSavedTwintailCustomIconRef();
-      const reader = new FileReader();
-      reader.onload = async () => {
-        const normalizedDataUrl = normalizeUploadedImageDataUrl(reader.result, file);
-        if (!normalizedDataUrl) return;
-        let storedRef = normalizedDataUrl;
-        let displayUrl = instantPreviewUrl || normalizedDataUrl;
-
-        // 优先直接写入App本地仓库，原样保留GIF动图与PNG透明通道，绝不向浏览器本地存储塞大图副本
-        if (typeof window.saveStickerToLocalVault === 'function') {
-          try {
-            const vaultRef = await window.saveStickerToLocalVault(normalizedDataUrl);
-            if (vaultRef && vaultRef.startsWith('vault://')) {
-              storedRef = vaultRef;
-              const cachedUrl = typeof window.getCachedVaultBlobUrl === 'function' ? window.getCachedVaultBlobUrl(vaultRef) : '';
-              if (cachedUrl && !cachedUrl.startsWith('vault://')) {
-                displayUrl = cachedUrl;
-              } else if (typeof window.resolveVaultRefToUrl === 'function') {
-                const resolved = await window.resolveVaultRefToUrl(vaultRef).catch(() => '');
-                if (resolved && !resolved.startsWith('vault://')) {
-                  displayUrl = resolved;
-                }
-              }
-            }
-          } catch (err) {
-            console.error('[Twintail] 保存悬浮窗图标到本地仓库失败:', err);
-          }
+      try {
+        const arrayBuf = await file.arrayBuffer();
+        const rawBytes = new Uint8Array(arrayBuf);
+        if (!rawBytes.byteLength) {
+          throw new Error('所选图片为空');
         }
+        const savedInfo = await saveTwintailCustomIconLocally(rawBytes, file.type || 'image/png');
+        const displayUrl = createTwintailIconObjectUrl(rawBytes, savedInfo.mime);
 
-        _ephoneTwintailCustomIconRefMemory = storedRef;
-        _ephoneTwintailCustomIconResolvedMemory = displayUrl;
-        let savedOk = false;
-        try {
-          localStorage.setItem(EPHONE_TWINTAIL_CUSTOM_ICON_KEY, storedRef);
-          savedOk = true;
-        } catch (storageErr) {
-          console.error('[Twintail] 保存图标引用失败:', storageErr);
-        }
-
-        if (prevSavedRef && prevSavedRef !== storedRef && prevSavedRef.startsWith('vault://') && typeof window.deleteVaultMediaRefIfUnreferenced === 'function') {
+        if (prevSavedRef && prevSavedRef.startsWith('vault://') && typeof window.deleteVaultMediaRefIfUnreferenced === 'function') {
           window.deleteVaultMediaRefIfUnreferenced(prevSavedRef).catch(() => {});
         }
 
         syncTwintailFabIconDom(null, displayUrl);
+        syncTwintailPanelIconPreview();
         const fab = document.getElementById('twintail-floating-fab');
         if (!fab && isTwintailMasterEnabled()) {
           await ensureTwintailPluginRuntimeLoaded(null);
@@ -11332,10 +11648,15 @@ code, pre {
           }
         }
         if (typeof showTavernToast === 'function') {
-          showTavernToast(savedOk ? '双马尾图标已更换' : '图标已生效，但本地引用保存失败');
+          showTavernToast('图标已保存');
         }
-      };
-      reader.readAsDataURL(file);
+      } catch (err) {
+        console.error('[Twintail] 保存自定义图标失败:', err);
+        if (typeof showTavernToast === 'function') {
+          showTavernToast('图标保存失败：' + (err && err.message ? err.message : '未知错误'));
+        }
+        throw err;
+      }
     });
     input.click();
   }
@@ -11552,6 +11873,7 @@ code, pre {
         panelEl.setAttribute('aria-hidden', 'false');
         panelEl.style.zIndex = '2147483647';
         panelEl.style.pointerEvents = 'auto';
+        enhanceTwintailPanel(panelEl);
       }
     };
 
@@ -11661,7 +11983,7 @@ code, pre {
     );
     out = out.replace(
       /panel\.classList\.add\('visible'\);\s*panel\.setAttribute\('aria-hidden', 'false'\);/,
-      "panel.classList.add('visible', 'ephone-tt-fullscreen');\n        panel.setAttribute('aria-hidden', 'false');"
+      "panel.classList.add('visible', 'ephone-tt-fullscreen');\n        panel.setAttribute('aria-hidden', 'false');\n        try { if (typeof window.__ephoneEnhanceTwintailPanel === 'function') window.__ephoneEnhanceTwintailPanel(panel); } catch (_) {}"
     );
     out = out.replace(
       "try { runtime.launcher?.classList.remove('ufi-fab-under-panel'); } catch (_) {}",
@@ -11855,6 +12177,7 @@ code, pre {
       panelEl.style.pointerEvents = 'auto';
       panelEl.classList.add('visible', 'ephone-tt-fullscreen');
       panelEl.setAttribute('aria-hidden', 'false');
+      enhanceTwintailPanel(panelEl);
       return true;
     }
     return false;
@@ -24021,7 +24344,6 @@ function buildFallbackCodeFromItem(drinkObj) {
                   </div>
                   ${!p.builtInType ? `
                     <div class="tavern-list-row-actions">
-                      ${isTwintailPlugin(p) ? `<button type="button" class="tavern-btn small" data-action="upload-twintail-fab-icon">图标</button>` : ''}
                       <button type="button" class="tavern-btn small primary" data-action="open-plugin-modal" data-plugin-id="${p.id}">打开面板</button>
                       <button type="button" class="tavern-btn small" data-action="rerun-plugin-item" data-plugin-id="${p.id}">重运行</button>
                       <button type="button" class="tavern-btn small danger" data-action="del-plugin-item" data-plugin-id="${p.id}">卸载</button>
@@ -30287,7 +30609,6 @@ function buildFallbackCodeFromItem(drinkObj) {
             </div>
           </div>
           <div style="display: flex; align-items: center; gap: 5px; flex-shrink: 0;">
-            ${isTwintailPlugin(p) ? `<button type="button" class="moe-btn-small api-plugin-icon-btn" data-plugin-id="${escapeHtmlSimple(p.id)}" style="height: 26px; min-height: 26px; padding: 0 9px; font-size: 11px; margin: 0; width: auto; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;">图标</button>` : ''}
             <button type="button" class="moe-btn-small api-plugin-open-btn" data-plugin-id="${escapeHtmlSimple(p.id)}" style="height: 26px; min-height: 26px; padding: 0 9px; font-size: 11px; margin: 0; width: auto; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;">面板</button>
             <button type="button" class="moe-btn-small api-plugin-update-btn" data-plugin-id="${escapeHtmlSimple(p.id)}" style="height: 26px; min-height: 26px; padding: 0 9px; font-size: 11px; margin: 0; width: auto; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;">更新</button>
             <button type="button" class="moe-btn-small api-plugin-del-btn" data-plugin-id="${escapeHtmlSimple(p.id)}" style="height: 26px; min-height: 26px; padding: 0 9px; font-size: 11px; margin: 0; width: auto; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;">删除</button>
