@@ -36941,7 +36941,7 @@ select,
   border: 1px solid var(--nai-text) !important;
   background-color: var(--card-bg) !important;
   font-family: "Noto Serif SC", "Songti SC", serif !important;
-  font-weight: 600;
+  font-weight: 400;
   padding: 0 22px 0 11px !important;
 }
 
@@ -37027,7 +37027,7 @@ select,
   min-height: 30px;
   padding: 0 9px 0 11px;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 400;
   border-radius: 8px;
   border: 1px solid var(--nai-border, var(--border-color));
   background-color: var(--nai-sub-bg, var(--secondary-bg));
@@ -37060,7 +37060,7 @@ select,
   border: 1px solid var(--nai-text);
   background-color: var(--card-bg);
   font-family: "Noto Serif SC", "Songti SC", serif;
-  font-weight: 600;
+  font-weight: 400;
 }
 
 #module-nai-panel .mod-nai-preset-trigger-text,
@@ -37072,6 +37072,7 @@ select,
   text-overflow: ellipsis;
   white-space: nowrap;
   line-height: 1.25;
+  font-weight: 400;
 }
 
 #module-nai-panel .mod-nai-preset-trigger-arrow,
@@ -37158,7 +37159,7 @@ select,
   color: var(--nai-text, var(--text-primary));
   font-family: "Noto Serif SC", "Songti SC", inherit;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -37182,7 +37183,7 @@ select,
 #mod-nai-settings-modal .mod-nai-preset-item.is-selected,
 #mod-nai-watermark-modal .mod-nai-preset-item.is-selected {
   background-color: color-mix(in srgb, var(--nai-sub-bg, var(--secondary-bg)) 92%, transparent);
-  font-weight: 600;
+  font-weight: 400;
 }
 
 #module-nai-panel .mod-nai-preset-item-dot,
@@ -37211,6 +37212,7 @@ select,
   text-overflow: ellipsis;
   white-space: nowrap;
   line-height: 1.3;
+  font-weight: 400;
 }
 
 #module-nai-panel .mod-nai-preset-item-check,
@@ -40117,7 +40119,7 @@ select,
   flex: 1;
   min-width: 0;
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: 400;
   color: var(--nai-text, var(--text-primary));
   overflow: hidden;
   text-overflow: ellipsis;

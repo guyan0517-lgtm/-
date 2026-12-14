@@ -46,14 +46,14 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?ver=39.5" />
+    <link rel="stylesheet" href="style.css?ver=39.6" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?ver=39.5" defer></script>
+    <script src="game-hall.js?ver=39.6" defer></script>
     <script src="forum.js" defer></script>
     <script src="lovers-space.js" defer></script>
     <script src="taobao.js" defer></script>
@@ -61,7 +61,7 @@
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
     <script src="studio.js" defer></script>
-    <script src="sw.js?ver=39.5" defer></script>
+    <script src="sw.js?ver=39.6" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/darkreader@4.9.84/darkreader.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
@@ -78,10 +78,10 @@
     <script>if (typeof PDFLib === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"><\/script>'); }</script>
     <script src="pdf-decrypt.bundle.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
-    <script src="module-manager.js?ver=39.5" defer></script>
+    <script src="module-manager.js?ver=39.6" defer></script>
     <script src="inventory-manager.js" defer></script>
     <script src="combat-engine.js" defer></script>
-    <script src="peer-manager.js?ver=39.5" defer></script>
+    <script src="peer-manager.js?ver=39.6" defer></script>
 
     <style></style>
 
@@ -1410,6 +1410,10 @@
                 </select>
               </div>
               <div class="form-group">
+                <label>预设</label>
+                <select id="sub-api-preset-select" class="moe-input"></select>
+              </div>
+              <div class="form-group">
                 <label
                   >温度:
                   <span
@@ -2649,7 +2653,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v39.5</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v39.6</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -23770,10 +23774,18 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           }
         });
         document.addEventListener("pointerdown", () => {
+          const wasBlurred = Boolean(window.__ephoneWindowBlurred);
           window.__ephoneWindowBlurred = false;
+          if ((wasBlurred || window.__ephonePendingForegroundRenderChatId) && typeof flushPendingForegroundChatRender === "function") {
+            flushPendingForegroundChatRender();
+          }
         }, { passive: true });
         document.addEventListener("touchstart", () => {
+          const wasBlurred = Boolean(window.__ephoneWindowBlurred);
           window.__ephoneWindowBlurred = false;
+          if ((wasBlurred || window.__ephonePendingForegroundRenderChatId) && typeof flushPendingForegroundChatRender === "function") {
+            flushPendingForegroundChatRender();
+          }
         }, { passive: true });
 
         window.isEPhoneAppInBackground = function() {
@@ -24143,9 +24155,15 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               const msgContainer = document.getElementById("chat-messages");
               const hasPendingFlag = window.__ephonePendingForegroundRenderChatId && String(window.__ephonePendingForegroundRenderChatId) === String(state.activeChatId);
               if (msgContainer && Array.isArray(activeChat.history) && activeChat.history.length > 0) {
-                const lastMsg = activeChat.history[activeChat.history.length - 1];
-                const missingLastNode = Boolean(lastMsg && lastMsg.timestamp && !msgContainer.querySelector(`[data-timestamp="${lastMsg.timestamp}"]`));
-                if (hasPendingFlag || missingLastNode) {
+                const winLimit = typeof MESSAGE_RENDER_WINDOW === "number" && MESSAGE_RENDER_WINDOW > 0 ? MESSAGE_RENDER_WINDOW : 50;
+                const recentWindow = activeChat.history.slice(-winLimit);
+                const hasMissingNode = recentWindow.some((m) => {
+                  if (!m || !m.timestamp || m.isHidden) return false;
+                  if (typeof isMessageVisibleToCurrentUser === "function" && !isMessageVisibleToCurrentUser(m, activeChat)) return false;
+                  if (activeChat && typeof window.isPeerGroupChat === "function" && window.isPeerGroupChat(activeChat) && activeChat.hideOocAndStickers && typeof window.isPeerGroupOocOrStickerMsg === "function" && window.isPeerGroupOocOrStickerMsg(m)) return false;
+                  return !msgContainer.querySelector(`[data-timestamp="${m.timestamp}"]`);
+                });
+                if (hasMissingNode) {
                   window.__ephonePendingForegroundRenderChatId = null;
                   if (activeChat.unreadCount) {
                     activeChat.unreadCount = 0;
@@ -24155,8 +24173,17 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                   if (typeof renderChatInterface === "function") {
                     renderChatInterface(state.activeChatId);
                   }
-                } else {
+                } else if (hasPendingFlag) {
+                  window.__ephonePendingForegroundRenderChatId = null;
+                  if (activeChat.unreadCount) {
+                    activeChat.unreadCount = 0;
+                    if (typeof renderChatList === "function") renderChatList();
+                    if (typeof updateGlobalChatUnreadBadge === "function") updateGlobalChatUnreadBadge();
+                  }
                   msgContainer.scrollTop = msgContainer.scrollHeight;
+                  if (typeof window.syncChatMessagesBottomAnchor === "function") {
+                    window.syncChatMessagesBottomAnchor(true);
+                  }
                 }
               } else if (hasPendingFlag) {
                 window.__ephonePendingForegroundRenderChatId = null;
@@ -58121,6 +58148,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               if (subTempValEl) subTempValEl.textContent = state.apiConfig.subTemperature;
               if (subPickerEl) subPickerEl.style.display = "none";
 
+              if (typeof renderApiPresetSelector === "function") {
+                renderApiPresetSelector();
+              }
               if (typeof db !== "undefined" && db.apiConfig) {
                 await db.apiConfig.put(state.apiConfig);
               }
@@ -70626,10 +70656,14 @@ ${recentHistoryText}
                   offlineNotifShown = true;
                   chat.history.push(imgMsg);
                   await db.chats.put(chat);
-                  if (isViewingThisChat && !isNowInBg) {
-                    appendMessage(imgMsg, chat);
-                  } else if (isViewingThisChat && isNowInBg) {
-                    window.__ephonePendingForegroundRenderChatId = String(chatId);
+                  if (isViewingThisChat) {
+                    const msgBoxOffImg = document.getElementById("chat-messages");
+                    if (!msgBoxOffImg || !msgBoxOffImg.querySelector(`[data-timestamp="${imgMsg.timestamp}"]`)) {
+                      appendMessage(imgMsg, chat);
+                    }
+                    if (isNowInBg) {
+                      window.__ephonePendingForegroundRenderChatId = String(chatId);
+                    }
                   }
                   if (typeof window.executeChatNaiImageGeneration === "function") {
                     window.executeChatNaiImageGeneration(chat, imgMsg).catch((err) => {
@@ -70654,16 +70688,17 @@ ${recentHistoryText}
                   showNotification(chatId, offFallback.substring(0, 60) + (offFallback.length > 60 ? "..." : ""));
                 }
                 await incrementMessageCount(chatId);
-                if (isViewingThisChat && !isNowInBg) {
+                if (isViewingThisChat) {
                   const msgBoxOff = document.getElementById("chat-messages");
                   if (!msgBoxOff || !msgBoxOff.querySelector(`[data-timestamp="${aiMessage.timestamp}"]`)) {
                     appendMessage(aiMessage, chat);
                   }
-                } else {
-                  chat.unreadCount = (chat.unreadCount || 0) + 1;
-                  if (isViewingThisChat && isNowInBg) {
+                  if (isNowInBg) {
+                    chat.unreadCount = (chat.unreadCount || 0) + 1;
                     window.__ephonePendingForegroundRenderChatId = String(chatId);
                   }
+                } else {
+                  chat.unreadCount = (chat.unreadCount || 0) + 1;
                 }
               }
               if (messageTimestamp > (window.lastAssignedMessageTimestamp || 0)) {
@@ -78560,32 +78595,27 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                   chat.unreadCount = 0;
                 }
 
-                // 2. 只要当前活跃会话 ID 是此聊天，前台立即上屏；后台时先存库与发通知，切回前台瞬间再统一上屏避免卡顿
+                // 2. 只要当前活跃会话 ID 是此聊天，前后台都按顺序上屏保留包括系统状态栏在内的全部消息；后台时跳过延迟与前台提示音，切回前台时再补校与清未读
                 const isThisChatLoadedInDom = String(state.activeChatId) === String(chat.id);
                 if ((isCurrentlyViewingThisChat || isThisChatLoadedInDom) && isVisibleToMeLocal) {
+                  const msgBoxCur = document.getElementById("chat-messages");
+                  const alreadyRendered = Boolean(msgBoxCur && aiMessage.timestamp && msgBoxCur.querySelector(`[data-timestamp="${aiMessage.timestamp}"]`));
+                  if (!alreadyRendered) {
+                    appendMessage(aiMessage, chat);
+                  }
+                  if (aiMessage.type === "naiimag" && !aiMessage.imageUrl && typeof window.executeChatNaiImageGeneration === "function") {
+                    window.executeChatNaiImageGeneration(chat, aiMessage);
+                  }
                   if (isAppInBackground) {
                     window.__ephonePendingForegroundRenderChatId = String(chat.id);
-                    if (aiMessage.type === "naiimag" && !aiMessage.imageUrl && typeof window.executeChatNaiImageGeneration === "function") {
-                      window.executeChatNaiImageGeneration(chat, aiMessage);
-                    }
-                  } else {
-                    const msgBoxCur = document.getElementById("chat-messages");
-                    const alreadyRendered = Boolean(msgBoxCur && aiMessage.timestamp && msgBoxCur.querySelector(`[data-timestamp="${aiMessage.timestamp}"]`));
-                    if (!alreadyRendered) {
-                      appendMessage(aiMessage, chat);
-                    }
-                    if (aiMessage.type === "naiimag" && !aiMessage.imageUrl && typeof window.executeChatNaiImageGeneration === "function") {
-                      window.executeChatNaiImageGeneration(chat, aiMessage);
-                    }
-                    if (isCurrentlyViewingThisChat) {
-                      playNotificationSound();
-                      if (typeof window.waitDelay === "function") {
-                        await window.waitDelay(Math.random() * 600 + 300);
-                      } else {
-                        await new Promise((resolve) =>
-                          setTimeout(resolve, Math.random() * 600 + 300),
-                        );
-                      }
+                  } else if (isCurrentlyViewingThisChat) {
+                    playNotificationSound();
+                    if (typeof window.waitDelay === "function") {
+                      await window.waitDelay(Math.random() * 600 + 300);
+                    } else {
+                      await new Promise((resolve) =>
+                        setTimeout(resolve, Math.random() * 600 + 300),
+                      );
                     }
                   }
                 } else if (aiMessage.type === "naiimag" && !aiMessage.imageUrl && typeof window.executeChatNaiImageGeneration === "function") {
@@ -89398,36 +89428,58 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
          */
         function renderApiPresetSelector() {
           const selectEl = document.getElementById("api-preset-select");
-          if (!selectEl) return;
+          const subSelectEl = document.getElementById("sub-api-preset-select");
+          if (!selectEl && !subSelectEl) return;
 
-          selectEl.innerHTML = '<option value="">-- 自定义配置 --</option>';
+          const fillOptions = (el) => {
+            if (!el) return;
+            el.innerHTML = '<option value="">-- 自定义配置 --</option>';
+            if (state.apiPresets) {
+              state.apiPresets.forEach((preset) => {
+                const option = document.createElement("option");
+                option.value = preset.id;
+                option.textContent = preset.name;
+                el.appendChild(option);
+              });
+            }
+          };
 
-          if (state.apiPresets) {
-            state.apiPresets.forEach((preset) => {
-              const option = document.createElement("option");
-              option.value = preset.id;
-              option.textContent = preset.name;
-              selectEl.appendChild(option);
-            });
+          fillOptions(selectEl);
+          fillOptions(subSelectEl);
+
+          // 检查主API当前配置是否匹配任何一个预设
+          if (selectEl) {
+            const { proxyUrl, apiKey, model } = state.apiConfig || {};
+            const matchingPreset = state.apiPresets && (proxyUrl || apiKey)
+              ? ((state.apiPresets || []).find(
+                  (p) => p.proxyUrl === proxyUrl && p.apiKey === apiKey && (!p.model || p.model === model),
+                ) || (state.apiPresets || []).find(
+                  (p) => p.proxyUrl === proxyUrl && p.apiKey === apiKey,
+                ))
+              : null;
+
+            selectEl.value = matchingPreset ? matchingPreset.id : "";
           }
 
-          // 检查当前配置是否匹配任何一个预设
-          const { proxyUrl, apiKey } = state.apiConfig;
-          const matchingPreset = state.apiPresets
-            ? (state.apiPresets || []).find(
-                (p) => p.proxyUrl === proxyUrl && p.apiKey === apiKey,
-              )
-            : null;
+          // 检查副API当前配置是否匹配主API预设列表中的预设
+          if (subSelectEl) {
+            const subProxyUrl = (state.apiConfig && state.apiConfig.subProxyUrl) || "";
+            const subApiKey = (state.apiConfig && state.apiConfig.subApiKey) || "";
+            const subModel = (state.apiConfig && state.apiConfig.subModel) || "";
+            const matchingSubPreset = state.apiPresets && (subProxyUrl || subApiKey)
+              ? ((state.apiPresets || []).find(
+                  (p) => p.proxyUrl === subProxyUrl && p.apiKey === subApiKey && (!p.model || p.model === subModel),
+                ) || (state.apiPresets || []).find(
+                  (p) => p.proxyUrl === subProxyUrl && p.apiKey === subApiKey,
+                ))
+              : null;
 
-          if (matchingPreset) {
-            selectEl.value = matchingPreset.id;
-          } else {
-            selectEl.value = ""; // 如果不匹配任何预设，则选中“自定义配置”
+            subSelectEl.value = matchingSubPreset ? matchingSubPreset.id : "";
           }
         }
 
         /**
-         * 当用户在下拉框中选择一个预设时触发
+         * 当用户在主API下拉框中选择一个预设时触发
          */
         function handleApiPresetSelectChange() {
           const selectEl = document.getElementById("api-preset-select");
@@ -89460,6 +89512,62 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                 protoEl.value = targetProto;
               }
               state.apiConfig.apiProtocol = targetProto;
+              if (typeof db !== "undefined" && db.apiConfig) {
+                db.apiConfig.put(state.apiConfig);
+              }
+            }
+          }
+        }
+
+        /**
+         * 当用户在副API下拉框中选择一个主API预设时触发
+         */
+        function handleSubApiPresetSelectChange() {
+          const selectEl = document.getElementById("sub-api-preset-select");
+          if (!selectEl) return;
+          const subProxyInput = document.getElementById("sub-proxy-url");
+          const subApiKeyInput = document.getElementById("sub-api-key");
+          const subModelInput = document.getElementById("sub-model-select");
+          const subPickerEl = document.getElementById("sub-fetched-model-list");
+          const selectedId = parseInt(selectEl.value);
+
+          if (selectedId && state.apiPresets) {
+            const selectedPreset = (state.apiPresets || []).find(
+              (p) => p.id === selectedId,
+            );
+            if (selectedPreset) {
+              if (!state.apiConfig) state.apiConfig = {};
+              if (subProxyInput) subProxyInput.value = selectedPreset.proxyUrl || "";
+              if (subApiKeyInput) subApiKeyInput.value = selectedPreset.apiKey || "";
+              if (subModelInput && selectedPreset.model) {
+                subModelInput.value = selectedPreset.model;
+                state.apiConfig.subModel = selectedPreset.model;
+              }
+              state.apiConfig.subProxyUrl = selectedPreset.proxyUrl || "";
+              state.apiConfig.subApiKey = selectedPreset.apiKey || "";
+
+              const subProtoEl = document.getElementById("sub-api-protocol-select");
+              const isClaude =
+                selectedPreset.apiProtocol === "claude" ||
+                /claude|llmapi/i.test(selectedPreset.name || "") ||
+                /llmapi/i.test(selectedPreset.proxyUrl || "");
+              const targetProto = isClaude ? "claude" : (selectedPreset.apiProtocol || "default");
+              if (subProtoEl) {
+                subProtoEl.value = targetProto;
+              }
+              state.apiConfig.subApiProtocol = targetProto;
+              if (!state.apiConfig.subProtocolProfiles) {
+                state.apiConfig.subProtocolProfiles = {};
+              }
+              state.apiConfig.subProtocolProfiles[targetProto] = {
+                proxyUrl: state.apiConfig.subProxyUrl || "",
+                apiKey: state.apiConfig.subApiKey || "",
+                model: state.apiConfig.subModel || "",
+                temperature: state.apiConfig.subTemperature !== undefined ? state.apiConfig.subTemperature : 0.8,
+              };
+              if (subPickerEl) {
+                subPickerEl.style.display = "none";
+              }
               if (typeof db !== "undefined" && db.apiConfig) {
                 db.apiConfig.put(state.apiConfig);
               }
@@ -89568,6 +89676,7 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
             const protoEl = document.getElementById("api-protocol-select");
             if (protoEl) preset.apiProtocol = protoEl.value || "default";
             await db.apiPresets.put(preset);
+            renderApiPresetSelector();
             document
               .getElementById("preset-actions-modal")
               .classList.remove("visible");
@@ -131489,6 +131598,10 @@ ${specificRules}`;
           document
             .getElementById("api-preset-select")
             .addEventListener("change", handleApiPresetSelectChange);
+          const subApiPresetSelectEl = document.getElementById("sub-api-preset-select");
+          if (subApiPresetSelectEl) {
+            subApiPresetSelectEl.addEventListener("change", handleSubApiPresetSelectChange);
+          }
           document
             .getElementById("manage-api-presets-btn")
             .addEventListener("click", openApiPresetManager);
