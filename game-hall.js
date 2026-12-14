@@ -6872,6 +6872,7 @@ code, pre {
                         headers: reqHeaders,
                         body: JSON.stringify(payloadToUse),
                         signal: init?.signal,
+                        _isSubApiCall: true,
                         _preserveCallerStream: true,
                         _preserveCallerMaxTokens: true,
                         _noAutoRetry: true
@@ -10858,6 +10859,7 @@ code, pre {
   }
 
   const EPHONE_TWINTAIL_MASTER_ENABLED_KEY = 'ephone_twintail_master_enabled_v1';
+  const EPHONE_TWINTAIL_SUB_API_ENABLED_KEY = 'ephone_twintail_sub_api_enabled_v1';
   const EPHONE_TWINTAIL_CUSTOM_ICON_KEY = 'ephone_twintail_custom_fab_icon_v1';
   const EPHONE_TWINTAIL_FAB_STATE_KEY = 'ephone_twintail_fab_state_v1';
   const EPHONE_TWINTAIL_LOCAL_META_KEY = 'ephone_twintail_local_meta_v1';
@@ -11129,6 +11131,28 @@ code, pre {
     return true;
   }
   window.__ephoneIsTwintailMasterEnabled = isTwintailMasterEnabled;
+
+  function isTwintailSubApiEnabled() {
+    try {
+      return localStorage.getItem(EPHONE_TWINTAIL_SUB_API_ENABLED_KEY) === '1';
+    } catch (_) {
+      return false;
+    }
+  }
+  function setTwintailSubApiEnabled(enabled) {
+    const next = Boolean(enabled);
+    try {
+      localStorage.setItem(EPHONE_TWINTAIL_SUB_API_ENABLED_KEY, next ? '1' : '0');
+    } catch (_) {}
+    const panel = document.getElementById('twintail-console-panel');
+    const sw = panel ? panel.querySelector('[data-role="ephoneSubApiSwitch"]') : null;
+    if (sw && sw.checked !== next) {
+      sw.checked = next;
+    }
+    return next;
+  }
+  window.__ephoneIsTwintailSubApiEnabled = isTwintailSubApiEnabled;
+  window.__ephoneSetTwintailSubApiEnabled = setTwintailSubApiEnabled;
 
   function getTwintailLiveStatusText(plugin) {
     if (!isTwintailMasterEnabled() || (plugin && plugin.enabled === false)) {
@@ -11468,44 +11492,85 @@ code, pre {
   function enhanceTwintailPanel(panelEl) {
     const panel = panelEl || document.getElementById('twintail-console-panel');
     if (!panel) return;
+    let subApiRow = panel.querySelector('[data-role="ephoneSubApiSwitchRow"]');
+    if (!subApiRow) {
+      const storyView = panel.querySelector('section[data-view="story"]');
+      const subControlsWrap = storyView ? storyView.querySelector('[data-role="subControlsWrap"]') : null;
+      const masterCard = storyView ? storyView.querySelector('[data-role="masterCard"]') : null;
+      const fallbackContainer = storyView || panel.querySelector('section[data-view="entry"]') || panel.querySelector('.ufi-views section');
+      if (subControlsWrap || masterCard || fallbackContainer) {
+        subApiRow = document.createElement('div');
+        subApiRow.className = 'ufi-item';
+        subApiRow.setAttribute('data-role', 'ephoneSubApiSwitchRow');
+        subApiRow.innerHTML = `
+          <div class="ufi-item-main">
+            <div class="ufi-item-title">副API</div>
+          </div>
+          <label class="ufi-sw">
+            <input type="checkbox" data-role="ephoneSubApiSwitch" aria-label="副API">
+            <i></i>
+          </label>
+        `;
+        const subApiInput = subApiRow.querySelector('[data-role="ephoneSubApiSwitch"]');
+        if (subApiInput) {
+          subApiInput.checked = isTwintailSubApiEnabled();
+          subApiInput.addEventListener('change', (ev) => {
+            ev.stopPropagation();
+            setTwintailSubApiEnabled(Boolean(subApiInput.checked));
+          });
+        }
+        if (subControlsWrap) {
+          subControlsWrap.insertBefore(subApiRow, subControlsWrap.firstChild);
+        } else if (masterCard && masterCard.parentNode) {
+          masterCard.parentNode.insertBefore(subApiRow, masterCard.nextSibling);
+        } else if (fallbackContainer) {
+          fallbackContainer.insertBefore(subApiRow, fallbackContainer.firstChild);
+        }
+      }
+    }
+    const liveSubApiInput = panel.querySelector('[data-role="ephoneSubApiSwitch"]');
+    if (liveSubApiInput) {
+      liveSubApiInput.checked = isTwintailSubApiEnabled();
+    }
     let row = panel.querySelector('[data-role="ephoneCustomIconRow"]');
     if (!row) {
       const entryView = panel.querySelector('section[data-view="entry"]') || panel.querySelector('.ufi-views section');
-      if (!entryView) return;
-      row = document.createElement('div');
-      row.className = 'ufi-item';
-      row.setAttribute('data-role', 'ephoneCustomIconRow');
-      row.innerHTML = `
-        <div class="ufi-item-main">
-          <div class="ufi-item-title">图标</div>
-        </div>
-        <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
-          <img data-role="ephoneCustomIconPreview" alt="" style="width:28px;height:28px;object-fit:contain;border-radius:6px;display:none;flex-shrink:0;background:transparent;" />
-          <button class="ufi-btn" type="button" data-role="ephoneUploadCustomIconBtn">换图</button>
-          <button class="ufi-btn" type="button" data-role="ephoneResetCustomIconBtn" style="display:none;">恢复</button>
-        </div>
-      `;
-      const uploadBtn = row.querySelector('[data-role="ephoneUploadCustomIconBtn"]');
-      const resetBtn = row.querySelector('[data-role="ephoneResetCustomIconBtn"]');
-      if (uploadBtn) {
-        uploadBtn.addEventListener('click', (ev) => {
-          ev.preventDefault();
-          ev.stopPropagation();
-          promptUploadTwintailFabIcon();
-        });
-      }
-      if (resetBtn) {
-        resetBtn.addEventListener('click', (ev) => {
-          ev.preventDefault();
-          ev.stopPropagation();
-          clearTwintailCustomIconLocally();
-        });
-      }
-      const themeRow = entryView.querySelector('[data-role="uiThemeRow"]') || entryView.querySelector('[data-role="uiLightModeRow"]');
-      if (themeRow && themeRow.parentNode) {
-        themeRow.parentNode.insertBefore(row, themeRow.nextSibling);
-      } else {
-        entryView.insertBefore(row, entryView.firstChild);
+      if (entryView) {
+        row = document.createElement('div');
+        row.className = 'ufi-item';
+        row.setAttribute('data-role', 'ephoneCustomIconRow');
+        row.innerHTML = `
+          <div class="ufi-item-main">
+            <div class="ufi-item-title">图标</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+            <img data-role="ephoneCustomIconPreview" alt="" style="width:28px;height:28px;object-fit:contain;border-radius:6px;display:none;flex-shrink:0;background:transparent;" />
+            <button class="ufi-btn" type="button" data-role="ephoneUploadCustomIconBtn">换图</button>
+            <button class="ufi-btn" type="button" data-role="ephoneResetCustomIconBtn" style="display:none;">恢复</button>
+          </div>
+        `;
+        const uploadBtn = row.querySelector('[data-role="ephoneUploadCustomIconBtn"]');
+        const resetBtn = row.querySelector('[data-role="ephoneResetCustomIconBtn"]');
+        if (uploadBtn) {
+          uploadBtn.addEventListener('click', (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            promptUploadTwintailFabIcon();
+          });
+        }
+        if (resetBtn) {
+          resetBtn.addEventListener('click', (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            clearTwintailCustomIconLocally();
+          });
+        }
+        const themeRow = entryView.querySelector('[data-role="uiThemeRow"]') || entryView.querySelector('[data-role="uiLightModeRow"]');
+        if (themeRow && themeRow.parentNode) {
+          themeRow.parentNode.insertBefore(row, themeRow.nextSibling);
+        } else {
+          entryView.insertBefore(row, entryView.firstChild);
+        }
       }
     }
     syncTwintailPanelIconPreview(panel);

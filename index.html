@@ -46,14 +46,14 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?ver=39.6" />
+    <link rel="stylesheet" href="style.css?ver=39.7" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?ver=39.6" defer></script>
+    <script src="game-hall.js?ver=39.7" defer></script>
     <script src="forum.js" defer></script>
     <script src="lovers-space.js" defer></script>
     <script src="taobao.js" defer></script>
@@ -61,7 +61,7 @@
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
     <script src="studio.js" defer></script>
-    <script src="sw.js?ver=39.6" defer></script>
+    <script src="sw.js?ver=39.7" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/darkreader@4.9.84/darkreader.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
@@ -78,10 +78,10 @@
     <script>if (typeof PDFLib === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"><\/script>'); }</script>
     <script src="pdf-decrypt.bundle.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
-    <script src="module-manager.js?ver=39.6" defer></script>
+    <script src="module-manager.js?ver=39.7" defer></script>
     <script src="inventory-manager.js" defer></script>
     <script src="combat-engine.js" defer></script>
-    <script src="peer-manager.js?ver=39.6" defer></script>
+    <script src="peer-manager.js?ver=39.7" defer></script>
 
     <style></style>
 
@@ -2653,7 +2653,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v39.6</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v39.7</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -24427,8 +24427,15 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                 return copy;
               };
 
+              const isSubApiRequest = Boolean(options && options._isSubApiCall);
+              const allowTwintailForThisCall = !isSubApiRequest || (
+                typeof window.__ephoneIsTwintailSubApiEnabled === "function"
+                  ? Boolean(window.__ephoneIsTwintailSubApiEnabled())
+                  : (localStorage.getItem("ephone_twintail_sub_api_enabled_v1") === "1")
+              );
               const wbmState = window.__wbmCacheInspectorPatchState;
               const pluginDelegateFetch = (
+                allowTwintailForThisCall &&
                 wbmState &&
                 typeof wbmState.delegateFetch === "function" &&
                 (wbmState.delegateFetch.__twintailFetchWrapper__ === true || wbmState.delegateFetch.__twintail_fetch_interceptor_v4__) &&
@@ -25015,13 +25022,14 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               ? window.isApiStreamEnabled()
               : Boolean(state && state.apiConfig && state.apiConfig.streamEnabled);
 
+            const isSubTest = sourceName === "副API";
             if (isGemini) {
               const gCfg = toGeminiRequestData(model, apiKey, "You are a test assistant.", [{ role: "user", content: "请回复收到" }], isGemini, 0.7);
               let testGeminiUrl = gCfg.url;
               if (useStreamForTest && testGeminiUrl.includes(":generateContent")) {
                 testGeminiUrl = testGeminiUrl.replace(":generateContent", ":streamGenerateContent") + (testGeminiUrl.includes("?") ? "&alt=sse" : "?alt=sse");
               }
-              const gRes = await requestLlmapiWithFallback(testGeminiUrl, gCfg.data);
+              const gRes = await requestLlmapiWithFallback(testGeminiUrl, { ...gCfg.data, _isSubApiCall: isSubTest });
               if (!gRes.ok) throw new Error("HTTP " + gRes.status + ": " + (gRes.text || ""));
               const jData = JSON.parse(gRes.text);
               replyText = jData?.candidates?.[0]?.content?.parts?.[0]?.text || jData?.choices?.[0]?.message?.content || "成功";
@@ -25032,6 +25040,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               }
               const cRes = await requestLlmapiWithFallback(claudeUrl, {
                 method: "POST",
+                _isSubApiCall: isSubTest,
                 headers: {
                   "Content-Type": "application/json",
                   "x-api-key": apiKey,
@@ -25055,6 +25064,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               }
               const oRes = await requestLlmapiWithFallback(oUrl, {
                 method: "POST",
+                _isSubApiCall: isSubTest,
                 headers: {
                   "Content-Type": "application/json",
                   Authorization: `Bearer ${apiKey}`,
@@ -25469,6 +25479,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               }
               let fallbackRes = await requestLlmapiWithFallback(effectiveUrlStr, {
                 ...initForDefault,
+                _isSubApiCall: isSubCall,
                 _preserveCallerMaxTokens: Boolean(init && init._preserveCallerMaxTokens),
                 onStreamChunk: (chunk) => {
                   if (init && typeof init.onStreamChunk === "function") {
@@ -25601,6 +25612,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             let res = await requestLlmapiWithFallback(targetUrl, {
               method: "POST",
               signal: init?.signal,
+              _isSubApiCall: isSubCall,
               _noAutoRetry: true,
               _preserveCallerMaxTokens: Boolean(init && init._preserveCallerMaxTokens),
               _suppressGlobalChatStream: Boolean(init && init._suppressGlobalChatStream),
