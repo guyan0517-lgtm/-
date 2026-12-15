@@ -1558,6 +1558,84 @@
       };
     },
 
+    isAppLocalRawFileStorageAvailable() {
+      return Boolean(
+        typeof global.__ephoneIsRunningInsideApp === 'function' &&
+        global.__ephoneIsRunningInsideApp() &&
+        typeof global.__ephoneAppLocalWriteText === 'function' &&
+        typeof global.__ephoneAppLocalReadText === 'function' &&
+        typeof global.__ephoneAppLocalListFiles === 'function'
+      );
+    },
+
+    sanitizeRawFileId(rawId) {
+      return String(rawId || ('file_' + Date.now())).replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80) || 'file';
+    },
+
+    async listAppLocalRawFiles() {
+      if (typeof global.__ephoneAppLocalListFiles !== 'function' || typeof global.__ephoneAppLocalReadText !== 'function') {
+        return [];
+      }
+      const collected = [];
+      const readOneJsonFile = async (relPath) => {
+        try {
+          const txt = await global.__ephoneAppLocalReadText(relPath);
+          if (!txt || !txt.trim().startsWith('{')) return null;
+          const obj = JSON.parse(txt);
+          if (!obj || typeof obj !== 'object' || obj._deleted) return null;
+          if (obj.id === '__module_cutter_draft__' || obj.fileType === 'draft') return null;
+          if (!obj.text && !obj.fileName) return null;
+          obj._appLocalPaths = Array.isArray(obj._appLocalPaths) ? obj._appLocalPaths : [];
+          if (!obj._appLocalPaths.includes(relPath)) obj._appLocalPaths.push(relPath);
+          return obj;
+        } catch (_) {
+          return null;
+        }
+      };
+
+      try {
+        const modDirInfo = await global.__ephoneAppLocalListFiles('module_raw_files');
+        const modFiles = Array.isArray(modDirInfo && modDirInfo.files) ? modDirInfo.files : [];
+        for (const rawName of modFiles) {
+          const fn = String(rawName || '').split('/').pop().trim();
+          if (!fn || !fn.endsWith('.json') || fn.includes('__module_cutter_draft__')) continue;
+          const rec = await readOneJsonFile('module_raw_files/' + fn);
+          if (rec) collected.push(rec);
+        }
+      } catch (_) {}
+
+      try {
+        const recDirInfo = await global.__ephoneAppLocalListFiles('records');
+        const recFiles = Array.isArray(recDirInfo && recDirInfo.files) ? recDirInfo.files : [];
+        for (const rawName of recFiles) {
+          const fn = String(rawName || '').split('/').pop().trim();
+          if (!fn || !fn.startsWith('moduleRawFiles_') || !fn.endsWith('.json') || fn.includes('__module_cutter_draft__')) continue;
+          const rec = await readOneJsonFile('records/' + fn);
+          if (rec) collected.push(rec);
+        }
+      } catch (_) {}
+
+      return collected;
+    },
+
+    async deleteRawFileFromAppLocal(fileRecord) {
+      if (typeof global.__ephoneAppLocalDeleteFile !== 'function' || !fileRecord) return;
+      const paths = new Set();
+      if (Array.isArray(fileRecord._appLocalPaths)) {
+        fileRecord._appLocalPaths.forEach(p => { if (p) paths.add(String(p)); });
+      }
+      if (fileRecord.id) {
+        const safeId = this.sanitizeRawFileId(fileRecord.id);
+        paths.add('module_raw_files/' + safeId + '.json');
+        paths.add('records/moduleRawFiles_' + safeId + '.json');
+      }
+      for (const relPath of paths) {
+        try {
+          await global.__ephoneAppLocalDeleteFile(relPath);
+        } catch (_) {}
+      }
+    },
+
     async saveRawFileToDB(parsedData) {
       if (!parsedData || !parsedData.text) return;
       const clonedImages = Array.isArray(parsedData.images)
@@ -1576,6 +1654,41 @@
         wordCount: parsedData.wordCount,
         uploadedAt: Date.now()
       };
+
+      if (this.isAppLocalRawFileStorageAvailable()) {
+        try {
+          if (typeof global.__ephoneOffloadImagesInObject === 'function') {
+            await global.__ephoneOffloadImagesInObject(rawFileRecord);
+          }
+          const existingLocal = await this.listAppLocalRawFiles();
+          for (const oldRec of existingLocal) {
+            if ((parsedData.fileName && oldRec.fileName === parsedData.fileName) ||
+                (parsedData.moduleName && oldRec.moduleName === parsedData.moduleName)) {
+              await this.deleteRawFileFromAppLocal(oldRec);
+            }
+          }
+          const safeId = this.sanitizeRawFileId(rawFileRecord.id);
+          const savedOk = Boolean(
+            await global.__ephoneAppLocalWriteText('module_raw_files/' + safeId + '.json', JSON.stringify(rawFileRecord))
+          );
+          if (savedOk) {
+            await this.safeDBOperation('清理同名浏览器旧原文件', async (db) => {
+              if (db.moduleRawFiles) {
+                const existingList = await db.moduleRawFiles.toArray();
+                for (const oldRec of existingList) {
+                  if (oldRec && oldRec.id !== '__module_cutter_draft__' && oldRec.fileType !== 'draft') {
+                    if ((parsedData.fileName && oldRec.fileName === parsedData.fileName) ||
+                        (parsedData.moduleName && oldRec.moduleName === parsedData.moduleName)) {
+                      await db.moduleRawFiles.delete(oldRec.id);
+                    }
+                  }
+                }
+              }
+            });
+            return;
+          }
+        } catch (_) {}
+      }
 
       await this.safeDBOperation('保存原文件记录', async (db) => {
         if (db.moduleRawFiles) {
@@ -7122,16 +7235,55 @@ ${chap.content}
 
       listContainer.innerHTML = '';
       const database = this.getDB();
-      let rawFiles = [];
+      let dbRawFiles = [];
 
       if (database && database.moduleRawFiles) {
         try {
-          rawFiles = await database.moduleRawFiles.orderBy('uploadedAt').reverse().toArray();
+          dbRawFiles = await database.moduleRawFiles.orderBy('uploadedAt').reverse().toArray();
         } catch (e) {
-          rawFiles = await database.moduleRawFiles.toArray();
+          dbRawFiles = await database.moduleRawFiles.toArray();
         }
-        rawFiles = (rawFiles || []).filter(r => r && r.id !== '__module_cutter_draft__' && r.fileType !== 'draft');
+        dbRawFiles = (dbRawFiles || []).filter(r => r && r.id !== '__module_cutter_draft__' && r.fileType !== 'draft');
       }
+
+      let appLocalRawFiles = [];
+      if (typeof global.__ephoneAppLocalListFiles === 'function' && typeof global.__ephoneAppLocalReadText === 'function') {
+        try {
+          appLocalRawFiles = await this.listAppLocalRawFiles();
+        } catch (_) {
+          appLocalRawFiles = [];
+        }
+      }
+
+      const mergedByKey = new Map();
+      const appendRecord = (rec) => {
+        if (!rec || rec.id === '__module_cutter_draft__' || rec.fileType === 'draft') return;
+        const key = String(rec.fileName || rec.moduleName || rec.id || '').trim() || String(rec.id || '');
+        if (!key) return;
+        const existing = mergedByKey.get(key);
+        if (!existing) {
+          mergedByKey.set(key, rec);
+          return;
+        }
+        const mergedPaths = Array.from(new Set([
+          ...(Array.isArray(existing._appLocalPaths) ? existing._appLocalPaths : []),
+          ...(Array.isArray(rec._appLocalPaths) ? rec._appLocalPaths : [])
+        ]));
+        const newer = (Number(rec.uploadedAt) || 0) >= (Number(existing.uploadedAt) || 0) ? rec : existing;
+        const older = newer === rec ? existing : rec;
+        mergedByKey.set(key, {
+          ...older,
+          ...newer,
+          _appLocalPaths: mergedPaths
+        });
+      };
+
+      dbRawFiles.forEach(appendRecord);
+      appLocalRawFiles.forEach(appendRecord);
+
+      const rawFiles = Array.from(mergedByKey.values()).sort(
+        (a, b) => (Number(b.uploadedAt) || 0) - (Number(a.uploadedAt) || 0)
+      );
 
       if (!rawFiles || rawFiles.length === 0) {
         listContainer.innerHTML = '<div style="color: var(--text-secondary); text-align: center; padding: 20px;">暂无历史上传文件记录，请先导入新文件</div>';
@@ -7168,8 +7320,13 @@ ${chap.content}
             } else if (typeof global.showCustomAlert === 'function') {
               confirmed = confirm(`确定要删除历史文件【${fileRecord.fileName}】吗？`);
             }
-            if (confirmed && database && database.moduleRawFiles) {
-              await database.moduleRawFiles.delete(fileRecord.id);
+            if (confirmed) {
+              if (database && database.moduleRawFiles && fileRecord.id) {
+                try {
+                  await database.moduleRawFiles.delete(fileRecord.id);
+                } catch (_) {}
+              }
+              await this.deleteRawFileFromAppLocal(fileRecord);
               await this.showLocalPickModal();
             }
           });

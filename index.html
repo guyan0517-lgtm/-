@@ -46,14 +46,14 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?ver=39.7" />
+    <link rel="stylesheet" href="style.css?ver=39.8" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?ver=39.7" defer></script>
+    <script src="game-hall.js?ver=39.8" defer></script>
     <script src="forum.js" defer></script>
     <script src="lovers-space.js" defer></script>
     <script src="taobao.js" defer></script>
@@ -61,7 +61,7 @@
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
     <script src="studio.js" defer></script>
-    <script src="sw.js?ver=39.7" defer></script>
+    <script src="sw.js?ver=39.8" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/darkreader@4.9.84/darkreader.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
@@ -78,10 +78,10 @@
     <script>if (typeof PDFLib === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"><\/script>'); }</script>
     <script src="pdf-decrypt.bundle.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
-    <script src="module-manager.js?ver=39.7" defer></script>
+    <script src="module-manager.js?ver=39.8" defer></script>
     <script src="inventory-manager.js" defer></script>
     <script src="combat-engine.js" defer></script>
-    <script src="peer-manager.js?ver=39.7" defer></script>
+    <script src="peer-manager.js?ver=39.8" defer></script>
 
     <style></style>
 
@@ -2653,7 +2653,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v39.7</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v39.8</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -142531,15 +142531,27 @@ ${specificRules}`;
                 } catch (_) {}
               }
 
-              // 4. 清理已拆解完成的模组原始底稿冗余副本与 OPFS 残留（后台静默更新绝不执行 close/deleteDatabase 删库重建，防止用户发消息或刷新时发生写冲突）
+              // 4. 将浏览器中的模组历史上传原文件安全迁移至 APP 本地磁盘 module_raw_files/ 并释放浏览器内存（绝不直接清空历史上传文件）
               let hadRedundantRawFiles = false;
               try {
-                if (typeof db !== "undefined" && db && db.moduleRawFiles && db.moduleChapters) {
-                  const rawCount = await db.moduleRawFiles.count();
-                  const chCount = await db.moduleChapters.count();
-                  if (rawCount > 0 && chCount > 0) {
-                    await db.moduleRawFiles.clear();
-                    hadRedundantRawFiles = true;
+                const isAppDirect = Boolean(
+                  typeof window.__ephoneIsRunningInsideApp === "function" &&
+                  window.__ephoneIsRunningInsideApp() &&
+                  typeof window.__ephoneAppLocalWriteText === "function"
+                );
+                if (isAppDirect && typeof db !== "undefined" && db && db.moduleRawFiles) {
+                  const rawRows = await db.moduleRawFiles.toArray();
+                  for (const rawRec of rawRows) {
+                    if (!rawRec || rawRec.id === "__module_cutter_draft__" || rawRec.fileType === "draft") continue;
+                    try {
+                      await offloadObjectImagesDeep(rawRec, cfg, counter, null, true);
+                      const safeId = String(rawRec.id || ("file_" + Date.now())).replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80) || "file";
+                      const wroteOk = await window.__ephoneAppLocalWriteText("module_raw_files/" + safeId + ".json", JSON.stringify(rawRec));
+                      if (wroteOk) {
+                        await db.moduleRawFiles.delete(rawRec.id);
+                        hadRedundantRawFiles = true;
+                      }
+                    } catch (_) {}
                   }
                 }
               } catch (_) {}
@@ -142561,6 +142573,18 @@ ${specificRules}`;
             return counter.count;
           }
           window.autoOffloadAllBrowserDataToTermuxSilently = autoOffloadAllBrowserDataToTermuxSilently;
+          window.__ephoneOffloadImagesInObject = async function (targetObj) {
+            if (!targetObj || typeof targetObj !== "object") return false;
+            try {
+              const cfg = loadVaultConfig();
+              const isAppDirect = Boolean(typeof window.__ephoneIsRunningInsideApp === "function" && window.__ephoneIsRunningInsideApp());
+              if (!cfg || (!cfg.auto && !isAppDirect)) return false;
+              const counter = { count: 0, savedBytes: 0, uniqueFiles: new Set() };
+              return await offloadObjectImagesDeep(targetObj, cfg, counter, null, true);
+            } catch (_) {
+              return false;
+            }
+          };
 
           async function offloadDataUrlString(str, cfg, counter, sharedMediaDir = null, propKey = "") {
             if (!isOffloadableStringValue(str, propKey)) {
@@ -145815,14 +145839,30 @@ ${specificRules}`;
                 }
               } catch (_) {}
 
-              // 2. 清理已拆解完成的冗余模组原始大文件副本 moduleRawFiles（章节正文已保存在 moduleChapters 中）
+              // 2. 清理模组切割临时草稿并将残留历史上传原文件安全迁移至 APP 本地磁盘（绝不清空用户的历史上传文件）
               try {
-                if (typeof db !== "undefined" && db && db.moduleRawFiles && db.moduleChapters) {
-                  const chCount = await db.moduleChapters.count();
-                  if (chCount > 0) {
-                    await db.moduleRawFiles.clear();
-                  } else {
-                    await db.moduleRawFiles.delete("__module_cutter_draft__").catch(() => {});
+                if (typeof db !== "undefined" && db && db.moduleRawFiles) {
+                  await db.moduleRawFiles.delete("__module_cutter_draft__").catch(() => {});
+                  const isAppDirect = Boolean(
+                    typeof window.__ephoneIsRunningInsideApp === "function" &&
+                    window.__ephoneIsRunningInsideApp() &&
+                    typeof window.__ephoneAppLocalWriteText === "function"
+                  );
+                  if (isAppDirect) {
+                    const cfgForRaw = loadVaultConfig();
+                    const counterForRaw = { count: 0, savedBytes: 0, uniqueFiles: new Set() };
+                    const rawRows = await db.moduleRawFiles.toArray();
+                    for (const rawRec of rawRows) {
+                      if (!rawRec || rawRec.id === "__module_cutter_draft__" || rawRec.fileType === "draft") continue;
+                      try {
+                        await offloadObjectImagesDeep(rawRec, cfgForRaw, counterForRaw, null, true);
+                        const safeId = String(rawRec.id || ("file_" + Date.now())).replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80) || "file";
+                        const wroteOk = await window.__ephoneAppLocalWriteText("module_raw_files/" + safeId + ".json", JSON.stringify(rawRec));
+                        if (wroteOk) {
+                          await db.moduleRawFiles.delete(rawRec.id);
+                        }
+                      } catch (_) {}
+                    }
                   }
                 }
               } catch (_) {}
