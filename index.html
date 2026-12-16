@@ -46,14 +46,14 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?ver=39.8" />
+    <link rel="stylesheet" href="style.css?ver=39.9" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?ver=39.8" defer></script>
+    <script src="game-hall.js?ver=39.9" defer></script>
     <script src="forum.js" defer></script>
     <script src="lovers-space.js" defer></script>
     <script src="taobao.js" defer></script>
@@ -61,7 +61,7 @@
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
     <script src="studio.js" defer></script>
-    <script src="sw.js?ver=39.8" defer></script>
+    <script src="sw.js?ver=39.9" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/darkreader@4.9.84/darkreader.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
@@ -78,10 +78,10 @@
     <script>if (typeof PDFLib === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"><\/script>'); }</script>
     <script src="pdf-decrypt.bundle.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
-    <script src="module-manager.js?ver=39.8" defer></script>
+    <script src="module-manager.js?ver=39.9" defer></script>
     <script src="inventory-manager.js" defer></script>
     <script src="combat-engine.js" defer></script>
-    <script src="peer-manager.js?ver=39.8" defer></script>
+    <script src="peer-manager.js?ver=39.9" defer></script>
 
     <style></style>
 
@@ -2653,7 +2653,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v39.8</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v39.9</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -12460,22 +12460,6 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           </div>
 
           <div id="tc-tavern-editor-sections" style="display: none;">
-            <div class="form-group" style="margin-bottom: 12px;">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary); margin: 0;">引用</label>
-              </div>
-              <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;">
-                <button type="button" class="tc-btn-action tc-tavern-ref-btn" data-ref-slot="personaDescription" style="height: 28px; justify-content: center;">我设</button>
-                <button type="button" class="tc-btn-action tc-tavern-ref-btn" data-ref-slot="charDescription" style="height: 28px; justify-content: center;">群设</button>
-                <button type="button" class="tc-btn-action tc-tavern-ref-btn" data-ref-slot="worldInfoBefore" style="height: 28px; justify-content: center;">世书</button>
-                <button type="button" class="tc-btn-action tc-tavern-ref-btn" data-ref-slot="worldInfoAfter" style="height: 28px; justify-content: center;">后书</button>
-                <button type="button" class="tc-btn-action tc-tavern-ref-btn" data-ref-slot="scenario" style="height: 28px; justify-content: center;">场景</button>
-                <button type="button" class="tc-btn-action tc-tavern-ref-btn" data-ref-slot="chatHistory" style="height: 28px; justify-content: center;">历史</button>
-                <button type="button" class="tc-btn-action tc-tavern-ref-btn" data-ref-slot="dialogueExamples" style="height: 28px; justify-content: center;">示例</button>
-                <button type="button" class="tc-btn-action tc-tavern-ref-btn" data-ref-slot="enhanceDefinitions" style="height: 28px; justify-content: center;">增强</button>
-              </div>
-            </div>
-
             <div class="form-group" style="margin-bottom: 12px;">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
                 <label style="font-size: 12px; font-weight: 600; color: var(--text-secondary); margin: 0;">顺序</label>
@@ -30212,261 +30196,502 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           return lines.join("\n\n");
         }
 
+        function isTavernThoughtFoldingDisplayRegex(rx) {
+          if (!rx || typeof rx !== "object") return false;
+          const isDisplayOnly = Boolean(rx.markdownOnly) && !rx.promptOnly;
+          const findStr = String(rx.findRegex || rx.regex || "");
+          const replaceStr = String(rx.replaceString ?? rx.replacement ?? "");
+          const nameStr = String(rx.scriptName || rx.name || "");
+          const targetsThinkingTag = /<\s*(?:thinking|think|thought|cot)\b/i.test(findStr);
+          if (!isDisplayOnly || !targetsThinkingTag) return false;
+          const foldsToHtml =
+            /<\s*(?:details|summary)\b/i.test(replaceStr) ||
+            /折叠.*(?:思维链|思考|cot)|(?:思维链|思考|cot).*折叠/i.test(nameStr) ||
+            (replaceStr.trim().length > 0 && /<(?:div|details|section|span|style)\b/i.test(replaceStr));
+          return foldsToHtml;
+        }
+        window.isTavernThoughtFoldingDisplayRegex = isTavernThoughtFoldingDisplayRegex;
+
+        if (!window._tavernTcPresetSyncCache) {
+          window._tavernTcPresetSyncCache = {};
+        }
+        function cacheTavernThoughtChainPresetSync(preset) {
+          if (!preset || !preset.id) return;
+          if (!window._tavernTcPresetSyncCache) window._tavernTcPresetSyncCache = {};
+          window._tavernTcPresetSyncCache[String(preset.id)] = {
+            id: preset.id,
+            name: preset.name || "",
+            isTavernFormat: Boolean(preset.isTavernFormat),
+            tavernRegexScripts: Array.isArray(preset.tavernRegexScripts) ? preset.tavernRegexScripts : [],
+            updatedAt: Number(preset.updatedAt) || 0,
+          };
+        }
+        window.cacheTavernThoughtChainPresetSync = cacheTavernThoughtChainPresetSync;
+
+        function getTavernRegexBadgeText(rx) {
+          if (!rx) return "";
+          const hasP = Boolean(rx.promptOnly);
+          const hasD = Boolean(rx.markdownOnly);
+          let modeTag = "双";
+          if (hasP && !hasD) modeTag = "发";
+          else if (hasD && !hasP) modeTag = "显";
+          const minD = rx.minDepth !== null && rx.minDepth !== undefined && rx.minDepth !== "" ? Number(rx.minDepth) : null;
+          const maxD = rx.maxDepth !== null && rx.maxDepth !== undefined && rx.maxDepth !== "" ? Number(rx.maxDepth) : null;
+          if (minD !== null && !Number.isNaN(minD) && maxD !== null && !Number.isNaN(maxD)) {
+            return modeTag + " " + minD + "-" + maxD + "楼";
+          }
+          if (minD !== null && !Number.isNaN(minD)) {
+            return modeTag + " ≥" + minD + "楼";
+          }
+          if (maxD !== null && !Number.isNaN(maxD)) {
+            return modeTag + " ≤" + maxD + "楼";
+          }
+          return modeTag;
+        }
+
         function renderTcTavernOrderAndRegexLists() {
           const orderListEl = document.getElementById("tc-tavern-order-list");
           if (orderListEl) {
             orderListEl.innerHTML = "";
+            const frag = document.createDocumentFragment();
             currentTcTavernPrompts.forEach((item, idx) => {
+              const markerMeta = TAVERN_MARKER_META[item.identifier];
+              const isPureAutoMarker = Boolean(markerMeta && markerMeta.isPureMarker);
+              const displayTitle = String(item.name || (markerMeta ? markerMeta.label : item.identifier) || ("条目" + (idx + 1))).trim();
+              if (item.collapsed === undefined) item.collapsed = true;
+
               const card = document.createElement("div");
-              card.style.cssText = "border: 1px solid var(--border-color); border-radius: 12px; padding: 8px 10px; background: var(--secondary-bg); display: flex; flex-direction: column; gap: 6px;";
+              card.style.cssText = "border: 1px solid var(--border-color); border-radius: 10px; padding: 7px 10px; background: var(--secondary-bg); display: flex; flex-direction: column; gap: 6px; box-sizing: border-box;";
 
               const topRow = document.createElement("div");
-              topRow.style.cssText = "display: flex; align-items: center; gap: 6px; width: 100%;";
+              topRow.style.cssText = "display: flex; align-items: center; gap: 8px; width: 100%; min-height: 26px;";
 
               const cb = document.createElement("input");
               cb.type = "checkbox";
               cb.checked = item.enabled !== false;
-              cb.style.cssText = "width: 16px; height: 16px; margin: 0; flex-shrink: 0; cursor: pointer;";
-              cb.onchange = () => {
-                item.enabled = cb.checked;
-              };
+              cb.style.cssText = "width: 16px; height: 16px; margin: 0; padding: 0; flex-shrink: 0; cursor: pointer;";
               topRow.appendChild(cb);
 
-              const roleSelect = document.createElement("select");
-              roleSelect.className = "moe-input";
-              roleSelect.style.cssText = "width: 62px; height: 26px; line-height: 24px; padding: 0 4px; font-size: 11px; flex-shrink: 0; box-sizing: border-box; text-align: center;";
-              [
-                { val: "system", text: "系统" },
-                { val: "user", text: "用户" },
-                { val: "assistant", text: "助手" },
-              ].forEach((optObj) => {
-                const opt = document.createElement("option");
-                opt.value = optObj.val;
-                opt.textContent = optObj.text;
-                if ((item.role || "system") === optObj.val) opt.selected = true;
-                roleSelect.appendChild(opt);
-              });
-              roleSelect.onchange = () => {
-                item.role = roleSelect.value;
-              };
-              topRow.appendChild(roleSelect);
+              const titleSpan = document.createElement("span");
+              titleSpan.textContent = displayTitle;
+              titleSpan.title = displayTitle;
+              titleSpan.style.cssText = "flex: 1; min-width: 0; font-size: 13px; font-weight: 500; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; opacity: " + (item.enabled !== false ? "1" : "0.45") + ";";
+              topRow.appendChild(titleSpan);
 
-              const nameInput = document.createElement("input");
-              nameInput.type = "text";
-              nameInput.className = "moe-input";
-              const markerMeta = TAVERN_MARKER_META[item.identifier];
-              nameInput.value = item.name || (markerMeta ? markerMeta.label : item.identifier) || ("条目" + (idx + 1));
-              nameInput.placeholder = "条目名称";
-              nameInput.style.cssText = "flex: 1; min-width: 0; height: 26px; padding: 0 8px; font-size: 12px; box-sizing: border-box;";
-              nameInput.oninput = () => {
-                item.name = nameInput.value;
+              cb.onchange = () => {
+                item.enabled = cb.checked;
+                titleSpan.style.opacity = item.enabled ? "1" : "0.45";
               };
-              topRow.appendChild(nameInput);
 
-              const btnGroup = document.createElement("div");
-              btnGroup.style.cssText = "display: flex; align-items: center; gap: 4px; flex-shrink: 0;";
-
-              const upBtn = document.createElement("button");
-              upBtn.type = "button";
-              upBtn.className = "tc-btn-action";
-              upBtn.style.cssText = "height: 24px; padding: 0 6px; font-size: 11px;";
-              upBtn.textContent = "上移";
-              upBtn.onclick = () => {
-                if (idx <= 0) return;
-                const tmp = currentTcTavernPrompts[idx - 1];
-                currentTcTavernPrompts[idx - 1] = currentTcTavernPrompts[idx];
-                currentTcTavernPrompts[idx] = tmp;
-                renderTcTavernOrderAndRegexLists();
-              };
-              btnGroup.appendChild(upBtn);
-
-              const downBtn = document.createElement("button");
-              downBtn.type = "button";
-              downBtn.className = "tc-btn-action";
-              downBtn.style.cssText = "height: 24px; padding: 0 6px; font-size: 11px;";
-              downBtn.textContent = "下移";
-              downBtn.onclick = () => {
-                if (idx >= currentTcTavernPrompts.length - 1) return;
-                const tmp = currentTcTavernPrompts[idx + 1];
-                currentTcTavernPrompts[idx + 1] = currentTcTavernPrompts[idx];
-                currentTcTavernPrompts[idx] = tmp;
-                renderTcTavernOrderAndRegexLists();
-              };
-              btnGroup.appendChild(downBtn);
+              if (isPureAutoMarker) {
+                const autoBadge = document.createElement("span");
+                autoBadge.textContent = "自动";
+                autoBadge.style.cssText = "font-size: 10px; line-height: 16px; padding: 0 5px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--card-bg); color: var(--text-secondary); flex-shrink: 0;";
+                topRow.appendChild(autoBadge);
+              } else if (Number(item.injection_position) === 1) {
+                const depthBadge = document.createElement("span");
+                depthBadge.textContent = "深" + Number(item.injection_depth ?? 4);
+                depthBadge.style.cssText = "font-size: 10px; line-height: 16px; padding: 0 5px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--card-bg); color: var(--text-secondary); flex-shrink: 0;";
+                topRow.appendChild(depthBadge);
+              }
 
               const expandBtn = document.createElement("button");
               expandBtn.type = "button";
               expandBtn.className = "tc-btn-action";
-              expandBtn.style.cssText = "height: 24px; padding: 0 6px; font-size: 11px;";
-              expandBtn.textContent = item.collapsed ? "展开" : "收起";
-              btnGroup.appendChild(expandBtn);
+              expandBtn.style.cssText = "height: 24px; padding: 0 8px; font-size: 11px; flex-shrink: 0;";
+              expandBtn.textContent = item.collapsed ? "编辑" : "收起";
+              topRow.appendChild(expandBtn);
 
-              const delBtn = document.createElement("button");
-              delBtn.type = "button";
-              delBtn.className = "tc-btn-action danger";
-              delBtn.style.cssText = "height: 24px; padding: 0 6px; font-size: 11px;";
-              delBtn.textContent = "删除";
-              delBtn.onclick = () => {
-                currentTcTavernPrompts.splice(idx, 1);
-                renderTcTavernOrderAndRegexLists();
-              };
-              btnGroup.appendChild(delBtn);
-
-              topRow.appendChild(btnGroup);
               card.appendChild(topRow);
 
-              const bodyDiv = document.createElement("div");
-              bodyDiv.style.cssText = (item.collapsed ? "display: none;" : "display: flex;") + " flex-direction: column; gap: 6px; margin-top: 2px;";
+              let bodyDiv = null;
+              const buildDetailDrawer = () => {
+                const div = document.createElement("div");
+                div.style.cssText = "display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px solid var(--border-color);";
 
-              const posRow = document.createElement("div");
-              posRow.style.cssText = "display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;";
-
-              const posLeft = document.createElement("div");
-              posLeft.style.cssText = "display: flex; align-items: center; gap: 6px;";
-
-              const posSelect = document.createElement("select");
-              posSelect.className = "moe-input";
-              posSelect.style.cssText = "width: 72px; height: 26px; line-height: 24px; padding: 0 6px; font-size: 11px; box-sizing: border-box;";
-              [
-                { val: "0", text: "相对" },
-                { val: "1", text: "深度" },
-              ].forEach((pOpt) => {
-                const opt = document.createElement("option");
-                opt.value = pOpt.val;
-                opt.textContent = pOpt.text;
-                if (String(Number(item.injection_position) === 1 ? 1 : 0) === pOpt.val) opt.selected = true;
-                posSelect.appendChild(opt);
-              });
-              posLeft.appendChild(posSelect);
-
-              const depthInput = document.createElement("input");
-              depthInput.type = "number";
-              depthInput.className = "moe-input";
-              depthInput.value = Number(item.injection_depth ?? 4);
-              depthInput.title = "深度";
-              depthInput.style.cssText = (Number(item.injection_position) === 1 ? "display: inline-block;" : "display: none;") + " width: 52px; height: 26px; padding: 0 6px; font-size: 11px; box-sizing: border-box;";
-              depthInput.oninput = () => {
-                item.injection_depth = Number(depthInput.value || 0);
-              };
-              posLeft.appendChild(depthInput);
-
-              const orderInput = document.createElement("input");
-              orderInput.type = "number";
-              orderInput.className = "moe-input";
-              orderInput.value = Number(item.injection_order ?? 100);
-              orderInput.title = "次序";
-              orderInput.style.cssText = (Number(item.injection_position) === 1 ? "display: inline-block;" : "display: none;") + " width: 56px; height: 26px; padding: 0 6px; font-size: 11px; box-sizing: border-box;";
-              orderInput.oninput = () => {
-                item.injection_order = Number(orderInput.value || 100);
-              };
-              posLeft.appendChild(orderInput);
-
-              posSelect.onchange = () => {
-                item.injection_position = Number(posSelect.value);
-                const isDepth = item.injection_position === 1;
-                depthInput.style.display = isDepth ? "inline-block" : "none";
-                orderInput.style.display = isDepth ? "inline-block" : "none";
-              };
-              posRow.appendChild(posLeft);
-
-              bodyDiv.appendChild(posRow);
-
-              const isPureAutoMarker = Boolean(markerMeta && markerMeta.isPureMarker);
-              if (isPureAutoMarker) {
-                const autoHint = document.createElement("div");
-                autoHint.style.cssText = "padding: 8px 10px; border-radius: 10px; background: var(--card-bg); border: 1px dashed var(--border-color); color: var(--text-secondary); font-size: 11px; line-height: 1.5;";
-                autoHint.textContent = markerMeta.autoDesc || "发送时自动读取当前聊天对应内容，无需手动填写";
-                bodyDiv.appendChild(autoHint);
-              } else {
-                const contentTa = document.createElement("textarea");
-                contentTa.className = "moe-input";
-                contentTa.rows = 3;
-                contentTa.value = typeof item.content === "string" ? item.content : "";
-                contentTa.placeholder = "输入该酒馆预设条目的提示词内容...";
-                contentTa.style.cssText = "width: 100%; box-sizing: border-box; resize: vertical; font-size: 12px; line-height: 1.45;";
-                contentTa.oninput = () => {
-                  item.content = contentTa.value;
+                const nameInput = document.createElement("input");
+                nameInput.type = "text";
+                nameInput.className = "moe-input";
+                nameInput.value = item.name || (markerMeta ? markerMeta.label : item.identifier) || "";
+                nameInput.placeholder = "名称";
+                nameInput.style.cssText = "width: 100%; height: 30px; padding: 0 8px; font-size: 12px; box-sizing: border-box;";
+                nameInput.oninput = () => {
+                  item.name = nameInput.value;
+                  const nextTitle = String(item.name || (markerMeta ? markerMeta.label : item.identifier) || ("条目" + (idx + 1))).trim();
+                  titleSpan.textContent = nextTitle;
+                  titleSpan.title = nextTitle;
                 };
-                bodyDiv.appendChild(contentTa);
+                div.appendChild(nameInput);
+
+                const cfgRow = document.createElement("div");
+                cfgRow.style.cssText = "display: flex; align-items: center; gap: 6px; width: 100%;";
+
+                const roleSelect = document.createElement("select");
+                roleSelect.className = "moe-input";
+                roleSelect.style.cssText = "flex: 1; min-width: 0; height: 30px; line-height: 28px; padding: 0 6px; font-size: 12px; box-sizing: border-box; text-align: left;";
+                [
+                  { val: "system", text: "系统" },
+                  { val: "user", text: "用户" },
+                  { val: "assistant", text: "助手" },
+                ].forEach((optObj) => {
+                  const opt = document.createElement("option");
+                  opt.value = optObj.val;
+                  opt.textContent = optObj.text;
+                  if ((item.role || "system") === optObj.val) opt.selected = true;
+                  roleSelect.appendChild(opt);
+                });
+                roleSelect.onchange = () => {
+                  item.role = roleSelect.value;
+                };
+                cfgRow.appendChild(roleSelect);
+
+                const posSelect = document.createElement("select");
+                posSelect.className = "moe-input";
+                posSelect.style.cssText = "flex: 1; min-width: 0; height: 30px; line-height: 28px; padding: 0 6px; font-size: 12px; box-sizing: border-box; text-align: left;";
+                [
+                  { val: "0", text: "相对" },
+                  { val: "1", text: "深度" },
+                ].forEach((pOpt) => {
+                  const opt = document.createElement("option");
+                  opt.value = pOpt.val;
+                  opt.textContent = pOpt.text;
+                  if (String(Number(item.injection_position) === 1 ? 1 : 0) === pOpt.val) opt.selected = true;
+                  posSelect.appendChild(opt);
+                });
+                cfgRow.appendChild(posSelect);
+
+                const depthInput = document.createElement("input");
+                depthInput.type = "number";
+                depthInput.className = "moe-input";
+                depthInput.value = Number(item.injection_depth ?? 4);
+                depthInput.placeholder = "深度";
+                depthInput.style.cssText = (Number(item.injection_position) === 1 ? "display: block;" : "display: none;") + " width: 54px; height: 30px; padding: 0 6px; font-size: 12px; box-sizing: border-box; flex-shrink: 0;";
+                depthInput.oninput = () => {
+                  item.injection_depth = Number(depthInput.value || 0);
+                };
+                cfgRow.appendChild(depthInput);
+
+                const orderInput = document.createElement("input");
+                orderInput.type = "number";
+                orderInput.className = "moe-input";
+                orderInput.value = Number(item.injection_order ?? 100);
+                orderInput.placeholder = "次序";
+                orderInput.style.cssText = (Number(item.injection_position) === 1 ? "display: block;" : "display: none;") + " width: 56px; height: 30px; padding: 0 6px; font-size: 12px; box-sizing: border-box; flex-shrink: 0;";
+                orderInput.oninput = () => {
+                  item.injection_order = Number(orderInput.value || 100);
+                };
+                cfgRow.appendChild(orderInput);
+
+                posSelect.onchange = () => {
+                  item.injection_position = Number(posSelect.value);
+                  const isDepth = item.injection_position === 1;
+                  depthInput.style.display = isDepth ? "block" : "none";
+                  orderInput.style.display = isDepth ? "block" : "none";
+                };
+                div.appendChild(cfgRow);
+
+                if (isPureAutoMarker) {
+                  const autoTag = document.createElement("div");
+                  autoTag.style.cssText = "padding: 6px 8px; border-radius: 8px; background: var(--card-bg); border: 1px dashed var(--border-color); color: var(--text-secondary); font-size: 11px;";
+                  autoTag.textContent = "系统自动填充";
+                  div.appendChild(autoTag);
+                } else {
+                  const contentTa = document.createElement("textarea");
+                  contentTa.className = "moe-input";
+                  contentTa.rows = 4;
+                  contentTa.value = typeof item.content === "string" ? item.content : "";
+                  contentTa.placeholder = "提示词内容";
+                  contentTa.style.cssText = "width: 100%; box-sizing: border-box; resize: vertical; font-size: 12px; line-height: 1.45;";
+                  contentTa.oninput = () => {
+                    item.content = contentTa.value;
+                  };
+                  div.appendChild(contentTa);
+                }
+
+                const actRow = document.createElement("div");
+                actRow.style.cssText = "display: flex; align-items: center; gap: 6px;";
+
+                const upBtn = document.createElement("button");
+                upBtn.type = "button";
+                upBtn.className = "tc-btn-action";
+                upBtn.style.cssText = "flex: 1; height: 26px; justify-content: center; font-size: 11px;";
+                upBtn.textContent = "上移";
+                upBtn.onclick = () => {
+                  if (idx <= 0) return;
+                  const tmp = currentTcTavernPrompts[idx - 1];
+                  currentTcTavernPrompts[idx - 1] = currentTcTavernPrompts[idx];
+                  currentTcTavernPrompts[idx] = tmp;
+                  renderTcTavernOrderAndRegexLists();
+                };
+                actRow.appendChild(upBtn);
+
+                const downBtn = document.createElement("button");
+                downBtn.type = "button";
+                downBtn.className = "tc-btn-action";
+                downBtn.style.cssText = "flex: 1; height: 26px; justify-content: center; font-size: 11px;";
+                downBtn.textContent = "下移";
+                downBtn.onclick = () => {
+                  if (idx >= currentTcTavernPrompts.length - 1) return;
+                  const tmp = currentTcTavernPrompts[idx + 1];
+                  currentTcTavernPrompts[idx + 1] = currentTcTavernPrompts[idx];
+                  currentTcTavernPrompts[idx] = tmp;
+                  renderTcTavernOrderAndRegexLists();
+                };
+                actRow.appendChild(downBtn);
+
+                const delBtn = document.createElement("button");
+                delBtn.type = "button";
+                delBtn.className = "tc-btn-action danger";
+                delBtn.style.cssText = "flex: 1; height: 26px; justify-content: center; font-size: 11px;";
+                delBtn.textContent = "删除";
+                delBtn.onclick = () => {
+                  currentTcTavernPrompts.splice(idx, 1);
+                  renderTcTavernOrderAndRegexLists();
+                };
+                actRow.appendChild(delBtn);
+
+                div.appendChild(actRow);
+                return div;
+              };
+
+              if (!item.collapsed) {
+                bodyDiv = buildDetailDrawer();
+                card.appendChild(bodyDiv);
               }
 
-              expandBtn.onclick = () => {
+              const toggleItemExpand = () => {
                 item.collapsed = !item.collapsed;
-                bodyDiv.style.display = item.collapsed ? "none" : "flex";
-                expandBtn.textContent = item.collapsed ? "展开" : "收起";
+                expandBtn.textContent = item.collapsed ? "编辑" : "收起";
+                if (!item.collapsed) {
+                  if (!bodyDiv) {
+                    bodyDiv = buildDetailDrawer();
+                    card.appendChild(bodyDiv);
+                  } else {
+                    bodyDiv.style.display = "flex";
+                  }
+                } else if (bodyDiv) {
+                  bodyDiv.style.display = "none";
+                }
               };
+              expandBtn.onclick = toggleItemExpand;
+              titleSpan.onclick = toggleItemExpand;
 
-              card.appendChild(bodyDiv);
-              orderListEl.appendChild(card);
+              frag.appendChild(card);
             });
+            orderListEl.appendChild(frag);
           }
 
           const regexListEl = document.getElementById("tc-tavern-regex-list");
           if (regexListEl) {
             regexListEl.innerHTML = "";
+            const rFrag = document.createDocumentFragment();
             currentTcTavernRegexScripts.forEach((rx, rIdx) => {
+              if (!rx || isTavernThoughtFoldingDisplayRegex(rx)) return;
+              if (rx.collapsed === undefined) rx.collapsed = true;
+              const rxTitle = String(rx.scriptName || ("正则" + (rIdx + 1))).trim();
+
               const rCard = document.createElement("div");
-              rCard.style.cssText = "border: 1px solid var(--border-color); border-radius: 12px; padding: 8px 10px; background: var(--secondary-bg); display: flex; flex-direction: column; gap: 6px;";
+              rCard.style.cssText = "border: 1px solid var(--border-color); border-radius: 10px; padding: 7px 10px; background: var(--secondary-bg); display: flex; flex-direction: column; gap: 6px; box-sizing: border-box;";
 
               const rTop = document.createElement("div");
-              rTop.style.cssText = "display: flex; align-items: center; gap: 6px;";
+              rTop.style.cssText = "display: flex; align-items: center; gap: 8px; width: 100%; min-height: 26px;";
 
               const rCb = document.createElement("input");
               rCb.type = "checkbox";
               rCb.checked = !rx.disabled;
-              rCb.style.cssText = "width: 16px; height: 16px; margin: 0; flex-shrink: 0; cursor: pointer;";
-              rCb.onchange = () => {
-                rx.disabled = !rCb.checked;
-              };
+              rCb.style.cssText = "width: 16px; height: 16px; margin: 0; padding: 0; flex-shrink: 0; cursor: pointer;";
               rTop.appendChild(rCb);
 
-              const rName = document.createElement("input");
-              rName.type = "text";
-              rName.className = "moe-input";
-              rName.value = rx.scriptName || ("正则" + (rIdx + 1));
-              rName.placeholder = "正则名称";
-              rName.style.cssText = "flex: 1; min-width: 0; height: 26px; padding: 0 8px; font-size: 12px; box-sizing: border-box;";
-              rName.oninput = () => {
-                rx.scriptName = rName.value;
-              };
-              rTop.appendChild(rName);
+              const rTitleSpan = document.createElement("span");
+              rTitleSpan.textContent = rxTitle;
+              rTitleSpan.title = rxTitle;
+              rTitleSpan.style.cssText = "flex: 1; min-width: 0; font-size: 13px; font-weight: 500; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; opacity: " + (!rx.disabled ? "1" : "0.45") + ";";
+              rTop.appendChild(rTitleSpan);
 
-              const rDel = document.createElement("button");
-              rDel.type = "button";
-              rDel.className = "tc-btn-action danger";
-              rDel.style.cssText = "height: 24px; padding: 0 6px; font-size: 11px; flex-shrink: 0;";
-              rDel.textContent = "删除";
-              rDel.onclick = () => {
-                currentTcTavernRegexScripts.splice(rIdx, 1);
-                renderTcTavernOrderAndRegexLists();
+              rCb.onchange = () => {
+                rx.disabled = !rCb.checked;
+                rTitleSpan.style.opacity = !rx.disabled ? "1" : "0.45";
               };
-              rTop.appendChild(rDel);
+
+              const rBadge = document.createElement("span");
+              rBadge.textContent = getTavernRegexBadgeText(rx);
+              rBadge.style.cssText = "font-size: 10px; line-height: 16px; padding: 0 5px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--card-bg); color: var(--text-secondary); flex-shrink: 0; white-space: nowrap;";
+              rTop.appendChild(rBadge);
+
+              const rExpandBtn = document.createElement("button");
+              rExpandBtn.type = "button";
+              rExpandBtn.className = "tc-btn-action";
+              rExpandBtn.style.cssText = "height: 24px; padding: 0 8px; font-size: 11px; flex-shrink: 0;";
+              rExpandBtn.textContent = rx.collapsed ? "编辑" : "收起";
+              rTop.appendChild(rExpandBtn);
+
               rCard.appendChild(rTop);
 
-              const findInput = document.createElement("input");
-              findInput.type = "text";
-              findInput.className = "moe-input";
-              findInput.value = rx.findRegex || "";
-              findInput.placeholder = "查找正则";
-              findInput.style.cssText = "width: 100%; height: 26px; padding: 0 8px; font-size: 12px; box-sizing: border-box;";
-              findInput.oninput = () => {
-                rx.findRegex = findInput.value;
-              };
-              rCard.appendChild(findInput);
+              let rBody = null;
+              const buildRegexDetail = () => {
+                const div = document.createElement("div");
+                div.style.cssText = "display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px solid var(--border-color);";
 
-              const repInput = document.createElement("textarea");
-              repInput.className = "moe-input";
-              repInput.rows = 2;
-              repInput.value = rx.replaceString || "";
-              repInput.placeholder = "替换内容";
-              repInput.style.cssText = "width: 100%; box-sizing: border-box; resize: vertical; font-size: 12px; line-height: 1.4;";
-              repInput.oninput = () => {
-                rx.replaceString = repInput.value;
-              };
-              rCard.appendChild(repInput);
+                const rName = document.createElement("input");
+                rName.type = "text";
+                rName.className = "moe-input";
+                rName.value = rx.scriptName || "";
+                rName.placeholder = "名称";
+                rName.style.cssText = "width: 100%; height: 30px; padding: 0 8px; font-size: 12px; box-sizing: border-box;";
+                rName.oninput = () => {
+                  rx.scriptName = rName.value;
+                  const nextName = String(rx.scriptName || ("正则" + (rIdx + 1))).trim();
+                  rTitleSpan.textContent = nextName;
+                  rTitleSpan.title = nextName;
+                };
+                div.appendChild(rName);
 
-              regexListEl.appendChild(rCard);
+                const selRow = document.createElement("div");
+                selRow.style.cssText = "display: flex; align-items: center; gap: 6px;";
+
+                const placeSel = document.createElement("select");
+                placeSel.className = "moe-input";
+                placeSel.style.cssText = "flex: 1; min-width: 0; height: 30px; line-height: 28px; padding: 0 6px; font-size: 12px; box-sizing: border-box; text-align: left;";
+                const plArr = Array.isArray(rx.placement) ? rx.placement.map(Number) : [1, 2];
+                const curPlaceVal = plArr.includes(1) && plArr.includes(2) ? "both" : (plArr.includes(1) ? "user" : "ai");
+                [
+                  { val: "ai", text: "AI" },
+                  { val: "user", text: "用户" },
+                  { val: "both", text: "双端" },
+                ].forEach((o) => {
+                  const opt = document.createElement("option");
+                  opt.value = o.val;
+                  opt.textContent = o.text;
+                  if (o.val === curPlaceVal) opt.selected = true;
+                  placeSel.appendChild(opt);
+                });
+                placeSel.onchange = () => {
+                  if (placeSel.value === "user") rx.placement = [1];
+                  else if (placeSel.value === "ai") rx.placement = [2];
+                  else rx.placement = [1, 2];
+                };
+                selRow.appendChild(placeSel);
+
+                const modeSel = document.createElement("select");
+                modeSel.className = "moe-input";
+                modeSel.style.cssText = "flex: 1; min-width: 0; height: 30px; line-height: 28px; padding: 0 6px; font-size: 12px; box-sizing: border-box; text-align: left;";
+                const curModeVal = rx.promptOnly && !rx.markdownOnly ? "prompt" : (!rx.promptOnly && rx.markdownOnly ? "display" : "both");
+                [
+                  { val: "prompt", text: "仅发" },
+                  { val: "display", text: "仅显" },
+                  { val: "both", text: "双效" },
+                ].forEach((o) => {
+                  const opt = document.createElement("option");
+                  opt.value = o.val;
+                  opt.textContent = o.text;
+                  if (o.val === curModeVal) opt.selected = true;
+                  modeSel.appendChild(opt);
+                });
+                modeSel.onchange = () => {
+                  if (modeSel.value === "prompt") {
+                    rx.promptOnly = true;
+                    rx.markdownOnly = false;
+                  } else if (modeSel.value === "display") {
+                    rx.promptOnly = false;
+                    rx.markdownOnly = true;
+                  } else {
+                    rx.promptOnly = true;
+                    rx.markdownOnly = true;
+                  }
+                  rBadge.textContent = getTavernRegexBadgeText(rx);
+                };
+                selRow.appendChild(modeSel);
+                div.appendChild(selRow);
+
+                const depthRow = document.createElement("div");
+                depthRow.style.cssText = "display: flex; align-items: center; gap: 6px;";
+
+                const minIn = document.createElement("input");
+                minIn.type = "number";
+                minIn.className = "moe-input";
+                minIn.value = rx.minDepth !== null && rx.minDepth !== undefined && rx.minDepth !== "" ? rx.minDepth : "";
+                minIn.placeholder = "起楼";
+                minIn.style.cssText = "flex: 1; min-width: 0; height: 30px; padding: 0 8px; font-size: 12px; box-sizing: border-box;";
+                minIn.oninput = () => {
+                  rx.minDepth = minIn.value === "" ? null : Number(minIn.value);
+                  rBadge.textContent = getTavernRegexBadgeText(rx);
+                };
+                depthRow.appendChild(minIn);
+
+                const maxIn = document.createElement("input");
+                maxIn.type = "number";
+                maxIn.className = "moe-input";
+                maxIn.value = rx.maxDepth !== null && rx.maxDepth !== undefined && rx.maxDepth !== "" ? rx.maxDepth : "";
+                maxIn.placeholder = "止楼";
+                maxIn.style.cssText = "flex: 1; min-width: 0; height: 30px; padding: 0 8px; font-size: 12px; box-sizing: border-box;";
+                maxIn.oninput = () => {
+                  rx.maxDepth = maxIn.value === "" ? null : Number(maxIn.value);
+                  rBadge.textContent = getTavernRegexBadgeText(rx);
+                };
+                depthRow.appendChild(maxIn);
+
+                const rDel = document.createElement("button");
+                rDel.type = "button";
+                rDel.className = "tc-btn-action danger";
+                rDel.style.cssText = "height: 30px; padding: 0 10px; font-size: 11px; flex-shrink: 0;";
+                rDel.textContent = "删除";
+                rDel.onclick = () => {
+                  currentTcTavernRegexScripts.splice(rIdx, 1);
+                  renderTcTavernOrderAndRegexLists();
+                };
+                depthRow.appendChild(rDel);
+                div.appendChild(depthRow);
+
+                const findInput = document.createElement("input");
+                findInput.type = "text";
+                findInput.className = "moe-input";
+                findInput.value = rx.findRegex || "";
+                findInput.placeholder = "查找";
+                findInput.style.cssText = "width: 100%; height: 30px; padding: 0 8px; font-size: 12px; box-sizing: border-box;";
+                findInput.oninput = () => {
+                  rx.findRegex = findInput.value;
+                };
+                div.appendChild(findInput);
+
+                const repInput = document.createElement("textarea");
+                repInput.className = "moe-input";
+                repInput.rows = 3;
+                repInput.value = rx.replaceString || "";
+                repInput.placeholder = "替换";
+                repInput.style.cssText = "width: 100%; box-sizing: border-box; resize: vertical; font-size: 12px; line-height: 1.4;";
+                repInput.oninput = () => {
+                  rx.replaceString = repInput.value;
+                };
+                div.appendChild(repInput);
+
+                return div;
+              };
+
+              if (!rx.collapsed) {
+                rBody = buildRegexDetail();
+                rCard.appendChild(rBody);
+              }
+
+              const toggleRxExpand = () => {
+                rx.collapsed = !rx.collapsed;
+                rExpandBtn.textContent = rx.collapsed ? "编辑" : "收起";
+                if (!rx.collapsed) {
+                  if (!rBody) {
+                    rBody = buildRegexDetail();
+                    rCard.appendChild(rBody);
+                  } else {
+                    rBody.style.display = "flex";
+                  }
+                } else if (rBody) {
+                  rBody.style.display = "none";
+                }
+              };
+              rExpandBtn.onclick = toggleRxExpand;
+              rTitleSpan.onclick = toggleRxExpand;
+
+              rFrag.appendChild(rCard);
             });
+            regexListEl.appendChild(rFrag);
           }
         }
 
@@ -30510,12 +30735,15 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                 ? preset.entries.map((e) => ({ ...e }))
                 : [];
               currentTcTavernPrompts = Array.isArray(preset.tavernPrompts)
-                ? preset.tavernPrompts.map((p) => ({ ...p }))
+                ? preset.tavernPrompts.map((p) => ({ ...p, collapsed: true }))
                 : [];
               currentTcTavernRegexScripts = Array.isArray(preset.tavernRegexScripts)
-                ? preset.tavernRegexScripts.map((r) => ({ ...r }))
+                ? preset.tavernRegexScripts
+                    .filter((r) => r && !isTavernThoughtFoldingDisplayRegex(r))
+                    .map((r) => ({ ...r, collapsed: true }))
                 : [];
               currentTcTavernRawPreset = preset.tavernRawPreset || null;
+              cacheTavernThoughtChainPresetSync(preset);
             }
           } else {
             titleEl.textContent = "新建思维链";
@@ -30650,10 +30878,12 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             content: String(e.content || ""),
           }));
           const tavernPrompts = currentTcIsTavernFormat
-            ? currentTcTavernPrompts.map((p) => ({ ...p }))
+            ? currentTcTavernPrompts.map((p) => ({ ...p, collapsed: true }))
             : [];
           const tavernRegexScripts = currentTcIsTavernFormat
-            ? currentTcTavernRegexScripts.map((r) => ({ ...r }))
+            ? currentTcTavernRegexScripts
+                .filter((r) => r && !isTavernThoughtFoldingDisplayRegex(r))
+                .map((r) => ({ ...r, collapsed: true }))
             : [];
 
           const editorModalEl = document.getElementById("thought-chain-editor-modal");
@@ -30679,6 +30909,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               preset.tavernRawPreset = currentTcTavernRawPreset;
               preset.updatedAt = Date.now();
               await db.thoughtChainPresets.put(preset);
+              cacheTavernThoughtChainPresetSync(preset);
               if (typeof window.refreshMashuThoughtChainsCache === "function") {
                 window.refreshMashuThoughtChainsCache();
               }
@@ -30785,6 +31016,9 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                     groupsCollapsed: updatedPreset.groupsCollapsed,
                     groups: JSON.parse(JSON.stringify(updatedPreset.groups || [])),
                     entries: JSON.parse(JSON.stringify(updatedPreset.entries || [])),
+                    isTavernFormat: updatedPreset.isTavernFormat !== undefined ? Boolean(updatedPreset.isTavernFormat) : Boolean(stc.isTavernFormat),
+                    tavernPrompts: Array.isArray(updatedPreset.tavernPrompts) ? JSON.parse(JSON.stringify(updatedPreset.tavernPrompts)) : (stc.tavernPrompts || []),
+                    tavernRegexScripts: Array.isArray(updatedPreset.tavernRegexScripts) ? JSON.parse(JSON.stringify(updatedPreset.tavernRegexScripts)) : (stc.tavernRegexScripts || []),
                     updatedAt: updatedPreset.updatedAt || Date.now(),
                   };
                 }
@@ -30965,7 +31199,11 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               baseRaw.extensions = {};
             }
             baseRaw.extensions.regex_scripts = Array.isArray(preset.tavernRegexScripts)
-              ? preset.tavernRegexScripts
+              ? preset.tavernRegexScripts.map((r) => {
+                  const cleanR = { ...r };
+                  delete cleanR.collapsed;
+                  return cleanR;
+                })
               : [];
             return JSON.stringify(baseRaw, null, 2);
           }
@@ -31087,7 +31325,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               injection_order: Number(p.injection_order ?? 100),
               forbid_overrides: Boolean(p.forbid_overrides),
               enabled: Boolean(isEnabled),
-              collapsed: isMarker && (!rawContent || rawContent === (markerMeta && markerMeta.defaultText)),
+              collapsed: true,
             });
           };
 
@@ -31127,17 +31365,28 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           }
 
           const tavernRegexScripts = rawRegexList
-            .filter((r) => r && typeof r === "object" && (r.findRegex || r.regex))
-            .map((r, rIdx) => ({
-              id: r.id || ("st_rx_" + Date.now() + "_" + rIdx),
-              scriptName: String(r.scriptName || r.name || ("正则" + (rIdx + 1))).trim(),
-              findRegex: String(r.findRegex || r.regex || ""),
-              replaceString: String(r.replaceString ?? r.replacement ?? ""),
-              placement: Array.isArray(r.placement) ? r.placement : [1, 2],
-              disabled: Boolean(r.disabled),
-              promptOnly: Boolean(r.promptOnly),
-              markdownOnly: Boolean(r.markdownOnly),
-            }));
+            .filter((r) => r && typeof r === "object" && (r.findRegex || r.regex) && !isTavernThoughtFoldingDisplayRegex(r))
+            .map((r, rIdx) => {
+              const rawMin = r.minDepth;
+              const rawMax = r.maxDepth;
+              const parsedMin = rawMin === null || rawMin === undefined || rawMin === "" ? null : Number(rawMin);
+              const parsedMax = rawMax === null || rawMax === undefined || rawMax === "" ? null : Number(rawMax);
+              return {
+                id: r.id || ("st_rx_" + Date.now() + "_" + rIdx),
+                scriptName: String(r.scriptName || r.name || ("正则" + (rIdx + 1))).trim(),
+                findRegex: String(r.findRegex || r.regex || ""),
+                replaceString: String(r.replaceString ?? r.replacement ?? ""),
+                placement: Array.isArray(r.placement) ? r.placement.map(Number) : [1, 2],
+                disabled: Boolean(r.disabled),
+                promptOnly: Boolean(r.promptOnly),
+                markdownOnly: Boolean(r.markdownOnly),
+                minDepth: parsedMin !== null && !Number.isNaN(parsedMin) ? parsedMin : null,
+                maxDepth: parsedMax !== null && !Number.isNaN(parsedMax) ? parsedMax : null,
+                substituteRegex: Number(r.substituteRegex || 0),
+                trimStrings: Array.isArray(r.trimStrings) ? r.trimStrings.map(String) : [],
+                collapsed: true,
+              };
+            });
 
           const presetName = String(parsedJson.name || fallbackName || "酒馆思维链").trim();
           const generalContent = rebuildTavernThoughtChainGeneralContent(tavernPrompts);
@@ -31738,6 +31987,15 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           preset.updatedAt = Date.now();
           const clonedGroups = JSON.parse(JSON.stringify(preset.groups || []));
           const clonedEntries = JSON.parse(JSON.stringify(preset.entries || []));
+          const isTavern = Boolean(preset.isTavernFormat);
+          const clonedTavernPrompts = isTavern ? JSON.parse(JSON.stringify(preset.tavernPrompts || [])) : undefined;
+          const clonedTavernRegex = isTavern
+            ? JSON.parse(JSON.stringify((preset.tavernRegexScripts || []).filter((r) => r && !isTavernThoughtFoldingDisplayRegex(r))))
+            : undefined;
+          if (isTavern) {
+            preset.generalContent = rebuildTavernThoughtChainGeneralContent(clonedTavernPrompts);
+            cacheTavernThoughtChainPresetSync({ ...preset, tavernPrompts: clonedTavernPrompts, tavernRegexScripts: clonedTavernRegex });
+          }
           const targetName = String(preset.name || "").trim();
 
           if (chat) {
@@ -31750,6 +32008,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               ...preset,
               groups: clonedGroups,
               entries: clonedEntries,
+              ...(isTavern ? { isTavernFormat: true, tavernPrompts: clonedTavernPrompts, tavernRegexScripts: clonedTavernRegex } : {}),
               updatedAt: preset.updatedAt,
             };
             if (state.globalSettings) state.globalSettings.defaultThoughtChainId = preset.id;
@@ -31769,6 +32028,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                     cocContent: preset.cocContent !== undefined ? preset.cocContent : t.cocContent,
                     groups: clonedGroups,
                     entries: clonedEntries,
+                    ...(isTavern ? { isTavernFormat: true, tavernPrompts: clonedTavernPrompts, tavernRegexScripts: clonedTavernRegex } : {}),
                     updatedAt: preset.updatedAt,
                   };
                 }
@@ -31779,6 +32039,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                   ...preset,
                   groups: clonedGroups,
                   entries: clonedEntries,
+                  ...(isTavern ? { isTavernFormat: true, tavernPrompts: clonedTavernPrompts, tavernRegexScripts: clonedTavernRegex } : {}),
                   updatedAt: preset.updatedAt,
                 });
               }
@@ -31787,6 +32048,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                 ...preset,
                 groups: clonedGroups,
                 entries: clonedEntries,
+                ...(isTavern ? { isTavernFormat: true, tavernPrompts: clonedTavernPrompts, tavernRegexScripts: clonedTavernRegex } : {}),
                 updatedAt: preset.updatedAt,
               }];
             }
@@ -31809,11 +32071,18 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                 for (const localPreset of matchingLocals) {
                   localPreset.groups = clonedGroups;
                   localPreset.entries = clonedEntries;
+                  if (isTavern) {
+                    localPreset.isTavernFormat = true;
+                    localPreset.tavernPrompts = clonedTavernPrompts;
+                    localPreset.tavernRegexScripts = clonedTavernRegex;
+                    localPreset.generalContent = preset.generalContent;
+                  }
                   localPreset.updatedAt = preset.updatedAt;
                   if (!preset.headerContent && localPreset.headerContent) preset.headerContent = localPreset.headerContent;
                   if (!preset.generalContent && localPreset.generalContent) preset.generalContent = localPreset.generalContent;
                   if (!preset.cocContent && localPreset.cocContent) preset.cocContent = localPreset.cocContent;
                   await db.thoughtChainPresets.put(localPreset);
+                  cacheTavernThoughtChainPresetSync(localPreset);
                 }
                 if (typeof window.refreshMashuThoughtChainsCache === "function") {
                   window.refreshMashuThoughtChainsCache();
@@ -31898,6 +32167,15 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             if (isMatch && (Number(currentSnap.updatedAt) || 0) > (Number(targetObj.updatedAt) || 0)) {
               targetObj.groups = JSON.parse(JSON.stringify(currentSnap.groups || targetObj.groups || []));
               targetObj.entries = JSON.parse(JSON.stringify(currentSnap.entries || targetObj.entries || []));
+              if (currentSnap.isTavernFormat) {
+                targetObj.isTavernFormat = true;
+                if (Array.isArray(currentSnap.tavernPrompts)) {
+                  targetObj.tavernPrompts = JSON.parse(JSON.stringify(currentSnap.tavernPrompts));
+                }
+                if (Array.isArray(currentSnap.tavernRegexScripts)) {
+                  targetObj.tavernRegexScripts = JSON.parse(JSON.stringify(currentSnap.tavernRegexScripts));
+                }
+              }
               targetObj.updatedAt = currentSnap.updatedAt;
             }
             return targetObj;
@@ -31919,6 +32197,11 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                   sp.cocContent = localMatch.cocContent;
                   sp.groups = JSON.parse(JSON.stringify(localMatch.groups || []));
                   sp.entries = JSON.parse(JSON.stringify(localMatch.entries || []));
+                  if (localMatch.isTavernFormat) {
+                    sp.isTavernFormat = true;
+                    sp.tavernPrompts = JSON.parse(JSON.stringify(localMatch.tavernPrompts || []));
+                    sp.tavernRegexScripts = JSON.parse(JSON.stringify(localMatch.tavernRegexScripts || []));
+                  }
                   sp.updatedAt = localMatch.updatedAt;
                 }
                 applyNewerSnapIfMatch(sp);
@@ -31982,6 +32265,131 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
 
             if (!activePreset) {
               listEl.innerHTML = `<div style="font-size: 12px; color: var(--text-secondary); text-align: center; padding: 20px 10px;">未选择思维链预设，点击右上角选择按钮进行配置</div>`;
+              return;
+            }
+
+            if (activePreset.isTavernFormat) {
+              cacheTavernThoughtChainPresetSync(activePreset);
+              const tPrompts = Array.isArray(activePreset.tavernPrompts) ? activePreset.tavernPrompts : [];
+              const tRegexList = Array.isArray(activePreset.tavernRegexScripts)
+                ? activePreset.tavernRegexScripts.filter((r) => r && !isTavernThoughtFoldingDisplayRegex(r))
+                : [];
+              if (tPrompts.length === 0 && tRegexList.length === 0) {
+                listEl.innerHTML = `<div style="font-size: 12px; color: var(--text-secondary); text-align: center; padding: 20px 10px;">该酒馆思维链暂无条目与正则</div>`;
+                return;
+              }
+              const makeCollapsibleBindGroup = (titleText, defaultCollapsed, buildRowsFn) => {
+                const box = document.createElement("div");
+                box.className = "tc-entry-group-box" + (defaultCollapsed ? " collapsed" : "");
+                const header = document.createElement("div");
+                header.className = "tc-entry-group-header";
+                header.style.cssText = "cursor: pointer;";
+                const labelEl = document.createElement("span");
+                labelEl.style.cssText = "flex: 1; min-width: 0; font-size: 13px; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;";
+                labelEl.textContent = titleText;
+                const toggleBtn = document.createElement("button");
+                toggleBtn.type = "button";
+                toggleBtn.className = "tc-btn-action";
+                toggleBtn.style.cssText = "height: 22px; padding: 0 8px; font-size: 11px; flex-shrink: 0;";
+                toggleBtn.textContent = defaultCollapsed ? "展开" : "收起";
+                header.appendChild(labelEl);
+                header.appendChild(toggleBtn);
+                const body = document.createElement("div");
+                body.className = "tc-entry-group-body";
+                let built = false;
+                const ensureBuilt = () => {
+                  if (built) return;
+                  built = true;
+                  buildRowsFn(body);
+                };
+                if (!defaultCollapsed) ensureBuilt();
+                const toggle = () => {
+                  const isCol = box.classList.toggle("collapsed");
+                  toggleBtn.textContent = isCol ? "展开" : "收起";
+                  if (!isCol) ensureBuilt();
+                };
+                header.onclick = toggle;
+                box.appendChild(header);
+                box.appendChild(body);
+                return box;
+              };
+
+              if (tPrompts.length > 0) {
+                const promptGroup = makeCollapsibleBindGroup("条目", false, (body) => {
+                  const pFrag = document.createDocumentFragment();
+                  tPrompts.forEach((p, pIdx) => {
+                    if (!p) return;
+                    const mMeta = TAVERN_MARKER_META[p.identifier];
+                    const pTitle = String(p.name || (mMeta ? mMeta.label : p.identifier) || ("条目" + (pIdx + 1))).trim();
+                    const row = document.createElement("label");
+                    row.className = "tc-sub-row";
+                    row.style.cssText = "padding: 8px 10px; background: var(--secondary-bg); border: 1px solid var(--border-color); border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 8px;";
+
+                    const cb = document.createElement("input");
+                    cb.type = "checkbox";
+                    cb.className = "tc-sub-checkbox";
+                    cb.style.cssText = "width: 16px; height: 16px; margin: 0; padding: 0; flex-shrink: 0; cursor: pointer;";
+                    cb.checked = p.enabled !== false;
+
+                    const nameSpan = document.createElement("span");
+                    nameSpan.style.cssText = "flex: 1; min-width: 0; font-size: 12px; font-weight: 500; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: " + (cb.checked ? "1" : "0.45") + ";";
+                    nameSpan.textContent = pTitle;
+                    nameSpan.title = pTitle;
+
+                    cb.onchange = async (e) => {
+                      p.enabled = e.target.checked;
+                      nameSpan.style.opacity = p.enabled ? "1" : "0.45";
+                      await syncModifiedPresetFromBindModal(activePreset, (state.chats && state.chats[chat.id]) || chat, isPeerGrp);
+                    };
+
+                    row.appendChild(cb);
+                    row.appendChild(nameSpan);
+                    pFrag.appendChild(row);
+                  });
+                  body.appendChild(pFrag);
+                });
+                listEl.appendChild(promptGroup);
+              }
+
+              if (tRegexList.length > 0) {
+                const regexGroup = makeCollapsibleBindGroup("正则", false, (body) => {
+                  const rFrag = document.createDocumentFragment();
+                  tRegexList.forEach((rx, rIdx) => {
+                    const rTitle = String(rx.scriptName || ("正则" + (rIdx + 1))).trim();
+                    const row = document.createElement("label");
+                    row.className = "tc-sub-row";
+                    row.style.cssText = "padding: 8px 10px; background: var(--secondary-bg); border: 1px solid var(--border-color); border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 8px;";
+
+                    const cb = document.createElement("input");
+                    cb.type = "checkbox";
+                    cb.className = "tc-sub-checkbox";
+                    cb.style.cssText = "width: 16px; height: 16px; margin: 0; padding: 0; flex-shrink: 0; cursor: pointer;";
+                    cb.checked = !rx.disabled;
+
+                    const nameSpan = document.createElement("span");
+                    nameSpan.style.cssText = "flex: 1; min-width: 0; font-size: 12px; font-weight: 500; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: " + (cb.checked ? "1" : "0.45") + ";";
+                    nameSpan.textContent = rTitle;
+                    nameSpan.title = rTitle;
+
+                    const badge = document.createElement("span");
+                    badge.textContent = getTavernRegexBadgeText(rx);
+                    badge.style.cssText = "font-size: 10px; line-height: 16px; padding: 0 5px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--card-bg); color: var(--text-secondary); flex-shrink: 0; white-space: nowrap;";
+
+                    cb.onchange = async (e) => {
+                      rx.disabled = !e.target.checked;
+                      nameSpan.style.opacity = !rx.disabled ? "1" : "0.45";
+                      await syncModifiedPresetFromBindModal(activePreset, (state.chats && state.chats[chat.id]) || chat, isPeerGrp);
+                    };
+
+                    row.appendChild(cb);
+                    row.appendChild(nameSpan);
+                    row.appendChild(badge);
+                    rFrag.appendChild(row);
+                  });
+                  body.appendChild(rFrag);
+                });
+                listEl.appendChild(regexGroup);
+              }
               return;
             }
 
@@ -32247,36 +32655,6 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             tcFileInput.onchange = handleThoughtChainFileImport;
           }
 
-          document.querySelectorAll(".tc-tavern-ref-btn").forEach((refBtn) => {
-            refBtn.onclick = () => {
-              const slotId = refBtn.getAttribute("data-ref-slot");
-              if (!slotId) return;
-              const meta = TAVERN_MARKER_META[slotId] || { label: slotId, defaultText: "", isPureMarker: false };
-              const existingIdx = currentTcTavernPrompts.findIndex((p) => p && p.identifier === slotId);
-              if (existingIdx !== -1) {
-                currentTcTavernPrompts[existingIdx].enabled = true;
-                currentTcTavernPrompts[existingIdx].collapsed = false;
-                if (meta.isPureMarker) {
-                  currentTcTavernPrompts[existingIdx].marker = true;
-                }
-              } else {
-                currentTcTavernPrompts.push({
-                  identifier: slotId,
-                  name: meta.label,
-                  role: "system",
-                  marker: Boolean(meta.isPureMarker),
-                  content: "",
-                  enabled: true,
-                  injection_position: 0,
-                  injection_depth: 4,
-                  injection_order: 100,
-                  collapsed: false,
-                });
-              }
-              renderTcTavernOrderAndRegexLists();
-            };
-          });
-
           const tavernAddPromptBtn = document.getElementById("tc-tavern-add-prompt-btn");
           if (tavernAddPromptBtn) {
             tavernAddPromptBtn.onclick = () => {
@@ -32327,8 +32705,13 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                 scriptName: "新正则",
                 findRegex: "",
                 replaceString: "",
-                placement: [1, 2],
+                placement: [2],
                 disabled: false,
+                promptOnly: true,
+                markdownOnly: false,
+                minDepth: null,
+                maxDepth: null,
+                collapsed: false,
               });
               renderTcTavernOrderAndRegexLists();
             };
@@ -32619,6 +33002,9 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               cocContent: newest.cocContent || baseContent.cocContent || "",
               groups: Array.isArray(newest.groups) ? newest.groups : (baseContent.groups || []),
               entries: Array.isArray(newest.entries) ? newest.entries : (baseContent.entries || []),
+              isTavernFormat: newest.isTavernFormat !== undefined ? Boolean(newest.isTavernFormat) : Boolean(baseContent.isTavernFormat),
+              tavernPrompts: Array.isArray(newest.tavernPrompts) && newest.tavernPrompts.length > 0 ? newest.tavernPrompts : (Array.isArray(baseContent.tavernPrompts) ? baseContent.tavernPrompts : []),
+              tavernRegexScripts: Array.isArray(newest.tavernRegexScripts) ? newest.tavernRegexScripts : (Array.isArray(baseContent.tavernRegexScripts) ? baseContent.tavernRegexScripts : []),
             };
           }
           if (!preset && !isPeerGrp) {
@@ -32628,6 +33014,9 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                 preset = allPresets[0];
               }
             } catch (e) {}
+          }
+          if (preset && preset.isTavernFormat) {
+            cacheTavernThoughtChainPresetSync(preset);
           }
           return preset;
         }
@@ -32779,15 +33168,43 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           });
         }
 
-        function applyTavernThoughtChainRegex(text, regexScripts, placementType = 1) {
+        function applyTavernThoughtChainRegex(text, regexScripts, optionsOrPlacement = 1) {
           if (!text || typeof text !== "string" || !Array.isArray(regexScripts) || regexScripts.length === 0) {
             return text;
           }
+          const opts = typeof optionsOrPlacement === "object" && optionsOrPlacement !== null
+            ? optionsOrPlacement
+            : { placement: Number(optionsOrPlacement || 1), mode: "all", depth: null };
+          const placementType = Number(opts.placement || 1);
+          const mode = opts.mode || "all";
+          const depth = typeof opts.depth === "number" && !Number.isNaN(opts.depth) ? opts.depth : null;
+
           let out = text;
           regexScripts.forEach((rx) => {
             if (!rx || rx.disabled || !rx.findRegex) return;
-            if (Array.isArray(rx.placement) && rx.placement.length > 0 && !rx.placement.includes(placementType) && !rx.placement.includes(0)) {
+            if ((mode === "display" || mode === "all") && isTavernThoughtFoldingDisplayRegex(rx)) {
               return;
+            }
+            if (Array.isArray(rx.placement) && rx.placement.length > 0) {
+              const plNums = rx.placement.map(Number);
+              if (!plNums.includes(placementType) && !plNums.includes(0)) {
+                return;
+              }
+            }
+            const hasPrompt = Boolean(rx.promptOnly);
+            const hasDisplay = Boolean(rx.markdownOnly);
+            if (mode === "prompt") {
+              if (!hasPrompt && hasDisplay) return;
+            } else if (mode === "display") {
+              if (!hasDisplay && hasPrompt) return;
+            } else if (mode === "permanent") {
+              if (hasPrompt || hasDisplay) return;
+            }
+            if (depth !== null) {
+              const minD = rx.minDepth === null || rx.minDepth === undefined || rx.minDepth === "" ? null : Number(rx.minDepth);
+              const maxD = rx.maxDepth === null || rx.maxDepth === undefined || rx.maxDepth === "" ? null : Number(rx.maxDepth);
+              if (minD !== null && !Number.isNaN(minD) && depth < minD) return;
+              if (maxD !== null && !Number.isNaN(maxD) && depth > maxD) return;
             }
             try {
               let pattern = String(rx.findRegex);
@@ -32799,12 +33216,68 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                 if (!flags.includes("g")) flags += "g";
               }
               const re = new RegExp(pattern, flags);
-              out = out.replace(re, String(rx.replaceString ?? ""));
+              const repTemplate = String(rx.replaceString ?? "");
+              const trimList = Array.isArray(rx.trimStrings) ? rx.trimStrings.filter(Boolean) : [];
+              if (repTemplate.includes("{{match}}")) {
+                out = out.replace(re, (matched) => {
+                  let cleanedMatch = matched;
+                  trimList.forEach((ts) => {
+                    cleanedMatch = cleanedMatch.split(String(ts)).join("");
+                  });
+                  return repTemplate.replace(/\{\{match\}\}/g, cleanedMatch);
+                });
+              } else {
+                out = out.replace(re, repTemplate);
+              }
             } catch (_) {}
           });
           return out;
         }
         window.applyTavernThoughtChainRegex = applyTavernThoughtChainRegex;
+
+        function applyActiveTavernDisplayRegex(text, chat, msg, isUser) {
+          if (!text || typeof text !== "string" || !chat) return text;
+          if (typeof isChatThoughtChainActive === "function" && !isChatThoughtChainActive(chat)) {
+            return text;
+          }
+          const presetId = chat.thoughtChainId || chat.settings?.thinkingPresetId || (state && state.globalSettings && state.globalSettings.defaultThoughtChainId);
+          if (!presetId) return text;
+          const boundPreset = chat.settings && chat.settings.boundThoughtChainPreset ? chat.settings.boundThoughtChainPreset : null;
+          const cachedPreset = window._tavernTcPresetSyncCache ? window._tavernTcPresetSyncCache[String(presetId)] : null;
+          let activePreset = null;
+          if (boundPreset && String(boundPreset.id || "") === String(presetId)) {
+            activePreset = boundPreset;
+          }
+          if (cachedPreset && (!activePreset || (Number(cachedPreset.updatedAt) || 0) >= (Number(activePreset.updatedAt) || 0))) {
+            activePreset = cachedPreset;
+          }
+          if (!activePreset || !activePreset.isTavernFormat || !Array.isArray(activePreset.tavernRegexScripts) || activePreset.tavernRegexScripts.length === 0) {
+            return text;
+          }
+          let depth = 0;
+          if (Array.isArray(chat.history) && msg) {
+            const histIdx = chat.history.indexOf(msg);
+            if (histIdx !== -1) {
+              depth = Math.max(0, chat.history.length - 1 - histIdx);
+            }
+          }
+          let out = applyTavernThoughtChainRegex(text, activePreset.tavernRegexScripts, {
+            placement: isUser ? 1 : 2,
+            mode: "display",
+            depth: depth,
+          });
+          if (out !== text && /```(?:html)?[\s\S]*?```/i.test(out)) {
+            out = out.replace(/```(?:html)?\s*([\s\S]*?)\s*```/gi, (full, inner) => {
+              const trimmed = String(inner || "").trim();
+              if (/^<(?:!DOCTYPE|html|div|section|style|article|table)\b/i.test(trimmed)) {
+                return trimmed;
+              }
+              return full;
+            });
+          }
+          return out;
+        }
+        window.applyActiveTavernDisplayRegex = applyActiveTavernDisplayRegex;
 
         function evaluateTavernMacrosInThoughtChain(rawText, chat, extraCtx) {
           if (!rawText || typeof rawText !== "string") return "";
@@ -62913,13 +63386,19 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             const hasThinkingModule = typeof isChatThoughtChainActive === "function" ? isChatThoughtChainActive(chat) : Boolean(chat && chat.thoughtChainEnabled !== false && (chat.thoughtChainId || chat.settings?.thinkingPresetId || (state.globalSettings && state.globalSettings.defaultThoughtChainId)));
             extractedThinkingText = hasThinkingModule ? (msg.thinking || null) : null;
             if (hasThinkingModule) {
-              if (/<thinking>[\s\S]*?<\/thinking>/i.test(rawContentText)) {
-                const tMatch = rawContentText.match(/<thinking>([\s\S]*?)<\/thinking>/i);
-                if (tMatch && !extractedThinkingText) {
-                  extractedThinkingText = tMatch[1].trim();
+              const bubbleThinkingRe = /<(thinking|thought|think|cot)>([\s\S]*?)<\/\1>/gi;
+              if (bubbleThinkingRe.test(rawContentText)) {
+                const foundParts = [];
+                rawContentText = rawContentText.replace(/<(thinking|thought|think|cot)>([\s\S]*?)<\/\1>/gi, (_, _tTag, inner) => {
+                  if (inner && String(inner).trim()) {
+                    foundParts.push(String(inner).trim());
+                  }
+                  return "";
+                }).trim();
+                if (foundParts.length > 0 && !extractedThinkingText) {
+                  extractedThinkingText = foundParts.join("\n\n");
                   msg.thinking = extractedThinkingText;
                 }
-                rawContentText = rawContentText.replace(/<thinking>[\s\S]*?<\/thinking>/gi, "").trim();
               }
             }
 
@@ -63144,6 +63623,10 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   rawContentText = innerCode;
                 }
               }
+            }
+
+            if (typeof window.applyActiveTavernDisplayRegex === "function" && typeof rawContentText === "string" && rawContentText) {
+              rawContentText = window.applyActiveTavernDisplayRegex(rawContentText, chat, msg, isUser);
             }
 
             let formattedText = typeof window.stripAiForeshadowingTags === "function"
@@ -73006,22 +73489,38 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 ? activeTcPresetForTurn.tavernRegexScripts
                 : [];
 
+              const isSyntheticTrailingMsg = (mObj) => {
+                if (!mObj) return true;
+                if (mObj.role === "system") return true;
+                if (typeof mObj.content === "string" && /^={10,}\n【(?:作者注释|督促|国粹|地狱) 开始】/.test(mObj.content.trim())) {
+                  return true;
+                }
+                return false;
+              };
+
               let lastUserMsgText = "";
               let lastCharMsgText = "";
               for (let mi = messagesPayload.length - 1; mi >= 0; mi--) {
                 const mObj = messagesPayload[mi];
-                if (!mObj) continue;
+                if (!mObj || isSyntheticTrailingMsg(mObj)) continue;
                 const txtVal = typeof mObj.content === "string" ? mObj.content : "";
                 if (!lastUserMsgText && mObj.role === "user") lastUserMsgText = txtVal;
                 if (!lastCharMsgText && mObj.role === "assistant") lastCharMsgText = txtVal;
                 if (lastUserMsgText && lastCharMsgText) break;
+              }
+              const realHistoryIndices = [];
+              for (let mi = 0; mi < messagesPayload.length; mi++) {
+                const mObj = messagesPayload[mi];
+                if (mObj && (mObj.role === "user" || mObj.role === "assistant") && !isSyntheticTrailingMsg(mObj)) {
+                  realHistoryIndices.push(mi);
+                }
               }
               const tavernEvalCtx = {
                 charDescription: String(mashuMap.aiPersona || ""),
                 scenario: String(mashuMap.context || ""),
                 lastUserMessage: lastUserMsgText,
                 lastCharMessage: lastCharMsgText,
-                chatHistoryCount: messagesPayload.length,
+                chatHistoryCount: realHistoryIndices.length,
               };
 
               const evalTavernText = (rawStr) => {
@@ -73029,14 +73528,63 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 let txt = resolveThoughtChainEntries(rawStr, activeTcPresetForTurn);
                 txt = evaluateTavernMacrosInThoughtChain(txt, chat, tavernEvalCtx);
                 txt = replaceMashuPlaceholdersInText(txt, mashuMap, consumedTavernKeys);
-                if (rxList.length > 0) {
-                  txt = applyTavernThoughtChainRegex(txt, rxList, 1);
-                }
                 return String(txt || "").trim();
               };
 
-              const historyWithDepth = [...messagesPayload];
-              const originalHistLen = historyWithDepth.length;
+              const realHistoryDepthMap = new Map();
+              const totalRealHist = realHistoryIndices.length;
+              realHistoryIndices.forEach((origIdx, orderPos) => {
+                realHistoryDepthMap.set(origIdx, totalRealHist - 1 - orderPos);
+              });
+
+              const historyWithDepth = [];
+              let realHistEndPos = 0;
+              messagesPayload.forEach((mObj, origIdx) => {
+                if (!mObj) return;
+                if (!realHistoryDepthMap.has(origIdx)) {
+                  historyWithDepth.push(mObj);
+                  return;
+                }
+                const floorDepth = realHistoryDepthMap.get(origIdx);
+                const placementType = mObj.role === "user" ? 1 : 2;
+                if (rxList.length > 0) {
+                  if (typeof mObj.content === "string") {
+                    const transformed = applyTavernThoughtChainRegex(mObj.content, rxList, {
+                      placement: placementType,
+                      mode: "prompt",
+                      depth: floorDepth,
+                    });
+                    if (!String(transformed || "").trim()) {
+                      return;
+                    }
+                    historyWithDepth.push({ ...mObj, content: transformed });
+                    realHistEndPos = historyWithDepth.length;
+                    return;
+                  } else if (Array.isArray(mObj.content)) {
+                    const nextParts = mObj.content
+                      .map((part) => {
+                        if (part && part.type === "text" && typeof part.text === "string") {
+                          const nextTxt = applyTavernThoughtChainRegex(part.text, rxList, {
+                            placement: placementType,
+                            mode: "prompt",
+                            depth: floorDepth,
+                          });
+                          return String(nextTxt || "").trim() ? { ...part, text: nextTxt } : null;
+                        }
+                        return part;
+                      })
+                      .filter(Boolean);
+                    if (nextParts.length === 0) return;
+                    historyWithDepth.push({ ...mObj, content: nextParts });
+                    realHistEndPos = historyWithDepth.length;
+                    return;
+                  }
+                }
+                historyWithDepth.push(mObj);
+                realHistEndPos = historyWithDepth.length;
+              });
+
+              const anchorHistLen = realHistEndPos > 0 ? realHistEndPos : historyWithDepth.length;
               const depthPrompts = allPrompts
                 .filter((p) => p && p.enabled !== false && Number(p.injection_position) === 1 && !p.marker && String(p.content || "").trim())
                 .sort((a, b) => Number(a.injection_order ?? 100) - Number(b.injection_order ?? 100));
@@ -73057,7 +73605,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 sortedDepthsAsc.forEach((depthVal) => {
                   const itemsToInject = byDepth.get(depthVal);
                   if (!itemsToInject || itemsToInject.length === 0) return;
-                  const insertIdx = Math.max(0, originalHistLen - depthVal);
+                  const insertIdx = Math.max(0, anchorHistLen - depthVal);
                   historyWithDepth.splice(insertIdx, 0, ...itemsToInject);
                 });
               }
@@ -73591,7 +74139,17 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               ) {
                 messagesArray.forEach((mObj) => {
                   if (mObj && typeof mObj.content === "string" && mObj.content) {
-                    mObj.content = applyTavernThoughtChainRegex(mObj.content, activeTcPresetForTurn.tavernRegexScripts, 2);
+                    mObj.content = mObj.content.replace(/<(thinking|thought|think|cot)>([\s\S]*?)<\/\1>/gi, (_, _tTag, innerThought) => {
+                      if (innerThought && String(innerThought).trim()) {
+                        extractedThinking = (extractedThinking ? extractedThinking + "\n\n" : "") + String(innerThought).trim();
+                      }
+                      return "";
+                    }).trim();
+                    mObj.content = applyTavernThoughtChainRegex(mObj.content, activeTcPresetForTurn.tavernRegexScripts, {
+                      placement: 2,
+                      mode: "permanent",
+                      depth: 0,
+                    });
                   }
                 });
               }
@@ -73640,7 +74198,11 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               if (messagesArray.length === 0 && !innerVoiceData) {
                 let fallbackText = cleanedContentWithoutThinking || aiResponseContent;
                 if (activeTcPresetForTurn && activeTcPresetForTurn.isTavernFormat && Array.isArray(activeTcPresetForTurn.tavernRegexScripts) && activeTcPresetForTurn.tavernRegexScripts.length > 0) {
-                  fallbackText = applyTavernThoughtChainRegex(fallbackText, activeTcPresetForTurn.tavernRegexScripts, 2);
+                  fallbackText = applyTavernThoughtChainRegex(fallbackText, activeTcPresetForTurn.tavernRegexScripts, {
+                    placement: 2,
+                    mode: "permanent",
+                    depth: 0,
+                  });
                 }
                 messagesArray = parseAiResponse(fallbackText);
               }
@@ -73648,7 +74210,11 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               console.warn("AI回复不是有效的JSON，退回到标准解析模式。", e);
               let fallbackText = cleanedContentWithoutThinking || aiResponseContent;
               if (activeTcPresetForTurn && activeTcPresetForTurn.isTavernFormat && Array.isArray(activeTcPresetForTurn.tavernRegexScripts) && activeTcPresetForTurn.tavernRegexScripts.length > 0) {
-                fallbackText = applyTavernThoughtChainRegex(fallbackText, activeTcPresetForTurn.tavernRegexScripts, 2);
+                fallbackText = applyTavernThoughtChainRegex(fallbackText, activeTcPresetForTurn.tavernRegexScripts, {
+                  placement: 2,
+                  mode: "permanent",
+                  depth: 0,
+                });
               }
               messagesArray = parseAiResponse(fallbackText);
               if (isMashuCapableCurrentTurn) {
@@ -73855,17 +74421,13 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 continue;
               }
 
-              if (/<thinking>[\s\S]*?<\/thinking>/i.test(text)) {
-                const tMatches = text.match(/<thinking>([\s\S]*?)<\/thinking>/gi);
-                if (tMatches) {
-                  tMatches.forEach(m => {
-                    const inner = m.replace(/<\/?thinking>/gi, "").trim();
-                    if (inner) {
-                      collectedThinking = (collectedThinking ? collectedThinking + "\n" : "") + inner;
-                    }
-                  });
-                }
-                text = text.replace(/<thinking>[\s\S]*?<\/thinking>/gi, "").trim();
+              if (/<(thinking|thought|think|cot)>[\s\S]*?<\/\1>/i.test(text)) {
+                text = text.replace(/<(thinking|thought|think|cot)>([\s\S]*?)<\/\1>/gi, (_, _tTag, inner) => {
+                  if (inner && String(inner).trim()) {
+                    collectedThinking = (collectedThinking ? collectedThinking + "\n" : "") + String(inner).trim();
+                  }
+                  return "";
+                }).trim();
                 if (item.content !== undefined) item.content = text;
                 if (item.message !== undefined) item.message = text;
               }
