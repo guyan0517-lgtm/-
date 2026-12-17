@@ -1089,7 +1089,6 @@ jobs:
                           try (FileOutputStream fos = new FileOutputStream(tmpFile)) {
                               fos.write(bytes);
                               fos.flush();
-                              fos.getFD().sync();
                           }
                           if (f.exists()) f.delete();
                           if (!tmpFile.renameTo(f)) {
@@ -1144,7 +1143,6 @@ jobs:
                                   writer.write(content, offset, count);
                               }
                               writer.flush();
-                              fos.getFD().sync();
                           }
                           if (f.exists()) f.delete();
                           if (!tmpFile.renameTo(f)) {

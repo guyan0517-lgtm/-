@@ -46,14 +46,14 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?ver=40.4" />
+    <link rel="stylesheet" href="style.css?ver=40.6" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?ver=40.4" defer></script>
+    <script src="game-hall.js?ver=40.6" defer></script>
     <script src="forum.js" defer></script>
     <script src="lovers-space.js" defer></script>
     <script src="taobao.js" defer></script>
@@ -61,7 +61,7 @@
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
     <script src="studio.js" defer></script>
-    <script src="sw.js?ver=40.4" defer></script>
+    <script src="sw.js?ver=40.6" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/darkreader@4.9.84/darkreader.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
@@ -78,10 +78,10 @@
     <script>if (typeof PDFLib === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"><\/script>'); }</script>
     <script src="pdf-decrypt.bundle.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
-    <script src="module-manager.js?ver=40.4" defer></script>
-    <script src="inventory-manager.js?ver=40.4" defer></script>
+    <script src="module-manager.js?ver=40.6" defer></script>
+    <script src="inventory-manager.js?ver=40.6" defer></script>
     <script src="combat-engine.js" defer></script>
-    <script src="peer-manager.js?ver=40.4" defer></script>
+    <script src="peer-manager.js?ver=40.6" defer></script>
 
     <style></style>
 
@@ -2662,7 +2662,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v40.4</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v40.6</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -30979,19 +30979,31 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
         }
         window.saveThoughtChainPreset = saveThoughtChainPreset;
 
-        async function syncPresetToAllGroupSharedThoughtChains(updatedPreset) {
+        async function syncPresetToAllGroupSharedThoughtChains(updatedPreset, skipChatId = null) {
           if (!updatedPreset || !state.chats) return;
           const targetIdStr = String(updatedPreset.id || "");
           const targetName = String(updatedPreset.name || "").trim();
           const activeIdStr = state.activeChatId !== null && state.activeChatId !== undefined ? String(state.activeChatId) : "";
+          const skipIdStr = skipChatId !== null && skipChatId !== undefined ? String(skipChatId) : "";
           const seenChatIds = new Set();
           const backgroundPersistQueue = [];
+          const sharedUpdatedAt = updatedPreset.updatedAt || Date.now();
+          let cachedBaseSlim = null;
+          const getBaseSlimCopy = () => {
+            if (!cachedBaseSlim) {
+              const rawCopy = { ...updatedPreset, updatedAt: sharedUpdatedAt };
+              delete rawCopy.tavernRawPreset;
+              cachedBaseSlim = JSON.parse(JSON.stringify(rawCopy));
+            }
+            return { ...cachedBaseSlim };
+          };
           for (const cid of Object.keys(state.chats)) {
             const c = state.chats[cid];
             if (!c || !c.settings) continue;
             const realIdStr = String(c.id || cid);
             if (seenChatIds.has(realIdStr)) continue;
             seenChatIds.add(realIdStr);
+            if (skipIdStr && realIdStr === skipIdStr) continue;
             let changed = false;
             const cPresetIdStr = String(c.thoughtChainId || c.settings.thinkingPresetId || "");
             const boundSnap = c.settings.boundThoughtChainPreset;
@@ -31002,39 +31014,40 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                 (targetName && String(boundSnap.name || "").trim() === targetName)
               ))
             ) {
-              const slimSnap = JSON.parse(JSON.stringify({
-                ...updatedPreset,
-                updatedAt: updatedPreset.updatedAt || Date.now(),
-              }));
-              delete slimSnap.tavernRawPreset;
-              c.settings.boundThoughtChainPreset = slimSnap;
+              c.settings.boundThoughtChainPreset = getBaseSlimCopy();
               changed = true;
             }
             if (Array.isArray(c.settings.sharedThoughtChains)) {
-              c.settings.sharedThoughtChains = c.settings.sharedThoughtChains.map((stc) => {
+              let sharedChanged = false;
+              const nextShared = c.settings.sharedThoughtChains.map((stc) => {
                 if (!stc) return stc;
                 const matchById = targetIdStr && String(stc.id || "") === targetIdStr;
                 const matchByName = targetName && String(stc.name || "").trim() === targetName;
                 if (matchById || matchByName) {
-                  changed = true;
+                  sharedChanged = true;
+                  const baseSlim = getBaseSlimCopy();
                   return {
                     ...stc,
-                    headerContent: updatedPreset.headerContent,
-                    generalContent: updatedPreset.generalContent,
-                    cocContent: updatedPreset.cocContent,
-                    headerCollapsed: updatedPreset.headerCollapsed,
-                    generalCollapsed: updatedPreset.generalCollapsed,
-                    groupsCollapsed: updatedPreset.groupsCollapsed,
-                    groups: JSON.parse(JSON.stringify(updatedPreset.groups || [])),
-                    entries: JSON.parse(JSON.stringify(updatedPreset.entries || [])),
-                    isTavernFormat: updatedPreset.isTavernFormat !== undefined ? Boolean(updatedPreset.isTavernFormat) : Boolean(stc.isTavernFormat),
-                    tavernPrompts: Array.isArray(updatedPreset.tavernPrompts) ? JSON.parse(JSON.stringify(updatedPreset.tavernPrompts)) : (stc.tavernPrompts || []),
-                    tavernRegexScripts: Array.isArray(updatedPreset.tavernRegexScripts) ? JSON.parse(JSON.stringify(updatedPreset.tavernRegexScripts)) : (stc.tavernRegexScripts || []),
-                    updatedAt: updatedPreset.updatedAt || Date.now(),
+                    headerContent: baseSlim.headerContent,
+                    generalContent: baseSlim.generalContent,
+                    cocContent: baseSlim.cocContent,
+                    headerCollapsed: baseSlim.headerCollapsed,
+                    generalCollapsed: baseSlim.generalCollapsed,
+                    groupsCollapsed: baseSlim.groupsCollapsed,
+                    groups: baseSlim.groups || [],
+                    entries: baseSlim.entries || [],
+                    isTavernFormat: baseSlim.isTavernFormat !== undefined ? Boolean(baseSlim.isTavernFormat) : Boolean(stc.isTavernFormat),
+                    tavernPrompts: Array.isArray(baseSlim.tavernPrompts) ? baseSlim.tavernPrompts : (stc.tavernPrompts || []),
+                    tavernRegexScripts: Array.isArray(baseSlim.tavernRegexScripts) ? baseSlim.tavernRegexScripts : (stc.tavernRegexScripts || []),
+                    updatedAt: sharedUpdatedAt,
                   };
                 }
                 return stc;
               });
+              if (sharedChanged) {
+                c.settings.sharedThoughtChains = nextShared;
+                changed = true;
+              }
             }
             if (changed) {
               if (realIdStr === activeIdStr && typeof db !== "undefined" && db.chats) {
@@ -31051,7 +31064,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                   await db.chats.put(chatToSave);
                 } catch (_) {}
               }
-            }, 60);
+            }, 80);
           }
         }
 
@@ -31990,19 +32003,28 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
         }
         window.handleThoughtChainEditorFileImport = handleThoughtChainEditorFileImport;
 
+        let _refreshTokenDisplayTimer = null;
         async function refreshChatSettingsTokenDisplay(chatId) {
           const targetId = chatId || state.activeChatId;
           if (!targetId) return;
-          const tokenDisplay = document.getElementById("context-token-count-display");
-          if (tokenDisplay && typeof getTokenDetailedBreakdown === "function") {
-            try {
-              const result = await getTokenDetailedBreakdown(targetId);
-              if (result && Array.isArray(result.items)) {
-                const totalCount = result.items.reduce((sum, item) => sum + item.count, 0);
-                tokenDisplay.textContent = `${totalCount.toLocaleString()}`;
-              }
-            } catch (e) {}
+          if (_refreshTokenDisplayTimer) {
+            clearTimeout(_refreshTokenDisplayTimer);
           }
+          _refreshTokenDisplayTimer = setTimeout(async () => {
+            _refreshTokenDisplayTimer = null;
+            const settingsModal = document.getElementById("chat-settings-modal");
+            if (settingsModal && !settingsModal.classList.contains("visible")) return;
+            const tokenDisplay = document.getElementById("context-token-count-display");
+            if (tokenDisplay && typeof getTokenDetailedBreakdown === "function") {
+              try {
+                const result = await getTokenDetailedBreakdown(targetId);
+                if (result && Array.isArray(result.items)) {
+                  const totalCount = result.items.reduce((sum, item) => sum + item.count, 0);
+                  tokenDisplay.textContent = `${totalCount.toLocaleString()}`;
+                }
+              } catch (e) {}
+            }
+          }, 220);
         }
 
         let currentBindModalActivePreset = null;
@@ -32011,17 +32033,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
         async function syncModifiedPresetFromBindModal(preset, chat, isPeerGrp, immediateFlush = false) {
           if (!preset) return;
           preset.updatedAt = Date.now();
-          const clonedGroups = JSON.parse(JSON.stringify(preset.groups || []));
-          const clonedEntries = JSON.parse(JSON.stringify(preset.entries || []));
           const isTavern = Boolean(preset.isTavernFormat);
-          const clonedTavernPrompts = isTavern ? JSON.parse(JSON.stringify(preset.tavernPrompts || [])) : undefined;
-          const clonedTavernRegex = isTavern
-            ? JSON.parse(JSON.stringify((preset.tavernRegexScripts || []).filter((r) => r && !isTavernThoughtFoldingDisplayRegex(r))))
-            : undefined;
-          if (isTavern) {
-            preset.generalContent = rebuildTavernThoughtChainGeneralContent(clonedTavernPrompts);
-            cacheTavernThoughtChainPresetSync({ ...preset, tavernPrompts: clonedTavernPrompts, tavernRegexScripts: clonedTavernRegex });
-          }
           const targetName = String(preset.name || "").trim();
 
           if (chat) {
@@ -32034,54 +32046,9 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             delete presetBaseForChat.tavernRawPreset;
             chat.settings.boundThoughtChainPreset = {
               ...presetBaseForChat,
-              groups: clonedGroups,
-              entries: clonedEntries,
-              ...(isTavern ? { isTavernFormat: true, tavernPrompts: clonedTavernPrompts, tavernRegexScripts: clonedTavernRegex } : {}),
               updatedAt: preset.updatedAt,
             };
             if (state.globalSettings) state.globalSettings.defaultThoughtChainId = preset.id;
-            if (Array.isArray(chat.settings.sharedThoughtChains)) {
-              let matchedInShared = false;
-              chat.settings.sharedThoughtChains = chat.settings.sharedThoughtChains.map((t) => {
-                if (!t) return t;
-                if (
-                  (preset.id && String(t.id) === String(preset.id)) ||
-                  (targetName && String(t.name || "").trim() === targetName)
-                ) {
-                  matchedInShared = true;
-                  const cleanT = { ...t };
-                  delete cleanT.tavernRawPreset;
-                  return {
-                    ...cleanT,
-                    headerContent: preset.headerContent !== undefined ? preset.headerContent : t.headerContent,
-                    generalContent: preset.generalContent !== undefined ? preset.generalContent : t.generalContent,
-                    cocContent: preset.cocContent !== undefined ? preset.cocContent : t.cocContent,
-                    groups: clonedGroups,
-                    entries: clonedEntries,
-                    ...(isTavern ? { isTavernFormat: true, tavernPrompts: clonedTavernPrompts, tavernRegexScripts: clonedTavernRegex } : {}),
-                    updatedAt: preset.updatedAt,
-                  };
-                }
-                return t;
-              });
-              if (!matchedInShared && isPeerGrp) {
-                chat.settings.sharedThoughtChains.push({
-                  ...presetBaseForChat,
-                  groups: clonedGroups,
-                  entries: clonedEntries,
-                  ...(isTavern ? { isTavernFormat: true, tavernPrompts: clonedTavernPrompts, tavernRegexScripts: clonedTavernRegex } : {}),
-                  updatedAt: preset.updatedAt,
-                });
-              }
-            } else if (isPeerGrp) {
-              chat.settings.sharedThoughtChains = [{
-                ...presetBaseForChat,
-                groups: clonedGroups,
-                entries: clonedEntries,
-                ...(isTavern ? { isTavernFormat: true, tavernPrompts: clonedTavernPrompts, tavernRegexScripts: clonedTavernRegex } : {}),
-                updatedAt: preset.updatedAt,
-              }];
-            }
             if (state.chats) {
               state.chats[chat.id] = chat;
               state.chats[String(chat.id)] = chat;
@@ -32090,6 +32057,59 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
 
           const performBgPersist = async () => {
             try {
+              const clonedGroups = JSON.parse(JSON.stringify(preset.groups || []));
+              const clonedEntries = JSON.parse(JSON.stringify(preset.entries || []));
+              const clonedTavernPrompts = isTavern ? JSON.parse(JSON.stringify(preset.tavernPrompts || [])) : undefined;
+              const clonedTavernRegex = isTavern
+                ? JSON.parse(JSON.stringify((preset.tavernRegexScripts || []).filter((r) => r && !isTavernThoughtFoldingDisplayRegex(r))))
+                : undefined;
+              if (isTavern) {
+                preset.generalContent = rebuildTavernThoughtChainGeneralContent(clonedTavernPrompts);
+                cacheTavernThoughtChainPresetSync({ ...preset, tavernPrompts: clonedTavernPrompts, tavernRegexScripts: clonedTavernRegex });
+              }
+              if (chat) {
+                const presetBaseForChat = { ...preset };
+                delete presetBaseForChat.tavernRawPreset;
+                const boundCleanObj = {
+                  ...presetBaseForChat,
+                  groups: clonedGroups,
+                  entries: clonedEntries,
+                  ...(isTavern ? { isTavernFormat: true, tavernPrompts: clonedTavernPrompts, tavernRegexScripts: clonedTavernRegex } : {}),
+                  updatedAt: preset.updatedAt,
+                };
+                chat.settings.boundThoughtChainPreset = boundCleanObj;
+                if (Array.isArray(chat.settings.sharedThoughtChains)) {
+                  let matchedInShared = false;
+                  chat.settings.sharedThoughtChains = chat.settings.sharedThoughtChains.map((t) => {
+                    if (!t) return t;
+                    if (
+                      (preset.id && String(t.id) === String(preset.id)) ||
+                      (targetName && String(t.name || "").trim() === targetName)
+                    ) {
+                      matchedInShared = true;
+                      const cleanT = { ...t };
+                      delete cleanT.tavernRawPreset;
+                      return {
+                        ...cleanT,
+                        headerContent: preset.headerContent !== undefined ? preset.headerContent : t.headerContent,
+                        generalContent: preset.generalContent !== undefined ? preset.generalContent : t.generalContent,
+                        cocContent: preset.cocContent !== undefined ? preset.cocContent : t.cocContent,
+                        groups: clonedGroups,
+                        entries: clonedEntries,
+                        ...(isTavern ? { isTavernFormat: true, tavernPrompts: clonedTavernPrompts, tavernRegexScripts: clonedTavernRegex } : {}),
+                        updatedAt: preset.updatedAt,
+                      };
+                    }
+                    return t;
+                  });
+                  if (!matchedInShared && isPeerGrp) {
+                    chat.settings.sharedThoughtChains.push(boundCleanObj);
+                  }
+                } else if (isPeerGrp) {
+                  chat.settings.sharedThoughtChains = [boundCleanObj];
+                }
+              }
+
               if (typeof db !== "undefined" && db.thoughtChainPresets) {
                 const allLocal = (await db.thoughtChainPresets.toArray()) || [];
                 const matchingLocals = allLocal.filter(p =>
@@ -32121,7 +32141,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               if (chat && typeof db !== "undefined" && db.chats) {
                 await db.chats.put(chat).catch(() => {});
               }
-              await syncPresetToAllGroupSharedThoughtChains(preset);
+              await syncPresetToAllGroupSharedThoughtChains(preset, chat ? chat.id : null);
               refreshChatSettingsTokenDisplay(chat ? chat.id : state.activeChatId);
             } catch (_) {}
           };
@@ -32131,13 +32151,17 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               clearTimeout(_tcBindSyncDebounceTimer);
               _tcBindSyncDebounceTimer = null;
             }
-            performBgPersist();
+            requestAnimationFrame(() => {
+              setTimeout(() => {
+                performBgPersist();
+              }, 0);
+            });
           } else {
             if (_tcBindSyncDebounceTimer) clearTimeout(_tcBindSyncDebounceTimer);
             _tcBindSyncDebounceTimer = setTimeout(() => {
               _tcBindSyncDebounceTimer = null;
               performBgPersist();
-            }, 180);
+            }, 260);
           }
         }
 
@@ -32276,7 +32300,9 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             await refreshChatSettingsTokenDisplay(chat.id);
           }
 
+          let tcBindRenderSeq = 0;
           const renderSelectedPresetGroupsAndEntries = async () => {
+            const myRenderSeq = ++tcBindRenderSeq;
             listEl.innerHTML = "";
             let activePreset = null;
             if (selectedThoughtChainBindId) {
@@ -32288,6 +32314,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                 applyNewerSnapIfMatch(activePreset);
               }
             }
+            if (myRenderSeq !== tcBindRenderSeq) return;
             currentBindModalActivePreset = activePreset;
             if (currentNameEl) {
               currentNameEl.textContent = activePreset ? activePreset.name : "无";
@@ -32344,11 +32371,36 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                 return box;
               };
 
+              const appendRowsChunked = (body, items, buildRowFn, firstSyncCount = 16, batchSize = 24) => {
+                let cursor = 0;
+                const syncEnd = Math.min(items.length, firstSyncCount);
+                const firstFrag = document.createDocumentFragment();
+                for (; cursor < syncEnd; cursor++) {
+                  const node = buildRowFn(items[cursor], cursor);
+                  if (node) firstFrag.appendChild(node);
+                }
+                body.appendChild(firstFrag);
+                if (cursor >= items.length) return;
+                const pumpNext = () => {
+                  if (myRenderSeq !== tcBindRenderSeq || !body.isConnected) return;
+                  const end = Math.min(items.length, cursor + batchSize);
+                  const frag = document.createDocumentFragment();
+                  for (; cursor < end; cursor++) {
+                    const node = buildRowFn(items[cursor], cursor);
+                    if (node) frag.appendChild(node);
+                  }
+                  body.appendChild(frag);
+                  if (cursor < items.length) {
+                    requestAnimationFrame(pumpNext);
+                  }
+                };
+                requestAnimationFrame(pumpNext);
+              };
+
               if (tPrompts.length > 0) {
                 const promptGroup = makeCollapsibleBindGroup("条目", false, (body) => {
-                  const pFrag = document.createDocumentFragment();
-                  tPrompts.forEach((p, pIdx) => {
-                    if (!p) return;
+                  appendRowsChunked(body, tPrompts, (p, pIdx) => {
+                    if (!p) return null;
                     const mMeta = TAVERN_MARKER_META[p.identifier];
                     const pTitle = String(p.name || (mMeta ? mMeta.label : p.identifier) || ("条目" + (pIdx + 1))).trim();
                     const row = document.createElement("label");
@@ -32366,25 +32418,23 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                     nameSpan.textContent = pTitle;
                     nameSpan.title = pTitle;
 
-                    cb.onchange = async (e) => {
+                    cb.onchange = (e) => {
                       p.enabled = e.target.checked;
                       nameSpan.style.opacity = p.enabled ? "1" : "0.45";
-                      await syncModifiedPresetFromBindModal(activePreset, (state.chats && state.chats[chat.id]) || chat, isPeerGrp);
+                      syncModifiedPresetFromBindModal(activePreset, (state.chats && state.chats[chat.id]) || chat, isPeerGrp);
                     };
 
                     row.appendChild(cb);
                     row.appendChild(nameSpan);
-                    pFrag.appendChild(row);
+                    return row;
                   });
-                  body.appendChild(pFrag);
                 });
                 listEl.appendChild(promptGroup);
               }
 
               if (tRegexList.length > 0) {
                 const regexGroup = makeCollapsibleBindGroup("正则", false, (body) => {
-                  const rFrag = document.createDocumentFragment();
-                  tRegexList.forEach((rx, rIdx) => {
+                  appendRowsChunked(body, tRegexList, (rx, rIdx) => {
                     const rTitle = String(rx.scriptName || ("正则" + (rIdx + 1))).trim();
                     const row = document.createElement("label");
                     row.className = "tc-sub-row";
@@ -32405,18 +32455,17 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                     badge.textContent = getTavernRegexBadgeText(rx);
                     badge.style.cssText = "font-size: 10px; line-height: 16px; padding: 0 5px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--card-bg); color: var(--text-secondary); flex-shrink: 0; white-space: nowrap;";
 
-                    cb.onchange = async (e) => {
+                    cb.onchange = (e) => {
                       rx.disabled = !e.target.checked;
                       nameSpan.style.opacity = !rx.disabled ? "1" : "0.45";
-                      await syncModifiedPresetFromBindModal(activePreset, (state.chats && state.chats[chat.id]) || chat, isPeerGrp);
+                      syncModifiedPresetFromBindModal(activePreset, (state.chats && state.chats[chat.id]) || chat, isPeerGrp);
                     };
 
                     row.appendChild(cb);
                     row.appendChild(nameSpan);
                     row.appendChild(badge);
-                    rFrag.appendChild(row);
+                    return row;
                   });
-                  body.appendChild(rFrag);
                 });
                 listEl.appendChild(regexGroup);
               }
@@ -32567,28 +32616,30 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               if (!selectedThoughtChainBindId) {
                 latestChat.settings.boundThoughtChainPreset = null;
               } else if (matchedPresetObj) {
-                const slimMatched = JSON.parse(JSON.stringify(matchedPresetObj));
+                const slimMatched = { ...matchedPresetObj };
                 delete slimMatched.tavernRawPreset;
                 latestChat.settings.boundThoughtChainPreset = slimMatched;
               }
               if (state.globalSettings) state.globalSettings.defaultThoughtChainId = selectedThoughtChainBindId;
               latestChat.thoughtChainEnabled = masterSwitch ? masterSwitch.checked : true;
-              if (typeof db !== "undefined" && db.chats) {
-                try {
-                  await db.chats.put(latestChat);
-                } catch (e) {}
-              }
               if (state.chats) {
                 state.chats[latestChat.id] = latestChat;
                 state.chats[String(latestChat.id)] = latestChat;
               }
-              await renderSelectedPresetGroupsAndEntries();
-              await refreshChatSettingsTokenDisplay(latestChat.id);
+              renderSelectedPresetGroupsAndEntries();
+              refreshChatSettingsTokenDisplay(latestChat.id);
+              if (typeof db !== "undefined" && db.chats) {
+                requestAnimationFrame(() => {
+                  setTimeout(() => {
+                    db.chats.put(latestChat).catch(() => {});
+                  }, 40);
+                });
+              }
             };
           }
 
-          await renderSelectedPresetGroupsAndEntries();
           modal.classList.add("visible");
+          renderSelectedPresetGroupsAndEntries();
         }
 
         async function saveThoughtChainBind() {
@@ -32613,46 +32664,73 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             bindModalEl.classList.remove("visible");
           }
 
-          if (!selectedThoughtChainBindId) {
-            chat.settings.boundThoughtChainPreset = null;
-          } else if (currentBindModalActivePreset && String(currentBindModalActivePreset.id) === String(selectedThoughtChainBindId)) {
-            syncModifiedPresetFromBindModal(currentBindModalActivePreset, chat, isPeerGrp, true);
-          } else if (selectedThoughtChainBindId) {
-            if (!chat.settings) chat.settings = {};
-            let foundTc = null;
-            try {
-              foundTc = await db.thoughtChainPresets.get(selectedThoughtChainBindId);
-              if (!foundTc && !isNaN(Number(selectedThoughtChainBindId))) {
-                foundTc = await db.thoughtChainPresets.get(Number(selectedThoughtChainBindId));
-              }
-            } catch (e) {}
-            if (!foundTc && Array.isArray(chat.settings.sharedThoughtChains)) {
-              foundTc = chat.settings.sharedThoughtChains.find(t => String(t.id) === String(selectedThoughtChainBindId));
-            }
-            if (foundTc) {
-              const slimFoundTc = JSON.parse(JSON.stringify(foundTc));
-              delete slimFoundTc.tavernRawPreset;
-              chat.settings.boundThoughtChainPreset = slimFoundTc;
-              if (isPeerGrp) {
-                if (!Array.isArray(chat.settings.sharedThoughtChains)) {
-                  chat.settings.sharedThoughtChains = [];
-                }
-                const exIdx = chat.settings.sharedThoughtChains.findIndex(t => String(t.id) === String(foundTc.id));
-                if (exIdx >= 0) chat.settings.sharedThoughtChains[exIdx] = slimFoundTc;
-                else chat.settings.sharedThoughtChains.push(slimFoundTc);
-              }
-            }
-          }
-
           if (state.chats) {
             state.chats[chat.id] = chat;
             state.chats[String(chat.id)] = chat;
           }
-          db.chats.put(chat).catch(() => {});
-          if (isPeerGrp && window.PeerManager && typeof window.PeerManager.syncGroupSettingsToPeers === "function") {
-            window.PeerManager.syncGroupSettingsToPeers(chat);
+
+          let handledBySync = false;
+          if (!selectedThoughtChainBindId) {
+            chat.settings.boundThoughtChainPreset = null;
+          } else if (currentBindModalActivePreset && String(currentBindModalActivePreset.id) === String(selectedThoughtChainBindId)) {
+            syncModifiedPresetFromBindModal(currentBindModalActivePreset, chat, isPeerGrp, true);
+            handledBySync = true;
+          } else if (selectedThoughtChainBindId) {
+            const targetBindId = selectedThoughtChainBindId;
+            handledBySync = true;
+            requestAnimationFrame(() => {
+              setTimeout(async () => {
+                try {
+                  let foundTc = null;
+                  try {
+                    foundTc = await db.thoughtChainPresets.get(targetBindId);
+                    if (!foundTc && !isNaN(Number(targetBindId))) {
+                      foundTc = await db.thoughtChainPresets.get(Number(targetBindId));
+                    }
+                  } catch (e) {}
+                  if (!foundTc && Array.isArray(chat.settings.sharedThoughtChains)) {
+                    foundTc = chat.settings.sharedThoughtChains.find(t => String(t.id) === String(targetBindId));
+                  }
+                  if (foundTc) {
+                    const slimFoundTc = JSON.parse(JSON.stringify(foundTc));
+                    delete slimFoundTc.tavernRawPreset;
+                    chat.settings.boundThoughtChainPreset = slimFoundTc;
+                    if (isPeerGrp) {
+                      if (!Array.isArray(chat.settings.sharedThoughtChains)) {
+                        chat.settings.sharedThoughtChains = [];
+                      }
+                      const exIdx = chat.settings.sharedThoughtChains.findIndex(t => String(t.id) === String(foundTc.id));
+                      if (exIdx >= 0) chat.settings.sharedThoughtChains[exIdx] = slimFoundTc;
+                      else chat.settings.sharedThoughtChains.push(slimFoundTc);
+                    }
+                  }
+                  await db.chats.put(chat).catch(() => {});
+                  if (isPeerGrp && window.PeerManager && typeof window.PeerManager.syncGroupSettingsToPeers === "function") {
+                    window.PeerManager.syncGroupSettingsToPeers(chat);
+                  }
+                  refreshChatSettingsTokenDisplay(chat.id);
+                } catch (_) {}
+              }, 0);
+            });
           }
-          refreshChatSettingsTokenDisplay(chat.id);
+
+          if (!handledBySync) {
+            requestAnimationFrame(() => {
+              setTimeout(() => {
+                db.chats.put(chat).catch(() => {});
+                if (isPeerGrp && window.PeerManager && typeof window.PeerManager.syncGroupSettingsToPeers === "function") {
+                  window.PeerManager.syncGroupSettingsToPeers(chat);
+                }
+                refreshChatSettingsTokenDisplay(chat.id);
+              }, 0);
+            });
+          } else if (isPeerGrp && window.PeerManager && typeof window.PeerManager.syncGroupSettingsToPeers === "function") {
+            requestAnimationFrame(() => {
+              setTimeout(() => {
+                window.PeerManager.syncGroupSettingsToPeers(chat);
+              }, 30);
+            });
+          }
         }
         window.openThoughtChainBindModal = openThoughtChainBindModal;
         window.saveThoughtChainBind = saveThoughtChainBind;
@@ -60643,7 +60721,152 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           return window.chatDrafts[key] || "";
         };
 
-        function renderChatInterface(chatId) {
+        function buildChatRenderLookup(chat) {
+          const normPeerFn = (c) =>
+            window.PeerManager && typeof window.PeerManager.normalizePeerCode === "function"
+              ? window.PeerManager.normalizePeerCode(c)
+              : String(c || "").trim().toUpperCase();
+          const myPeerCodeVal =
+            window.PeerManager && typeof window.PeerManager.getOrCreateMyPeerCode === "function"
+              ? window.PeerManager.getOrCreateMyPeerCode()
+              : "user";
+          const normMyPeerCode = normPeerFn(myPeerCodeVal);
+          const isPeerGrpContext = Boolean(
+            chat && chat.isGroup && typeof window.isPeerGroupChat === "function" && window.isPeerGroupChat(chat)
+          );
+          const activeSoloThread =
+            isPeerGrpContext && chat.activeLineMode === "solo" && typeof window.getActiveSoloThread === "function"
+              ? window.getActiveSoloThread(chat)
+              : null;
+
+          const memberByPeerCode = new Map();
+          const memberById = new Map();
+          const memberByName = new Map();
+          let statusMem = null;
+
+          if (chat && chat.isGroup && Array.isArray(chat.members)) {
+            for (let i = 0; i < chat.members.length; i++) {
+              const m = chat.members[i];
+              if (!m) continue;
+              const pCode = m.peerCode ? normPeerFn(m.peerCode) : "";
+              if (pCode && !memberByPeerCode.has(pCode)) memberByPeerCode.set(pCode, m);
+              if (m.id !== undefined && m.id !== null && !memberById.has(m.id)) memberById.set(m.id, m);
+              const origTrim = typeof m.originalName === "string" ? m.originalName.trim() : "";
+              const nickTrim = typeof m.groupNickname === "string" ? m.groupNickname.trim() : "";
+              if (origTrim && !memberByName.has(origTrim)) memberByName.set(origTrim, m);
+              if (nickTrim && !memberByName.has(nickTrim)) memberByName.set(nickTrim, m);
+              if (
+                !statusMem &&
+                (m.roleType === "system_status" ||
+                  (state.chats && state.chats[m.id] && state.chats[m.id].roleType === "system_status") ||
+                  m.originalName === "系统状态" ||
+                  m.groupNickname === "系统状态" ||
+                  m.originalName === "系统状态栏" ||
+                  m.groupNickname === "系统状态栏")
+              ) {
+                statusMem = m;
+              }
+            }
+          }
+
+          const humanPlayerByPeerCode = new Map();
+          if (chat && chat.isGroup && typeof window.getGroupHumanPlayersList === "function") {
+            try {
+              const hps = window.getGroupHumanPlayersList(chat);
+              if (Array.isArray(hps)) {
+                for (let i = 0; i < hps.length; i++) {
+                  const h = hps[i];
+                  if (!h || !h.peerCode) continue;
+                  const hCode = normPeerFn(h.peerCode);
+                  if (hCode && !humanPlayerByPeerCode.has(hCode)) humanPlayerByPeerCode.set(hCode, h);
+                }
+              }
+            } catch (_) {}
+          }
+
+          const peerSingleByCode = new Map();
+          const singleChatById = new Map();
+          const singleChatByName = new Map();
+          if (chat && chat.isGroup && typeof state !== "undefined" && state && state.chats) {
+            const seenChats = new Set();
+            const vals = Object.values(state.chats);
+            for (let i = 0; i < vals.length; i++) {
+              const c = vals[i];
+              if (!c || c.isGroup || seenChats.has(c)) continue;
+              seenChats.add(c);
+              if (c.id !== undefined && c.id !== null) {
+                singleChatById.set(c.id, c);
+              }
+              if (c.name) {
+                if (!singleChatByName.has(c.name)) singleChatByName.set(c.name, c);
+              }
+              if (c.roleType === "peer" && c.peerCode) {
+                const cCode = normPeerFn(c.peerCode);
+                if (cCode && !peerSingleByCode.has(cCode)) peerSingleByCode.set(cCode, c);
+              }
+            }
+          }
+
+          const cleanBotSwitchEl = document.getElementById("clean-bot-text-switch");
+          const isCleanBotTextEnabled = Boolean(
+            (cleanBotSwitchEl && cleanBotSwitchEl.checked) ||
+              (state && state.apiConfig && state.apiConfig.cleanBotTextEnabled) ||
+              (window.state && window.state.apiConfig && window.state.apiConfig.cleanBotTextEnabled)
+          );
+          const hasThinkingModule =
+            typeof isChatThoughtChainActive === "function"
+              ? isChatThoughtChainActive(chat)
+              : Boolean(
+                  chat &&
+                    chat.thoughtChainEnabled !== false &&
+                    (chat.thoughtChainId ||
+                      chat.settings?.thinkingPresetId ||
+                      (state.globalSettings && state.globalSettings.defaultThoughtChainId))
+                );
+
+          return {
+            chatId: chat ? chat.id : null,
+            normPeerFn,
+            normMyPeerCode,
+            isPeerGrpContext,
+            activeSoloThread,
+            memberByPeerCode,
+            memberById,
+            memberByName,
+            statusMem,
+            humanPlayerByPeerCode,
+            peerSingleByCode,
+            singleChatById,
+            singleChatByName,
+            peerDisplayCache: new Map(),
+            isCleanBotTextEnabled,
+            hasThinkingModule,
+          };
+        }
+
+        function isRenderableChatMessage(msg, chat) {
+          if (!msg) return false;
+          if (msg.type === "recalled_message") return true;
+          if (msg.isHidden) return false;
+          if (typeof isMessageVisibleToCurrentUser === "function" && !isMessageVisibleToCurrentUser(msg, chat)) {
+            return false;
+          }
+          if (
+            chat &&
+            typeof window.isPeerGroupChat === "function" &&
+            window.isPeerGroupChat(chat) &&
+            chat.hideOocAndStickers &&
+            typeof window.isPeerGroupOocOrStickerMsg === "function" &&
+            window.isPeerGroupOocOrStickerMsg(msg)
+          ) {
+            return false;
+          }
+          return true;
+        }
+
+        function renderChatInterface(chatId, renderOptions) {
+          window._chatRenderSeq = (window._chatRenderSeq || 0) + 1;
+          const renderSeq = window._chatRenderSeq;
           cleanupWaimaiTimers();
           if (typeof closeInventoryDrawer === "function") closeInventoryDrawer();
           const invDrawer = document.getElementById("inventory-drawer");
@@ -60861,32 +61084,56 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           const totalMessages = history.length;
           currentRenderedCount = 0;
           const initialMessages = history.slice(-MESSAGE_RENDER_WINDOW);
+          const chatRenderLookup = buildChatRenderLookup(chat);
+          const progressiveTailCount = 14;
+          const useProgressiveRender = Boolean(
+            renderOptions && renderOptions.progressive === true && initialMessages.length > progressiveTailCount + 2
+          );
+          const olderMessages = useProgressiveRender
+            ? initialMessages.slice(0, initialMessages.length - progressiveTailCount)
+            : [];
+          const tailMessages = useProgressiveRender
+            ? initialMessages.slice(initialMessages.length - progressiveTailCount)
+            : initialMessages;
+
           let lastMessageTimestamp = null;
+          if (useProgressiveRender && olderMessages.length > 0) {
+            for (let oi = olderMessages.length - 1; oi >= 0; oi--) {
+              if (isRenderableChatMessage(olderMessages[oi], chat)) {
+                lastMessageTimestamp = olderMessages[oi].timestamp;
+                break;
+              }
+            }
+          }
 
           const initialFrag = document.createDocumentFragment();
-          if (totalMessages > initialMessages.length) {
+          if (!useProgressiveRender && totalMessages > initialMessages.length) {
             const loadMoreBtn = document.createElement("button");
             loadMoreBtn.id = "load-more-btn";
             loadMoreBtn.textContent = "加载更早的记录";
             loadMoreBtn.addEventListener("click", loadMoreMessages);
             initialFrag.appendChild(loadMoreBtn);
           }
-          initialMessages.forEach((msg) => {
-            if (msg.isHidden) return; // 【新增】跳过隐藏消息
 
-            if (isNewDay(msg.timestamp, lastMessageTimestamp)) {
-              const dateStampEl = createDateStampElement(msg.timestamp);
-              initialFrag.appendChild(dateStampEl);
-            }
+          window._activeChatRenderLookup = chatRenderLookup;
+          try {
+            tailMessages.forEach((msg) => {
+              if (msg.isHidden) return; // 【新增】跳过隐藏消息
+              const messageEl = createMessageElement(msg, chat);
+              if (messageEl) {
+                if (isNewDay(msg.timestamp, lastMessageTimestamp)) {
+                  const dateStampEl = createDateStampElement(msg.timestamp);
+                  initialFrag.appendChild(dateStampEl);
+                }
+                initialFrag.appendChild(messageEl);
+                lastMessageTimestamp = msg.timestamp;
+              }
+            });
+          } finally {
+            window._activeChatRenderLookup = null;
+          }
 
-            const messageEl = createMessageElement(msg, chat);
-            if (messageEl) {
-              initialFrag.appendChild(messageEl);
-            }
-
-            lastMessageTimestamp = msg.timestamp;
-          });
-          currentRenderedCount = initialMessages.length;
+          currentRenderedCount = tailMessages.length;
           const typingIndicator = document.createElement("div");
           typingIndicator.id = "typing-indicator";
           window.activeGeneratingChats = window.activeGeneratingChats || {};
@@ -60940,16 +61187,73 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               }, 100);
             }, { passive: true });
           }
+          const hydrateRoot = chatScreen || messagesContainer;
           if (typeof window.hydrateDomVaultImages === "function") {
-            const hydrateRoot = chatScreen || messagesContainer;
             window.hydrateDomVaultImages(hydrateRoot);
             if (hydrateRoot && hydrateRoot.querySelector('img[data-vault-pending], img[src^="vault://"]')) {
               setTimeout(() => {
+                if (renderSeq !== window._chatRenderSeq) return;
                 if (typeof window.hydrateDomVaultImages === "function" && hydrateRoot.querySelector('img[data-vault-pending], img[src^="vault://"]')) {
                   window.hydrateDomVaultImages(hydrateRoot);
                 }
               }, 60);
             }
+          }
+
+          if (useProgressiveRender && olderMessages.length > 0) {
+            requestAnimationFrame(() => {
+              if (
+                renderSeq !== window._chatRenderSeq ||
+                !state ||
+                String(state.activeChatId) !== String(chat.id) ||
+                !messagesContainer ||
+                !messagesContainer.isConnected
+              ) {
+                return;
+              }
+              const olderFrag = document.createDocumentFragment();
+              if (totalMessages > initialMessages.length) {
+                const loadMoreBtn = document.createElement("button");
+                loadMoreBtn.id = "load-more-btn";
+                loadMoreBtn.textContent = "加载更早的记录";
+                loadMoreBtn.addEventListener("click", loadMoreMessages);
+                olderFrag.appendChild(loadMoreBtn);
+              }
+              let olderLastTs = null;
+              window._activeChatRenderLookup = chatRenderLookup;
+              try {
+                olderMessages.forEach((msg) => {
+                  if (msg.isHidden) return;
+                  const messageEl = createMessageElement(msg, chat);
+                  if (messageEl) {
+                    if (isNewDay(msg.timestamp, olderLastTs)) {
+                      const dateStampEl = createDateStampElement(msg.timestamp);
+                      olderFrag.appendChild(dateStampEl);
+                    }
+                    olderFrag.appendChild(messageEl);
+                    olderLastTs = msg.timestamp;
+                  }
+                });
+              } finally {
+                window._activeChatRenderLookup = null;
+              }
+              const prevHeight = messagesContainer.scrollHeight;
+              const prevTop = messagesContainer.scrollTop;
+              const wasNearBottom = prevHeight - prevTop - messagesContainer.clientHeight <= 140;
+              messagesContainer.insertBefore(olderFrag, messagesContainer.firstChild);
+              currentRenderedCount += olderMessages.length;
+              if (wasNearBottom) {
+                messagesContainer.scrollTop = messagesContainer.scrollHeight;
+                if (typeof window.syncChatMessagesBottomAnchor === "function") {
+                  window.syncChatMessagesBottomAnchor(true);
+                }
+              } else {
+                messagesContainer.scrollTop = prevTop + (messagesContainer.scrollHeight - prevHeight);
+              }
+              if (typeof window.hydrateDomVaultImages === "function" && messagesContainer.querySelector('img[data-vault-pending], img[src^="vault://"]')) {
+                window.hydrateDomVaultImages(messagesContainer);
+              }
+            });
           }
         }
 
@@ -60985,26 +61289,31 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             ? parseInt(firstVisibleMessage.dataset.timestamp)
             : null;
 
-          // 2. 从后往前（从新到旧）遍历我们要新加载的消息
-          messagesToPrepend.reverse().forEach((currentMsg) => {
-            // 检查这条新消息和它后面那条（可能是屏幕上已有的，也可能是刚加载的）消息是否跨天
-            if (
-              subsequentMessageTimestamp &&
-              isNewDay(subsequentMessageTimestamp, currentMsg.timestamp)
-            ) {
-              // 如果跨天，就为后面那条“较新”的消息创建一个日期戳
-              const dateStampEl = createDateStampElement(
-                subsequentMessageTimestamp,
-              );
-              messagesContainer.prepend(dateStampEl);
-            }
+          window._activeChatRenderLookup = buildChatRenderLookup(chat);
+          try {
+            // 2. 从后往前（从新到旧）遍历我们要新加载的消息
+            messagesToPrepend.reverse().forEach((currentMsg) => {
+              // 检查这条新消息和它后面那条（可能是屏幕上已有的，也可能是刚加载的）消息是否跨天
+              if (
+                subsequentMessageTimestamp &&
+                isNewDay(subsequentMessageTimestamp, currentMsg.timestamp)
+              ) {
+                // 如果跨天，就为后面那条“较新”的消息创建一个日期戳
+                const dateStampEl = createDateStampElement(
+                  subsequentMessageTimestamp,
+                );
+                messagesContainer.prepend(dateStampEl);
+              }
 
-            // 正常地把当前这条新消息放到最前面
-            prependMessage(currentMsg, chat);
+              // 正常地把当前这条新消息放到最前面
+              prependMessage(currentMsg, chat);
 
-            // 更新追踪器，为下一次比较做准备
-            subsequentMessageTimestamp = currentMsg.timestamp;
-          });
+              // 更新追踪器，为下一次比较做准备
+              subsequentMessageTimestamp = currentMsg.timestamp;
+            });
+          } finally {
+            window._activeChatRenderLookup = null;
+          }
 
           // 3. 【边界处理】处理所有新加载消息的最前面（也就是整个聊天记录的最老）的那条消息
           // 它也需要一个日期戳
@@ -62229,11 +62538,23 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             return wrapper;
           }
 
-          const isPeerGrpContext = Boolean(chat.isGroup && typeof window.isPeerGroupChat === "function" && window.isPeerGroupChat(chat));
-          const normPeerFn = (c) => (window.PeerManager && typeof window.PeerManager.normalizePeerCode === "function") ? window.PeerManager.normalizePeerCode(c) : String(c || "").trim().toUpperCase();
-          const myPeerCodeVal = (window.PeerManager && typeof window.PeerManager.getOrCreateMyPeerCode === "function") ? window.PeerManager.getOrCreateMyPeerCode() : "user";
-          const normMyPeerCode = normPeerFn(myPeerCodeVal);
+          const activeLookup =
+            typeof window !== "undefined" &&
+            window._activeChatRenderLookup &&
+            String(window._activeChatRenderLookup.chatId) === String(chat.id)
+              ? window._activeChatRenderLookup
+              : null;
+          const isPeerGrpContext = activeLookup
+            ? activeLookup.isPeerGrpContext
+            : Boolean(chat.isGroup && typeof window.isPeerGroupChat === "function" && window.isPeerGroupChat(chat));
+          const normPeerFn = activeLookup
+            ? activeLookup.normPeerFn
+            : (c) => (window.PeerManager && typeof window.PeerManager.normalizePeerCode === "function") ? window.PeerManager.normalizePeerCode(c) : String(c || "").trim().toUpperCase();
+          const normMyPeerCode = activeLookup
+            ? activeLookup.normMyPeerCode
+            : normPeerFn((window.PeerManager && typeof window.PeerManager.getOrCreateMyPeerCode === "function") ? window.PeerManager.getOrCreateMyPeerCode() : "user");
           const myNickVal = (chat && chat.settings && (chat.settings.myNickname || chat.settings.myName)) || "我";
+          const cachedActiveThread = activeLookup ? activeLookup.activeSoloThread : null;
           let isUser = msg.role === "user";
           if (isPeerGrpContext) {
             if (msg.isPeerUserMessage) {
@@ -62241,7 +62562,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             } else if (msg.senderPeerCode) {
               isUser = (normPeerFn(msg.senderPeerCode) === normMyPeerCode);
             } else if (chat.activeLineMode === "solo") {
-              const activeT = (typeof window.getActiveSoloThread === "function") ? window.getActiveSoloThread(chat) : null;
+              const activeT = activeLookup ? cachedActiveThread : ((typeof window.getActiveSoloThread === "function") ? window.getActiveSoloThread(chat) : null);
               const isPeerThread = Boolean(activeT && (activeT.isPeerThread || chat.viewingPeerSoloThread || (activeT.ownerPeerCode && normPeerFn(activeT.ownerPeerCode) !== normMyPeerCode)));
               if (isPeerThread) {
                 if (msg.senderPeerCode && normPeerFn(msg.senderPeerCode) !== normMyPeerCode) {
@@ -62256,10 +62577,79 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               isUser = false;
             }
           }
+          const resolveGroupMemberFast = (normMsgPeerCode, senderNameTrim, senderTrim) => {
+            if (activeLookup) {
+              let m =
+                (normMsgPeerCode && activeLookup.memberByPeerCode.get(normMsgPeerCode)) ||
+                (msg.senderId !== undefined && msg.senderId !== null ? activeLookup.memberById.get(msg.senderId) : null) ||
+                (senderNameTrim && senderNameTrim !== "我" ? activeLookup.memberByName.get(senderNameTrim) : null) ||
+                (senderTrim && senderTrim !== "我" ? activeLookup.memberByName.get(senderTrim) : null) ||
+                null;
+              if (!m && normMsgPeerCode) {
+                const foundHp = activeLookup.humanPlayerByPeerCode.get(normMsgPeerCode);
+                if (foundHp) {
+                  m = { peerCode: foundHp.peerCode, isPeerMember: true, roleType: "peer", groupNickname: foundHp.name, originalName: foundHp.name, avatar: foundHp.avatar || defaultGroupMemberAvatar };
+                }
+              }
+              if (!m && msg.isPeerUserMessage && chat.activeLineMode === "solo") {
+                const activeT = cachedActiveThread;
+                if (activeT && (activeT.isPeerThread || chat.viewingPeerSoloThread || (activeT.ownerPeerCode && normPeerFn(activeT.ownerPeerCode) !== normMyPeerCode))) {
+                  const pOwnerCode = activeT.ownerPeerCode;
+                  const pOwnerName = activeT.ownerName || "密友";
+                  const pOwnerNorm = normPeerFn(pOwnerCode);
+                  m =
+                    (pOwnerNorm && activeLookup.memberByPeerCode.get(pOwnerNorm)) ||
+                    (chat.members || []).find((cm) => cm && cm.isPeerMember) ||
+                    { peerCode: pOwnerCode, isPeerMember: true, roleType: "peer", groupNickname: pOwnerName, originalName: pOwnerName, avatar: defaultGroupMemberAvatar };
+                }
+              }
+              return m;
+            }
+            let m = (chat.members || []).find(
+              (cm) =>
+                cm &&
+                ((normMsgPeerCode && normPeerFn(cm.peerCode) === normMsgPeerCode) ||
+                  (msg.senderId && cm.id === msg.senderId) ||
+                  (senderNameTrim && senderNameTrim !== "我" && ((cm.originalName && cm.originalName.trim() === senderNameTrim) || (cm.groupNickname && cm.groupNickname.trim() === senderNameTrim))) ||
+                  (senderTrim && senderTrim !== "我" && ((cm.originalName && cm.originalName.trim() === senderTrim) || (cm.groupNickname && cm.groupNickname.trim() === senderTrim)))),
+            );
+            if (!m && normMsgPeerCode && typeof window.getGroupHumanPlayersList === "function") {
+              const hps = window.getGroupHumanPlayersList(chat);
+              const foundHp = hps.find(h => normPeerFn(h.peerCode) === normMsgPeerCode);
+              if (foundHp) {
+                m = { peerCode: foundHp.peerCode, isPeerMember: true, roleType: "peer", groupNickname: foundHp.name, originalName: foundHp.name, avatar: foundHp.avatar || defaultGroupMemberAvatar };
+              }
+            }
+            if (!m && msg.isPeerUserMessage && chat.activeLineMode === "solo") {
+              const activeT = (typeof window.getActiveSoloThread === "function") ? window.getActiveSoloThread(chat) : null;
+              if (activeT && (activeT.isPeerThread || chat.viewingPeerSoloThread || (activeT.ownerPeerCode && normPeerFn(activeT.ownerPeerCode) !== normMyPeerCode))) {
+                const pOwnerCode = activeT.ownerPeerCode;
+                const pOwnerName = activeT.ownerName || "密友";
+                const foundMem = (chat.members || []).find(cm => normPeerFn(cm.peerCode) === normPeerFn(pOwnerCode) || cm.isPeerMember);
+                m = foundMem || { peerCode: pOwnerCode, isPeerMember: true, roleType: "peer", groupNickname: pOwnerName, originalName: pOwnerName, avatar: defaultGroupMemberAvatar };
+              }
+            }
+            return m;
+          };
+          const resolvePeerDisplayCached = (targetCode, sName, sAva, memObj) => {
+            if (!(window.PeerManager && typeof window.PeerManager.resolvePeerDisplayInfo === "function")) return null;
+            if (activeLookup) {
+              const cKey = `${normPeerFn(targetCode)}|${sName || ""}|${sAva || ""}|${(memObj && (memObj.id || memObj.peerCode || memObj.originalName)) || ""}`;
+              if (activeLookup.peerDisplayCache.has(cKey)) {
+                return activeLookup.peerDisplayCache.get(cKey);
+              }
+              const res = window.PeerManager.resolvePeerDisplayInfo(targetCode, sName, sAva, memObj);
+              activeLookup.peerDisplayCache.set(cKey, res);
+              return res;
+            }
+            return window.PeerManager.resolvePeerDisplayInfo(targetCode, sName, sAva, memObj);
+          };
           const wrapper = document.createElement("div");
           wrapper.className = `message-wrapper ${isUser ? "user" : "ai"}`;
           wrapper.dataset.timestamp = msg.timestamp;
 
+          let cachedGroupMember = null;
+          let cachedStatusMem = null;
           if (chat.isGroup) {
             const senderLine = document.createElement("div");
             senderLine.className = "group-sender-line";
@@ -62295,33 +62685,18 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               }
             } else {
               const normMsgPeerCode = normPeerFn(msg.senderPeerCode);
-              let peerMemberObj = (chat.members || []).find(
-                (m) =>
-                  (normMsgPeerCode && normPeerFn(m.peerCode) === normMsgPeerCode) ||
-                  (msg.senderId && m.id === msg.senderId) ||
-                  (msg.senderName && msg.senderName !== "我" && (m.originalName === msg.senderName || m.groupNickname === msg.senderName)) ||
-                  (msg.sender && msg.sender !== "我" && (m.originalName === msg.sender || m.groupNickname === msg.sender)),
-              );
-              if (!peerMemberObj && normMsgPeerCode && typeof window.getGroupHumanPlayersList === "function") {
-                const hps = window.getGroupHumanPlayersList(chat);
-                const foundHp = hps.find(h => normPeerFn(h.peerCode) === normMsgPeerCode);
-                if (foundHp) {
-                  peerMemberObj = { peerCode: foundHp.peerCode, isPeerMember: true, roleType: "peer", groupNickname: foundHp.name, originalName: foundHp.name, avatar: foundHp.avatar || defaultGroupMemberAvatar };
-                }
-              }
-              if (!peerMemberObj && msg.isPeerUserMessage && chat.activeLineMode === "solo") {
-                const activeT = (typeof window.getActiveSoloThread === "function") ? window.getActiveSoloThread(chat) : null;
-                if (activeT && (activeT.isPeerThread || chat.viewingPeerSoloThread || (activeT.ownerPeerCode && normPeerFn(activeT.ownerPeerCode) !== normMyPeerCode))) {
-                  const pOwnerCode = activeT.ownerPeerCode;
-                  const pOwnerName = activeT.ownerName || "密友";
-                  const foundMem = (chat.members || []).find(m => normPeerFn(m.peerCode) === normPeerFn(pOwnerCode) || m.isPeerMember);
-                  peerMemberObj = foundMem || { peerCode: pOwnerCode, isPeerMember: true, roleType: "peer", groupNickname: pOwnerName, originalName: pOwnerName, avatar: defaultGroupMemberAvatar };
-                }
-              }
-              const member = peerMemberObj;
-              const statusMem = (msg.type === "system_status") ? (chat.members || []).find(
-                (m) => m.roleType === "system_status" || (state.chats && state.chats[m.id] && state.chats[m.id].roleType === "system_status") || m.originalName === "系统状态" || m.groupNickname === "系统状态" || m.originalName === "系统状态栏" || m.groupNickname === "系统状态栏"
-              ) : null;
+              const msgSenderNameTrim = typeof msg.senderName === "string" ? msg.senderName.trim() : "";
+              const msgSenderTrim = typeof msg.sender === "string" ? msg.sender.trim() : "";
+              const member = resolveGroupMemberFast(normMsgPeerCode, msgSenderNameTrim, msgSenderTrim);
+              cachedGroupMember = member;
+              const statusMem = (msg.type === "system_status")
+                ? (activeLookup
+                    ? activeLookup.statusMem
+                    : (chat.members || []).find(
+                        (m) => m.roleType === "system_status" || (state.chats && state.chats[m.id] && state.chats[m.id].roleType === "system_status") || m.originalName === "系统状态" || m.groupNickname === "系统状态" || m.originalName === "系统状态栏" || m.groupNickname === "系统状态栏"
+                      ))
+                : null;
+              cachedStatusMem = statusMem;
               const isPeerSender = Boolean(
                 msg.isPeerUserMessage ||
                 msg.senderPeerCode ||
@@ -62329,13 +62704,13 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               );
               if (isPeerSender && window.PeerManager && typeof window.PeerManager.resolvePeerDisplayInfo === "function") {
                 const targetCode = msg.senderPeerCode || (member && member.peerCode) || "";
-                const resolvedPeerInfo = window.PeerManager.resolvePeerDisplayInfo(
+                const resolvedPeerInfo = resolvePeerDisplayCached(
                   targetCode,
                   msg.senderName || msg.sender,
                   msg.senderAvatar,
                   member
                 );
-                senderDisplayName = resolvedPeerInfo.name || "密友";
+                senderDisplayName = (resolvedPeerInfo && resolvedPeerInfo.name) || "密友";
               } else {
                 senderDisplayName = (isPeerSender && msg.senderName && msg.senderName !== "我")
                   ? msg.senderName
@@ -62411,33 +62786,16 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               const normMsgPeerCode = normPeerFn(msg.senderPeerCode);
               const msgSenderNameTrim = typeof msg.senderName === "string" ? msg.senderName.trim() : "";
               const msgSenderTrim = typeof msg.sender === "string" ? msg.sender.trim() : "";
-              let member = (chat.members || []).find(
-                (m) =>
-                  m &&
-                  ((normMsgPeerCode && normPeerFn(m.peerCode) === normMsgPeerCode) ||
-                    (msg.senderId && m.id === msg.senderId) ||
-                    (msgSenderNameTrim && msgSenderNameTrim !== "我" && ((m.originalName && m.originalName.trim() === msgSenderNameTrim) || (m.groupNickname && m.groupNickname.trim() === msgSenderNameTrim))) ||
-                    (msgSenderTrim && msgSenderTrim !== "我" && ((m.originalName && m.originalName.trim() === msgSenderTrim) || (m.groupNickname && m.groupNickname.trim() === msgSenderTrim)))),
-              );
-              if (!member && normMsgPeerCode && typeof window.getGroupHumanPlayersList === "function") {
-                const hps = window.getGroupHumanPlayersList(chat);
-                const foundHp = hps.find(h => normPeerFn(h.peerCode) === normMsgPeerCode);
-                if (foundHp) {
-                  member = { peerCode: foundHp.peerCode, isPeerMember: true, roleType: "peer", groupNickname: foundHp.name, originalName: foundHp.name, avatar: foundHp.avatar || defaultGroupMemberAvatar };
-                }
-              }
-              if (!member && msg.isPeerUserMessage && chat.activeLineMode === "solo") {
-                const activeT = (typeof window.getActiveSoloThread === "function") ? window.getActiveSoloThread(chat) : null;
-                if (activeT && (activeT.isPeerThread || chat.viewingPeerSoloThread || (activeT.ownerPeerCode && normPeerFn(activeT.ownerPeerCode) !== normMyPeerCode))) {
-                  const pOwnerCode = activeT.ownerPeerCode;
-                  const pOwnerName = activeT.ownerName || "密友";
-                  const foundMem = (chat.members || []).find(m => normPeerFn(m.peerCode) === normPeerFn(pOwnerCode) || m.isPeerMember);
-                  member = foundMem || { peerCode: pOwnerCode, isPeerMember: true, roleType: "peer", groupNickname: pOwnerName, originalName: pOwnerName, avatar: defaultGroupMemberAvatar };
-                }
-              }
-              const statusMem = (msg.type === "system_status") ? (chat.members || []).find(
-                (m) => m.roleType === "system_status" || (state.chats && state.chats[m.id] && state.chats[m.id].roleType === "system_status") || m.originalName === "系统状态" || m.groupNickname === "系统状态" || m.originalName === "系统状态栏" || m.groupNickname === "系统状态栏"
-              ) : null;
+              const member = cachedGroupMember !== null ? cachedGroupMember : resolveGroupMemberFast(normMsgPeerCode, msgSenderNameTrim, msgSenderTrim);
+              const statusMem = cachedStatusMem !== null
+                ? cachedStatusMem
+                : ((msg.type === "system_status")
+                    ? (activeLookup
+                        ? activeLookup.statusMem
+                        : (chat.members || []).find(
+                            (m) => m.roleType === "system_status" || (state.chats && state.chats[m.id] && state.chats[m.id].roleType === "system_status") || m.originalName === "系统状态" || m.groupNickname === "系统状态" || m.originalName === "系统状态栏" || m.groupNickname === "系统状态栏"
+                          ))
+                    : null);
               const isUsableAvatar = (ava) => {
                 if (!ava || typeof ava !== "string") return false;
                 if (window.PeerManager && typeof window.PeerManager.isPlaceholderAvatar === "function") {
@@ -62462,9 +62820,11 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 let peerSingleAva = "";
                 let peerSingleFrame = "";
                 if (normTargetCode && state.chats) {
-                  const pChat = Object.values(state.chats).find(
-                    (c) => c && c.roleType === "peer" && !c.isGroup && normPeerFn(c.peerCode) === normTargetCode
-                  );
+                  const pChat = activeLookup
+                    ? activeLookup.peerSingleByCode.get(normTargetCode)
+                    : Object.values(state.chats).find(
+                        (c) => c && c.roleType === "peer" && !c.isGroup && normPeerFn(c.peerCode) === normTargetCode
+                      );
                   if (pChat && pChat.settings) {
                     if (isUsableAvatar(pChat.settings.aiAvatar)) peerSingleAva = pChat.settings.aiAvatar;
                     if (pChat.settings.aiAvatarFrame) peerSingleFrame = pChat.settings.aiAvatarFrame;
@@ -62472,7 +62832,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 }
                 let resolvedPeerAva = "";
                 if (window.PeerManager && typeof window.PeerManager.resolvePeerDisplayInfo === "function") {
-                  const rInfo = window.PeerManager.resolvePeerDisplayInfo(
+                  const rInfo = resolvePeerDisplayCached(
                     targetPeerCode,
                     msg.senderName || msg.sender,
                     msg.senderAvatar,
@@ -62489,11 +62849,14 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               } else {
                 let linkedSingleAva = "";
                 if (member && state.chats) {
-                  const sChat =
-                    (member.id && state.chats[member.id]) ||
-                    Object.values(state.chats).find(
-                      (c) => c && !c.isGroup && c.name && (c.name === member.originalName || c.name === member.groupNickname)
-                    );
+                  const sChat = activeLookup
+                    ? ((member.id !== undefined && member.id !== null && activeLookup.singleChatById.get(member.id)) ||
+                        (member.originalName && activeLookup.singleChatByName.get(member.originalName)) ||
+                        (member.groupNickname && activeLookup.singleChatByName.get(member.groupNickname)))
+                    : ((member.id && state.chats[member.id]) ||
+                        Object.values(state.chats).find(
+                          (c) => c && !c.isGroup && c.name && (c.name === member.originalName || c.name === member.groupNickname)
+                        ));
                   if (sChat && sChat.settings && isUsableAvatar(sChat.settings.aiAvatar)) {
                     linkedSingleAva = sChat.settings.aiAvatar;
                   }
@@ -63516,7 +63879,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               }
             }
 
-            const hasThinkingModule = typeof isChatThoughtChainActive === "function" ? isChatThoughtChainActive(chat) : Boolean(chat && chat.thoughtChainEnabled !== false && (chat.thoughtChainId || chat.settings?.thinkingPresetId || (state.globalSettings && state.globalSettings.defaultThoughtChainId)));
+            const hasThinkingModule = activeLookup ? activeLookup.hasThinkingModule : (typeof isChatThoughtChainActive === "function" ? isChatThoughtChainActive(chat) : Boolean(chat && chat.thoughtChainEnabled !== false && (chat.thoughtChainId || chat.settings?.thinkingPresetId || (state.globalSettings && state.globalSettings.defaultThoughtChainId))));
             extractedThinkingText = hasThinkingModule ? (msg.thinking || null) : null;
             if (hasThinkingModule) {
               const bubbleThinkingRe = /<(thinking|thought|think|cot)>([\s\S]*?)<\/\1>/gi;
@@ -63828,7 +64191,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               formattedText = formattedText.replace(/\r\n/g, "\n").replace(/\r/g, "\n").replace(/\\n/g, "\n").trim();
             }
 
-            const isCleanBotTextEnabled = Boolean(
+            const isCleanBotTextEnabled = activeLookup ? activeLookup.isCleanBotTextEnabled : Boolean(
               (document.getElementById("clean-bot-text-switch") && document.getElementById("clean-bot-text-switch").checked) ||
               (state && state.apiConfig && state.apiConfig.cleanBotTextEnabled) ||
               (window.state && window.state.apiConfig && window.state.apiConfig.cleanBotTextEnabled)
@@ -63870,7 +64233,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
           // 思维链折叠块渲染
           let thinkingHtml = "";
-          const hasThinkingModule = typeof isChatThoughtChainActive === "function" ? isChatThoughtChainActive(chat) : Boolean(chat && chat.thoughtChainEnabled !== false && (chat.thoughtChainId || chat.settings?.thinkingPresetId || (state.globalSettings && state.globalSettings.defaultThoughtChainId)));
+          const hasThinkingModule = activeLookup ? activeLookup.hasThinkingModule : (typeof isChatThoughtChainActive === "function" ? isChatThoughtChainActive(chat) : Boolean(chat && chat.thoughtChainEnabled !== false && (chat.thoughtChainId || chat.settings?.thinkingPresetId || (state.globalSettings && state.globalSettings.defaultThoughtChainId))));
           if (!isUser && hasThinkingModule && extractedThinkingText && String(extractedThinkingText).trim().length > 0) {
             const isPeerTcLocked = typeof window.isPeerGroupThoughtChainUnlocked === "function" && !window.isPeerGroupThoughtChainUnlocked(chat);
             const safeThinkingText = isPeerTcLocked ? "保密" : String(extractedThinkingText).replace(/\\n/g, "\n");
@@ -63910,7 +64273,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               .replace(/\r/g, "\n")
               .replace(/\\n/g, "\n")
               .trim();
-            const isCleanBotTextEnabled = Boolean(
+            const isCleanBotTextEnabled = activeLookup ? activeLookup.isCleanBotTextEnabled : Boolean(
               (document.getElementById("clean-bot-text-switch") && document.getElementById("clean-bot-text-switch").checked) ||
               (state && state.apiConfig && state.apiConfig.cleanBotTextEnabled) ||
               (window.state && window.state.apiConfig && window.state.apiConfig.cleanBotTextEnabled)
@@ -64641,8 +65004,18 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             }
           }
 
+          const isRealPeerGroup = Boolean(
+            chat &&
+            chat.isGroup &&
+            Array.isArray(chat.members) &&
+            chat.members.some((m) => m && (m.isPeerMember || m.roleType === "peer" || Boolean(m.peerCode)))
+          );
+          if (chat && chat.isGroup && !isRealPeerGroup && chat.isPeerGroup) {
+            chat.isPeerGroup = false;
+          }
+
           showScreen("chat-interface-screen");
-          renderChatInterface(chat.id);
+          renderChatInterface(chat.id, { progressive: true });
           if (typeof window.updateListenTogetherIconProxy === "function") {
             window.updateListenTogetherIconProxy(state.activeChatId);
           }
@@ -64660,16 +65033,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           if (heartBtn) {
             heartBtn.style.display = chat.isGroup ? "none" : "inline-flex";
           }
-          const soloLineBtn = document.getElementById("group-solo-line-btn");
-          if (soloLineBtn) {
-            soloLineBtn.style.display = isPeerGroupForHeader ? "inline-flex" : "none";
-            soloLineBtn.style.color = "";
-          }
           if (typeof window.closeGroupEssencePanel === "function") {
             window.closeGroupEssencePanel(true);
-          }
-          if (typeof window.updateSoloLineBannerUI === "function") {
-            window.updateSoloLineBannerUI(chat);
           }
           // 【群聊好感度按钮】群聊仅保留右上角入口，底部入口在群聊时隐藏
           const groupAffectionBtn = document.getElementById("group-affection-btn");
@@ -64693,13 +65058,6 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             if (dropPanel) dropPanel.style.display = "none";
             const miniCard = document.getElementById("combat-character-mini-card");
             if (miniCard) miniCard.style.display = "none";
-          } else {
-            if (typeof window.updateCombatUI === "function") {
-              window.updateCombatUI(chat.id);
-            }
-          }
-          if (typeof window.updateTavernGameUI === "function") {
-            window.updateTavernGameUI(chat.id);
           }
 
           if (
@@ -64726,42 +65084,6 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             const curMode = (chat.settings?.voiceMode === "auto") ? "默认" : "手动";
             voiceModeBtn.textContent = curMode;
             voiceModeBtn.title = curMode;
-          }
-          const isPeerSingle = Boolean(chat && chat.roleType === "peer" && !chat.isGroup);
-          const isRealPeerGroup = Boolean(
-            chat &&
-            chat.isGroup &&
-            Array.isArray(chat.members) &&
-            chat.members.some((m) => m && (m.isPeerMember || m.roleType === "peer" || Boolean(m.peerCode)))
-          );
-          if (chat && chat.isGroup && !isRealPeerGroup && chat.isPeerGroup) {
-            chat.isPeerGroup = false;
-          }
-          const stickerBtnEl = document.getElementById("open-sticker-panel-btn");
-          if (stickerBtnEl) {
-            stickerBtnEl.style.display = (isPeerSingle || isRealPeerGroup) ? "inline-flex" : "none";
-          }
-          const peerGameBtnEl = document.getElementById("peer-game-entry-btn");
-          if (peerGameBtnEl) {
-            peerGameBtnEl.style.display = (isPeerSingle || isRealPeerGroup) ? "inline-flex" : "none";
-          }
-          const rerollBtnEl = document.getElementById("reroll-btn");
-          if (rerollBtnEl) {
-            rerollBtnEl.style.display = (isPeerSingle || isRealPeerGroup) ? "none" : "";
-          }
-          const timelineBranchBtnEl = document.getElementById("timeline-branch-btn");
-          if (timelineBranchBtnEl) {
-            timelineBranchBtnEl.style.display = "";
-          }
-          if (typeof window.updateTimelineOrOocBtnUI === "function") {
-            window.updateTimelineOrOocBtnUI(chat);
-          }
-          if (!isPeerSingle && !isRealPeerGroup) {
-            const stickerPanelEl = document.getElementById("sticker-panel");
-            if (stickerPanelEl) stickerPanelEl.classList.remove("visible");
-          }
-          if (window.PeerManager && typeof window.PeerManager.applyPeerChatInputUI === "function") {
-            window.PeerManager.applyPeerChatInputUI(chat);
           }
           startPetDecayTimer();
         }
@@ -120500,32 +120822,36 @@ ${specificRules}`;
 
               const appLocalListFiles = async (subDir) => {
                 const fileMap = new Map();
+                let usedNativeVaultList = false;
                 if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.vaultListFiles === "function") {
                   try {
                     const raw = window.EPhoneNativeBridge.vaultListFiles(subDir || "");
                     const parsed = JSON.parse(raw || "[]");
                     if (Array.isArray(parsed)) {
+                      usedNativeVaultList = true;
                       for (const item of parsed) {
                         if (item && item.name) fileMap.set(item.name, Number(item.size) || 0);
                       }
                     }
                   } catch (_) {}
                 }
-                try {
-                  const dHandle = await getOpfsSubDirHandle(subDir || "", false);
-                  if (dHandle && typeof dHandle.entries === "function") {
-                    for await (const [name, handle] of dHandle.entries()) {
-                      if (handle && handle.kind === "file" && !fileMap.has(name)) {
-                        let sz = 1024;
-                        try {
-                          const f = await handle.getFile();
-                          sz = f.size;
-                        } catch (_) {}
-                        fileMap.set(name, sz);
+                if (!usedNativeVaultList || fileMap.size === 0) {
+                  try {
+                    const dHandle = await getOpfsSubDirHandle(subDir || "", false);
+                    if (dHandle && typeof dHandle.entries === "function") {
+                      for await (const [name, handle] of dHandle.entries()) {
+                        if (handle && handle.kind === "file" && !fileMap.has(name)) {
+                          let sz = 1024;
+                          try {
+                            const f = await handle.getFile();
+                            sz = f.size;
+                          } catch (_) {}
+                          fileMap.set(name, sz);
+                        }
                       }
                     }
-                  }
-                } catch (_) {}
+                  } catch (_) {}
+                }
                 const fileDetails = [];
                 const files = [];
                 for (const [name, size] of fileMap.entries()) {
@@ -120570,6 +120896,9 @@ ${specificRules}`;
                 return window.__ephoneLocalMediaStemMap || await window.__ephoneLocalMediaStemMapPromise;
               };
               window.__ephoneEnsureLocalMediaStemMap = ensureLocalMediaStemMap;
+              setTimeout(() => {
+                ensureLocalMediaStemMap().catch(() => {});
+              }, 1200);
 
               const readLocalMediaBytesByNameOrStem = async (rawNameOrPath) => {
                 const bareName = String(rawNameOrPath || "")
@@ -120615,9 +120944,6 @@ ${specificRules}`;
                 return null;
               };
               window.__ephoneReadLocalMediaByFileName = readLocalMediaBytesByNameOrStem;
-              if (isRunningInsideApp()) {
-                ensureLocalMediaStemMap().catch(() => {});
-              }
 
               const extractRequestBodyBytes = async (init) => {
                 const body = init && init.body;
@@ -120986,7 +121312,13 @@ ${specificRules}`;
                     if (d && d.name) detailMap.set(d.name, Number(d.size) || 1024);
                   }
                   try {
-                    const tr = await origWindowFetch("http://127.0.0.1:8765/media-list", { method: "GET" });
+                    const termuxListCtrl = new AbortController();
+                    const termuxListTimer = setTimeout(() => termuxListCtrl.abort(), 500);
+                    const tr = await origWindowFetch("http://127.0.0.1:8765/media-list", {
+                      method: "GET",
+                      signal: termuxListCtrl.signal,
+                    });
+                    clearTimeout(termuxListTimer);
                     if (tr && tr.ok) {
                       const tj = await tr.json();
                       if (tj && Array.isArray(tj.fileDetails)) {
@@ -121522,7 +121854,9 @@ ${specificRules}`;
           applyHomeIconWidgetTextColor(
             state.globalSettings.homeIconWidgetTextColor,
           );
-          await loadAllFontPresetsOnStartup();
+          setTimeout(() => {
+            loadAllFontPresetsOnStartup().catch(() => {});
+          }, 3500);
           await migrateDefaultLudoQuestions();
           await addDefaultDarkModeThemeIfNeeded();
           applyWidgetData();
@@ -121548,17 +121882,6 @@ ${specificRules}`;
 
           if (state.globalSettings && state.globalSettings.fontUrl) {
             applyCustomFont(state.globalSettings.fontUrl);
-          }
-
-          // 初始化时，自动加载并应用已保存的主题
-          if (state.globalSettings.activeThemeId) {
-            const activeTheme = await db.themes.get(
-              state.globalSettings.activeThemeId,
-            );
-            if (activeTheme) {
-              console.log(`正在应用已保存的主题: "${activeTheme.name}"`);
-              applyThemeCss(activeTheme.css);
-            }
           }
 
           updateClock();
@@ -125861,25 +126184,24 @@ ${specificRules}`;
               // 3. 渲染预设下拉框
               renderOfflinePresetsSelector();
 
-              // 为气泡导入/导出按钮绑定事件
-              document
-                .getElementById("export-bubble-preset-btn")
-                .addEventListener("click", exportSelectedBubblePreset);
+              // 为气泡导入/导出按钮绑定事件（使用属性赋值避免重复打开设置时累加监听器）
+              const exportBubbleBtnEl = document.getElementById("export-bubble-preset-btn");
+              if (exportBubbleBtnEl) exportBubbleBtnEl.onclick = exportSelectedBubblePreset;
 
-              document
-                .getElementById("import-bubble-preset-btn")
-                .addEventListener("click", () => {
-                  // 点击“导入”按钮时，触发隐藏的文件选择框
+              const importBubbleBtnEl = document.getElementById("import-bubble-preset-btn");
+              if (importBubbleBtnEl) {
+                importBubbleBtnEl.onclick = () => {
                   document.getElementById("import-bubble-preset-input").click();
-                });
+                };
+              }
 
-              document
-                .getElementById("import-bubble-preset-input")
-                .addEventListener("change", (e) => {
-                  // 当用户选择了文件后，调用导入函数处理
+              const importBubbleInputEl = document.getElementById("import-bubble-preset-input");
+              if (importBubbleInputEl) {
+                importBubbleInputEl.onchange = (e) => {
                   importBubblePreset(e.target.files[0]);
-                  e.target.value = null; // 每次用完后清空，方便下次选择同一个文件
-                });
+                  e.target.value = null;
+                };
+              }
 
               document.getElementById("chat-name-group").style.display =
                 "block";
@@ -126830,12 +127152,10 @@ ${specificRules}`;
               updateSettingsPreview();
 
               renderBubblePresetSelector();
-              document
-                .getElementById("bubble-style-preset-select")
-                .addEventListener("change", handlePresetSelectChange);
-              document
-                .getElementById("manage-bubble-presets-btn")
-                .addEventListener("click", openBubblePresetManager);
+              const bubblePresetSelectEl = document.getElementById("bubble-style-preset-select");
+              if (bubblePresetSelectEl) bubblePresetSelectEl.onchange = handlePresetSelectChange;
+              const manageBubblePresetsBtnEl = document.getElementById("manage-bubble-presets-btn");
+              if (manageBubblePresetsBtnEl) manageBubblePresetsBtnEl.onclick = openBubblePresetManager;
               if (window.PeerManager) {
                 if (chat.roleType === "peer" && !chat.isGroup && typeof window.PeerManager.applyPeerChatSettingsUI === "function") {
                   window.PeerManager.applyPeerChatSettingsUI(chat);
@@ -128066,6 +128386,21 @@ ${specificRules}`;
             .addEventListener("click", async () => {
               if (!state.activeChatId) return;
               const chat = state.chats[state.activeChatId];
+              const prevVisualSnap = {
+                name: chat.name || "",
+                remarkName: (chat.settings && chat.settings.remarkName) || "",
+                aiAvatar: (chat.settings && chat.settings.aiAvatar) || "",
+                myAvatar: (chat.settings && chat.settings.myAvatar) || "",
+                groupAvatar: (chat.settings && chat.settings.groupAvatar) || "",
+                aiAvatarFrame: (chat.settings && chat.settings.aiAvatarFrame) || "",
+                myAvatarFrame: (chat.settings && chat.settings.myAvatarFrame) || "",
+                myNickname: (chat.settings && chat.settings.myNickname) || "",
+                streakEnabled: Boolean(chat.settings && chat.settings.streak && chat.settings.streak.enabled),
+                streakDays: chat.settings && chat.settings.streak ? chat.settings.streak.currentDays : 0,
+                streakLit: (chat.settings && chat.settings.streak && chat.settings.streak.litIconUrl) || "",
+                streakExt: (chat.settings && chat.settings.streak && chat.settings.streak.extinguishedIconUrl) || "",
+                streakColor: (chat.settings && chat.settings.streak && chat.settings.streak.fontColor) || "",
+              };
               const newName = document
                 .getElementById("chat-name-input")
                 .value.trim();
@@ -128628,26 +128963,91 @@ ${specificRules}`;
                   localStorage.setItem("ephone_mashu_user_persona_backup_v1", JSON.stringify(backupObj));
                 } catch (_) {}
               }
-              // 立即关闭聊天设置弹窗并刷新当前聊天头部与样式，数据库写入与列表刷新在下一帧异步完成，做到点击保存瞬间关闭零卡顿
+              // 立即关闭聊天设置弹窗并原地刷新头部、主题、字体与背景，避免无条件重建所有消息气泡造成卡顿
               chatSettingsModal.classList.remove("visible");
-              db.chats.put(chat).catch(() => {});
+
+              const messagesContainerNow = document.getElementById("chat-messages");
+              if (messagesContainerNow) {
+                messagesContainerNow.dataset.theme = chat.settings.theme || "default";
+                messagesContainerNow.style.setProperty(
+                  "--chat-font-size",
+                  `${chat.settings.fontSize || 13}px`,
+                );
+              }
+              const chatScreenNow = document.getElementById("chat-interface-screen");
+              if (chatScreenNow) {
+                const bgToApply = chat.settings.background || state.globalSettings.globalChatBackground;
+                chatScreenNow.style.backgroundImage = bgToApply ? `url(${bgToApply})` : "none";
+                const phoneElNow = document.getElementById("phone-screen");
+                const isDarkNow = Boolean(phoneElNow && phoneElNow.classList.contains("dark-mode"));
+                chatScreenNow.style.backgroundColor = chat.settings.background
+                  ? "transparent"
+                  : isDarkNow
+                    ? "#24262e"
+                    : "#f0f2f5";
+              }
+              const headerTitleNow = document.getElementById("chat-header-title");
+              if (headerTitleNow && !headerTitleNow.classList.contains("typing-status")) {
+                const nextDisplayName = (typeof window.getEffectiveChatDisplayTitle === "function")
+                  ? window.getEffectiveChatDisplayTitle(chat)
+                  : (!chat.isGroup && chat.settings && chat.settings.remarkName
+                    ? chat.settings.remarkName
+                    : chat.name);
+                headerTitleNow.textContent = nextDisplayName;
+              }
+              if (chat.isGroup && typeof window.updateSoloLineBannerUI === "function") {
+                window.updateSoloLineBannerUI(chat);
+              }
+
+              const streakChanged =
+                prevVisualSnap.streakEnabled !== Boolean(chat.settings?.streak?.enabled) ||
+                prevVisualSnap.streakDays !== (chat.settings?.streak ? chat.settings.streak.currentDays : 0) ||
+                prevVisualSnap.streakLit !== ((chat.settings?.streak && chat.settings.streak.litIconUrl) || "") ||
+                prevVisualSnap.streakExt !== ((chat.settings?.streak && chat.settings.streak.extinguishedIconUrl) || "") ||
+                prevVisualSnap.streakColor !== ((chat.settings?.streak && chat.settings.streak.fontColor) || "");
+              const needBubbleRebuild =
+                prevVisualSnap.aiAvatar !== (chat.settings?.aiAvatar || "") ||
+                prevVisualSnap.myAvatar !== (chat.settings?.myAvatar || "") ||
+                prevVisualSnap.aiAvatarFrame !== (chat.settings?.aiAvatarFrame || "") ||
+                prevVisualSnap.myAvatarFrame !== (chat.settings?.myAvatarFrame || "") ||
+                (chat.isGroup && prevVisualSnap.myNickname !== (chat.settings?.myNickname || "")) ||
+                streakChanged;
+              const needListRefresh =
+                needBubbleRebuild ||
+                prevVisualSnap.name !== (chat.name || "") ||
+                prevVisualSnap.remarkName !== (chat.settings?.remarkName || "") ||
+                prevVisualSnap.groupAvatar !== (chat.settings?.groupAvatar || "");
+              const targetSavedChatId = state.activeChatId;
+
               requestAnimationFrame(() => {
-                renderChatInterface(state.activeChatId);
-                renderChatList();
-                if (typeof renderChatMiniMap === "function") {
-                  try { renderChatMiniMap(); } catch (_) {}
-                }
-                if (typeof window.isPeerGroupChat === "function" && window.isPeerGroupChat(chat) && window.PeerManager && typeof window.PeerManager.syncGroupSettingsToPeers === "function") {
-                  window.PeerManager.syncGroupSettingsToPeers(chat);
-                }
-                if (chat.roleType === "peer" && !chat.isGroup && window.PeerManager) {
-                  if (typeof window.PeerManager.saveFriendToBackup === "function") {
-                    window.PeerManager.saveFriendToBackup(chat);
+                setTimeout(() => {
+                  db.chats.put(chat).catch(() => {});
+                  if (needBubbleRebuild && state.activeChatId === targetSavedChatId) {
+                    renderChatInterface(targetSavedChatId);
                   }
-                  if (typeof window.PeerManager.syncSinglePeerChatProfile === "function") {
-                    window.PeerManager.syncSinglePeerChatProfile(chat);
+                  if (typeof renderChatMiniMap === "function") {
+                    const miniMapWrap = document.getElementById("chat-mini-map-container");
+                    if (isPeerGrpSave || (miniMapWrap && miniMapWrap.offsetParent !== null)) {
+                      try { renderChatMiniMap(); } catch (_) {}
+                    }
                   }
-                }
+                  if (typeof window.isPeerGroupChat === "function" && window.isPeerGroupChat(chat) && window.PeerManager && typeof window.PeerManager.syncGroupSettingsToPeers === "function") {
+                    window.PeerManager.syncGroupSettingsToPeers(chat);
+                  }
+                  if (chat.roleType === "peer" && !chat.isGroup && window.PeerManager) {
+                    if (typeof window.PeerManager.saveFriendToBackup === "function") {
+                      window.PeerManager.saveFriendToBackup(chat);
+                    }
+                    if (typeof window.PeerManager.syncSinglePeerChatProfile === "function") {
+                      window.PeerManager.syncSinglePeerChatProfile(chat);
+                    }
+                  }
+                  if (needListRefresh) {
+                    setTimeout(() => {
+                      try { renderChatList(); } catch (_) {}
+                    }, 80);
+                  }
+                }, 0);
               });
             });
 
@@ -141258,6 +141658,18 @@ ${specificRules}`;
             "customRegexCategories",
             "lastReadMsgKey",
             "draftText",
+            "deletedMessageTimestamps",
+            "linkedWorldBookIds",
+            "linkedMemories",
+            "summary",
+            "replyCountRange",
+            "affectionConfig",
+            "backgroundActivity",
+            "aiCocPanel",
+            "myCocPanel",
+            "cocPanel",
+            "offlineMode",
+            "sharedWorldBooks",
           ]);
 
           function restoreVaultRefsInObjectDeep(obj, visited = new WeakSet(), domVaultMap = null) {
@@ -141831,13 +142243,7 @@ ${specificRules}`;
                 }
                 setTimeout(() => {
                   purgeBrowserOpfsMediaCacheIfExternalActive().catch(() => {});
-                  if (typeof autoOffloadAllStickersToVault === "function") {
-                    autoOffloadAllStickersToVault().catch(() => {});
-                  }
-                  if (typeof autoOffloadAllBrowserDataToTermuxSilently === "function") {
-                    autoOffloadAllBrowserDataToTermuxSilently().catch(() => {});
-                  }
-                }, 400);
+                }, 2500);
               }
               inflightTermuxPingPromise = null;
               return cachedTermuxOk;
@@ -141884,13 +142290,15 @@ ${specificRules}`;
                     : "本地目录 " + folderName + " 已就绪";
                   setVaultInfoText(prefixText);
                   hydrateDomVaultImages();
-                  countLocalDatabaseStats().then((stats) => {
-                    const dataSummary = "已关联 " + stats.chatCount + " 个会话与 " + (stats.inlineImgCount + stats.vaultedImgCount) + " 张图片";
-                    setVaultInfoText(prefixText + " · " + dataSummary);
-                    if (!silent && typeof window.showCustomAlert === "function") {
-                      window.showCustomAlert("提示", prefixText + "，" + dataSummary);
-                    }
-                  });
+                  if (!silent) {
+                    countLocalDatabaseStats().then((stats) => {
+                      const dataSummary = "已关联 " + stats.chatCount + " 个会话与 " + (stats.inlineImgCount + stats.vaultedImgCount) + " 张图片";
+                      setVaultInfoText(prefixText + " · " + dataSummary);
+                      if (typeof window.showCustomAlert === "function") {
+                        window.showCustomAlert("提示", prefixText + "，" + dataSummary);
+                      }
+                    });
+                  }
                   return true;
                 }
                 throw new Error("本地服务未响应，请检查地址或切换模式");
@@ -141925,13 +142333,15 @@ ${specificRules}`;
                 updateVaultStatusBadge("已连接", true);
                 setVaultInfoText("网盘桥接已连接");
                 hydrateDomVaultImages();
-                countLocalDatabaseStats().then((stats) => {
-                  const dataSummary = "已关联 " + stats.chatCount + " 个会话与 " + (stats.inlineImgCount + stats.vaultedImgCount) + " 张图片";
-                  setVaultInfoText("网盘桥接已连接 · " + dataSummary);
-                  if (!silent && typeof window.showCustomAlert === "function") {
-                    window.showCustomAlert("提示", "网盘桥接连接成功，" + dataSummary);
-                  }
-                });
+                if (!silent) {
+                  countLocalDatabaseStats().then((stats) => {
+                    const dataSummary = "已关联 " + stats.chatCount + " 个会话与 " + (stats.inlineImgCount + stats.vaultedImgCount) + " 张图片";
+                    setVaultInfoText("网盘桥接已连接 · " + dataSummary);
+                    if (typeof window.showCustomAlert === "function") {
+                      window.showCustomAlert("提示", "网盘桥接连接成功，" + dataSummary);
+                    }
+                  });
+                }
                 return true;
               }
             } catch (err) {
@@ -145586,7 +145996,7 @@ ${specificRules}`;
               }
               rawImgs.push(img);
             }
-            if (!isScopedNode && rawImgs.length > 6) {
+            if (rawImgs.length > 6) {
               const vh = window.innerHeight || 800;
               const visMap = new Map();
               for (let i = 0; i < rawImgs.length; i++) {
@@ -145755,7 +146165,18 @@ ${specificRules}`;
                 }
               });
             });
-            const bgEls = queryRoot.querySelectorAll('[style*="vault://"], [data-vault-bg-ref]');
+            const bgElsNodeList = queryRoot.querySelectorAll('[style*="vault://"], [data-vault-bg-ref]');
+            const bgEls = Array.from(bgElsNodeList);
+            if (bgEls.length > 6) {
+              const vh = window.innerHeight || 800;
+              const bgVisMap = new Map();
+              for (let i = 0; i < bgEls.length; i++) {
+                const el = bgEls[i];
+                const r = el.getBoundingClientRect();
+                bgVisMap.set(el, r.bottom >= -300 && r.top <= vh + 300 ? 0 : 1);
+              }
+              bgEls.sort((a, b) => (bgVisMap.get(a) || 0) - (bgVisMap.get(b) || 0));
+            }
             bgEls.forEach((el) => {
               const st = el.getAttribute("style") || "";
               const m = /vault:\/\/[a-zA-Z0-9._-]+/.exec(st);
@@ -149323,30 +149744,31 @@ ${specificRules}`;
               }
             }, 10000);
 
-            try {
-              if (typeof applyGlobalWallpaper === "function") applyGlobalWallpaper();
-              if (typeof applyWidgetData === "function") applyWidgetData();
-              if (typeof applyAppIcons === "function") applyAppIcons();
-              if (typeof renderHomeScreenProfileFrame === "function") renderHomeScreenProfileFrame();
-            } catch (_) {}
             hydrateDomVaultImages();
             testVaultConnection(true);
             setTimeout(async () => {
               hookDatabaseAutoOffload();
-              try {
-                if (typeof applyGlobalWallpaper === "function") applyGlobalWallpaper();
-                if (typeof applyWidgetData === "function") applyWidgetData();
-                if (typeof applyAppIcons === "function") applyAppIcons();
-                if (typeof renderHomeScreenProfileFrame === "function") renderHomeScreenProfileFrame();
-              } catch (_) {}
               hydrateDomVaultImages();
               // 仅在 APP 端且当前数据库为空白初始状态时，才在启动阶段自动从本地目录恢复数据，避免每次启动同时解析几百兆文件导致闪退
               if (isNativeAppForCoreStore() && typeof db !== "undefined" && db.chats) {
                 try {
-                  const curChats = await db.chats.toArray();
-                  const hasExistingUserChats = Array.isArray(curChats) && curChats.some(
-                    (c) => c && (c.name !== "玛修" || (Array.isArray(c.history) && c.history.length > 0))
-                  );
+                  let hasExistingUserChats = false;
+                  if (typeof state !== "undefined" && state.chats && Object.keys(state.chats).length > 0) {
+                    const loadedList = Object.values(state.chats);
+                    hasExistingUserChats = loadedList.some(
+                      (c) => c && (c.name !== "玛修" || (Array.isArray(c.history) && c.history.length > 0))
+                    );
+                  } else {
+                    const chatCnt = await db.chats.count();
+                    if (chatCnt > 1) {
+                      hasExistingUserChats = true;
+                    } else if (chatCnt === 1) {
+                      const onlyChats = await db.chats.toArray();
+                      hasExistingUserChats = onlyChats.some(
+                        (c) => c && (c.name !== "玛修" || (Array.isArray(c.history) && c.history.length > 0))
+                      );
+                    }
+                  }
                   if (!hasExistingUserChats) {
                     await mergeNewerSnapshotAndTermuxIntoDb(null);
                   }
