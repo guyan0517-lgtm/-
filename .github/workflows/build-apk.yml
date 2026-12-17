@@ -733,8 +733,9 @@ jobs:
               }
 
               @Override
-              protected void onSaveInstanceState(Bundle outState) {
+              public void onSaveInstanceState(Bundle outState) {
                   // 不将庞大的 WebView 历史状态写入系统 Binder Bundle，防止切后台时触发 TransactionTooLargeException 导致重启刷新
+                  super.onSaveInstanceState(outState);
                   if (outState != null) {
                       outState.clear();
                   }
