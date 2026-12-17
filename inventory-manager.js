@@ -2571,7 +2571,8 @@ HTML设计与排版核心规范：
         throw new Error(useSubApi ? "请先在API设置中配置副API Key" : "请先在API设置中配置主API Key");
       }
 
-      const systemPrompt = "你是一个二次元与跑团道具插画描述词专家。请根据提供的物品名称和简介，输出一段适合NovelAI或Stable Diffusion绘图的英文tag提示词。只输出纯英文tag以逗号分隔，不要输出任何解释、代码块或中文。必须包含物体主体、质感、光影、masterpiece, best quality。";
+      const itemPromptRule = typeof window.getItemIconAiPromptRule === "function" ? window.getItemIconAiPromptRule() : null;
+      const systemPrompt = itemPromptRule ? itemPromptRule.makePromptSystemPrompt : "你是一个游戏物品道具图标提示词专家。请根据提供的物品名称和简介，输出一段适合NovelAI或Stable Diffusion绘图的英文tag提示词。只输出纯英文tag以逗号分隔，不要输出任何解释、代码块或中文。除非该物品本身明确需要包含人物或人像，否则必须在最前面加上 no human；必须写清物品主体外观、材质细节与光泽，居中展示独立的道具主体，搭配 centered object, clean simple background, game item icon, prop，不要写成现实拍摄照片或人手拿着物品的场景，不要额外添加像素风或特定画风词，并附带 masterpiece, best quality。";
       const userContent = `物品名称：${itemName}，物品作用简介：${itemDesc}`;
 
       let response = null;
@@ -2782,14 +2783,19 @@ HTML设计与排版核心规范：
         throw new Error(useSubApi ? "请先在API设置中配置副API Key" : "请先在API设置中配置主API Key");
       }
 
+      const clueItemPromptRule = typeof window.getItemIconAiPromptRule === "function" ? window.getItemIconAiPromptRule() : null;
+      const clueSamplePromptStr = clueItemPromptRule ? clueItemPromptRule.clueSamplePrompt : "no human, game item icon, centered object, clean simple background, visual description, masterpiece, best quality";
+      const cluePromptRuleStr = clueItemPromptRule ? clueItemPromptRule.clueRule : "图标提示词要求：prompt 需居中展示独立物品主体、写清材质与外观细节、背景简洁干净，不要写成实拍照片，也不要额外添加像素风等特定画风词；除非该线索物品本身明确需要出现人物或人像，否则必须在 prompt 中加上 no human。";
       const systemPrompt = `你是一个跑团与推理记录专家。请将用户提供的对话文本提取整理为一个精致的线索类物品，返回一个JSON对象。
 要求格式：
 {
   "name": "简短线索名称",
   "desc": "一两句线索概括",
   "contentHtml": "精美的HTML卡片代码",
-  "prompt": "1clue, visual description, masterpiece, best quality"
+  "prompt": "${clueSamplePromptStr}"
 }
+
+${cluePromptRuleStr}
 
 HTML设计与排版核心规范：
 1. 仿真拟物与精致美观：请根据线索类型自主决定外观，例如手机聊天截图拟真、复古牛皮纸信件、手写日记碎片、病历尸检报告、密信收据、羊皮纸卷轴等。
@@ -2984,9 +2990,12 @@ HTML设计与排版核心规范：
       });
     }
 
+    const invPromptRule = typeof window !== "undefined" && typeof window.getItemIconAiPromptRule === "function" ? window.getItemIconAiPromptRule() : null;
+    const invGiveRuleStr = invPromptRule ? invPromptRule.inventoryRule : "1. 获得道具：当剧情中角色调查发现、搜刮、获得礼物、交易购买或向你索要物品时，请在返回的消息列表中添加一个独立的 give_item 消息对象，并明确填写 target 获得者名字，且必须在 item 内提供生图英文 prompt 提示词以便生成头像。写 prompt 时必须遵守：除非该物品本身明确需要出现人物或人像，否则必须加上 no human；写清独立道具主体的外观、材质与细节，居中展示且背景简洁干净，让它更像游戏里的物品道具而不是现实实拍或有人手拿着的画面，不要额外添加像素风等特定画风词：";
+    const invSamplePromptStr = invPromptRule ? invPromptRule.samplePrompt : "no human, game item icon, antique pocket watch, brass gears, centered object, clean simple background, masterpiece, best quality";
     lines.push("\n# 道具发放与使用互动规则");
-    lines.push("1. 获得道具：当剧情中角色调查发现、搜刮、获得礼物、交易购买或向你索要物品时，请在返回的消息列表中添加一个独立的 give_item 消息对象，并明确填写 target 获得者名字，且必须在 item 内提供生图英文 prompt 提示词以便生成头像：");
-    lines.push('{\n  "type": "give_item",\n  "target": "获得者的名字",\n  "item": {\n    "name": "物品名称",\n    "desc": "生动的物品外观和作用介绍",\n    "category": "prop",\n    "effect": "如 HP+1 或 SAN+5 等",\n    "damageBonus": "1D6",\n    "content": "线索的内部正文",\n    "prompt": "1item, detailed object description, masterpiece, best quality, e.g. 1item, antique pocket watch, golden gears, masterpiece"\n  }\n}');
+    lines.push(invGiveRuleStr);
+    lines.push(`{\n  "type": "give_item",\n  "target": "获得者的名字",\n  "item": {\n    "name": "物品名称",\n    "desc": "生动的物品外观和作用介绍",\n    "category": "prop",\n    "effect": "如 HP+1 或 SAN+5 等",\n    "damageBonus": "1D6",\n    "content": "线索的内部正文",\n    "prompt": "${invSamplePromptStr}"\n  }\n}`);
     lines.push("2. 道具使用与数值加减判定：当玩家在对话中申请使用道具时，请根据玩家的动作描述判断道具是作用于使用者自己还是作用于其他目标角色。若同意使用申请且该道具具有数值效果，请输出 apply_item_effect 消息：");
     lines.push('{\n  "type": "apply_item_effect",\n  "target": "实际生效的角色名",\n  "key": "hp",\n  "delta": -2,\n  "approved": true\n}');
     lines.push("若涉及多个属性或技能修改，也可以使用 changes 数组，例如修改 hp、san、mp、力量、克苏鲁神话 等任意属性或技能。系统会自动静默更新该角色的面板数值。");

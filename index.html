@@ -46,14 +46,14 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?ver=40.0" />
+    <link rel="stylesheet" href="style.css?ver=40.2" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?ver=40.0" defer></script>
+    <script src="game-hall.js?ver=40.2" defer></script>
     <script src="forum.js" defer></script>
     <script src="lovers-space.js" defer></script>
     <script src="taobao.js" defer></script>
@@ -61,7 +61,7 @@
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
     <script src="studio.js" defer></script>
-    <script src="sw.js?ver=40.0" defer></script>
+    <script src="sw.js?ver=40.2" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/darkreader@4.9.84/darkreader.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
@@ -78,10 +78,10 @@
     <script>if (typeof PDFLib === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"><\/script>'); }</script>
     <script src="pdf-decrypt.bundle.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
-    <script src="module-manager.js?ver=40.0" defer></script>
-    <script src="inventory-manager.js" defer></script>
+    <script src="module-manager.js?ver=40.2" defer></script>
+    <script src="inventory-manager.js?ver=40.2" defer></script>
     <script src="combat-engine.js" defer></script>
-    <script src="peer-manager.js?ver=40.0" defer></script>
+    <script src="peer-manager.js?ver=40.2" defer></script>
 
     <style></style>
 
@@ -1959,6 +1959,15 @@
               </div>
               <div id="novelai-details" style="display: none; margin-top: 10px">
                 <div class="form-group">
+                  <label class="toggle-switch-label">
+                    <span class="toggle-switch-text">像素</span>
+                    <label class="toggle-switch">
+                      <input type="checkbox" id="item-pixel-style-switch" />
+                      <span class="slider"></span>
+                    </label>
+                  </label>
+                </div>
+                <div class="form-group">
                   <label>模型</label>
                   <select id="novelai-model" class="moe-input">
                     <option value="nai-diffusion-5-curated">V5 Curated</option>
@@ -2653,7 +2662,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v40.0</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v40.2</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -45797,17 +45806,48 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
         }
         window.resolveNovelAIEndpoint = resolveNovelAIEndpoint;
 
+        window.isItemPixelStyleEnabled = function () {
+          return localStorage.getItem("item-pixel-style-enabled") === "true";
+        };
+
+        window.getItemIconAiPromptRule = function () {
+          const isPixel = window.isItemPixelStyleEnabled();
+          if (isPixel) {
+            return {
+              isPixel: true,
+              samplePrompt: "no human, pixel art, stardew valley style, 16-bit rpg game item icon, prop sprite, antique pocket watch, golden gears, centered object, clean simple background, crisp pixel edges, warm vibrant colors, masterpiece, best quality",
+              giveItemRule: "其中 item.prompt 写法要求：除非该物品本身明确需要出现人物或人像，否则必须加上 no human；画面必须写成参考星露谷物语风格的精致好看像素风游戏道具图标，居中展示独立道具主体、简洁干净背景、像素轮廓清晰、色彩温润好看，不要写成现实实拍照片或手拿物品的摄影画面",
+              makePromptSystemPrompt: "你是一个精致像素风游戏道具图标提示词专家。请根据提供的物品名称和简介，输出一段适合NovelAI或Stable Diffusion绘图的英文tag提示词。只输出纯英文tag以逗号分隔，不要输出任何解释、代码块或中文。风格必须参考星露谷物语的精致好看像素游戏道具图标风格，包含 pixel art, stardew valley style, 16-bit rpg game item icon, prop sprite, centered object, clean simple background, crisp pixel edges, warm vibrant colors，让它看起来像独立的游戏物品道具图标，而不是现实拍摄物品的摄影照片或人手拿着物品的场景。除非该物品本身明确需要包含人物或人像，否则必须在最前面加上 no human；必须写清物品主体外观、材质细节与光泽，并附带 masterpiece, best quality。",
+              clueSamplePrompt: "no human, pixel art, stardew valley style, 16-bit rpg game item icon, prop sprite, centered object, clean simple background, crisp pixel edges, visual description, masterpiece, best quality",
+              clueRule: "图标提示词要求：prompt 必须写成参考星露谷物语风格的精致像素风游戏道具图标，居中展示独立物品主体、背景简洁干净、像素轮廓清晰，不要写成实拍照片；除非该线索物品本身明确需要出现人物或人像，否则必须在 prompt 中加上 no human。",
+              inventoryRule: "1. 获得道具：当剧情中角色调查发现、搜刮、获得礼物、交易购买或向你索要物品时，请在返回的消息列表中添加一个独立的 give_item 消息对象，并明确填写 target 获得者名字，且必须在 item 内提供生图英文 prompt 提示词以便生成头像。写 prompt 时必须遵守：除非该物品本身明确需要出现人物或人像，否则必须加上 no human；画面要写成参考星露谷物语风格的精致好看像素风游戏道具图标，居中展示独立的道具主体、简洁干净背景、像素轮廓清晰、色彩温润好看，让它更像游戏里的物品道具，不要写成现实拍摄物品的摄影图片或有人手拿着的画面：",
+            };
+          }
+          return {
+            isPixel: false,
+            samplePrompt: "no human, game item icon, antique pocket watch, brass gears, centered object, clean simple background, masterpiece, best quality",
+            giveItemRule: "其中 item.prompt 写法要求：除非该物品本身明确需要出现人物或人像，否则必须加上 no human；写清独立物品主体的外观、材质与细节，居中展示、背景简洁干净，让它看起来像独立的游戏物品道具而不是现实实拍或人手拿着的画面，不要额外添加像素风等特定画风词",
+            makePromptSystemPrompt: "你是一个游戏物品道具图标提示词专家。请根据提供的物品名称和简介，输出一段适合NovelAI或Stable Diffusion绘图的英文tag提示词。只输出纯英文tag以逗号分隔，不要输出任何解释、代码块或中文。除非该物品本身明确需要包含人物或人像，否则必须在最前面加上 no human；必须写清物品主体外观、材质细节与光泽，居中展示独立的道具主体，搭配 centered object, clean simple background, game item icon, prop，不要写成现实拍摄照片或人手拿着物品的场景，不要额外添加像素风或特定画风词，并附带 masterpiece, best quality。",
+            clueSamplePrompt: "no human, game item icon, centered object, clean simple background, visual description, masterpiece, best quality",
+            clueRule: "图标提示词要求：prompt 需居中展示独立物品主体、写清材质与外观细节、背景简洁干净，不要写成实拍照片，也不要额外添加像素风等特定画风词；除非该线索物品本身明确需要出现人物或人像，否则必须在 prompt 中加上 no human。",
+            inventoryRule: "1. 获得道具：当剧情中角色调查发现、搜刮、获得礼物、交易购买或向你索要物品时，请在返回的消息列表中添加一个独立的 give_item 消息对象，并明确填写 target 获得者名字，且必须在 item 内提供生图英文 prompt 提示词以便生成头像。写 prompt 时必须遵守：除非该物品本身明确需要出现人物或人像，否则必须加上 no human；写清独立道具主体的外观、材质与细节，居中展示且背景简洁干净，让它更像游戏里的物品道具而不是现实实拍或有人手拿着的画面，不要额外添加像素风等特定画风词：",
+          };
+        };
+
         function loadNovelAISettings(isOpeningModal = false) {
           const switchEl = document.getElementById("novelai-switch");
+          const pixelSwitchEl = document.getElementById("item-pixel-style-switch");
           const modelEl = document.getElementById("novelai-model");
           const urlEl = document.getElementById("novelai-api-url");
           const keyEl = document.getElementById("novelai-api-key");
           const detailsEl = document.getElementById("novelai-details");
           const savedEnabled = localStorage.getItem("novelai-enabled") === "true";
+          const savedPixelEnabled = localStorage.getItem("item-pixel-style-enabled") === "true";
           const savedModel = localStorage.getItem("novelai-model") || "nai-diffusion-4-5-full";
           const savedUrl = localStorage.getItem("novelai-api-url") || "";
           const savedKey = localStorage.getItem("novelai-api-key") || "";
           if (switchEl) switchEl.checked = savedEnabled;
+          if (pixelSwitchEl) pixelSwitchEl.checked = savedPixelEnabled;
           if (modelEl) modelEl.value = savedModel;
           if (urlEl) urlEl.value = savedUrl;
           if (keyEl && savedKey) keyEl.value = savedKey;
@@ -45891,10 +45931,12 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
         function saveNovelAISettings(onlyMainApiFields = false) {
           // 保存API Key和模型等基础配置
           const switchEl = document.getElementById("novelai-switch");
+          const pixelSwitchEl = document.getElementById("item-pixel-style-switch");
           const modelEl = document.getElementById("novelai-model");
           const urlEl = document.getElementById("novelai-api-url");
           const keyEl = document.getElementById("novelai-api-key");
           if (switchEl && window._naiApiDomLoadedOnce) localStorage.setItem("novelai-enabled", switchEl.checked);
+          if (pixelSwitchEl && window._naiApiDomLoadedOnce) localStorage.setItem("item-pixel-style-enabled", pixelSwitchEl.checked ? "true" : "false");
           if (modelEl && window._naiApiDomLoadedOnce && modelEl.value) localStorage.setItem("novelai-model", modelEl.value);
           if (urlEl && window._naiApiDomLoadedOnce) localStorage.setItem("novelai-api-url", urlEl.value.trim());
           if (keyEl && keyEl.value.trim()) localStorage.setItem("novelai-api-key", keyEl.value.trim());
@@ -59144,11 +59186,15 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           // 加载NovelAI配置
           const novelaiEnabled =
             localStorage.getItem("novelai-enabled") === "true";
+          const itemPixelEnabled =
+            localStorage.getItem("item-pixel-style-enabled") === "true";
           const novelaiModel =
             localStorage.getItem("novelai-model") || "nai-diffusion-4-5-full";
           const novelaiApiUrl = localStorage.getItem("novelai-api-url") || "";
           const novelaiApiKey = localStorage.getItem("novelai-api-key") || "";
           document.getElementById("novelai-switch").checked = novelaiEnabled;
+          const itemPixelSwitchInitEl = document.getElementById("item-pixel-style-switch");
+          if (itemPixelSwitchInitEl) itemPixelSwitchInitEl.checked = itemPixelEnabled;
           document.getElementById("novelai-model").value = novelaiModel;
           const naiModelSelect = document.getElementById("novelai-model");
           if (naiModelSelect && !naiModelSelect._hasAutoSave) {
@@ -72303,8 +72349,9 @@ ${templateFieldLines || '      "状态": "正常"'}
                 : ((chat.activeModuleId && chat.moduleSwitchMode === "semi")
                   ? `- 提请开关与切换模组章节: 根据剧情进展自行判断需要开启哪些管辖章节、关闭哪些已完结无用章节，发送 {"type": "suggest_manage_chapters", "openChapterIds": ["建议开启的章节ID"], "closeChapterIds": ["建议关闭的章节ID"], "summary": "简述调整"}\n`
                   : "");
+              const groupItemPromptRule = typeof window.getItemIconAiPromptRule === "function" ? window.getItemIconAiPromptRule() : null;
               const groupCommandBlock = window.formatPromptSection("指令", `
-${statusMember ? `- 输出系统状态栏: {"type": "system_status", "name": "${statusSenderName}", "fields": {...}}\n` : ""}- 赠送或发放道具与线索: {"type": "give_item", "name": "角色名", "target": "获得者名字或ID，给用户填'我'或用户ID/名字", "item": {"name": "物品名称", "desc": "物品外观与作用描述", "category": "prop", "effect": "如 HP+1", "content": "若为线索填详细内容", "prompt": "1item, detailed description, masterpiece"}}
+${statusMember ? `- 输出系统状态栏: {"type": "system_status", "name": "${statusSenderName}", "fields": {...}}\n` : ""}- 赠送或发放道具与线索: {"type": "give_item", "name": "角色名", "target": "获得者名字或ID，给用户填'我'或用户ID/名字", "item": {"name": "物品名称", "desc": "物品外观与作用描述", "category": "prop", "effect": "如 HP+1", "content": "若为线索填详细内容", "prompt": "${groupItemPromptRule ? groupItemPromptRule.samplePrompt : "no human, game item icon, antique pocket watch, brass gears, centered object, clean simple background, masterpiece, best quality"}"}}。${groupItemPromptRule ? groupItemPromptRule.giveItemRule : ""}
 - 发送文本: {"type": "text", "name": "角色名", "content": "文本内容"}
 - 引用回复某人的消息: {"type": "quote_reply", "name": "角色名", "target_sender": "被引用者名字", "target_content": "被引用消息原文", "reply_content": "回复文本内容"}${isPeerGrpPrompt ? "。针对某个玩家做出的检定结果进行判定或回应时，AI必须使用引用回复引注该玩家的检定消息" : ""}
 ${isPeerGrpPrompt ? `- 无痕私密对话: 若某段话、私密线索或暗中传音只需让群里某一位特定玩家看到，可在消息对象中加上 "visibleTo": ["目标玩家群昵称"]，例如 {"type": "text", "name": "角色名", "content": "私密内容", "visibleTo": ["${myNickname}"]}\n` : ""}${isGroupMusicAllowed ? (typeof window.formatAiMusicInstruction === "function" ? window.formatAiMusicInstruction(chat?.settings?.aiMusicPreference) : "") : ""}- 发起进入战斗确认卡片: 当剧情推进到战斗爆发或遭遇强敌时，发送 {"type": "suggest_combat"}
@@ -73027,8 +73074,9 @@ ${chat.settings?.innerVoiceEnabled ? `- 类型: JSON对象 {}。
                 : ((chat.activeModuleId && chat.moduleSwitchMode === "semi")
                   ? `- 提请开关与切换模组章节: 根据剧情进展自行判断需要开启哪些管辖章节、关闭哪些已完结无用章节，发送 {"type": "suggest_manage_chapters", "openChapterIds": ["建议开启的章节ID"], "closeChapterIds": ["建议关闭的章节ID"], "summary": "简述调整"}\n`
                   : "");
+              const singleItemPromptRule = typeof window.getItemIconAiPromptRule === "function" ? window.getItemIconAiPromptRule() : null;
               const singleCommandBlock = window.formatPromptSection("指令", `
-- 赠送或发放道具与线索: {"type": "give_item", "target": "我", "item": {"name": "物品名称", "desc": "物品外观与作用描述", "category": "prop", "effect": "如 HP+1", "content": "若为线索填详细内容", "prompt": "1item, detailed description, masterpiece"}}
+- 赠送或发放道具与线索: {"type": "give_item", "target": "我", "item": {"name": "物品名称", "desc": "物品外观与作用描述", "category": "prop", "effect": "如 HP+1", "content": "若为线索填详细内容", "prompt": "${singleItemPromptRule ? singleItemPromptRule.samplePrompt : "no human, game item icon, antique pocket watch, brass gears, centered object, clean simple background, masterpiece, best quality"}"}}。${singleItemPromptRule ? singleItemPromptRule.giveItemRule : ""}
 - 发送文本: {"type": "text", "content": "你好呀！"}
 - 发送语音: {"type": "voice_message", "content": "语音的文字内容..."}
 - 发送表情: {"type": "sticker", "sticker_name": "表情的名字"}，表情名必须在表情列表中，禁止杜撰
@@ -73472,7 +73520,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     roleTitle = `用户输入 ${cleanTag}`;
                   }
                 }
-                contextPayloadBlocks.push(`=== 第 ${idx + 2} 块消息 · ${roleTitle} ===\n${rawContent}`);
+                contextPayloadBlocks.push(`[${roleTitle}]\n${rawContent}`);
               });
               historyPromptBlock = contextPayloadBlocks.length > 0
                 ? window.formatPromptSection("上下文", contextPayloadBlocks.join("\n\n"))
@@ -73600,7 +73648,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               const isSyntheticTrailingMsg = (mObj) => {
                 if (!mObj) return true;
                 if (mObj.role === "system") return true;
-                if (typeof mObj.content === "string" && /^={10,}\n【(?:作者注释|督促|国粹|地狱) 开始】/.test(mObj.content.trim())) {
+                if (typeof mObj.content === "string" && /^={10,}\n【(?:作者注释|督促|国粹|地狱|机运) 开始】/.test(mObj.content.trim())) {
                   return true;
                 }
                 return false;
@@ -73646,11 +73694,18 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               });
 
               const historyWithDepth = [];
-              let realHistEndPos = 0;
+              const syntheticSystemExtras = [];
+              const syntheticUserExtras = [];
               messagesPayload.forEach((mObj, origIdx) => {
                 if (!mObj) return;
                 if (!realHistoryDepthMap.has(origIdx)) {
-                  historyWithDepth.push(mObj);
+                  if (mObj.role === "system") {
+                    if (typeof mObj.content === "string" && mObj.content.trim()) {
+                      syntheticSystemExtras.push(mObj.content.trim());
+                    }
+                  } else {
+                    syntheticUserExtras.push(mObj);
+                  }
                   return;
                 }
                 const floorDepth = realHistoryDepthMap.get(origIdx);
@@ -73666,7 +73721,6 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                       return;
                     }
                     historyWithDepth.push({ ...mObj, content: transformed });
-                    realHistEndPos = historyWithDepth.length;
                     return;
                   } else if (Array.isArray(mObj.content)) {
                     const nextParts = mObj.content
@@ -73684,35 +73738,49 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                       .filter(Boolean);
                     if (nextParts.length === 0) return;
                     historyWithDepth.push({ ...mObj, content: nextParts });
-                    realHistEndPos = historyWithDepth.length;
                     return;
                   }
                 }
                 historyWithDepth.push(mObj);
-                realHistEndPos = historyWithDepth.length;
               });
 
-              const anchorHistLen = realHistEndPos > 0 ? realHistEndPos : historyWithDepth.length;
+              const anchorHistLen = historyWithDepth.length;
               const depthPrompts = allPrompts
-                .filter((p) => p && p.enabled !== false && Number(p.injection_position) === 1 && !p.marker && String(p.content || "").trim())
-                .sort((a, b) => Number(a.injection_order ?? 100) - Number(b.injection_order ?? 100));
+                .filter((p) => p && p.enabled !== false && Number(p.injection_position) === 1 && !p.marker && String(p.content || "").trim());
               if (depthPrompts.length > 0) {
                 const byDepth = new Map();
                 depthPrompts.forEach((dp) => {
                   const d = Math.max(0, Number(dp.injection_depth ?? 4));
-                  if (!byDepth.has(d)) byDepth.set(d, []);
+                  const orderNum = Number(dp.injection_order ?? 100);
                   const resolvedText = evalTavernText(String(dp.content || ""));
-                  if (resolvedText) {
-                    byDepth.get(d).push({
-                      role: dp.role === "user" || dp.role === "assistant" ? dp.role : "system",
-                      content: resolvedText,
-                    });
-                  }
+                  if (!resolvedText) return;
+                  if (!byDepth.has(d)) byDepth.set(d, new Map());
+                  const orderMap = byDepth.get(d);
+                  if (!orderMap.has(orderNum)) orderMap.set(orderNum, []);
+                  orderMap.get(orderNum).push({
+                    role: dp.role === "user" || dp.role === "assistant" ? dp.role : "system",
+                    content: resolvedText,
+                  });
                 });
                 const sortedDepthsAsc = Array.from(byDepth.keys()).sort((a, b) => a - b);
                 sortedDepthsAsc.forEach((depthVal) => {
-                  const itemsToInject = byDepth.get(depthVal);
-                  if (!itemsToInject || itemsToInject.length === 0) return;
+                  const orderMap = byDepth.get(depthVal);
+                  const sortedOrdersAsc = Array.from(orderMap.keys()).sort((a, b) => a - b);
+                  const itemsToInject = [];
+                  sortedOrdersAsc.forEach((ordKey) => {
+                    const entriesAtOrd = orderMap.get(ordKey) || [];
+                    ["system", "user", "assistant"].forEach((rKey) => {
+                      const joinedRoleText = entriesAtOrd
+                        .filter((e) => e.role === rKey)
+                        .map((e) => e.content)
+                        .join("\n")
+                        .trim();
+                      if (joinedRoleText) {
+                        itemsToInject.push({ role: rKey, content: joinedRoleText });
+                      }
+                    });
+                  });
+                  if (itemsToInject.length === 0) return;
                   const insertIdx = Math.max(0, anchorHistLen - depthVal);
                   historyWithDepth.splice(insertIdx, 0, ...itemsToInject);
                 });
@@ -73731,12 +73799,18 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
               let chatHistoryInserted = false;
               let chatHistoryInsertIndex = -1;
+              let mainInsertIndex = -1;
+              let firstMarkerIndex = -1;
 
               allPrompts.forEach((item) => {
                 if (!item || item.enabled === false) return;
                 if (Number(item.injection_position) === 1 && !item.marker) return;
                 const id = String(item.identifier || "").trim();
                 const role = item.role === "user" || item.role === "assistant" ? item.role : "system";
+
+                if (item.marker && firstMarkerIndex === -1) {
+                  firstMarkerIndex = builtTavernMsgs.length;
+                }
 
                 if (id === "chatHistory") {
                   chatHistoryInsertIndex = builtTavernMsgs.length;
@@ -73859,6 +73933,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 const resolvedEntry = evalTavernText(String(item.content || ""));
                 if (resolvedEntry) {
                   builtTavernMsgs.push({ role: role, content: resolvedEntry });
+                  if (id === "main") {
+                    mainInsertIndex = builtTavernMsgs.length;
+                  }
                 }
               });
 
@@ -73877,14 +73954,19 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 !consumedTavernKeys.has("summary") ? mashuMap.summary : "",
                 !consumedTavernKeys.has("linkedMemory") ? mashuMap.linkedMemory : "",
                 typeof window.getTavernGamePromptBlock === "function" ? window.getTavernGamePromptBlock(chat) : "",
+                ...syntheticSystemExtras,
               ].filter((s) => s && String(s).trim());
 
               if (runtimeMechanicsParts.length > 0) {
                 const mechMsg = { role: "system", content: runtimeMechanicsParts.join("\n\n").trim() };
-                if (chatHistoryInserted && chatHistoryInsertIndex >= 0) {
+                if (mainInsertIndex >= 0) {
+                  builtTavernMsgs.splice(mainInsertIndex, 0, mechMsg);
+                } else if (firstMarkerIndex >= 0) {
+                  builtTavernMsgs.splice(firstMarkerIndex, 0, mechMsg);
+                } else if (chatHistoryInserted && chatHistoryInsertIndex >= 0) {
                   builtTavernMsgs.splice(chatHistoryInsertIndex, 0, mechMsg);
                 } else {
-                  builtTavernMsgs.push(mechMsg);
+                  builtTavernMsgs.unshift(mechMsg);
                 }
               }
 
@@ -73892,7 +73974,29 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 builtTavernMsgs.push(...historyWithDepth);
               }
 
-              openAiMessages = builtTavernMsgs;
+              if (syntheticUserExtras.length > 0) {
+                builtTavernMsgs.push(...syntheticUserExtras);
+              }
+
+              // 对齐酒馆 openai.js squashSystemMessages 与 prompt-converters.js mergeMessages：合并连续的 system 消息块，避免拆成上百条零碎消息
+              const squashedTavernMsgs = [];
+              builtTavernMsgs.forEach((mItem) => {
+                if (!mItem) return;
+                if (mItem.role === "system") {
+                  const textStr = typeof mItem.content === "string" ? mItem.content.trim() : "";
+                  if (!textStr) return;
+                  const prev = squashedTavernMsgs[squashedTavernMsgs.length - 1];
+                  if (prev && prev.role === "system" && typeof prev.content === "string") {
+                    prev.content = prev.content + "\n" + textStr;
+                  } else {
+                    squashedTavernMsgs.push({ role: "system", content: textStr });
+                  }
+                } else {
+                  squashedTavernMsgs.push(mItem);
+                }
+              });
+
+              openAiMessages = squashedTavernMsgs;
 
               const leadingSysParts = [];
               let firstNonSysIdx = 0;
@@ -97913,8 +98017,19 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
           }
 
           let textBlocks = [];
+          let firstChatHistoryIdx = -1;
+          let lastChatHistoryIdx = -1;
+          for (let i = 0; i < allMsgs.length; i++) {
+            const m = allMsgs[i];
+            if (!m || (m.role !== "user" && m.role !== "assistant")) continue;
+            const c = typeof m.content === "string" ? m.content.trim() : "";
+            if (c.startsWith("==================================================")) continue;
+            if (firstChatHistoryIdx === -1) firstChatHistoryIdx = i;
+            lastChatHistoryIdx = i;
+          }
           const isContextHistoryMsg = (m, i) => {
-            if (i === 0) return false;
+            if (!m || firstChatHistoryIdx === -1) return false;
+            if (i < firstChatHistoryIdx || i > lastChatHistoryIdx) return false;
             const c = typeof m.content === "string" ? m.content.trim() : "";
             if (c.startsWith("==================================================")) return false;
             return true;
@@ -97936,7 +98051,7 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
             const role = msg.role || "user";
             let roleTitle = "";
             if (role === "system") {
-              roleTitle = "系统提示与全部注入词";
+              roleTitle = "系统提示";
             } else if (role === "user") {
               roleTitle = "用户输入";
             } else if (role === "assistant") {
@@ -97991,7 +98106,7 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
               ? window.stripForeshadowingFromDebugText(rawContent)
               : rawContent;
 
-            let blockStr = `=== 第 ${idx + 1} 块消息 · ${roleTitle} ===\n${cleanDebugNewlines(hiddenSafeRawContent)}`;
+            let blockStr = `--- ${roleTitle} ---\n${cleanDebugNewlines(hiddenSafeRawContent)}`;
             if (curIsCtx && !prevIsCtx) {
               blockStr = `==================================================\n【上下文 开始】\n${blockStr}`;
             }
@@ -124585,6 +124700,13 @@ ${specificRules}`;
               const detailsDiv = document.getElementById("novelai-details");
               detailsDiv.style.display = e.target.checked ? "block" : "none";
             });
+
+          const itemPixelStyleSwitchEl = document.getElementById("item-pixel-style-switch");
+          if (itemPixelStyleSwitchEl) {
+            itemPixelStyleSwitchEl.addEventListener("change", (e) => {
+              localStorage.setItem("item-pixel-style-enabled", e.target.checked ? "true" : "false");
+            });
+          }
 
           // NovelAI API Key显示/隐藏切换
           const novelaiKeyToggleBtn = document.getElementById("novelai-key-toggle");
