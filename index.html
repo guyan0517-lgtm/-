@@ -46,14 +46,14 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?ver=39.9" />
+    <link rel="stylesheet" href="style.css?ver=40.0" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?ver=39.9" defer></script>
+    <script src="game-hall.js?ver=40.0" defer></script>
     <script src="forum.js" defer></script>
     <script src="lovers-space.js" defer></script>
     <script src="taobao.js" defer></script>
@@ -61,7 +61,7 @@
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
     <script src="studio.js" defer></script>
-    <script src="sw.js?ver=39.9" defer></script>
+    <script src="sw.js?ver=40.0" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/darkreader@4.9.84/darkreader.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
@@ -78,10 +78,10 @@
     <script>if (typeof PDFLib === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"><\/script>'); }</script>
     <script src="pdf-decrypt.bundle.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
-    <script src="module-manager.js?ver=39.9" defer></script>
+    <script src="module-manager.js?ver=40.0" defer></script>
     <script src="inventory-manager.js" defer></script>
     <script src="combat-engine.js" defer></script>
-    <script src="peer-manager.js?ver=39.9" defer></script>
+    <script src="peer-manager.js?ver=40.0" defer></script>
 
     <style></style>
 
@@ -2653,7 +2653,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v39.9</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v40.0</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -30993,10 +30993,12 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                 (targetName && String(boundSnap.name || "").trim() === targetName)
               ))
             ) {
-              c.settings.boundThoughtChainPreset = JSON.parse(JSON.stringify({
+              const slimSnap = JSON.parse(JSON.stringify({
                 ...updatedPreset,
                 updatedAt: updatedPreset.updatedAt || Date.now(),
               }));
+              delete slimSnap.tavernRawPreset;
+              c.settings.boundThoughtChainPreset = slimSnap;
               changed = true;
             }
             if (Array.isArray(c.settings.sharedThoughtChains)) {
@@ -31391,6 +31393,21 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           const presetName = String(parsedJson.name || fallbackName || "酒馆思维链").trim();
           const generalContent = rebuildTavernThoughtChainGeneralContent(tavernPrompts);
 
+          let slimRawPreset = null;
+          if (parsedJson && typeof parsedJson === "object") {
+            slimRawPreset = {};
+            for (const rk of Object.keys(parsedJson)) {
+              if (rk === "prompts" || rk === "prompt_order") continue;
+              if (rk === "extensions" && parsedJson.extensions && typeof parsedJson.extensions === "object") {
+                const extCopy = { ...parsedJson.extensions };
+                delete extCopy.regex_scripts;
+                if (Object.keys(extCopy).length > 0) slimRawPreset.extensions = extCopy;
+              } else {
+                slimRawPreset[rk] = parsedJson[rk];
+              }
+            }
+          }
+
           return {
             name: presetName,
             headerContent: "",
@@ -31404,7 +31421,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             isTavernFormat: true,
             tavernPrompts,
             tavernRegexScripts,
-            tavernRawPreset: parsedJson,
+            tavernRawPreset: slimRawPreset,
           };
         }
         window.parseTavernThoughtChainFromJson = parseTavernThoughtChainFromJson;
@@ -32004,8 +32021,10 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             chat.thoughtChainId = preset.id;
             if (!chat.settings) chat.settings = {};
             chat.settings.thinkingPresetId = preset.id;
+            const presetBaseForChat = { ...preset };
+            delete presetBaseForChat.tavernRawPreset;
             chat.settings.boundThoughtChainPreset = {
-              ...preset,
+              ...presetBaseForChat,
               groups: clonedGroups,
               entries: clonedEntries,
               ...(isTavern ? { isTavernFormat: true, tavernPrompts: clonedTavernPrompts, tavernRegexScripts: clonedTavernRegex } : {}),
@@ -32021,8 +32040,10 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                   (targetName && String(t.name || "").trim() === targetName)
                 ) {
                   matchedInShared = true;
+                  const cleanT = { ...t };
+                  delete cleanT.tavernRawPreset;
                   return {
-                    ...t,
+                    ...cleanT,
                     headerContent: preset.headerContent !== undefined ? preset.headerContent : t.headerContent,
                     generalContent: preset.generalContent !== undefined ? preset.generalContent : t.generalContent,
                     cocContent: preset.cocContent !== undefined ? preset.cocContent : t.cocContent,
@@ -32036,7 +32057,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               });
               if (!matchedInShared && isPeerGrp) {
                 chat.settings.sharedThoughtChains.push({
-                  ...preset,
+                  ...presetBaseForChat,
                   groups: clonedGroups,
                   entries: clonedEntries,
                   ...(isTavern ? { isTavernFormat: true, tavernPrompts: clonedTavernPrompts, tavernRegexScripts: clonedTavernRegex } : {}),
@@ -32045,7 +32066,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               }
             } else if (isPeerGrp) {
               chat.settings.sharedThoughtChains = [{
-                ...preset,
+                ...presetBaseForChat,
                 groups: clonedGroups,
                 entries: clonedEntries,
                 ...(isTavern ? { isTavernFormat: true, tavernPrompts: clonedTavernPrompts, tavernRegexScripts: clonedTavernRegex } : {}),
@@ -32537,7 +32558,9 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               if (!selectedThoughtChainBindId) {
                 latestChat.settings.boundThoughtChainPreset = null;
               } else if (matchedPresetObj) {
-                latestChat.settings.boundThoughtChainPreset = JSON.parse(JSON.stringify(matchedPresetObj));
+                const slimMatched = JSON.parse(JSON.stringify(matchedPresetObj));
+                delete slimMatched.tavernRawPreset;
+                latestChat.settings.boundThoughtChainPreset = slimMatched;
               }
               if (state.globalSettings) state.globalSettings.defaultThoughtChainId = selectedThoughtChainBindId;
               latestChat.thoughtChainEnabled = masterSwitch ? masterSwitch.checked : true;
@@ -32598,14 +32621,16 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               foundTc = chat.settings.sharedThoughtChains.find(t => String(t.id) === String(selectedThoughtChainBindId));
             }
             if (foundTc) {
-              chat.settings.boundThoughtChainPreset = JSON.parse(JSON.stringify(foundTc));
+              const slimFoundTc = JSON.parse(JSON.stringify(foundTc));
+              delete slimFoundTc.tavernRawPreset;
+              chat.settings.boundThoughtChainPreset = slimFoundTc;
               if (isPeerGrp) {
                 if (!Array.isArray(chat.settings.sharedThoughtChains)) {
                   chat.settings.sharedThoughtChains = [];
                 }
                 const exIdx = chat.settings.sharedThoughtChains.findIndex(t => String(t.id) === String(foundTc.id));
-                if (exIdx >= 0) chat.settings.sharedThoughtChains[exIdx] = foundTc;
-                else chat.settings.sharedThoughtChains.push(foundTc);
+                if (exIdx >= 0) chat.settings.sharedThoughtChains[exIdx] = slimFoundTc;
+                else chat.settings.sharedThoughtChains.push(slimFoundTc);
               }
             }
           }
@@ -33168,6 +33193,21 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           });
         }
 
+        const _ephoneCompiledRegexCache = new Map();
+        function getCachedCompiledRegex(pattern, flags) {
+          const key = `${pattern}\0${flags}`;
+          let cached = _ephoneCompiledRegexCache.get(key);
+          if (cached) return cached;
+          cached = new RegExp(pattern, flags);
+          if (_ephoneCompiledRegexCache.size >= 240) {
+            const firstKey = _ephoneCompiledRegexCache.keys().next().value;
+            if (firstKey !== undefined) _ephoneCompiledRegexCache.delete(firstKey);
+          }
+          _ephoneCompiledRegexCache.set(key, cached);
+          return cached;
+        }
+        window.getCachedCompiledRegex = getCachedCompiledRegex;
+
         function applyTavernThoughtChainRegex(text, regexScripts, optionsOrPlacement = 1) {
           if (!text || typeof text !== "string" || !Array.isArray(regexScripts) || regexScripts.length === 0) {
             return text;
@@ -33215,7 +33255,8 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                 flags = slashMatch[2] || "g";
                 if (!flags.includes("g")) flags += "g";
               }
-              const re = new RegExp(pattern, flags);
+              const re = getCachedCompiledRegex(pattern, flags);
+              re.lastIndex = 0;
               const repTemplate = String(rx.replaceString ?? "");
               const trimList = Array.isArray(rx.trimStrings) ? rx.trimStrings.filter(Boolean) : [];
               if (repTemplate.includes("{{match}}")) {
@@ -33256,7 +33297,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           }
           let depth = 0;
           if (Array.isArray(chat.history) && msg) {
-            const histIdx = chat.history.indexOf(msg);
+            const histIdx = chat.history.lastIndexOf(msg);
             if (histIdx !== -1) {
               depth = Math.max(0, chat.history.length - 1 - histIdx);
             }
@@ -39890,7 +39931,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   if (tChat) {
                     tChat.thoughtChainId = targetPreset.id;
                     if (!tChat.settings) tChat.settings = {};
-                    tChat.settings.boundThoughtChainPreset = JSON.parse(JSON.stringify(targetPreset));
+                    const slimTargetPreset = JSON.parse(JSON.stringify(targetPreset));
+                    delete slimTargetPreset.tavernRawPreset;
+                    tChat.settings.boundThoughtChainPreset = slimTargetPreset;
                     if (typeof db !== "undefined" && db.chats) await db.chats.put(tChat);
                     bindLabel = `并绑定到「${(typeof window.getEffectiveChatDisplayTitle === "function" ? window.getEffectiveChatDisplayTitle(tChat) : "") || tChat.mainGroupName || tChat.name}」`;
                   }
@@ -59930,24 +59973,32 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
           const dbInstance = typeof db !== "undefined" ? db : (window.database || null);
           if (dbInstance && dbInstance.chats && targetChat.id !== undefined) {
-            dbInstance.chats.put(targetChat).catch(() => {});
-            if (typeof targetChat.id === "number") {
-              const strKey = String(targetChat.id);
-              dbInstance.chats.get(strKey).then((dup) => {
-                if (dup && typeof dup.id === "string") {
-                  dbInstance.chats.delete(strKey).catch(() => {});
-                }
-              }).catch(() => {});
-            } else if (typeof targetChat.id === "string" && /^\d+$/.test(targetChat.id)) {
-              const numKey = Number(targetChat.id);
-              if (String(numKey) === targetChat.id) {
-                dbInstance.chats.get(numKey).then((dup) => {
-                  if (dup && typeof dup.id === "number") {
-                    dbInstance.chats.delete(numKey).catch(() => {});
+            const chatIdKey = String(targetChat.id);
+            window._markReadDbPersistTimers = window._markReadDbPersistTimers || new Map();
+            const prevReadTimer = window._markReadDbPersistTimers.get(chatIdKey);
+            if (prevReadTimer) clearTimeout(prevReadTimer);
+            const nextReadTimer = setTimeout(() => {
+              window._markReadDbPersistTimers.delete(chatIdKey);
+              dbInstance.chats.put(targetChat).catch(() => {});
+              if (typeof targetChat.id === "number") {
+                const strKey = String(targetChat.id);
+                dbInstance.chats.get(strKey).then((dup) => {
+                  if (dup && typeof dup.id === "string") {
+                    dbInstance.chats.delete(strKey).catch(() => {});
                   }
                 }).catch(() => {});
+              } else if (typeof targetChat.id === "string" && /^\d+$/.test(targetChat.id)) {
+                const numKey = Number(targetChat.id);
+                if (String(numKey) === targetChat.id) {
+                  dbInstance.chats.get(numKey).then((dup) => {
+                    if (dup && typeof dup.id === "number") {
+                      dbInstance.chats.delete(numKey).catch(() => {});
+                    }
+                  }).catch(() => {});
+                }
               }
-            }
+            }, 80);
+            window._markReadDbPersistTimers.set(chatIdKey, nextReadTimer);
           }
         }
         window.markChatAsReadNow = markChatAsReadNow;
@@ -60129,6 +60180,32 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
         }
         window.isPeerGroupOocOrStickerMsg = isPeerGroupOocOrStickerMsg;
 
+        function escapeChatListHtml(str) {
+          return String(str == null ? "" : str)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+        }
+
+        function formatChatListPreviewText(raw, maxLen = 20) {
+          if (raw === null || raw === undefined) return "";
+          let text = String(raw);
+          text = text
+            .replace(/<!--[\s\S]*?-->/g, "")
+            .replace(/<!--[\s\S]*$/g, "")
+            .replace(/<(thinking|thought|think|cot|style|script)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
+            .replace(/<[^>]*>/g, "")
+            .replace(/\s+/g, " ")
+            .trim();
+          if (maxLen > 0 && text.length > maxLen) {
+            text = text.substring(0, maxLen);
+          }
+          return escapeChatListHtml(text);
+        }
+        window.formatChatListPreviewText = formatChatListPreviewText;
+
         function createChatListItem(chat) {
           let lastMsgObj = {};
           if (Array.isArray(chat.history)) {
@@ -60146,9 +60223,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             !chat.isGroup &&
             chat.relationship?.status === "pending_user_approval"
           ) {
-            lastMsgDisplay = `<span style="color: #ff8c00;">[好友申请] ${
-              chat.relationship.applicationReason || "请求添加你为好友"
-            }</span>`;
+            lastMsgDisplay = `<span style="color: #ff8c00;">[好友申请] ${escapeChatListHtml(
+              chat.relationship.applicationReason || "请求添加你为好友",
+            )}</span>`;
           } else if (
             !chat.isGroup &&
             chat.relationship?.status === "blocked_by_ai"
@@ -60185,7 +60262,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     ))));
 
             if (lastMsgObj.type === "pat_message") {
-              lastMsgDisplay = `[系统消息] ${lastMsgObj.content}`;
+              lastMsgDisplay = `[系统消息] ${formatChatListPreviewText(lastMsgObj.content, 60)}`;
             } else if (lastMsgObj.type === "transfer") {
               lastMsgDisplay = "[转账]";
             } else if (
@@ -60197,13 +60274,13 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               lastMsgDisplay = "[语音]";
             } else if (isStickerMsg) {
               lastMsgDisplay = lastMsgObj.meaning
-                ? `[表情: ${lastMsgObj.meaning}]`
+                ? `[表情: ${escapeChatListHtml(lastMsgObj.meaning)}]`
                 : "[表情]";
             } else if (isImageMsg) {
               lastMsgDisplay = `[图片]`;
             } else {
               lastMsgDisplay = lastMsgObj.content
-                ? String(lastMsgObj.content).substring(0, 20)
+                ? formatChatListPreviewText(lastMsgObj.content, 20)
                 : "";
             }
             if (
@@ -60217,7 +60294,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               const displayName = member
                 ? member.groupNickname
                 : lastMsgObj.senderName;
-              lastMsgDisplay = `${displayName}: ${lastMsgDisplay}`;
+              lastMsgDisplay = `${escapeChatListHtml(displayName)}: ${lastMsgDisplay}`;
             }
           } else {
             let singlePreview = "";
@@ -60258,7 +60335,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                       ))));
 
               if (lastMsgObj.type === "pat_message") {
-                singlePreview = `[系统消息] ${lastMsgObj.content || ""}`;
+                singlePreview = `[系统消息] ${formatChatListPreviewText(lastMsgObj.content || "", 60)}`;
               } else if (lastMsgObj.type === "transfer") {
                 singlePreview = "[转账]";
               } else if (
@@ -60270,12 +60347,12 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 singlePreview = "[语音]";
               } else if (isStickerMsg) {
                 singlePreview = lastMsgObj.meaning
-                  ? `[表情: ${lastMsgObj.meaning}]`
+                  ? `[表情: ${escapeChatListHtml(lastMsgObj.meaning)}]`
                   : "[表情]";
               } else if (isImageMsg) {
                 singlePreview = "[图片]";
               } else if (lastMsgObj.content) {
-                singlePreview = String(lastMsgObj.content).substring(0, 20);
+                singlePreview = formatChatListPreviewText(lastMsgObj.content, 20);
               }
             }
             if (chat.roleType === "peer") {
@@ -60373,18 +60450,19 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               listAvaSrc = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
             }
           }
+          const safeChatTitle = escapeChatListHtml(
+            typeof window.getEffectiveChatDisplayTitle === "function"
+              ? window.getEffectiveChatDisplayTitle(chat)
+              : (!chat.isGroup && chat.settings.remarkName
+                ? chat.settings.remarkName
+                : chat.name),
+          );
           content.innerHTML = `
-			        <div class="chat-list-item" data-chat-id="${chat.id}">
+			        <div class="chat-list-item" data-chat-id="${escapeChatListHtml(chat.id)}">
 			            <img src="${listAvaSrc}"${listAvaVaultAttr} class="avatar" decoding="async">
 			            <div class="info">
 			                <div class="name-line">
-			                    <span class="name">${
-                            typeof window.getEffectiveChatDisplayTitle === "function"
-                              ? window.getEffectiveChatDisplayTitle(chat)
-                              : (!chat.isGroup && chat.settings.remarkName
-                                ? chat.settings.remarkName
-                                : chat.name)
-                          }</span>
+			                    <span class="name">${safeChatTitle}</span>
 			                    ${chat.isGroup ? '<span class="group-tag">群聊</span>' : ""}
 			                    ${streakHtml}
 			                    ${selectedBadgeHtml} <!-- 把徽章放在火花后面 -->
@@ -60419,11 +60497,13 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           }
           const unreadCount = chat.unreadCount || 0;
           const unreadEl = content.querySelector(".unread-count");
-          if (unreadCount > 0) {
-            unreadEl.textContent = unreadCount > 99 ? "99+" : unreadCount;
-            unreadEl.style.display = "inline-flex";
-          } else {
-            unreadEl.style.display = "none";
+          if (unreadEl) {
+            if (unreadCount > 0) {
+              unreadEl.textContent = unreadCount > 99 ? "99+" : unreadCount;
+              unreadEl.style.display = "inline-flex";
+            } else {
+              unreadEl.style.display = "none";
+            }
           }
 
           const itemEl = content.querySelector(".chat-list-item");
@@ -60737,26 +60817,30 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           const initialMessages = history.slice(-MESSAGE_RENDER_WINDOW);
           let lastMessageTimestamp = null;
 
+          const initialFrag = document.createDocumentFragment();
+          if (totalMessages > initialMessages.length) {
+            const loadMoreBtn = document.createElement("button");
+            loadMoreBtn.id = "load-more-btn";
+            loadMoreBtn.textContent = "加载更早的记录";
+            loadMoreBtn.addEventListener("click", loadMoreMessages);
+            initialFrag.appendChild(loadMoreBtn);
+          }
           initialMessages.forEach((msg) => {
             if (msg.isHidden) return; // 【新增】跳过隐藏消息
 
             if (isNewDay(msg.timestamp, lastMessageTimestamp)) {
-              // 调用新的生成器函数
               const dateStampEl = createDateStampElement(msg.timestamp);
-              messagesContainer.insertBefore(
-                dateStampEl,
-                document.getElementById("typing-indicator"),
-              );
+              initialFrag.appendChild(dateStampEl);
             }
 
-            appendMessage(msg, chat, true);
+            const messageEl = createMessageElement(msg, chat);
+            if (messageEl) {
+              initialFrag.appendChild(messageEl);
+            }
 
             lastMessageTimestamp = msg.timestamp;
           });
           currentRenderedCount = initialMessages.length;
-          if (totalMessages > currentRenderedCount) {
-            prependLoadMoreButton(messagesContainer);
-          }
           const typingIndicator = document.createElement("div");
           typingIndicator.id = "typing-indicator";
           window.activeGeneratingChats = window.activeGeneratingChats || {};
@@ -60780,7 +60864,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             typingIndicator.style.display = "none";
             typingIndicator.textContent = chat.isGroup ? "群成员正在回复中..." : "对方正在输入...";
           }
-          messagesContainer.appendChild(typingIndicator);
+          initialFrag.appendChild(typingIndicator);
+          messagesContainer.appendChild(initialFrag);
           const scrollToBottomDirectly = () => {
             if (messagesContainer) {
               messagesContainer.scrollTop = messagesContainer.scrollHeight;
@@ -60791,7 +60876,6 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           };
           scrollToBottomDirectly();
           requestAnimationFrame(scrollToBottomDirectly);
-          setTimeout(scrollToBottomDirectly, 20);
           setTimeout(scrollToBottomDirectly, 100);
           renderChatPet();
           if (window.PeerManager && typeof window.PeerManager.applyPeerChatInputUI === "function") {
@@ -60811,12 +60895,15 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             }, { passive: true });
           }
           if (typeof window.hydrateDomVaultImages === "function") {
-            window.hydrateDomVaultImages(chatScreen || messagesContainer);
-            setTimeout(() => {
-              if (typeof window.hydrateDomVaultImages === "function") {
-                window.hydrateDomVaultImages(chatScreen || messagesContainer);
-              }
-            }, 60);
+            const hydrateRoot = chatScreen || messagesContainer;
+            window.hydrateDomVaultImages(hydrateRoot);
+            if (hydrateRoot && hydrateRoot.querySelector('img[data-vault-pending], img[src^="vault://"]')) {
+              setTimeout(() => {
+                if (typeof window.hydrateDomVaultImages === "function" && hydrateRoot.querySelector('img[data-vault-pending], img[src^="vault://"]')) {
+                  window.hydrateDomVaultImages(hydrateRoot);
+                }
+              }, 60);
+            }
           }
         }
 
@@ -63804,7 +63891,14 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             contentHtml = "<span></span>";
           }
 
-          const compactContentHtml = typeof contentHtml === "string" ? contentHtml.trim() : contentHtml;
+          let compactContentHtml = typeof contentHtml === "string" ? contentHtml.trim() : contentHtml;
+          if (typeof compactContentHtml === "string" && compactContentHtml.includes("<!--")) {
+            const lastOpenCommentIdx = compactContentHtml.lastIndexOf("<!--");
+            const lastCloseCommentIdx = compactContentHtml.lastIndexOf("-->");
+            if (lastOpenCommentIdx > lastCloseCommentIdx) {
+              compactContentHtml = compactContentHtml.slice(0, lastOpenCommentIdx).trim();
+            }
+          }
 
           // 2. 拼接最终的气泡内容（.content 内部严禁换行缩进，防止 pre-wrap 撑出上下巨幅留白）
           if (thinkingHtml) {
@@ -64325,25 +64419,39 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               msg.timestamp = nextTs;
             }
             if (chat && Array.isArray(chat.history)) {
-              const hasTimestampCollision = chat.history.some(
-                (m) => m && m !== msg && m.timestamp === msg.timestamp
-              );
-              if (hasTimestampCollision) {
-                const maxHistTs = chat.history.reduce((max, m) => (m && typeof m.timestamp === "number" && m.timestamp > max ? m.timestamp : max), 0);
+              let hasTimestampCollision = false;
+              let existsInHist = false;
+              let maxHistTs = 0;
+              const hist = chat.history;
+              for (let hi = hist.length - 1; hi >= 0; hi--) {
+                const m = hist[hi];
+                if (!m) continue;
+                if (typeof m.timestamp === "number" && m.timestamp > maxHistTs) {
+                  maxHistTs = m.timestamp;
+                }
+                if (m === msg) {
+                  existsInHist = true;
+                  continue;
+                }
+                if (m.timestamp === msg.timestamp) {
+                  hasTimestampCollision = true;
+                  if (m.content === msg.content && m.type === msg.type) {
+                    existsInHist = true;
+                  }
+                }
+              }
+              if (hasTimestampCollision && !existsInHist) {
                 msg.timestamp = Math.max(Date.now(), window.lastAssignedMessageTimestamp || 0, maxHistTs) + 1;
               }
-            }
-            window.lastAssignedMessageTimestamp = Math.max(window.lastAssignedMessageTimestamp || 0, msg.timestamp);
-            if (chat && Array.isArray(chat.history)) {
-              const existsInHist = chat.history.some(
-                (m) => m === msg || (m && m.timestamp === msg.timestamp && m.content === msg.content && m.type === msg.type)
-              );
+              window.lastAssignedMessageTimestamp = Math.max(window.lastAssignedMessageTimestamp || 0, msg.timestamp);
               if (!existsInHist && !msg.isTemporary) {
                 chat.history.push(msg);
                 if (typeof db !== "undefined" && db.chats) {
                   try { db.chats.put(chat); } catch (_) {}
                 }
               }
+            } else {
+              window.lastAssignedMessageTimestamp = Math.max(window.lastAssignedMessageTimestamp || 0, msg.timestamp);
             }
           }
           const messagesContainer = document.getElementById("chat-messages");
@@ -79118,7 +79226,12 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                       ) {
                         notificationText = `[图片]`;
                       } else {
-                        notificationText = String(aiMessage.content || "");
+                        notificationText = String(aiMessage.content || "")
+                          .replace(/<!--[\s\S]*?-->/g, "")
+                          .replace(/<!--[\s\S]*$/g, "")
+                          .replace(/<(thinking|thought|think|cot)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
+                          .replace(/\s+/g, " ")
+                          .trim();
                       }
                   }
                   const finalNotifText = chat.isGroup
@@ -109854,7 +109967,7 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
          * 核心：为指定聊天的今天消息数+1
          * @param {string} chatId - 聊天ID
          */
-        async function incrementMessageCount(chatId) {
+        async function incrementMessageCount(chatId, skipDbSave = false) {
           const chat = state.chats[chatId];
           // 只为单人聊天计数
           if (!chat || chat.isGroup) return;
@@ -109869,7 +109982,9 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
             (chat.interactionStats[today] || 0) + 1;
 
           // 将更新后的聊天数据保存回数据库
-          await db.chats.put(chat);
+          if (!skipDbSave) {
+            await db.chats.put(chat);
+          }
         }
 
         /**
@@ -110793,7 +110908,10 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                   flagsStr = slashMatch[2] || "g";
                 }
                 if (!flagsStr.includes("g")) flagsStr += "g";
-                const rx = new RegExp(patternStr, flagsStr);
+                const rx = typeof window.getCachedCompiledRegex === "function"
+                  ? window.getCachedCompiledRegex(patternStr, flagsStr)
+                  : new RegExp(patternStr, flagsStr);
+                rx.lastIndex = 0;
                 const repStr = r.replaceString !== undefined && r.replaceString !== null
                   ? String(r.replaceString).replace(/\\n/g, "\n").replace(/\\t/g, "\t")
                   : "";
@@ -123568,13 +123686,6 @@ ${specificRules}`;
                 }
               }
               appendMessage(msg, chat);
-              const msgsBoxOnSend = document.getElementById("chat-messages");
-              if (msgsBoxOnSend) {
-                msgsBoxOnSend.scrollTop = msgsBoxOnSend.scrollHeight;
-                if (typeof window.syncChatMessagesBottomAnchor === "function") {
-                  window.syncChatMessagesBottomAnchor(true);
-                }
-              }
               cancelReplyMode();
 
               if (typeof window.checkAndSuggestTavernGameFromUserText === "function") {
@@ -123583,10 +123694,11 @@ ${specificRules}`;
                 } catch (_) {}
               }
 
-              // 异步在后台持久化，不阻塞主线程
-              Promise.resolve().then(async () => {
+              // 在浏览器完成当前帧渲染后再执行一次数据库落盘，避免点击发送瞬间的阻塞感与双写
+              const chatIdForPersist = state.activeChatId;
+              setTimeout(async () => {
                 try {
-                  await incrementMessageCount(state.activeChatId);
+                  await incrementMessageCount(chatIdForPersist, true);
                   if (typeof window.saveChatToDb === "function") {
                     await window.saveChatToDb(chat);
                   } else {
@@ -123598,7 +123710,7 @@ ${specificRules}`;
                 } catch (dbErr) {
                   console.error("保存消息异常:", dbErr);
                 }
-              });
+              }, 0);
 
               if (typeof renderChatList === "function") {
                 renderChatList();
@@ -141013,6 +141125,19 @@ ${specificRules}`;
             return `${cLen}|${m.url || ""}|${m.imageUrl || ""}|${m.audioUrl || ""}|${m.senderAvatar || ""}|${m.avatar || ""}|${m.audioHex ? m.audioHex.length : 0}|${m.quote ? 1 : 0}`;
           }
 
+          const VAULT_SKIP_NON_MEDIA_KEYS = new Set([
+            "boundThoughtChainPreset",
+            "sharedThoughtChains",
+            "tavernPrompts",
+            "tavernRegexScripts",
+            "tavernRawPreset",
+            "interactionStats",
+            "customRegexRules",
+            "customRegexCategories",
+            "lastReadMsgKey",
+            "draftText",
+          ]);
+
           function restoreVaultRefsInObjectDeep(obj, visited = new WeakSet(), domVaultMap = null) {
             if (!obj || typeof obj !== "object" || visited.has(obj)) return false;
             const msgSig = getFastVaultMsgSig(obj);
@@ -141069,6 +141194,7 @@ ${specificRules}`;
               return changed;
             }
             for (const key of Object.keys(obj)) {
+              if (VAULT_SKIP_NON_MEDIA_KEYS.has(key)) continue;
               const val = obj[key];
               if (typeof val === "string" && val.startsWith("blob:")) {
                 let mapped = blobUrlToVaultRefMap.get(val) || (domVaultMap && domVaultMap.get(val));
@@ -143214,6 +143340,7 @@ ${specificRules}`;
               return;
             }
             for (const key of Object.keys(obj)) {
+              if (VAULT_SKIP_NON_MEDIA_KEYS.has(key)) continue;
               const val = obj[key];
               if (isOffloadableStringValue(val, key)) {
                 tasks.push({ holder: obj, key, val, propKey: key, isEmbedded: false });
@@ -147424,18 +147551,39 @@ ${specificRules}`;
               if (!table || table.name === "apiConfig" || table._vaultHooked) continue;
               table._vaultHooked = true;
               const trimRedundantGroupMainLine = (obj) => {
-                if (
-                  table.name === "chats" &&
-                  obj &&
-                  typeof obj === "object" &&
-                  obj.isGroup &&
-                  obj.activeLineMode !== "solo" &&
-                  Array.isArray(obj.mainLineHistory) &&
-                  obj.mainLineHistory.length > 0 &&
-                  Array.isArray(obj.history) &&
-                  obj.history.length > 0
-                ) {
-                  obj.mainLineHistory = [];
+                if (!obj || typeof obj !== "object") return;
+                if (table.name === "chats") {
+                  if (
+                    obj.isGroup &&
+                    obj.activeLineMode !== "solo" &&
+                    Array.isArray(obj.mainLineHistory) &&
+                    obj.mainLineHistory.length > 0 &&
+                    Array.isArray(obj.history) &&
+                    obj.history.length > 0
+                  ) {
+                    obj.mainLineHistory = [];
+                  }
+                  if (obj.settings && typeof obj.settings === "object") {
+                    if (obj.settings.boundThoughtChainPreset && typeof obj.settings.boundThoughtChainPreset === "object" && "tavernRawPreset" in obj.settings.boundThoughtChainPreset) {
+                      delete obj.settings.boundThoughtChainPreset.tavernRawPreset;
+                    }
+                    if (Array.isArray(obj.settings.sharedThoughtChains)) {
+                      for (let si = 0; si < obj.settings.sharedThoughtChains.length; si++) {
+                        const stc = obj.settings.sharedThoughtChains[si];
+                        if (stc && typeof stc === "object" && "tavernRawPreset" in stc) {
+                          delete stc.tavernRawPreset;
+                        }
+                      }
+                    }
+                  }
+                } else if (table.name === "thoughtChainPresets") {
+                  if (obj.tavernRawPreset && typeof obj.tavernRawPreset === "object") {
+                    if ("prompts" in obj.tavernRawPreset) delete obj.tavernRawPreset.prompts;
+                    if ("prompt_order" in obj.tavernRawPreset) delete obj.tavernRawPreset.prompt_order;
+                    if (obj.tavernRawPreset.extensions && typeof obj.tavernRawPreset.extensions === "object" && "regex_scripts" in obj.tavernRawPreset.extensions) {
+                      delete obj.tavernRawPreset.extensions.regex_scripts;
+                    }
+                  }
                 }
               };
               const origPut = table.put.bind(table);
@@ -147971,6 +148119,9 @@ ${specificRules}`;
             }
           }
 
+          const _incrementalChatInFlight = new Set();
+          const _incrementalChatPending = new Map();
+
           function syncSingleRecordToTermuxIncrementally(tableName, rowObj) {
             try {
               if (!tableName || !rowObj || typeof rowObj !== "object") return;
@@ -147984,15 +148135,32 @@ ${specificRules}`;
               if (_incrementalRecordTimers.has(mapKey)) {
                 clearTimeout(_incrementalRecordTimers.get(mapKey));
               }
+              const debounceMs = tableName === "chats" ? 900 : 450;
               const timer = setTimeout(async () => {
                 _incrementalRecordTimers.delete(mapKey);
                 if (!cachedTermuxOk) return;
-                try {
-                  const baseUrl = String(cfg.url || "http://127.0.0.1:8765").replace(/\/+$/, "");
-                  if (tableName === "chats") {
-                    await syncChatToTermuxFolderIncrementally(baseUrl, safeId, rawId, fileName, rowObj);
+                if (tableName === "chats") {
+                  if (_incrementalChatInFlight.has(mapKey)) {
+                    _incrementalChatPending.set(mapKey, rowObj);
                     return;
                   }
+                  _incrementalChatInFlight.add(mapKey);
+                  try {
+                    const baseUrl = String(cfg.url || "http://127.0.0.1:8765").replace(/\/+$/, "");
+                    await syncChatToTermuxFolderIncrementally(baseUrl, safeId, rawId, fileName, rowObj);
+                  } catch (_) {
+                  } finally {
+                    _incrementalChatInFlight.delete(mapKey);
+                    if (_incrementalChatPending.has(mapKey)) {
+                      const nextRow = _incrementalChatPending.get(mapKey);
+                      _incrementalChatPending.delete(mapKey);
+                      syncSingleRecordToTermuxIncrementally(tableName, nextRow);
+                    }
+                  }
+                  return;
+                }
+                try {
+                  const baseUrl = String(cfg.url || "http://127.0.0.1:8765").replace(/\/+$/, "");
                   const putRes = await fetch(`${baseUrl}/records/${encodeURIComponent(fileName)}`, {
                     method: "PUT",
                     headers: { "Content-Type": "application/json; charset=utf-8" },
@@ -148009,7 +148177,7 @@ ${specificRules}`;
                     scheduleFlushTermuxRecordsIndex(baseUrl);
                   }
                 } catch (_) {}
-              }, 450);
+              }, debounceMs);
               _incrementalRecordTimers.set(mapKey, timer);
             } catch (_) {}
           }
