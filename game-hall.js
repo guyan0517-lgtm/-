@@ -11137,10 +11137,14 @@ code, pre {
 
   function ensureTwintailFabEnhanceCss() {
     let st = document.getElementById('ephone-twintail-fab-enhance-css');
+    if (st && st.dataset.ephoneTtCssVer === '41.0') {
+      return;
+    }
     if (!st) {
       st = document.createElement('style');
       st.id = 'ephone-twintail-fab-enhance-css';
     }
+    st.dataset.ephoneTtCssVer = '41.0';
     st.textContent = `
       #twintail-floating-fab {
         z-index: 2147483640 !important;
@@ -11148,6 +11152,7 @@ code, pre {
         user-select: none !important;
         -webkit-user-select: none !important;
         -webkit-tap-highlight-color: transparent !important;
+        contain: layout style !important;
       }
       #twintail-floating-fab.ephone-tt-fab-anim {
         transition: left 0.24s cubic-bezier(0.22, 1, 0.36, 1), top 0.2s ease, opacity 0.22s ease, transform 0.2s ease !important;
@@ -11184,11 +11189,11 @@ code, pre {
         visibility: visible !important;
         pointer-events: none !important;
         -webkit-user-drag: none !important;
-        filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35));
+        filter: none !important;
         z-index: 1 !important;
       }
       #twintail-floating-fab[data-state="off"] .ephone-tt-custom-fab-img {
-        filter: grayscale(1) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35));
+        filter: grayscale(1) !important;
         opacity: 0.72 !important;
       }
       #twintail-floating-fab.ephone-tt-custom-icon .ufi-fab-ring,
@@ -11199,9 +11204,26 @@ code, pre {
       #twintail-floating-fab.ephone-tt-custom-icon .ufi-fab-plug {
         z-index: 5 !important;
       }
+      #twintail-console-panel,
+      #twintail-console-panel.visible,
+      #twintail-plugin-modal-root .ufi-pop,
+      #twintail-console-panel .ufi-pop {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+      }
+      #twintail-console-panel:not(.visible) {
+        display: none !important;
+      }
+      #twintail-console-panel:not(.visible) *,
+      #twintail-console-panel:not(.visible) *::before,
+      #twintail-console-panel:not(.visible) *::after {
+        animation: none !important;
+      }
       #twintail-console-panel.visible.ephone-tt-fullscreen {
         padding: 0 !important;
         z-index: 2147483647 !important;
+        background: rgba(6, 9, 15, 0.94) !important;
+        contain: layout style !important;
       }
       #twintail-console-panel.visible.ephone-tt-fullscreen .ufi-frame {
         width: 100% !important;
@@ -11210,10 +11232,26 @@ code, pre {
         max-height: 100% !important;
         border-radius: 0 !important;
         border: none !important;
+        box-shadow: none !important;
+        contain: layout style !important;
+      }
+      #twintail-console-panel.visible .ufi-views,
+      #twintail-console-panel.visible .ufi-body,
+      #twintail-console-panel.visible .ufi-nav {
+        -webkit-overflow-scrolling: touch !important;
+        overscroll-behavior: contain !important;
+        contain: layout style !important;
+      }
+      #twintail-console-panel .ufi-scan-beam,
+      #twintail-console-panel .ufi-side-flow,
+      #twintail-console-panel .ufi-gn-particle,
+      #twintail-console-panel .ufi-paw-track {
+        display: none !important;
+        animation: none !important;
       }
     `;
     const head = document.head || document.documentElement;
-    if (head && head.lastElementChild !== st) {
+    if (head && !st.parentNode) {
       head.appendChild(st);
     }
   }
@@ -11960,6 +11998,26 @@ code, pre {
       }, 5000);
     };
 
+    let activeDragListenersBound = false;
+    const attachDragListeners = () => {
+      if (activeDragListenersBound) return;
+      activeDragListenersBound = true;
+      targetDoc.addEventListener('mousemove', onMove);
+      targetDoc.addEventListener('touchmove', onMove, { passive: false });
+      targetDoc.addEventListener('mouseup', onUp);
+      targetDoc.addEventListener('touchend', onUp);
+      targetDoc.addEventListener('touchcancel', onCancel);
+    };
+    const detachDragListeners = () => {
+      if (!activeDragListenersBound) return;
+      activeDragListenersBound = false;
+      targetDoc.removeEventListener('mousemove', onMove);
+      targetDoc.removeEventListener('touchmove', onMove);
+      targetDoc.removeEventListener('mouseup', onUp);
+      targetDoc.removeEventListener('touchend', onUp);
+      targetDoc.removeEventListener('touchcancel', onCancel);
+    };
+
     const onDown = (ev) => {
       if (ev.type === 'mousedown' && ev.button !== 0) return;
       const pt = ev.touches ? ev.touches[0] : ev;
@@ -11972,6 +12030,7 @@ code, pre {
         oy: parseFloat(button.style.top) || 0,
         moved: false
       };
+      attachDragListeners();
     };
 
     const onMove = (ev) => {
@@ -11987,7 +12046,7 @@ code, pre {
       if (ev.cancelable) ev.preventDefault();
       const vw = window.innerWidth || document.documentElement.clientWidth || 360;
       const vh = window.innerHeight || document.documentElement.clientHeight || 640;
-      const size = Math.max(36, Math.round(button.getBoundingClientRect().width || 48));
+      const size = Math.max(36, Math.round(button.offsetWidth || 48));
       const nextX = Math.min(vw - Math.round(size * 0.4), Math.max(-Math.round(size * 0.6), drag.ox + dx));
       const nextY = Math.min(vh - size - 12, Math.max(12, drag.oy + dy));
       button.style.left = Math.round(nextX) + 'px';
@@ -11997,13 +12056,14 @@ code, pre {
     };
 
     const onUp = (ev) => {
+      detachDragListeners();
       if (!drag) return;
       const wasMoved = drag.moved;
       drag = null;
       button.classList.remove('ufi-dragging');
       if (wasMoved) {
         const vw = window.innerWidth || document.documentElement.clientWidth || 360;
-        const size = Math.max(36, Math.round(button.getBoundingClientRect().width || 48));
+        const size = Math.max(36, Math.round(button.offsetWidth || 48));
         const curX = parseFloat(button.style.left) || 0;
         const curY = parseFloat(button.style.top) || 0;
         const snapThreshold = 72;
@@ -12043,11 +12103,14 @@ code, pre {
         panelEl.setAttribute('aria-hidden', 'false');
         panelEl.style.zIndex = '2147483647';
         panelEl.style.pointerEvents = 'auto';
-        enhanceTwintailPanel(panelEl);
+        if (!panelEl.querySelector('[data-role="ephoneSubApiSwitchRow"]') || !panelEl.querySelector('[data-role="ephoneCustomIconRow"]')) {
+          enhanceTwintailPanel(panelEl);
+        }
       }
     };
 
     const onCancel = () => {
+      detachDragListeners();
       if (!drag) return;
       drag = null;
       button.classList.remove('ufi-dragging');
@@ -12069,11 +12132,6 @@ code, pre {
     button.addEventListener('mousedown', onDown);
     button.addEventListener('touchstart', onDown, { passive: true });
     button.addEventListener('contextmenu', onContext);
-    targetDoc.addEventListener('mousemove', onMove);
-    targetDoc.addEventListener('touchmove', onMove, { passive: false });
-    targetDoc.addEventListener('mouseup', onUp);
-    targetDoc.addEventListener('touchend', onUp);
-    targetDoc.addEventListener('touchcancel', onCancel);
     window.addEventListener('resize', onResize);
 
     let iconGuardObs = null;
@@ -12088,6 +12146,7 @@ code, pre {
 
     const cleanup = () => {
       clearRedockTimer();
+      detachDragListeners();
       if (iconGuardObs) {
         try { iconGuardObs.disconnect(); } catch (_) {}
         iconGuardObs = null;
@@ -12095,11 +12154,6 @@ code, pre {
       button.removeEventListener('mousedown', onDown);
       button.removeEventListener('touchstart', onDown);
       button.removeEventListener('contextmenu', onContext);
-      targetDoc.removeEventListener('mousemove', onMove);
-      targetDoc.removeEventListener('touchmove', onMove);
-      targetDoc.removeEventListener('mouseup', onUp);
-      targetDoc.removeEventListener('touchend', onUp);
-      targetDoc.removeEventListener('touchcancel', onCancel);
       window.removeEventListener('resize', onResize);
     };
     _ephoneTwintailFabCleanup = cleanup;
@@ -12146,7 +12200,7 @@ code, pre {
     );
     out = out.replace(
       "if (vw > 160 && vh > 160 && !existing.classList.contains('ufi-dragging')) {",
-      "if (existing.dataset.ephoneManaged === '1') { if (typeof window.__ephoneRefitTwintailFab === 'function') window.__ephoneRefitTwintailFab(existing); if (typeof window.__ephoneSyncTwintailFabIcon === 'function') window.__ephoneSyncTwintailFabIcon(existing); } else if (vw > 160 && vh > 160 && !existing.classList.contains('ufi-dragging')) {"
+      "if (existing.dataset.ephoneManaged === '1') { const vpKey = vw + 'x' + vh; if (existing.dataset.ephoneLastVp !== vpKey) { existing.dataset.ephoneLastVp = vpKey; if (typeof window.__ephoneRefitTwintailFab === 'function') window.__ephoneRefitTwintailFab(existing); } if (!existing.querySelector('.ephone-tt-custom-fab-img') && typeof window.__ephoneSyncTwintailFabIcon === 'function') window.__ephoneSyncTwintailFabIcon(existing); } else if (vw > 160 && vh > 160 && !existing.classList.contains('ufi-dragging')) {"
     );
     out = out.replace(
       'try { syncQrAndMenuIndicators(); } catch (_) {}',
@@ -26261,57 +26315,26 @@ function buildFallbackCodeFromItem(drinkObj) {
         }
       };
 
-      document.addEventListener('touchstart', e => {
-        clearLpTimer();
-        lpActive = false;
-        lpStartCaret = null;
-        if (!isTextSelectionPluginEnabled()) return;
-        if (!e.touches || e.touches.length !== 1) return;
-        const t = e.target && e.target.nodeType === 1 ? e.target : (e.target && e.target.parentElement);
-        if (!t || !t.closest) return;
-        if (t.closest('button, input, textarea, select, a, summary, #be-float-bar, #be-hl-bar, #be-card-hl-bar, #be-card-hl-pop, .be-highlight, .mes_buttons, .extraMesButtons')) {
-          return;
-        }
-        const selectableHost = t.closest('#tavern-stage-root .mes_text, .be-quote');
-        if (!selectableHost) return;
-        lpStartX = e.touches[0].clientX;
-        lpStartY = e.touches[0].clientY;
-        lpTimer = setTimeout(() => {
-          lpTimer = null;
-          const sel = window.getSelection ? window.getSelection() : null;
-          if (sel && !sel.isCollapsed) {
-            lpActive = true;
-            notifyBookExcerptSelection(document);
-            return;
-          }
-          const caret = getCaretPoint(document, lpStartX, lpStartY);
-          if (!caret) return;
-          lpStartCaret = caret;
-          lpActive = true;
-          const clauseRange = buildClauseRangeAtCaret(document, caret);
-          if (clauseRange && sel) {
-            try {
-              sel.removeAllRanges();
-              sel.addRange(clauseRange);
-              notifyBookExcerptSelection(document);
-            } catch (_) {}
-          }
-        }, 380);
-      }, { passive: true });
-
-      document.addEventListener('touchmove', e => {
+      const onLpPassiveMove = e => {
+        if (!lpTimer) return;
         if (!e.touches || e.touches.length !== 1) {
           clearLpTimer();
           return;
         }
         const curX = e.touches[0].clientX;
         const curY = e.touches[0].clientY;
-        if (lpTimer) {
-          if (Math.abs(curX - lpStartX) > 10 || Math.abs(curY - lpStartY) > 10) {
-            clearLpTimer();
-          }
+        if (Math.abs(curX - lpStartX) > 10 || Math.abs(curY - lpStartY) > 10) {
+          clearLpTimer();
+        }
+      };
+
+      const onLpDragMove = e => {
+        if (!e.touches || e.touches.length !== 1) {
+          clearLpTimer();
           return;
         }
+        const curX = e.touches[0].clientX;
+        const curY = e.touches[0].clientY;
         if (lpActive && lpStartCaret) {
           const endCaret = getCaretPoint(document, curX, curY);
           if (endCaret && endCaret.node) {
@@ -26337,10 +26360,65 @@ function buildFallbackCodeFromItem(drinkObj) {
             } catch (_) {}
           }
         }
-      }, { passive: false });
+      };
+
+      let lpDragMoveBound = false;
+      const attachLpDragMove = () => {
+        if (lpDragMoveBound) return;
+        lpDragMoveBound = true;
+        document.addEventListener('touchmove', onLpDragMove, { passive: false });
+      };
+      const detachLpDragMove = () => {
+        if (!lpDragMoveBound) return;
+        lpDragMoveBound = false;
+        document.removeEventListener('touchmove', onLpDragMove);
+      };
+
+      document.addEventListener('touchstart', e => {
+        clearLpTimer();
+        detachLpDragMove();
+        lpActive = false;
+        lpStartCaret = null;
+        if (!isTextSelectionPluginEnabled()) return;
+        if (!e.touches || e.touches.length !== 1) return;
+        const t = e.target && e.target.nodeType === 1 ? e.target : (e.target && e.target.parentElement);
+        if (!t || !t.closest) return;
+        if (t.closest('button, input, textarea, select, a, summary, #be-float-bar, #be-hl-bar, #be-card-hl-bar, #be-card-hl-pop, .be-highlight, .mes_buttons, .extraMesButtons')) {
+          return;
+        }
+        const selectableHost = t.closest('#tavern-stage-root .mes_text, .be-quote');
+        if (!selectableHost) return;
+        lpStartX = e.touches[0].clientX;
+        lpStartY = e.touches[0].clientY;
+        lpTimer = setTimeout(() => {
+          lpTimer = null;
+          const sel = window.getSelection ? window.getSelection() : null;
+          if (sel && !sel.isCollapsed) {
+            lpActive = true;
+            notifyBookExcerptSelection(document);
+            return;
+          }
+          const caret = getCaretPoint(document, lpStartX, lpStartY);
+          if (!caret) return;
+          lpStartCaret = caret;
+          lpActive = true;
+          attachLpDragMove();
+          const clauseRange = buildClauseRangeAtCaret(document, caret);
+          if (clauseRange && sel) {
+            try {
+              sel.removeAllRanges();
+              sel.addRange(clauseRange);
+              notifyBookExcerptSelection(document);
+            } catch (_) {}
+          }
+        }, 380);
+      }, { passive: true });
+
+      document.addEventListener('touchmove', onLpPassiveMove, { passive: true });
 
       const finishLpTouch = () => {
         clearLpTimer();
+        detachLpDragMove();
         if (lpActive) {
           lpActive = false;
           lpStartCaret = null;

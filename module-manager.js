@@ -12721,6 +12721,7 @@ ${chaptersDigest}
       if (currentConfig.moduleId) {
         await renderConfigUI(currentConfig.moduleId);
       }
+      selectEl.dataset.loadedForChatId = String(chat.id);
     },
 
     saveChatModuleConfig(chat) {
@@ -12728,6 +12729,9 @@ ${chaptersDigest}
       const selectEl = document.getElementById('chat-module-select');
       const modeSelect = document.getElementById('chat-module-mode-select');
       if (!selectEl) return;
+      if (selectEl.dataset.loadedForChatId && selectEl.dataset.loadedForChatId !== String(chat.id)) {
+        return;
+      }
 
       const moduleId = selectEl.value;
       const mode = modeSelect ? modeSelect.value : 'auto';

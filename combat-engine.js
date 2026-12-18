@@ -1727,6 +1727,34 @@ ${combatState.rulebook || DEFAULT_COMBAT_RULES_TEXT}
       let initialTop = 0;
       let lastTapTime = 0;
 
+      const onBarMouseMove = (e) => {
+        if (isDragging) onMoveDrag(e.clientX, e.clientY);
+      };
+      const onBarTouchMove = (e) => {
+        if (isDragging && e.touches[0]) {
+          if (e.cancelable) e.preventDefault();
+          onMoveDrag(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      };
+      const detachBarDrag = () => {
+        document.removeEventListener('mousemove', onBarMouseMove);
+        document.removeEventListener('mouseup', onBarEnd);
+        document.removeEventListener('touchmove', onBarTouchMove);
+        document.removeEventListener('touchend', onBarEnd);
+        document.removeEventListener('touchcancel', onBarEnd);
+      };
+      const onBarEnd = () => {
+        onEndDrag();
+        detachBarDrag();
+      };
+      const attachBarDrag = () => {
+        document.addEventListener('mousemove', onBarMouseMove);
+        document.addEventListener('mouseup', onBarEnd);
+        document.addEventListener('touchmove', onBarTouchMove, { passive: false });
+        document.addEventListener('touchend', onBarEnd);
+        document.addEventListener('touchcancel', onBarEnd);
+      };
+
       const onStartDrag = (clientX, clientY) => {
         const rect = charBar.getBoundingClientRect();
         isDragging = true;
@@ -1739,6 +1767,7 @@ ${combatState.rulebook || DEFAULT_COMBAT_RULES_TEXT}
         charBar.style.left = `${initialLeft}px`;
         charBar.style.top = `${initialTop}px`;
         charBar.style.zIndex = '100';
+        attachBarDrag();
       };
 
       const onMoveDrag = (clientX, clientY) => {
@@ -1767,12 +1796,6 @@ ${combatState.rulebook || DEFAULT_COMBAT_RULES_TEXT}
         e.preventDefault();
       });
 
-      document.addEventListener('mousemove', (e) => {
-        if (isDragging) onMoveDrag(e.clientX, e.clientY);
-      });
-
-      document.addEventListener('mouseup', onEndDrag);
-
       dragHandle.addEventListener('touchstart', (e) => {
         if (e.target.closest('#combat-bar-collapse-btn')) return;
         const touch = e.touches[0];
@@ -1786,15 +1809,7 @@ ${combatState.rulebook || DEFAULT_COMBAT_RULES_TEXT}
           lastTapTime = now;
           onStartDrag(touch.clientX, touch.clientY);
         }
-      }, { passive: false });
-
-      document.addEventListener('touchmove', (e) => {
-        if (isDragging && e.touches[0]) {
-          onMoveDrag(e.touches[0].clientX, e.touches[0].clientY);
-        }
-      }, { passive: false });
-
-      document.addEventListener('touchend', onEndDrag);
+      }, { passive: true });
 
       dragHandle.addEventListener('dblclick', (e) => {
         e.stopPropagation();
@@ -1811,6 +1826,34 @@ ${combatState.rulebook || DEFAULT_COMBAT_RULES_TEXT}
       let cardInitialTop = 0;
       let lastCardTapTime = 0;
 
+      const onMoveCardDrag = (clientX, clientY) => {
+        if (!isCardDragging) return;
+        const dx = clientX - cardStartX;
+        const dy = clientY - cardStartY;
+        const cardW = miniCardEl.offsetWidth || 250;
+        const cardH = miniCardEl.offsetHeight || 180;
+        miniCardEl.style.left = `${Math.max(0, Math.min(window.innerWidth - cardW, cardInitialLeft + dx))}px`;
+        miniCardEl.style.top = `${Math.max(0, Math.min(window.innerHeight - cardH, cardInitialTop + dy))}px`;
+      };
+
+      const onCardMouseMove = (e) => {
+        if (isCardDragging) onMoveCardDrag(e.clientX, e.clientY);
+      };
+      const onCardTouchMove = (e) => {
+        if (isCardDragging && e.touches[0]) {
+          if (e.cancelable) e.preventDefault();
+          onMoveCardDrag(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      };
+      const onEndCardDrag = () => {
+        isCardDragging = false;
+        document.removeEventListener('mousemove', onCardMouseMove);
+        document.removeEventListener('mouseup', onEndCardDrag);
+        document.removeEventListener('touchmove', onCardTouchMove);
+        document.removeEventListener('touchend', onEndCardDrag);
+        document.removeEventListener('touchcancel', onEndCardDrag);
+      };
+
       const onStartCardDrag = (clientX, clientY) => {
         const rect = miniCardEl.getBoundingClientRect();
         isCardDragging = true;
@@ -1824,20 +1867,11 @@ ${combatState.rulebook || DEFAULT_COMBAT_RULES_TEXT}
         miniCardEl.style.top = `${cardInitialTop}px`;
         miniCardEl.style.transform = 'none';
         miniCardEl.style.zIndex = '110';
-      };
-
-      const onMoveCardDrag = (clientX, clientY) => {
-        if (!isCardDragging) return;
-        const dx = clientX - cardStartX;
-        const dy = clientY - cardStartY;
-        const cardW = miniCardEl.offsetWidth || 250;
-        const cardH = miniCardEl.offsetHeight || 180;
-        miniCardEl.style.left = `${Math.max(0, Math.min(window.innerWidth - cardW, cardInitialLeft + dx))}px`;
-        miniCardEl.style.top = `${Math.max(0, Math.min(window.innerHeight - cardH, cardInitialTop + dy))}px`;
-      };
-
-      const onEndCardDrag = () => {
-        isCardDragging = false;
+        document.addEventListener('mousemove', onCardMouseMove);
+        document.addEventListener('mouseup', onEndCardDrag);
+        document.addEventListener('touchmove', onCardTouchMove, { passive: false });
+        document.addEventListener('touchend', onEndCardDrag);
+        document.addEventListener('touchcancel', onEndCardDrag);
       };
 
       miniCardEl.addEventListener('mousedown', (e) => {
@@ -1847,12 +1881,6 @@ ${combatState.rulebook || DEFAULT_COMBAT_RULES_TEXT}
         onStartCardDrag(e.clientX, e.clientY);
         e.preventDefault();
       });
-
-      document.addEventListener('mousemove', (e) => {
-        if (isCardDragging) onMoveCardDrag(e.clientX, e.clientY);
-      });
-
-      document.addEventListener('mouseup', onEndCardDrag);
 
       miniCardEl.addEventListener('touchstart', (e) => {
         const header = e.target.closest('#combat-mini-drag-header');
@@ -1869,15 +1897,7 @@ ${combatState.rulebook || DEFAULT_COMBAT_RULES_TEXT}
           lastCardTapTime = now;
           onStartCardDrag(touch.clientX, touch.clientY);
         }
-      }, { passive: false });
-
-      document.addEventListener('touchmove', (e) => {
-        if (isCardDragging && e.touches[0]) {
-          onMoveCardDrag(e.touches[0].clientX, e.touches[0].clientY);
-        }
-      }, { passive: false });
-
-      document.addEventListener('touchend', onEndCardDrag);
+      }, { passive: true });
 
       miniCardEl.addEventListener('dblclick', (e) => {
         const header = e.target.closest('#combat-mini-drag-header');

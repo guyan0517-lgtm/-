@@ -46,17 +46,17 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?ver=40.9" />
+    <link rel="stylesheet" href="style.css?ver=41.0" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?ver=40.9" defer></script>
-    <script src="forum.js?ver=40.9" defer></script>
+    <script src="game-hall.js?ver=41.0" defer></script>
+    <script src="forum.js?ver=41.0" defer></script>
     <script src="lovers-space.js" defer></script>
-    <script src="taobao.js?ver=40.9" defer></script>
+    <script src="taobao.js?ver=41.0" defer></script>
     <script src="weibo.js" defer></script>
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
@@ -65,7 +65,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
     <script src="tukey-accounting.js" defer></script>
-    <script src="kk-checkin.js?ver=40.9" defer></script>
+    <script src="kk-checkin.js?ver=41.0" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
@@ -77,10 +77,10 @@
     <script>if (typeof PDFLib === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"><\/script>'); }</script>
     <script src="pdf-decrypt.bundle.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
-    <script src="module-manager.js?ver=40.9" defer></script>
-    <script src="inventory-manager.js?ver=40.9" defer></script>
-    <script src="combat-engine.js" defer></script>
-    <script src="peer-manager.js?ver=40.9" defer></script>
+    <script src="module-manager.js?ver=41.0" defer></script>
+    <script src="inventory-manager.js?ver=41.0" defer></script>
+    <script src="combat-engine.js?ver=41.0" defer></script>
+    <script src="peer-manager.js?ver=41.0" defer></script>
 
     <style></style>
 
@@ -2661,7 +2661,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v40.9</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v41.0</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -83423,6 +83423,7 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
               `${scopeId} .message-bubble $1`,
             );
 
+          if (styleTag.innerHTML === scopedCss) return;
           styleTag.innerHTML = scopedCss;
           if (typeof window.syncDynamicFontStyleOrder === "function") {
             window.syncDynamicFontStyleOrder();
@@ -86671,6 +86672,14 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
           let startX, startY, initialLeft, initialTop;
           let hasMoved = false; // 用于区分点击和拖拽
 
+          const detachDocListeners = () => {
+            document.removeEventListener("mousemove", onMove);
+            document.removeEventListener("mouseup", onEnd);
+            document.removeEventListener("touchmove", onMove);
+            document.removeEventListener("touchend", onEnd);
+            document.removeEventListener("touchcancel", onEnd);
+          };
+
           const onStart = (e) => {
             isDragging = true;
             hasMoved = false;
@@ -86691,15 +86700,16 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
             initialLeft = rect.left;
             initialTop = rect.top;
 
-            // 阻止默认事件防止滚动
-            if (e.type === "touchstart") {
-              // e.preventDefault(); // 可能会阻止点击，视情况而定
-            }
+            document.addEventListener("mousemove", onMove);
+            document.addEventListener("mouseup", onEnd);
+            document.addEventListener("touchmove", onMove, { passive: false });
+            document.addEventListener("touchend", onEnd);
+            document.addEventListener("touchcancel", onEnd);
           };
 
           const onMove = (e) => {
             if (!isDragging) return;
-            e.preventDefault(); // 阻止页面滚动
+            if (e.cancelable) e.preventDefault(); // 阻止页面滚动
 
             const clientX = e.type.includes("mouse")
               ? e.clientX
@@ -86732,6 +86742,7 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
           };
 
           const onEnd = (e) => {
+            detachDocListeners();
             if (!isDragging) return;
             isDragging = false;
 
@@ -86743,12 +86754,7 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
 
           // 绑定事件
           bubble.addEventListener("mousedown", onStart);
-          document.addEventListener("mousemove", onMove);
-          document.addEventListener("mouseup", onEnd);
-
-          bubble.addEventListener("touchstart", onStart, { passive: false });
-          document.addEventListener("touchmove", onMove, { passive: false });
-          document.addEventListener("touchend", onEnd);
+          bubble.addEventListener("touchstart", onStart, { passive: true });
         }
 
         /**
@@ -117708,6 +117714,14 @@ ${specificRules}`;
           let isDragging = false;
           let startX, startY, initialLeft, initialTop;
 
+          const detachAuroraListeners = () => {
+            document.removeEventListener("mousemove", onDrag);
+            document.removeEventListener("mouseup", endDrag);
+            document.removeEventListener("touchmove", onDrag);
+            document.removeEventListener("touchend", endDrag);
+            document.removeEventListener("touchcancel", endDrag);
+          };
+
           const startDrag = (e) => {
             isDragging = true;
             const clientX = e.touches ? e.touches[0].clientX : e.clientX;
@@ -117717,11 +117731,16 @@ ${specificRules}`;
             const rect = overlay.getBoundingClientRect();
             initialLeft = rect.left;
             initialTop = rect.top;
+            document.addEventListener("mousemove", onDrag);
+            document.addEventListener("mouseup", endDrag);
+            document.addEventListener("touchmove", onDrag, { passive: false });
+            document.addEventListener("touchend", endDrag);
+            document.addEventListener("touchcancel", endDrag);
           };
 
           const onDrag = (e) => {
             if (!isDragging) return;
-            e.preventDefault();
+            if (e.cancelable) e.preventDefault();
             const clientX = e.touches ? e.touches[0].clientX : e.clientX;
             const clientY = e.touches ? e.touches[0].clientY : e.clientY;
             const dx = clientX - startX;
@@ -117733,15 +117752,11 @@ ${specificRules}`;
 
           const endDrag = () => {
             isDragging = false;
+            detachAuroraListeners();
           };
 
           handle.addEventListener("mousedown", startDrag);
-          document.addEventListener("mousemove", onDrag);
-          document.addEventListener("mouseup", endDrag);
-
-          handle.addEventListener("touchstart", startDrag, { passive: false });
-          document.addEventListener("touchmove", onDrag, { passive: false });
-          document.addEventListener("touchend", endDrag);
+          handle.addEventListener("touchstart", startDrag, { passive: true });
         }
 
         // 关闭播放器
@@ -125933,6 +125948,12 @@ ${specificRules}`;
           if (worldBookSelectBox && worldBookCheckboxesContainer) {
             worldBookSelectBox.addEventListener("click", (e) => {
               e.stopPropagation();
+              if (
+                worldBookCheckboxesContainer.dataset.lazyReady === "0" &&
+                typeof window.reloadActiveChatWorldBooks === "function"
+              ) {
+                window.reloadActiveChatWorldBooks();
+              }
               worldBookCheckboxesContainer.classList.toggle("visible");
               worldBookSelectBox.classList.toggle("expanded");
             });
@@ -125958,7 +125979,6 @@ ${specificRules}`;
             .addEventListener("click", async () => {
               if (!state.activeChatId) return;
               const modalEl = document.getElementById("chat-settings-modal");
-              if (modalEl) modalEl.classList.add("visible");
               const chat = state.chats[state.activeChatId];
               const isGroup = chat.isGroup;
               document.getElementById("offline-mode-section").style.display =
@@ -126181,8 +126201,9 @@ ${specificRules}`;
                 };
 
                 setTimeout(() => {
+                  if (!modalEl || !modalEl.classList.contains("visible") || state.activeChatId !== targetChatId) return;
                   updateTokenDisplay();
-                }, 40);
+                }, 260);
 
                 tokenDisplay.addEventListener("click", async () => {
                   const result = await getTokenDetailedBreakdown(
@@ -126456,26 +126477,12 @@ ${specificRules}`;
                   characterNegativePrompt: "",
                 };
 
-                console.log("📖 [加载设置] 角色NAI设置:", naiSettings);
-                console.log("   promptSource:", naiSettings.promptSource);
-                console.log(
-                  "   characterPositivePrompt:",
-                  naiSettings.characterPositivePrompt,
-                );
-                console.log(
-                  "   characterNegativePrompt:",
-                  naiSettings.characterNegativePrompt,
-                );
-
                 // 设置提示词来源选项
                 const promptSourceRadios = document.querySelectorAll(
                   'input[name="nai-prompt-source"]',
                 );
                 promptSourceRadios.forEach((radio) => {
                   radio.checked = radio.value === naiSettings.promptSource;
-                  console.log(
-                    `   设置单选按钮 ${radio.value}: ${radio.checked}`,
-                  );
                 });
               } else {
                 naiCharacterSettingsGroup.style.display = "none";
@@ -126495,26 +126502,12 @@ ${specificRules}`;
                   characterNegativePrompt: "",
                 };
 
-                console.log("📖 [加载设置] 群聊角色NAI设置:", groupNaiSettings);
-                console.log("   promptSource:", groupNaiSettings.promptSource);
-                console.log(
-                  "   characterPositivePrompt:",
-                  groupNaiSettings.characterPositivePrompt,
-                );
-                console.log(
-                  "   characterNegativePrompt:",
-                  groupNaiSettings.characterNegativePrompt,
-                );
-
                 // 设置提示词来源选项
                 const groupPromptSourceRadios = document.querySelectorAll(
                   'input[name="group-nai-prompt-source"]',
                 );
                 groupPromptSourceRadios.forEach((radio) => {
                   radio.checked = radio.value === groupNaiSettings.promptSource;
-                  console.log(
-                    `   设置单选按钮 ${radio.value}: ${radio.checked}`,
-                  );
                 });
               } else {
                 groupNaiSettingsGroup.style.display = "none";
@@ -126554,6 +126547,9 @@ ${specificRules}`;
                 visualBeautifyDetails.style.display = visualBeautifySwitch.checked ? "block" : "none";
                 visualBeautifySwitch.onchange = () => {
                   visualBeautifyDetails.style.display = visualBeautifySwitch.checked ? "block" : "none";
+                  if (visualBeautifySwitch.checked) {
+                    updateSettingsPreview();
+                  }
                 };
               }
 
@@ -126683,7 +126679,9 @@ ${specificRules}`;
 
               const depthRowEl = document.getElementById("link-memory-depth-row");
               const mainGroupDisplayName = chat.mainGroupName || chat.name || "大群";
+              let renderNormalMemoryLinkCheckboxes = null;
               if (isPeerGrpMemUi && chat.activeLineMode === "solo") {
+                memoryLinkCheckboxesContainer.dataset.lazyReady = "1";
                 if (depthRowEl) depthRowEl.style.display = "none";
                 const activeThread = typeof window.getActiveSoloThread === "function" ? window.getActiveSoloThread(chat) : null;
                 const isMainChecked = activeThread ? (activeThread.linkedMainGroup !== false) : true;
@@ -126709,6 +126707,7 @@ ${specificRules}`;
                 });
                 memoryLinkCheckboxesContainer.appendChild(row);
               } else if (isPeerGrpMemUi) {
+                memoryLinkCheckboxesContainer.dataset.lazyReady = "1";
                 if (depthRowEl) depthRowEl.style.display = "none";
                 const allSoloThreads = typeof window.getAllGroupSoloThreads === "function" ? window.getAllGroupSoloThreads(chat) : [];
                 if (allSoloThreads.length === 0) {
@@ -126747,37 +126746,52 @@ ${specificRules}`;
                 }
               } else {
                 if (depthRowEl) depthRowEl.style.display = "flex";
-                const otherChats = Object.values(state.chats).filter(
-                  (c) => c.id !== chat.id,
-                );
-                otherChats.forEach((otherChat) => {
-                  const existingLink = (chat.settings?.linkedMemories || []).find(
-                    (link) => link.chatId === otherChat.id,
+                memoryLinkCheckboxesContainer.dataset.lazyReady = "0";
+                renderNormalMemoryLinkCheckboxes = () => {
+                  if (memoryLinkCheckboxesContainer.dataset.lazyReady === "1") return;
+                  memoryLinkCheckboxesContainer.dataset.lazyReady = "1";
+                  memoryLinkCheckboxesContainer.innerHTML = "";
+                  const frag = document.createDocumentFragment();
+                  const linkedSet = new Set(
+                    (chat.settings?.linkedMemories || []).map((link) => String(link.chatId)),
                   );
-                  const isChecked = existingLink ? "checked" : "";
-                  const avatarUrl = otherChat.isGroup
-                    ? otherChat.settings.groupAvatar || defaultGroupAvatar
-                    : otherChat.settings.aiAvatar || defaultAvatar;
-                  const label = document.createElement("label");
-                  label.innerHTML = `
+                  const otherChats = Object.values(state.chats).filter(
+                    (c) => c.id !== chat.id,
+                  );
+                  otherChats.forEach((otherChat) => {
+                    const isChecked = linkedSet.has(String(otherChat.id)) ? "checked" : "";
+                    const avatarUrl = otherChat.isGroup
+                      ? otherChat.settings.groupAvatar || defaultGroupAvatar
+                      : otherChat.settings.aiAvatar || defaultAvatar;
+                    const label = document.createElement("label");
+                    label.innerHTML = `
 			        <input type="checkbox" value="${otherChat.id}" ${isChecked}>
-			        <img src="${avatarUrl}" class="avatar-preview">
+			        <img src="${avatarUrl}" class="avatar-preview" loading="lazy" decoding="async">
 			        <span>${otherChat.name} ${otherChat.isGroup ? "(群聊)" : ""}</span>
 			    `;
-                  memoryLinkCheckboxesContainer.appendChild(label);
-                });
+                    frag.appendChild(label);
+                  });
+                  memoryLinkCheckboxesContainer.appendChild(frag);
+                };
               }
 
               // 3. 更新已选数量的显示和记忆条数
               function updateMemoryLinkDisplay() {
-                const checkedBoxes =
-                  memoryLinkCheckboxesContainer.querySelectorAll(
-                    'input[type="checkbox"]:checked',
-                  );
                 const displayText = document.querySelector(
                   "#memory-link-multiselect .selected-options-text",
                 );
                 if (!displayText) return;
+                if (memoryLinkCheckboxesContainer.dataset.lazyReady === "0") {
+                  const validCount = (chat.settings?.linkedMemories || []).filter(
+                    (link) => link && link.chatId && state.chats[link.chatId] && link.chatId !== chat.id,
+                  ).length;
+                  displayText.textContent = validCount === 0 ? "-- 点击选择 --" : `已链接 ${validCount} 个聊天`;
+                  return;
+                }
+                const checkedBoxes =
+                  memoryLinkCheckboxesContainer.querySelectorAll(
+                    'input[type="checkbox"]:checked',
+                  );
                 if (checkedBoxes.length === 0) {
                   displayText.textContent = "-- 点击选择 --";
                 } else if (isPeerGrpMemUi && chat.activeLineMode === "solo") {
@@ -126810,6 +126824,9 @@ ${specificRules}`;
               updateMemoryLinkDisplay(); // 初始化显示
               newSelectBox.addEventListener("click", (e) => {
                 e.stopPropagation();
+                if (renderNormalMemoryLinkCheckboxes) {
+                  renderNormalMemoryLinkCheckboxes();
+                }
                 memoryLinkCheckboxesContainer.classList.toggle("visible");
                 newSelectBox.classList.toggle("expanded");
               });
@@ -127184,23 +127201,12 @@ ${specificRules}`;
                 };
               }
 
-              const reloadWorldBookCheckboxes = async () => {
-                const worldBookCheckboxesContainer = document.getElementById(
-                  "world-book-checkboxes-container",
-                );
-                if (!worldBookCheckboxesContainer) return;
-                worldBookCheckboxesContainer.innerHTML = "";
-                const linkedIds = new Set((chat.settings.linkedWorldBookIds || []).map(String));
-
-                const categories = await db.worldBookCategories.toArray();
-                const catIds = new Set(categories.map(c => String(c.id)));
+              const getActiveWorldBooksList = () => {
                 const mergedBooksMap = new Map();
                 if (isPeerGrpForWb) {
                   if (Array.isArray(chat.settings?.sharedWorldBooks)) {
                     chat.settings.sharedWorldBooks.forEach(sb => {
-                      if (sb && sb.id) {
-                        mergedBooksMap.set(String(sb.id), sb);
-                      }
+                      if (sb && sb.id) mergedBooksMap.set(String(sb.id), sb);
                     });
                   }
                 } else {
@@ -127208,10 +127214,26 @@ ${specificRules}`;
                     if (b && b.id) mergedBooksMap.set(String(b.id), b);
                   });
                 }
-                const books = Array.from(mergedBooksMap.values());
+                return Array.from(mergedBooksMap.values());
+              };
+
+              const reloadWorldBookCheckboxes = async () => {
+                const worldBookCheckboxesContainer = document.getElementById(
+                  "world-book-checkboxes-container",
+                );
+                if (!worldBookCheckboxesContainer) return;
+                worldBookCheckboxesContainer.dataset.lazyReady = "loading";
+                worldBookCheckboxesContainer.innerHTML = "";
+                const linkedIds = new Set((chat.settings.linkedWorldBookIds || []).map(String));
+
+                const categories = await db.worldBookCategories.toArray();
+                const catIds = new Set(categories.map(c => String(c.id)));
+                const books = getActiveWorldBooksList();
 
                 if (books.length === 0) {
                   worldBookCheckboxesContainer.innerHTML = `<div style="color: var(--text-secondary); text-align: center; padding: 14px 10px; font-size: 12px;">${isPeerGrpForWb ? "暂未导入世界书，请点击上方导入按钮" : "暂无世界书"}</div>`;
+                  worldBookCheckboxesContainer.dataset.lazyReady = "1";
+                  updateWorldBookSelectionDisplay();
                   return;
                 }
 
@@ -127229,11 +127251,12 @@ ${specificRules}`;
                   return acc;
                 }, {});
 
+                const frag = document.createDocumentFragment();
                 categories.forEach((category) => {
                   const booksInCategory = booksByCategoryId[category.id] || [];
                   if (booksInCategory.length > 0) {
                     const allInCategoryChecked = booksInCategory.every((book) =>
-                      linkedIds.has(book.id),
+                      linkedIds.has(String(book.id)),
                     );
 
                     const header = document.createElement("div");
@@ -127251,7 +127274,7 @@ ${specificRules}`;
                     bookContainer.dataset.containerFor = category.id;
 
                     booksInCategory.forEach((book) => {
-                      const isChecked = linkedIds.has(String(book.id)) || linkedIds.has(book.id);
+                      const isChecked = linkedIds.has(String(book.id));
                       const label = document.createElement("label");
                       label.innerHTML = `<input type="checkbox" class="wb-book-checkbox" value="${
                         book.id
@@ -127274,16 +127297,40 @@ ${specificRules}`;
                       bookContainer.classList.toggle("collapsed");
                     };
 
-                    worldBookCheckboxesContainer.appendChild(header);
-                    worldBookCheckboxesContainer.appendChild(bookContainer);
+                    frag.appendChild(header);
+                    frag.appendChild(bookContainer);
                   }
                 });
-
+                worldBookCheckboxesContainer.appendChild(frag);
+                worldBookCheckboxesContainer.dataset.lazyReady = "1";
                 updateWorldBookSelectionDisplay();
               };
               window.reloadActiveChatWorldBooks = reloadWorldBookCheckboxes;
 
-              await reloadWorldBookCheckboxes();
+              // 延迟到首次展开下拉框时再构建世界书DOM，打开面板时直接计算显示文案
+              const wbContainerInit = document.getElementById("world-book-checkboxes-container");
+              if (wbContainerInit) {
+                wbContainerInit.innerHTML = "";
+                wbContainerInit.dataset.lazyReady = "0";
+                wbContainerInit.classList.remove("visible");
+              }
+              if (worldBookSelectBox) {
+                worldBookSelectBox.classList.remove("expanded");
+              }
+              {
+                const wbDisplayText = document.querySelector("#world-book-link-group .selected-options-text") || document.querySelector(".selected-options-text");
+                if (wbDisplayText) {
+                  const linkedIdsSet = new Set((chat.settings.linkedWorldBookIds || []).map(String));
+                  const matchedBooks = getActiveWorldBooksList().filter((b) => linkedIdsSet.has(String(b.id)));
+                  if (matchedBooks.length === 0) {
+                    wbDisplayText.textContent = "-- 点击选择 --";
+                  } else if (matchedBooks.length > 2) {
+                    wbDisplayText.textContent = `已选择 ${matchedBooks.length} 项`;
+                  } else {
+                    wbDisplayText.textContent = matchedBooks.map((b) => b.name).join(", ");
+                  }
+                }
+              }
 
               // 加载并更新所有预览相关控件
               const themeRadio = document.querySelector(
@@ -127298,10 +127345,9 @@ ${specificRules}`;
               const customCssInput =
                 document.getElementById("custom-css-input");
 
-              // 加载模组配置
-              if (window.ModuleManager && typeof window.ModuleManager.populateChatModuleSettings === 'function') {
-                await window.ModuleManager.populateChatModuleSettings(chat);
-              }
+              // 标记模组选择框尚未完成当前会话加载，避免立即保存时误覆盖
+              const modSelectPreEl = document.getElementById("chat-module-select");
+              if (modSelectPreEl) modSelectPreEl.dataset.loadedForChatId = "";
 
               // --- 加载火花设置 ---
               const streakSettings = chat.settings.streak || {
@@ -127356,7 +127402,9 @@ ${specificRules}`;
 
               customCssInput.value = ensureBubbleCssPlaceholderRule(chat.settings.customCss || "");
 
-              updateSettingsPreview();
+              if (visualBeautifySwitch && visualBeautifySwitch.checked) {
+                updateSettingsPreview();
+              }
 
               renderBubblePresetSelector();
               const bubblePresetSelectEl = document.getElementById("bubble-style-preset-select");
@@ -127369,10 +127417,19 @@ ${specificRules}`;
                 } else if (typeof window.PeerManager.resetPeerChatSettingsUI === "function") {
                   window.PeerManager.resetPeerChatSettingsUI(chat);
                 }
+                if (modalEl) modalEl.dataset.peerUiAppliedFor = String(chat.id);
               }
-              document
-                .getElementById("chat-settings-modal")
-                .classList.add("visible");
+              if (modalEl) modalEl.classList.add("visible");
+
+              // 面板首帧显示后再异步加载模组配置
+              if (window.ModuleManager && typeof window.ModuleManager.populateChatModuleSettings === 'function') {
+                requestAnimationFrame(() => {
+                  setTimeout(() => {
+                    if (!modalEl || !modalEl.classList.contains("visible") || state.activeChatId !== targetChatId) return;
+                    window.ModuleManager.populateChatModuleSettings(chat);
+                  }, 0);
+                });
+              }
             });
 
           function renderGroupMemberSettings(members) {
@@ -128723,8 +128780,8 @@ ${specificRules}`;
                   };
                 });
               } else {
-                const linkedMemoryCheckboxes = document.querySelectorAll(
-                  '#memory-link-checkboxes-container input[type="checkbox"]:checked',
+                const memLinkContainerForSave = document.getElementById(
+                  "memory-link-checkboxes-container",
                 );
                 const memoryDepth =
                   parseInt(
@@ -128733,12 +128790,22 @@ ${specificRules}`;
 
                 chat.settings.linkMemoryDepth = memoryDepth; // 独立保存记忆条数设置
 
-                chat.settings.linkedMemories = Array.from(
-                  linkedMemoryCheckboxes,
-                ).map((checkbox) => ({
-                  chatId: checkbox.value,
-                  depth: memoryDepth, // 对所有选中的链接应用相同的深度
-                }));
+                if (memLinkContainerForSave && memLinkContainerForSave.dataset.lazyReady !== "1") {
+                  chat.settings.linkedMemories = (chat.settings.linkedMemories || []).map((item) => ({
+                    ...item,
+                    depth: memoryDepth,
+                  }));
+                } else {
+                  const linkedMemoryCheckboxes = document.querySelectorAll(
+                    '#memory-link-checkboxes-container input[type="checkbox"]:checked',
+                  );
+                  chat.settings.linkedMemories = Array.from(
+                    linkedMemoryCheckboxes,
+                  ).map((checkbox) => ({
+                    chatId: checkbox.value,
+                    depth: memoryDepth, // 对所有选中的链接应用相同的深度
+                  }));
+                }
               }
 
               const selectedThemeRadio = document.querySelector(
@@ -128779,12 +128846,19 @@ ${specificRules}`;
               chat.settings.myAvatar = typeof window.getCleanPreviewImgSrc === "function"
                 ? window.getCleanPreviewImgSrc(myAvaPreviewEl)
                 : myAvaPreviewEl.src;
-              const checkedBooks = document.querySelectorAll(
-                "#world-book-checkboxes-container input.wb-book-checkbox:checked",
+              const wbContainerForSave = document.getElementById(
+                "world-book-checkboxes-container",
               );
-              chat.settings.linkedWorldBookIds = Array.from(checkedBooks).map(
-                (cb) => cb.value,
-              );
+              if (!wbContainerForSave || wbContainerForSave.dataset.lazyReady === "1") {
+                const checkedBooks = document.querySelectorAll(
+                  "#world-book-checkboxes-container input.wb-book-checkbox:checked",
+                );
+                chat.settings.linkedWorldBookIds = Array.from(checkedBooks).map(
+                  (cb) => cb.value,
+                );
+              } else if (!Array.isArray(chat.settings.linkedWorldBookIds)) {
+                chat.settings.linkedWorldBookIds = [];
+              }
 
               if (chat.isGroup && chat.isPeerGroup) {
                 const linkedWbObjs = (state.worldBooks || []).filter((b) => chat.settings.linkedWorldBookIds.includes(String(b.id)) || chat.settings.linkedWorldBookIds.includes(b.id));

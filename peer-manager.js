@@ -7834,6 +7834,10 @@
           setTimeout(() => {
             if (!window.state || !window.state.activeChatId) return;
             const currentChat = window.state.chats[window.state.activeChatId];
+            const modalEl = document.getElementById("chat-settings-modal");
+            if (modalEl && modalEl.dataset.peerUiAppliedFor === String(currentChat?.id || "")) {
+              return;
+            }
             if (currentChat && currentChat.roleType === "peer" && !currentChat.isGroup) {
               PeerManager.applyPeerChatSettingsUI(currentChat);
             } else if (currentChat && (currentChat.id === window.MASHU_COMPANION_ID || currentChat.isMashuAuthor)) {
