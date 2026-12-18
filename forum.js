@@ -2137,37 +2137,6 @@ ${chapterSummaries || "暂无摘要"}
     alert("帖子发布成功！");
   }
   window.handleCreateForumPost = handleCreateForumPost;
-  /**
-   * 删除一个小组及其所有内容
-   */
-  async function deleteGroupAndPosts(groupId) {
-    const group = await db.forumGroups.get(groupId);
-    if (!group) return;
-    const confirmed = await showCustomConfirm(
-      "确认删除",
-      `确定要删除小组“${group.name}”吗？此操作将同时删除该小组内的【所有帖子和评论】，且无法恢复！`,
-      { confirmButtonClass: "btn-danger" },
-    );
-    if (confirmed) {
-      try {
-        const postsToDelete = await db.forumPosts
-          .where("groupId")
-          .equals(groupId)
-          .toArray();
-        const postIds = postsToDelete.map((p) => p.id);
-        if (postIds.length > 0) {
-          await db.forumComments.where("postId").anyOf(postIds).delete();
-        }
-        await db.forumPosts.where("groupId").equals(groupId).delete();
-        await db.forumGroups.delete(groupId);
-        await renderForumScreen();
-        alert(`小组“${group.name}”及其所有内容已删除。`);
-      } catch (error) {
-        console.error("删除小组时出错:", error);
-        alert(`删除失败: ${error.message}`);
-      }
-    }
-  }
 
   /**
    * 【全能转发版】"转载"功能：将帖子内容分享到单聊或群聊

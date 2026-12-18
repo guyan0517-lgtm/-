@@ -46,27 +46,26 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?ver=40.6" />
+    <link rel="stylesheet" href="style.css?ver=40.7" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?ver=40.6" defer></script>
-    <script src="forum.js" defer></script>
+    <script src="game-hall.js?ver=40.7" defer></script>
+    <script src="forum.js?ver=40.7" defer></script>
     <script src="lovers-space.js" defer></script>
-    <script src="taobao.js" defer></script>
+    <script src="taobao.js?ver=40.7" defer></script>
     <script src="weibo.js" defer></script>
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
     <script src="studio.js" defer></script>
-    <script src="sw.js?ver=40.6" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/darkreader@4.9.84/darkreader.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
     <script src="tukey-accounting.js" defer></script>
-    <script src="kk-checkin.js" defer></script>
+    <script src="kk-checkin.js?ver=40.7" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
@@ -78,10 +77,10 @@
     <script>if (typeof PDFLib === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"><\/script>'); }</script>
     <script src="pdf-decrypt.bundle.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
-    <script src="module-manager.js?ver=40.6" defer></script>
-    <script src="inventory-manager.js?ver=40.6" defer></script>
+    <script src="module-manager.js?ver=40.7" defer></script>
+    <script src="inventory-manager.js?ver=40.7" defer></script>
     <script src="combat-engine.js" defer></script>
-    <script src="peer-manager.js?ver=40.6" defer></script>
+    <script src="peer-manager.js?ver=40.7" defer></script>
 
     <style></style>
 
@@ -2662,7 +2661,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v40.6</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v40.7</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -11109,13 +11108,13 @@
       <div class="modal-content" style="max-width: 260px; text-align: center;">
         <div class="modal-header"><span>新增</span></div>
         <div class="modal-body" style="display: flex; flex-direction: column; gap: 10px; padding: 16px 20px;">
-          <button type="button" class="moe-btn" id="add-choice-friend-btn" style="width: 100%;">好友</button>
-          <button type="button" class="moe-btn-secondary" id="add-choice-dice-btn" style="width: 100%;">骰子</button>
-          <button type="button" class="moe-btn-secondary" id="add-choice-status-btn" style="width: 100%;">系统状态栏</button>
+          <button type="button" class="moe-btn" id="modal-add-choice-friend-btn" style="width: 100%;">好友</button>
+          <button type="button" class="moe-btn-secondary" id="modal-add-choice-dice-btn" style="width: 100%;">骰子</button>
+          <button type="button" class="moe-btn-secondary" id="modal-add-choice-status-btn" style="width: 100%;">系统状态栏</button>
           <button type="button" class="moe-btn-secondary" id="add-choice-peer-btn" style="width: 100%;">密友</button>
         </div>
         <div class="modal-footer" style="padding: 8px;">
-          <button type="button" class="cancel" id="cancel-add-choice-btn" style="width: 100%; height: 32px; padding: 4px; font-size: 13px;">取消</button>
+          <button type="button" class="cancel" id="cancel-add-contact-choice-btn" style="width: 100%; height: 32px; padding: 4px; font-size: 13px;">取消</button>
         </div>
       </div>
     </div>
@@ -18372,30 +18371,6 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
         </div>
       </div>
     </div>
-    <!-- “谁是卧底”游戏结算卡片 -->
-    <div id="undercover-summary-modal" class="modal">
-      <div class="modal-content" style="height: auto; max-height: 80%">
-        <div class="modal-header">
-          <span>游戏结算</span>
-        </div>
-        <div
-          class="modal-body"
-          id="undercover-summary-content"
-          style="white-space: pre-wrap; line-height: 1.7"
-        >
-          <!-- 结算内容将由JS动态生成在这里 -->
-        </div>
-        <div class="modal-footer">
-          <!-- “分享复盘”按钮 -->
-          <button class="cancel" id="repost-undercover-summary-btn">
-            分享复盘到单聊
-          </button>
-          <button class="save" id="back-to-hall-from-undercover-btn">
-            返回大厅
-          </button>
-        </div>
-      </div>
-    </div>
 
     <!-- “谁是卧底”复盘发送目标选择器 -->
     <div id="undercover-target-picker-modal" class="modal">
@@ -21174,54 +21149,6 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
       </div>
     </div>
 
-    <!-- 4. 查岗 - 电脑屏幕 (模态框) -->
-    <div id="kk-computer-modal" class="modal">
-      <div
-        class="modal-content"
-        style="
-          width: 95%;
-          height: 90%;
-          max-width: 500px;
-          background-color: #e0e0e0;
-          background-image: url(&quot;https://i.postimg.cc/k495F4W5/profile-banner.jpg&quot;);
-          background-size: cover;
-          background-position: center;
-        "
-      >
-        <div
-          class="modal-header"
-          id="kk-computer-header"
-          style="
-            background-color: rgba(0, 0, 0, 0.3);
-            color: white;
-            text-shadow: 0 1px 2px black;
-          "
-        >
-          <span>的电脑</span>
-          <span id="close-kk-computer-modal" style="cursor: pointer">×</span>
-        </div>
-        <div class="modal-body" id="kk-computer-desktop">
-          <!-- 电脑桌面图标将由JS动态生成 -->
-        </div>
-      </div>
-    </div>
-
-    <!-- 6. 查岗 - 文件浏览器模态框 -->
-    <div id="kk-file-explorer-modal" class="modal" style="z-index: 1003">
-      <div class="modal-content" style="height: 70%">
-        <div class="modal-header">
-          <span>私人文件</span>
-        </div>
-        <div class="modal-body" id="kk-file-list">
-          <!-- 文件列表将由JS动态生成 -->
-        </div>
-        <div class="modal-footer">
-          <button class="cancel" id="close-file-explorer-modal-btn">
-            关闭
-          </button>
-        </div>
-      </div>
-    </div>
     <!-- “kk查岗”文件查看器弹窗-->
     <div id="kk-file-viewer-modal" class="modal" style="z-index: 1004">
       <div class="modal-content" style="height: 70%">
@@ -23767,21 +23694,32 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           }
         });
         document.addEventListener("pointerdown", () => {
-          const wasBlurred = Boolean(window.__ephoneWindowBlurred);
+          const wasBlurred = Boolean(window.__ephoneWindowBlurred || window.__ephoneNativeInBackground);
           window.__ephoneWindowBlurred = false;
+          window.__ephoneNativeInBackground = false;
           if ((wasBlurred || window.__ephonePendingForegroundRenderChatId) && typeof flushPendingForegroundChatRender === "function") {
             flushPendingForegroundChatRender();
           }
         }, { passive: true });
         document.addEventListener("touchstart", () => {
-          const wasBlurred = Boolean(window.__ephoneWindowBlurred);
+          const wasBlurred = Boolean(window.__ephoneWindowBlurred || window.__ephoneNativeInBackground);
           window.__ephoneWindowBlurred = false;
+          window.__ephoneNativeInBackground = false;
           if ((wasBlurred || window.__ephonePendingForegroundRenderChatId) && typeof flushPendingForegroundChatRender === "function") {
             flushPendingForegroundChatRender();
           }
         }, { passive: true });
 
         window.isEPhoneAppInBackground = function() {
+          if (
+            window.EPhoneNativeBridge &&
+            typeof window.EPhoneNativeBridge.isAppInBackground === "function"
+          ) {
+            try {
+              if (window.EPhoneNativeBridge.isAppInBackground()) return true;
+            } catch (_) {}
+          }
+          if (window.__ephoneNativeInBackground === true) return true;
           if (document.hidden || document.visibilityState === "hidden") return true;
           if (typeof document.hasFocus === "function" && !document.hasFocus() && window.__ephoneWindowBlurred) {
             return true;
@@ -27351,10 +27289,28 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           modalOverlay.classList.add("visible");
         }
 
+        const __ephoneAlertQueue = [];
+        function escapeAlertHtml(rawText) {
+          return String(rawText == null ? "" : rawText)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;");
+        }
+
         function hideCustomModal() {
           modalOverlay.classList.remove("visible");
           modalConfirmBtn.classList.remove("btn-danger");
-          if (modalResolve) modalResolve(null);
+          const prevResolve = modalResolve;
+          modalResolve = null;
+          if (prevResolve) prevResolve(null);
+          if (__ephoneAlertQueue.length > 0) {
+            setTimeout(() => {
+              if (!modalOverlay.classList.contains("visible") && __ephoneAlertQueue.length > 0) {
+                const nextMsg = __ephoneAlertQueue.shift();
+                window.showCustomAlert("提示", nextMsg);
+              }
+            }, 0);
+          }
         }
 
         window.showCustomConfirm = function (title, message, options = {}) {
@@ -27408,6 +27364,27 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             showCustomModal();
           });
         };
+
+        if (!window.__ephoneNativeAlertBridged) {
+          window.__ephoneNativeAlertBridged = true;
+          const __origNativeAlert = typeof window.alert === "function" ? window.alert.bind(window) : null;
+          window.alert = function (msg) {
+            try {
+              if (modalOverlay && typeof window.showCustomAlert === "function") {
+                const escaped = escapeAlertHtml(msg);
+                if (modalOverlay.classList.contains("visible")) {
+                  if (__ephoneAlertQueue.length < 10) {
+                    __ephoneAlertQueue.push(escaped);
+                  }
+                } else {
+                  window.showCustomAlert("提示", escaped);
+                }
+                return;
+              }
+            } catch (_) {}
+            if (__origNativeAlert) __origNativeAlert(msg);
+          };
+        }
 
         /**
          * 【全新】一个专门清除HTML标签和代码的函数
@@ -35193,59 +35170,6 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           }
         }
 
-        /**
-         * 【V2智能版】应用指定的主题，并智能刷新当前打开的任何界面
-         * @param {string} theme - 'light' 或 'dark'
-         */
-        function applyTheme(theme) {
-          const phoneScreen = document.getElementById("phone-screen");
-          const toggleSwitch = document.getElementById("theme-toggle-switch");
-
-          const isDark = theme === "dark";
-
-          // 核心操作：为手机屏幕添加或移除 .dark-mode 类
-          phoneScreen.classList.toggle("dark-mode", isDark);
-
-          // 同步开关的状态
-          if (toggleSwitch) {
-            toggleSwitch.checked = isDark;
-          }
-
-          // 保存用户的选择
-          localStorage.setItem("ephone-theme", theme);
-
-          // 不再只关心聊天界面，而是找出当前究竟是哪个界面处于激活状态
-          const activeScreen = document.querySelector(".screen.active");
-          if (!activeScreen) return; // 如果找不到，就退出
-
-          // 根据当前激活的界面ID，调用它专属的刷新函数
-          switch (activeScreen.id) {
-            case "chat-interface-screen":
-              if (state.activeChatId) {
-                renderChatInterface(state.activeChatId);
-              }
-              break;
-            case "wallpaper-screen":
-              // 外观设置页也需要重新渲染来应用新主题
-              renderWallpaperScreen();
-              break;
-            case "font-settings-screen":
-              // 字体预设页同样需要
-              renderFontPresets();
-              break;
-            // 如果未来还有其他页面需要适配，在这里添加 case 即可
-          }
-        }
-
-        /**
-         * 当用户点击开关时，切换当前的主题
-         */
-        function toggleTheme() {
-          const toggleSwitch = document.getElementById("theme-toggle-switch");
-          // 直接根据开关的选中状态来决定新主题
-          const newTheme = toggleSwitch.checked ? "dark" : "light";
-          applyTheme(newTheme);
-        }
         /**
          * 【全新】在应用启动时，预加载所有已保存的字体预设
          */
@@ -44830,7 +44754,18 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           const bar = document.getElementById("notification-bar");
           const avatarImg = document.getElementById("notification-avatar");
 
-          if (avatarImg) avatarImg.src = avatarUrl;
+          if (avatarImg) {
+            avatarImg.removeAttribute("data-vault-ref");
+            avatarImg.removeAttribute("data-vault-hydrated-src");
+            avatarImg.removeAttribute("data-vault-pending");
+            if (typeof avatarUrl === "string" && avatarUrl.startsWith("vault://")) {
+              avatarImg.setAttribute("data-vault-ref", avatarUrl);
+              avatarImg.setAttribute("data-vault-pending", "1");
+              avatarImg.setAttribute("src", avatarUrl);
+            } else {
+              avatarImg.src = avatarUrl;
+            }
+          }
 
           const contentDiv = document.getElementById("notification-content");
           if (contentDiv) {
@@ -44842,7 +44777,14 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             bar.classList.remove("visible", "notif-anim-replay");
             const newBar = bar.cloneNode(true);
             newBar.classList.remove("visible", "notif-anim-replay");
+            newBar.style.zIndex = "20005";
+            newBar.style.pointerEvents = "auto";
+            newBar.style.cursor = "pointer";
             bar.parentNode.replaceChild(newBar, bar);
+
+            if (typeof window.hydrateDomVaultImages === "function") {
+              window.hydrateDomVaultImages(newBar);
+            }
 
             newBar.addEventListener("click", () => {
               openChat(chatId);
@@ -61570,74 +61512,6 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             });
         }
 
-        /**
-         * 【辅助函数】创建一个分类的分组DOM
-         * @param {string} groupName - 分类名称
-         * @param {Array} books - 该分类下的书籍数组
-         * @returns {HTMLElement} - 创建好的分组容器
-         */
-        function createWorldBookGroup(groupName, books) {
-          const groupContainer = document.createElement("div");
-          groupContainer.className = "world-book-group-container";
-
-          groupContainer.innerHTML = `
-			        <div class="world-book-group-header">
-			            <div class="world-book-group-header-left">
-			                <span class="arrow"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg></span>
-			                <span class="world-book-group-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg></span>
-			                <span class="group-name">${groupName}</span>
-			            </div>
-			            <span class="world-book-group-count">${books.length}</span>
-			        </div>
-			        <div class="world-book-group-content"></div>
-			    `;
-
-          const headerEl = groupContainer.querySelector(
-            ".world-book-group-header",
-          );
-          const contentEl = groupContainer.querySelector(
-            ".world-book-group-content",
-          );
-
-          headerEl.classList.add("collapsed");
-          contentEl.classList.add("collapsed");
-
-          books.sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
-          books.forEach((book) => {
-            const item = document.createElement("div");
-            item.className = "list-item";
-            item.dataset.bookId = book.id;
-            item.style.cssText = "display:flex !important;flex-direction:row !important;align-items:center !important;justify-content:space-between !important;gap:12px;text-align:left;overflow:hidden;";
-            const safeBookName = String(book.name || "未命名").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-            const previewStr = String(book.content || "暂无内容...").replace(/\s+/g, " ").trim().substring(0, 50).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-            item.innerHTML = `
-              <div class="wb-item-icon-box" style="width:34px;height:34px;min-width:34px;display:flex;align-items:center;justify-content:center;flex-shrink:0;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg></div>
-              <div class="wb-item-main" style="flex:1 1 0%;width:0;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px;overflow:hidden;text-align:left;">
-                <div class="item-title" style="width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;margin:0;">${safeBookName}</div>
-                <div class="item-content" style="width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;margin:0;">${previewStr}</div>
-              </div>
-              <div class="wb-item-chevron" style="width:18px;height:18px;min-width:18px;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-left:auto;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg></div>
-            `;
-            item.addEventListener("click", () => openWorldBookEditor(book.id));
-            addLongPressListener(item, async () => {
-              const confirmed = await showCustomConfirm(
-                "删除世界书",
-                `确定要删除《${book.name}》吗？此操作不可撤销。`,
-                { confirmButtonClass: "btn-danger" },
-              );
-              if (confirmed) {
-                await db.worldBooks.delete(book.id);
-                state.worldBooks = state.worldBooks.filter(
-                  (wb) => wb.id !== book.id,
-                );
-                renderWorldBookScreen();
-              }
-            });
-            contentEl.appendChild(item);
-          });
-
-          return groupContainer;
-        }
         window.renderWorldBookScreenProxy = renderWorldBookScreen;
 
         async function openWorldBookEditor(bookId) {
@@ -71274,6 +71148,9 @@ ${recentHistoryText}
               (m) => m.roleType !== "system_status" && m.roleType !== "dice" && !m.isPeerMember && m.roleType !== "peer" && !m.isMuted
             );
             if (roleplayMembers.length === 0 && !statusMember) {
+              if (typeof releaseBgKeepAlive === "function") {
+                try { releaseBgKeepAlive(); } catch (_) {}
+              }
               clearActiveGeneratingLock();
               renderChatList();
               return;
@@ -79687,12 +79564,9 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                   );
                 }
 
-                if (typeof db !== "undefined" && db.chats) {
-                  try {
-                    await db.chats.put(chat);
-                  } catch (syncErr) {
-                    console.warn("即时同步AI新消息异常:", syncErr);
-                  }
+                if (state.chats) {
+                  state.chats[chat.id] = chat;
+                  state.chats[String(chat.id)] = chat;
                 }
                 if (chat.isGroup && chat.isPeerGroup && window.PeerManager && typeof window.PeerManager.broadcastGroupMessage === "function") {
                   window.PeerManager.broadcastGroupMessage(chat, aiMessage, false);
@@ -79941,13 +79815,10 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                           }
                         }
                       }
-                      if (typeof db !== "undefined" && db.chats) {
-                        try { await db.chats.put(chat); } catch (e) {}
-                      }
                       if (diceRes.persistChat && chat.isGroup && chat.isPeerGroup && window.PeerManager && typeof window.PeerManager.syncGroupSettingsToPeers === "function") {
                         window.PeerManager.syncGroupSettingsToPeers(chat);
                       }
-                      await incrementMessageCount(chatId);
+                      await incrementMessageCount(chatId, true);
                       const isCurrentlyViewing =
                         document.getElementById("chat-interface-screen")?.classList.contains("active") &&
                         String(state.activeChatId) === String(chat.id);
@@ -82161,127 +82032,6 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
               // 这就完美地实现了“分组设置”和“不会同时行动”的需求！
             }
           });
-        }
-
-        /**
-         * 根据AI的视角，过滤出它能看到的动态
-         * @param {Array} allPosts - 所有待检查的动态帖子
-         * @param {object} viewerChat - 正在“看”动态的那个AI的chat对象
-         * @returns {Array} - 过滤后该AI可见的动态帖子
-         */
-
-        function filterVisiblePostsForAI(allPosts, viewerChat) {
-          if (!viewerChat || !viewerChat.id) return [];
-
-          const viewerGroupId = viewerChat.groupId;
-
-          return allPosts.filter((post) => {
-            if (post.authorId === "user") {
-              // 如果用户设置了“部分可见”
-              if (post.visibleGroupIds && post.visibleGroupIds.length > 0) {
-                // 只有当查看者AI的分组ID在用户的可见列表里时，才可见
-                return (
-                  viewerGroupId && post.visibleGroupIds.includes(viewerGroupId)
-                );
-              }
-              // 如果用户没设置，说明是公开的，所有AI都可见
-              return true;
-            }
-
-            const authorGroupId = post.authorGroupId;
-            if (!authorGroupId) {
-              return true;
-            }
-            return authorGroupId === viewerGroupId;
-          });
-        }
-
-        /**
-         * 根据AI视角和动态设置，构建给AI看的评论区上下文
-         * @param {object} post - 正在处理的动态对象
-         * @param {object} viewerChat - 正在“看”动态的AI角色
-         * @param {string} userNickname - 用户的昵称
-         * @returns {Object} - 返回包含上下文文本和可见性标志的对象
-         */
-        function buildCommentsContextForAI(post, viewerChat, userNickname) {
-          // 1. 安全检查：如果评论区不存在、不是数组或为空，直接返回
-          if (
-            !post.comments ||
-            !Array.isArray(post.comments) ||
-            post.comments.length === 0
-          ) {
-            return { contextString: "", visibilityFlag: "[评论区可见]" };
-          }
-
-          const viewerName = viewerChat.name;
-          let commentsForAI;
-          let visibilityFlag;
-
-          // 2. 根据动态的“评论区可见性”设置，决定AI能看到哪些评论
-          if (post.areCommentsVisible !== false) {
-            // 如果是“所有人可见”，AI能看到所有评论
-            commentsForAI = post.comments;
-            visibilityFlag = "[评论区可见]";
-          } else {
-            // 如果是“部分可见”，执行我们全新的、更精确的过滤逻辑
-            visibilityFlag = "[评论区部分可见]";
-
-            // ★★★★★ 这就是本次最核心的修改！ ★★★★★
-            commentsForAI = post.comments.filter((comment) => {
-              // 规则1：AI总能看到自己发的评论
-              if (comment.commenterName === viewerName) {
-                return true;
-              }
-
-              // 规则2：如果评论是用户发的，需要进一步判断
-              if (comment.commenterName === userNickname) {
-                // 2a: 如果这条评论没有回复任何人（是主评论），那么AI可见
-                if (!comment.replyTo) {
-                  return true;
-                }
-                // 2b: 如果这条评论是回复，那只有回复目标是AI自己时，AI才可见
-                if (comment.replyTo === viewerName) {
-                  return true;
-                }
-              }
-
-              // 规则3：如果其他AI或NPC回复了当前AI，AI也应该能看到
-              if (comment.replyTo === viewerName) {
-                return true;
-              }
-
-              // 其他所有情况（例如：用户回复其他NPC，NPC之间互相回复），AI都看不见
-              return false;
-            });
-          }
-
-          // 如果筛选后没有可显示的评论，也直接返回
-          if (commentsForAI.length === 0) {
-            return { contextString: "", visibilityFlag: visibilityFlag };
-          }
-
-          // 3. 构建给AI看的最终文本（这部分逻辑和之前一样，保持不变）
-          let context = `  └ 评论区:\n`;
-          commentsForAI.slice(-5).forEach((c) => {
-            let displayName;
-            if (c.commenterName === userNickname) {
-              displayName = `用户 (${userNickname})`;
-            } else {
-              displayName = c.commenterName;
-            }
-
-            if (c.replyTo) {
-              const replyToDisplayName =
-                c.replyTo === userNickname
-                  ? `用户 (${userNickname})`
-                  : c.replyTo;
-              context += `    - ${displayName} 回复 ${replyToDisplayName}: ${c.text}\n`;
-            } else {
-              context += `    - ${displayName}: ${c.text}\n`;
-            }
-          });
-
-          return { contextString: context, visibilityFlag: visibilityFlag };
         }
 
         /**
@@ -85776,46 +85526,6 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
           waimaiTimers = {};
         }
 
-        async function handleWaimaiResponse(originalTimestamp, choice) {
-          const chat = state.chats[state.activeChatId];
-          if (!chat) return;
-
-          const messageIndex = (chat.history || []).findIndex(
-            (m) => m.timestamp === originalTimestamp,
-          );
-          if (messageIndex === -1) return;
-
-          // 1. 更新原始消息的状态
-          const originalMessage = chat.history[messageIndex];
-          originalMessage.status = choice;
-
-          // 记录支付者，并构建对AI更清晰的系统消息
-          let systemContent;
-          const myNickname = chat.isGroup
-            ? chat.settings.myNickname || "我"
-            : "我";
-
-          if (choice === "paid") {
-            originalMessage.paidBy = myNickname; // 记录是用户付的钱
-            systemContent = `[系统提示：你 (${myNickname}) 为 ${originalMessage.senderName} 的外卖订单（时间戳: ${originalTimestamp}）完成了支付。此订单已关闭，其他成员不能再支付。]`;
-          } else {
-            systemContent = `[系统提示：你 (${myNickname}) 拒绝了 ${originalMessage.senderName} 的外卖代付请求（时间戳: ${originalTimestamp}）。]`;
-          }
-
-          // 2. 创建一条新的、对用户隐藏的系统消息，告知AI结果
-          const systemNote = {
-            role: "system",
-            content: systemContent,
-            timestamp: Date.now(),
-            isHidden: true,
-          };
-          chat.history.push(systemNote);
-
-          // 3. 保存更新到数据库并刷新UI
-          await db.chats.put(chat);
-          renderChatInterface(state.activeChatId);
-        }
-
         let videoCallState = {
           isActive: false,
           isAwaitingResponse: false,
@@ -88011,27 +87721,6 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
             .classList.remove("visible");
         }
 
-        /**
-         * 渲染主屏幕个人资料卡的头像框
-         */
-        function renderHomeScreenProfileFrame() {
-          // 1. 获取保存的头像框URL
-          const frameUrl = state.globalSettings.homeAvatarFrame || "";
-          // 2. 找到头像框的img元素
-          const frameImg = document.getElementById("profile-avatar-frame");
-          if (frameImg) {
-            // 3. 如果URL存在，就显示它
-            if (frameUrl) {
-              frameImg.src = frameUrl;
-              frameImg.style.display = "block";
-            } else {
-              // 4. 如果URL为空（即选择了“无”），就隐藏它
-              frameImg.src = "";
-              frameImg.style.display = "none";
-            }
-          }
-        }
-
         function applyWidgetData() {
           if (!state.globalSettings.widgetData) return;
           for (const elementId in state.globalSettings.widgetData) {
@@ -88860,36 +88549,6 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
           });
         }
 
-        /**
-         * 应用指定的主题（'light' 或 'dark'）
-         * @param {string} theme - 要应用的主题名称
-         */
-        function applyTheme(theme) {
-          const phoneScreen = document.getElementById("phone-screen");
-          const toggleSwitch = document.getElementById("theme-toggle-switch");
-
-          const isDark = theme === "dark";
-
-          phoneScreen.classList.toggle("dark-mode", isDark);
-
-          // 如果开关存在，就同步它的状态
-          if (toggleSwitch) {
-            toggleSwitch.checked = isDark;
-          }
-
-          localStorage.setItem("ephone-theme", theme);
-        }
-
-        /**
-         * 切换当前的主题
-         */
-        function toggleTheme() {
-          const toggleSwitch = document.getElementById("theme-toggle-switch");
-          // 直接根据开关的选中状态来决定新主题
-          const newTheme = toggleSwitch.checked ? "dark" : "light";
-          applyTheme(newTheme);
-        }
-
         function startReplyToMessage() {
           if (!activeMessageTimestamp) return;
 
@@ -89573,35 +89232,6 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
           await db.worldBookCategories.add({ name });
           input.value = "";
           await renderCategoryListInManager();
-        }
-
-        /**
-         * 删除一个世界书分类
-         * @param {number} categoryId - 要删除的分类的ID
-         */
-        async function deleteCategory(categoryId) {
-          const confirmed = await showCustomConfirm(
-            "确认删除",
-            "删除分类后，该分类下的所有世界书将变为“未分类”。确定要删除吗？",
-            { confirmButtonClass: "btn-danger" },
-          );
-          if (confirmed) {
-            await db.worldBookCategories.delete(categoryId);
-            // 将属于该分类的世界书的 categoryId 设为 null
-            const booksToUpdate = await db.worldBooks
-              .where("categoryId")
-              .equals(categoryId)
-              .toArray();
-            for (const book of booksToUpdate) {
-              book.categoryId = null;
-              await db.worldBooks.put(book);
-              const bookInState = (state.worldBooks || []).find(
-                (wb) => wb.id === book.id,
-              );
-              if (bookInState) bookInState.categoryId = null;
-            }
-            await renderCategoryListInManager();
-          }
         }
 
         // 角色专属NPC库管理功能函数
@@ -93929,19 +93559,6 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
           let sanitizedHtml = DOMPurify.sanitize(rawHtml);
 
           return sanitizedHtml;
-        }
-
-        /**
-         * 【辅助函数】将时长字符串（如“2.5小时”）转换为分钟数
-         */
-        function parseDurationToMinutes(durationString) {
-          if (!durationString) return 0;
-          const num = parseFloat(durationString) || 0;
-          if (durationString.includes("小时") || durationString.includes("h")) {
-            return num * 60;
-          }
-          // 默认单位是分钟
-          return num;
         }
 
         function switchVideoViews() {
@@ -116763,74 +116380,6 @@ ${specificRules}`;
 
         /* 时间轴/存档功能核心函数 */
 
-        /**
-         * 打开时间轴管理弹窗
-         */
-        function openBranchingModal() {
-          if (!state.activeChatId) return;
-          const chat = state.chats[state.activeChatId];
-          if (chat && typeof window.isPeerGroupChat === "function" && window.isPeerGroupChat(chat)) {
-            chat.hideOocAndStickers = !chat.hideOocAndStickers;
-            if (typeof window.updateTimelineOrOocBtnUI === "function") {
-              window.updateTimelineOrOocBtnUI(chat);
-            }
-            renderChatInterface(state.activeChatId);
-            db.chats.put(chat).catch(() => {});
-            return;
-          }
-          renderBranchList();
-          document.getElementById("branching-modal").classList.add("visible");
-        }
-
-        /**
-         * 渲染存档列表
-         */
-        function renderBranchList() {
-          const chat = state.chats[state.activeChatId];
-          const listEl = document.getElementById("branch-list");
-          listEl.innerHTML = "";
-
-          if (!chat.checkpoints || chat.checkpoints.length === 0) {
-            listEl.innerHTML =
-              '<p style="text-align:center; color:#999; padding:20px;">暂无存档记录</p>';
-            return;
-          }
-
-          // 按时间倒序排列
-          const sortedCheckpoints = [...chat.checkpoints].sort(
-            (a, b) => b.timestamp - a.timestamp,
-          );
-
-          sortedCheckpoints.forEach((cp) => {
-            const dateStr = new Date(cp.timestamp).toLocaleString();
-            const item = document.createElement("div");
-            item.className = "branch-item";
-
-            // 获取最后一条消息作为预览
-            const lastMsg =
-              cp.history.length > 0
-                ? cp.history[cp.history.length - 1].content
-                : "无记录";
-            const previewText =
-              typeof lastMsg === "string"
-                ? lastMsg.substring(0, 20)
-                : "[特殊消息]";
-
-            item.innerHTML = `
-            <div class="branch-info">
-                <div class="branch-name">${cp.name}</div>
-                <div class="branch-meta">${dateStr} · ${cp.history.length}条记录</div>
-                <div class="branch-meta" style="margin-top:2px;">末句: ${previewText}...</div>
-            </div>
-            <div class="branch-actions">
-                <button class="branch-action-btn branch-load" onclick="loadBranchCheckpoint('${cp.id}')">读取</button>
-                <button class="branch-action-btn branch-delete" onclick="deleteBranchCheckpoint('${cp.id}')">删除</button>
-            </div>
-        `;
-            listEl.appendChild(item);
-          });
-        }
-
         /* 时间轴/存档功能核心函数 (带心声数据) */
 
         /**
@@ -122855,8 +122404,10 @@ ${specificRules}`;
           const addContactChoiceModal = document.getElementById("add-contact-choice-modal");
           const addDiceModal = document.getElementById("add-dice-modal");
           const addChoiceFriendBtn = document.getElementById("add-choice-friend-btn");
+          const modalAddChoiceFriendBtn = document.getElementById("modal-add-choice-friend-btn");
           const addChoiceDiceBtn = document.getElementById("add-choice-dice-btn");
-          const cancelAddChoiceBtn = document.getElementById("cancel-add-choice-btn");
+          const modalAddChoiceDiceBtn = document.getElementById("modal-add-choice-dice-btn");
+          const cancelAddChoiceBtn = document.getElementById("cancel-add-contact-choice-btn");
           const cancelAddDiceBtn = document.getElementById("cancel-add-dice-btn");
           const confirmAddDiceBtn = document.getElementById("confirm-add-dice-btn");
           const diceCreateAvatarFile = document.getElementById("dice-create-avatar-file");
@@ -122988,86 +122539,92 @@ ${specificRules}`;
             });
           }
 
-          if (addChoiceFriendBtn) {
-            addChoiceFriendBtn.addEventListener("click", async () => {
-              if (addContactChoiceModal) addContactChoiceModal.classList.remove("visible");
-              const name = await showCustomPrompt(
-                "创建新聊天",
-                "请输入Ta的名字",
-              );
-              if (name && name.trim()) {
-                const newChatId = "chat_" + Date.now();
-                const newChat = {
-                  id: newChatId,
-                  name: name.trim(),
-                  isGroup: false,
-                  moduleSwitchMode: "semi",
-                  isPinned: false,
-                  npcLibrary: [],
-                  relationship: {
-                    status: "friend",
-                    blockedTimestamp: null,
-                    applicationReason: "",
+          const handleAddChoiceFriendClick = async () => {
+            if (addContactDropdown) addContactDropdown.style.display = "none";
+            if (addContactChoiceModal) addContactChoiceModal.classList.remove("visible");
+            const name = await showCustomPrompt(
+              "创建新聊天",
+              "请输入Ta的名字",
+            );
+            if (name && name.trim()) {
+              const newChatId = "chat_" + Date.now();
+              const newChat = {
+                id: newChatId,
+                name: name.trim(),
+                isGroup: false,
+                moduleSwitchMode: "semi",
+                isPinned: false,
+                npcLibrary: [],
+                relationship: {
+                  status: "friend",
+                  blockedTimestamp: null,
+                  applicationReason: "",
+                },
+                status: {
+                  text: "在线",
+                  lastUpdate: Date.now(),
+                  isBusy: false,
+                },
+                settings: {
+                  aiPersona: "你是谁呀。",
+                  myPersona: "我是谁呀。",
+                  maxMemory: 10,
+                  aiAvatar: defaultAvatar,
+                  myAvatar: defaultAvatar,
+                  background: "",
+                  theme: "default",
+                  fontSize: 13,
+                  customCss: "",
+                  linkedWorldBookIds: [],
+                  aiAvatarLibrary: [],
+                  stickerLibrary: [],
+                  linkedMemories: [],
+                  offlineMode: {
+                    enabled: false,
+                    prompt: "",
+                    style: "",
+                    wordCount: 300,
+                    presets: [],
                   },
-                  status: {
-                    text: "在线",
-                    lastUpdate: Date.now(),
-                    isBusy: false,
-                  },
-                  settings: {
-                    aiPersona: "你是谁呀。",
-                    myPersona: "我是谁呀。",
-                    maxMemory: 10,
-                    aiAvatar: defaultAvatar,
-                    myAvatar: defaultAvatar,
-                    background: "",
-                    theme: "default",
-                    fontSize: 13,
-                    customCss: "",
-                    linkedWorldBookIds: [],
-                    aiAvatarLibrary: [],
-                    stickerLibrary: [],
-                    linkedMemories: [],
-                    offlineMode: {
-                      enabled: false,
-                      prompt: "",
-                      style: "",
-                      wordCount: 300,
-                      presets: [],
-                    },
-                    timePerceptionEnabled: true,
-                    customTime: "",
-                    isCoupleAvatar: false,
-                    coupleAvatarDescription: "",
-                    weiboProfession: "",
-                    weiboInstruction: "",
-                    summary: getDefaultSummarySettings(),
-                  },
-                  history: [],
-                  musicData: { totalTime: 0 },
-                  characterPhoneData: {
-                    lastGenerated: null,
-                    chats: {},
-                    shoppingCart: [],
-                    memos: [],
-                    browserHistory: [],
-                    photoAlbum: [],
-                    bank: { balance: 0, transactions: [] },
-                    trajectory: [],
-                    appUsage: [],
-                    diary: [],
-                  },
-                  houseData: null,
-                };
-                state.chats[newChatId] = newChat;
-                await db.chats.put(newChat);
-                renderChatList();
-              }
-            });
-          }
+                  timePerceptionEnabled: true,
+                  customTime: "",
+                  isCoupleAvatar: false,
+                  coupleAvatarDescription: "",
+                  weiboProfession: "",
+                  weiboInstruction: "",
+                  summary: getDefaultSummarySettings(),
+                },
+                history: [],
+                musicData: { totalTime: 0 },
+                characterPhoneData: {
+                  lastGenerated: null,
+                  chats: {},
+                  shoppingCart: [],
+                  memos: [],
+                  browserHistory: [],
+                  photoAlbum: [],
+                  bank: { balance: 0, transactions: [] },
+                  trajectory: [],
+                  appUsage: [],
+                  diary: [],
+                },
+                houseData: null,
+              };
+              state.chats[newChatId] = newChat;
+              await db.chats.put(newChat);
+              renderChatList();
+            }
+          };
 
           const addChatBtn = document.getElementById("add-chat-btn");
           const addContactDropdown = document.getElementById("add-contact-dropdown");
+
+          if (addChoiceFriendBtn) {
+            addChoiceFriendBtn.addEventListener("click", handleAddChoiceFriendClick);
+          }
+          if (modalAddChoiceFriendBtn) {
+            modalAddChoiceFriendBtn.addEventListener("click", handleAddChoiceFriendClick);
+          }
 
           if (addChatBtn && addContactDropdown) {
             addChatBtn.addEventListener("click", (e) => {
@@ -123091,18 +122648,23 @@ ${specificRules}`;
             });
           }
 
+          const handleAddChoiceDiceClick = () => {
+            if (addContactDropdown) addContactDropdown.style.display = "none";
+            if (addContactChoiceModal) addContactChoiceModal.classList.remove("visible");
+            if (diceCreateNameInput) diceCreateNameInput.value = "骰娘";
+            if (diceCreateAvatarInput) diceCreateAvatarInput.value = "";
+            if (diceCreateAvatarPreview) diceCreateAvatarPreview.src = DEFAULT_DICE_AVATAR;
+            if (addDiceModal) addDiceModal.classList.add("visible");
+          };
           if (addChoiceDiceBtn) {
-            addChoiceDiceBtn.addEventListener("click", () => {
-              if (addContactDropdown) addContactDropdown.style.display = "none";
-              if (addContactChoiceModal) addContactChoiceModal.classList.remove("visible");
-              if (diceCreateNameInput) diceCreateNameInput.value = "骰娘";
-              if (diceCreateAvatarInput) diceCreateAvatarInput.value = "";
-              if (diceCreateAvatarPreview) diceCreateAvatarPreview.src = DEFAULT_DICE_AVATAR;
-              if (addDiceModal) addDiceModal.classList.add("visible");
-            });
+            addChoiceDiceBtn.addEventListener("click", handleAddChoiceDiceClick);
+          }
+          if (modalAddChoiceDiceBtn) {
+            modalAddChoiceDiceBtn.addEventListener("click", handleAddChoiceDiceClick);
           }
 
           const addChoiceStatusBtn = document.getElementById("add-choice-status-btn");
+          const modalAddChoiceStatusBtn = document.getElementById("modal-add-choice-status-btn");
           const addStatusModal = document.getElementById("add-status-modal");
           const cancelAddStatusBtn = document.getElementById("cancel-add-status-btn");
           const confirmAddStatusBtn = document.getElementById("confirm-add-status-btn");
@@ -123115,13 +122677,17 @@ ${specificRules}`;
             });
           }
 
+          const handleAddChoiceStatusClick = () => {
+            if (addContactDropdown) addContactDropdown.style.display = "none";
+            if (addContactChoiceModal) addContactChoiceModal.classList.remove("visible");
+            if (statusCreateNameInput) statusCreateNameInput.value = "系统状态";
+            if (addStatusModal) addStatusModal.classList.add("visible");
+          };
           if (addChoiceStatusBtn) {
-            addChoiceStatusBtn.addEventListener("click", () => {
-              if (addContactDropdown) addContactDropdown.style.display = "none";
-              if (addContactChoiceModal) addContactChoiceModal.classList.remove("visible");
-              if (statusCreateNameInput) statusCreateNameInput.value = "系统状态";
-              if (addStatusModal) addStatusModal.classList.add("visible");
-            });
+            addChoiceStatusBtn.addEventListener("click", handleAddChoiceStatusClick);
+          }
+          if (modalAddChoiceStatusBtn) {
+            modalAddChoiceStatusBtn.addEventListener("click", handleAddChoiceStatusClick);
           }
 
           async function createStatusChat(name) {
@@ -133541,72 +133107,6 @@ ${specificRules}`;
               }
             });
 
-          // ▼“查手机”内容单条删除功能
-          /**
-           * 处理角色手机内数据删除的通用函数
-           * @param {string} dataType - 要删除的数据类型, 比如 'memos', 'shoppingCart'
-           * @param {number} index - 要删除的数据在数组中的索引
-           */
-          async function handleCharacterDataDeletion(dataType, index) {
-            if (!activeCharacterPhoneId) return;
-            const chat = state.chats[activeCharacterPhoneId];
-
-            let dataArray;
-
-            if (dataType.includes(".")) {
-              const keys = dataType.split(".");
-              dataArray = chat.characterPhoneData[keys[0]][keys[1]];
-            } else {
-              dataArray = chat.characterPhoneData[dataType];
-            }
-
-            if (!chat || !dataArray) return;
-
-            const itemToDelete = dataArray[index];
-            if (!itemToDelete) return;
-
-            const confirmed = await showCustomConfirm(
-              "确认删除",
-              "确定要删除这条记录吗？",
-              {
-                confirmButtonClass: "btn-danger",
-              },
-            );
-
-            if (confirmed) {
-              dataArray.splice(index, 1);
-              await db.chats.put(chat);
-
-              // 根据删除的类型，重新渲染对应的APP界面
-              switch (dataType) {
-                case "memos":
-                  renderCharacterMemos();
-                  break;
-                case "shoppingCart":
-                  renderCharacterShoppingCart();
-                  break;
-                case "browserHistory":
-                  renderCharacterBrowser();
-                  break;
-                case "diary":
-                  renderCharacterDiary();
-                  break;
-                case "bank.transactions":
-                  renderCharacterBank();
-                  break; // 新增
-                case "trajectory":
-                  renderCharacterTrajectory();
-                  break; // 新增
-                case "appUsage":
-                  renderCharacterAppUsage();
-                  break; // 新增
-                case "photoAlbum":
-                  renderCharacterPhotoAlbum();
-                  break; // 新增
-              }
-              alert("记录已删除。");
-            }
-          }
           // 使用事件委托来处理所有删除按钮的点击
           document
             .getElementById("character-phone-container")
@@ -143988,10 +143488,6 @@ ${specificRules}`;
                 }),
               );
             }
-            if (modified && obj && Array.isArray(obj.history)) {
-              const checkTasks = [];
-              collectImageTasksFromObject(obj.history, checkTasks);
-            }
             return modified;
           }
 
@@ -148569,31 +148065,124 @@ ${specificRules}`;
             }
 
             const historyArr = Array.isArray(chatObj.history) ? chatObj.history : [];
-            const currentOrder = [];
-            const currentSigs = {};
-            const usedKeys = new Set();
+            let currentOrder = [];
+            let currentSigs = {};
             const pendingUploads = [];
+            const deletedKeys = [];
 
-            for (let i = 0; i < historyArr.length; i++) {
-              const m = historyArr[i];
-              if (!m || typeof m !== "object" || m.isTemporary) continue;
-              let mKey = getIncrementalChatMsgKey(m, i);
-              if (usedKeys.has(mKey)) {
-                mKey = `${mKey}_${i}`;
-              }
-              usedKeys.add(mKey);
-              const sig = getIncrementalChatMsgSig(m);
-              currentOrder.push(mKey);
-              currentSigs[mKey] = sig;
-              if (folderState.syncedMsgs.get(mKey) !== sig) {
-                pendingUploads.push({ mKey, sig, msg: m });
+            let canFastAppend = false;
+            if (
+              folderState.initialized &&
+              folderState.lastRawLen > 0 &&
+              historyArr.length > folderState.lastRawLen &&
+              Array.isArray(folderState.lastOrder) &&
+              folderState.lastSigs &&
+              folderState.usedKeys instanceof Set
+            ) {
+              const firstMsg = historyArr[folderState.firstIdx];
+              const tailMsg = historyArr[folderState.lastTailIdx];
+              if (
+                firstMsg &&
+                typeof firstMsg === "object" &&
+                !firstMsg.isTemporary &&
+                tailMsg &&
+                typeof tailMsg === "object" &&
+                !tailMsg.isTemporary
+              ) {
+                const curFirstSig = getIncrementalChatMsgSig(firstMsg);
+                const curTailSig = getIncrementalChatMsgSig(tailMsg);
+                if (curFirstSig === folderState.firstSig && curTailSig === folderState.lastTailSig) {
+                  canFastAppend = true;
+                }
               }
             }
 
-            const deletedKeys = [];
-            for (const oldKey of folderState.syncedMsgs.keys()) {
-              if (!usedKeys.has(oldKey)) {
-                deletedKeys.push(oldKey);
+            if (canFastAppend) {
+              currentOrder = folderState.lastOrder;
+              currentSigs = folderState.lastSigs;
+              const usedKeys = folderState.usedKeys;
+              const appendedSlice = [];
+              let nextTailIdx = folderState.lastTailIdx;
+              let nextTailSig = folderState.lastTailSig;
+              for (let i = folderState.lastRawLen; i < historyArr.length; i++) {
+                const m = historyArr[i];
+                if (!m || typeof m !== "object" || m.isTemporary) continue;
+                let mKey = getIncrementalChatMsgKey(m, i);
+                if (usedKeys.has(mKey)) {
+                  mKey = `${mKey}_${i}`;
+                }
+                usedKeys.add(mKey);
+                const sig = getIncrementalChatMsgSig(m);
+                currentOrder.push(mKey);
+                currentSigs[mKey] = sig;
+                appendedSlice.push(m);
+                nextTailIdx = i;
+                nextTailSig = sig;
+                if (folderState.syncedMsgs.get(mKey) !== sig) {
+                  pendingUploads.push({ mKey, sig, msg: m });
+                }
+              }
+              folderState.lastRawLen = historyArr.length;
+              folderState.lastTailIdx = nextTailIdx;
+              folderState.lastTailSig = nextTailSig;
+              if (!(folderState.vaultRefsSet instanceof Set)) {
+                folderState.vaultRefsSet = new Set(extractVaultRefsFromMessageList(historyArr));
+              } else if (appendedSlice.length > 0) {
+                const newRefs = extractVaultRefsFromMessageList(appendedSlice);
+                for (let r = 0; r < newRefs.length; r++) {
+                  folderState.vaultRefsSet.add(newRefs[r]);
+                }
+              }
+            } else {
+              const usedKeys = new Set();
+              let firstIdx = -1;
+              let firstSig = "";
+              let lastTailIdx = -1;
+              let lastTailSig = "";
+
+              for (let i = 0; i < historyArr.length; i++) {
+                const m = historyArr[i];
+                if (!m || typeof m !== "object" || m.isTemporary) continue;
+                let mKey = getIncrementalChatMsgKey(m, i);
+                if (usedKeys.has(mKey)) {
+                  mKey = `${mKey}_${i}`;
+                }
+                usedKeys.add(mKey);
+                const sig = getIncrementalChatMsgSig(m);
+                if (firstIdx === -1) {
+                  firstIdx = i;
+                  firstSig = sig;
+                }
+                lastTailIdx = i;
+                lastTailSig = sig;
+                currentOrder.push(mKey);
+                currentSigs[mKey] = sig;
+                if (folderState.syncedMsgs.get(mKey) !== sig) {
+                  pendingUploads.push({ mKey, sig, msg: m });
+                }
+              }
+
+              for (const oldKey of folderState.syncedMsgs.keys()) {
+                if (!usedKeys.has(oldKey)) {
+                  deletedKeys.push(oldKey);
+                }
+              }
+
+              folderState.initialized = true;
+              folderState.lastOrder = currentOrder;
+              folderState.lastSigs = currentSigs;
+              folderState.usedKeys = usedKeys;
+              folderState.lastRawLen = historyArr.length;
+              folderState.firstIdx = firstIdx;
+              folderState.firstSig = firstSig;
+              folderState.lastTailIdx = lastTailIdx;
+              folderState.lastTailSig = lastTailSig;
+              if (
+                !(folderState.vaultRefsSet instanceof Set) ||
+                pendingUploads.length > 0 ||
+                deletedKeys.length > 0
+              ) {
+                folderState.vaultRefsSet = new Set(extractVaultRefsFromMessageList(historyArr));
               }
             }
 
@@ -148639,7 +148228,7 @@ ${specificRules}`;
               chatData: chatDataWithoutHistory,
               messageOrder: currentOrder,
               messageSigs: currentSigs,
-              vaultRefsInHistory: extractVaultRefsFromMessageList(historyArr),
+              vaultRefsInHistory: Array.from(folderState.vaultRefsSet || []),
             };
 
             const metaPutRes = await fetch(`${baseUrl}/${chatFolder}/meta.json`, {

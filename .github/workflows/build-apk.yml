@@ -464,7 +464,9 @@ jobs:
           import android.content.pm.PackageInfo;
           import android.content.pm.PackageManager;
           import android.content.res.AssetManager;
+          import android.media.AudioAttributes;
           import android.media.MediaScannerConnection;
+          import android.media.RingtoneManager;
           import android.net.Uri;
           import android.os.Build;
           import android.os.Bundle;
@@ -493,14 +495,17 @@ jobs:
           import java.nio.charset.StandardCharsets;
           import java.util.ArrayList;
           import java.util.List;
+          import java.util.concurrent.atomic.AtomicInteger;
           import org.json.JSONArray;
           import org.json.JSONObject;
 
           public class MainActivity extends BridgeActivity {
-              private static final String NOTIF_CHANNEL_ID = "ephone_high_priority_msg_v1";
+              private static final String NOTIF_CHANNEL_ID = "ephone_high_priority_msg_v2";
               private static final int REQ_POST_NOTIF = 1091;
               private static final int REQ_RECORD_AUDIO = 1092;
               private boolean allowExplicitExit = false;
+              private volatile boolean isAppInBackground = false;
+              private final AtomicInteger notifSeq = new AtomicInteger(1000);
 
               private final OnBackPressedCallback ephoneBackCallback = new OnBackPressedCallback(true) {
                   @Override
@@ -546,9 +551,16 @@ jobs:
                                   NotificationManager.IMPORTANCE_HIGH
                               );
                               ch.setDescription("收到AI回复与密友消息时的顶部悬浮弹窗提醒");
+                              AudioAttributes audioAttr = new AudioAttributes.Builder()
+                                  .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                                  .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                                  .build();
+                              ch.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION), audioAttr);
+                              ch.enableLights(true);
                               ch.enableVibration(true);
                               ch.setVibrationPattern(new long[]{0, 200, 100, 200});
                               ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+                              ch.setShowBadge(true);
                               nm.createNotificationChannel(ch);
                           }
                       } catch (Exception ignored) {}
@@ -571,8 +583,12 @@ jobs:
                       ensureNotificationChannel();
                       NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
                       if (nm == null) return false;
+                      if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                          runOnUiThread(this::checkAndRequestNotificationPermission);
+                          return false;
+                      }
                       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && !nm.areNotificationsEnabled()) {
-                          checkAndRequestNotificationPermission();
+                          runOnUiThread(this::checkAndRequestNotificationPermission);
                           return false;
                       }
                       Intent tapIntent = new Intent(this, MainActivity.class);
@@ -584,25 +600,43 @@ jobs:
                       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                           piFlags |= PendingIntent.FLAG_IMMUTABLE;
                       }
-                      int notifId = (tag != null && !tag.isEmpty()) ? Math.abs(tag.hashCode()) : (int) (System.currentTimeMillis() & 0xfffffff);
+                      int notifId = notifSeq.incrementAndGet();
+                      if (notifId > 2000000000) {
+                          notifSeq.set(1000);
+                          notifId = 1001;
+                      }
                       PendingIntent pi = PendingIntent.getActivity(this, notifId, tapIntent, piFlags);
 
                       int iconId = getApplicationInfo().icon;
                       if (iconId == 0) iconId = android.R.drawable.sym_def_app_icon;
 
+                      String safeTitle = (title != null && !title.isEmpty()) ? title : "四半世紀";
+                      String safeBody = (body != null && !body.isEmpty()) ? body : "收到一条新消息";
+
                       NotificationCompat.Builder builder = new NotificationCompat.Builder(this, NOTIF_CHANNEL_ID)
                           .setSmallIcon(iconId)
-                          .setContentTitle((title != null && !title.isEmpty()) ? title : "四半世紀")
-                          .setContentText((body != null && !body.isEmpty()) ? body : "收到一条新消息")
-                          .setStyle(new NotificationCompat.BigTextStyle().bigText((body != null && !body.isEmpty()) ? body : "收到一条新消息"))
+                          .setContentTitle(safeTitle)
+                          .setContentText(safeBody)
+                          .setStyle(new NotificationCompat.BigTextStyle().bigText(safeBody))
                           .setPriority(NotificationCompat.PRIORITY_HIGH)
                           .setDefaults(NotificationCompat.DEFAULT_ALL)
+                          .setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
+                          .setVibrate(new long[]{0, 200, 100, 200})
                           .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                           .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                          .setOnlyAlertOnce(false)
+                          .setWhen(System.currentTimeMillis())
+                          .setShowWhen(true)
                           .setAutoCancel(true)
                           .setContentIntent(pi);
 
-                      nm.notify(notifId, builder.build());
+                      final Notification builtNotification = builder.build();
+                      final int finalNotifId = notifId;
+                      runOnUiThread(() -> {
+                          try {
+                              nm.notify(finalNotifId, builtNotification);
+                          } catch (Exception ignored) {}
+                      });
                       return true;
                   } catch (Exception e) {
                       return false;
@@ -713,11 +747,17 @@ jobs:
               @Override
               public void onResume() {
                   super.onResume();
+                  isAppInBackground = false;
                   ensureTopBackCallback();
                   try {
                       if (this.bridge != null && this.bridge.getWebView() != null) {
-                          this.bridge.getWebView().onResume();
-                          this.bridge.getWebView().resumeTimers();
+                          final WebView wv = this.bridge.getWebView();
+                          wv.onResume();
+                          wv.resumeTimers();
+                          wv.post(() -> wv.evaluateJavascript(
+                              "window.__ephoneNativeInBackground = false; window.__ephoneWindowBlurred = false; if (typeof window.flushPendingForegroundChatRender === 'function' && window.__ephonePendingForegroundRenderChatId) { window.flushPendingForegroundChatRender(); }",
+                              null
+                          ));
                       }
                   } catch (Exception ignored) {}
               }
@@ -725,9 +765,30 @@ jobs:
               @Override
               public void onPause() {
                   super.onPause();
+                  isAppInBackground = true;
                   try {
                       if (this.bridge != null && this.bridge.getWebView() != null) {
-                          this.bridge.getWebView().resumeTimers();
+                          final WebView wv = this.bridge.getWebView();
+                          wv.resumeTimers();
+                          wv.post(() -> wv.evaluateJavascript(
+                              "window.__ephoneNativeInBackground = true; window.__ephoneWindowBlurred = true;",
+                              null
+                          ));
+                      }
+                  } catch (Exception ignored) {}
+              }
+
+              @Override
+              public void onStop() {
+                  super.onStop();
+                  isAppInBackground = true;
+                  try {
+                      if (this.bridge != null && this.bridge.getWebView() != null) {
+                          final WebView wv = this.bridge.getWebView();
+                          wv.post(() -> wv.evaluateJavascript(
+                              "window.__ephoneNativeInBackground = true; window.__ephoneWindowBlurred = true;",
+                              null
+                          ));
                       }
                   } catch (Exception ignored) {}
               }
@@ -975,6 +1036,11 @@ jobs:
                   @JavascriptInterface
                   public boolean applyHotUpdate() {
                       return activity != null && activity.activateHotUpdateWorkspace();
+                  }
+
+                  @JavascriptInterface
+                  public boolean isAppInBackground() {
+                      return activity != null && activity.isAppInBackground;
                   }
 
                   @JavascriptInterface

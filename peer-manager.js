@@ -327,14 +327,19 @@
       } catch (e) {}
     },
 
-    markEventIdSeen: function (eventId) {
-      if (!eventId) return;
-      this.seenEventIds.add(eventId);
+    persistSeenEventIds: function () {
       const myCode = this.getOrCreateMyPeerCode();
       try {
         const arr = Array.from(this.seenEventIds).slice(-800);
         localStorage.setItem("tukey_peer_seen_evts_" + myCode, JSON.stringify(arr));
       } catch (e) {}
+    },
+
+    markEventIdSeen: function (eventId, skipPersist) {
+      if (!eventId) return;
+      this.seenEventIds.add(eventId);
+      if (skipPersist) return;
+      this.persistSeenEventIds();
     },
 
     getOutboxQueue: function () {
@@ -537,6 +542,18 @@
 
     sendPeerAck: function (toCode, ackEventId) {
       if (!toCode || !ackEventId) return;
+      if (!this._recentAckSentMap) {
+        this._recentAckSentMap = new Map();
+      }
+      const dedupKey = String(toCode) + "|" + String(ackEventId);
+      const now = Date.now();
+      const prevTs = this._recentAckSentMap.get(dedupKey);
+      if (prevTs && now - prevTs < 5000) return;
+      this._recentAckSentMap.set(dedupKey, now);
+      if (this._recentAckSentMap.size > 400) {
+        const firstKey = this._recentAckSentMap.keys().next().value;
+        if (firstKey !== undefined) this._recentAckSentMap.delete(firstKey);
+      }
       const myCode = this.getOrCreateMyPeerCode();
       const ackPacket = {
         type: "peer_ack",
@@ -544,7 +561,7 @@
         ackEventId: ackEventId,
         fromCode: myCode,
         toCode: toCode,
-        timestamp: Date.now()
+        timestamp: now
       };
       this.transmitPacketRaw(toCode, ackPacket, "/api/peer/send", false);
     },
@@ -814,11 +831,32 @@
     },
 
     compressAvatarForWire: function (src, customMaxDim, customQuality) {
+      const self = this;
       return new Promise(async (resolve) => {
         if (!src || typeof src !== "string") {
           resolve("");
           return;
         }
+        const maxDim = Number(customMaxDim) > 0 ? Number(customMaxDim) : 512;
+        const quality = Number(customQuality) > 0 ? Number(customQuality) : 0.90;
+        const cacheKey = (src.length <= 256 ? src : (src.slice(0, 128) + "|" + src.length + "|" + src.slice(-64))) + "|" + maxDim + "|" + quality;
+        if (!self._wireAvatarCache) {
+          self._wireAvatarCache = new Map();
+        }
+        if (self._wireAvatarCache.has(cacheKey)) {
+          resolve(self._wireAvatarCache.get(cacheKey));
+          return;
+        }
+        const finishWithCache = (resultVal) => {
+          if (resultVal && typeof resultVal === "string") {
+            if (self._wireAvatarCache.size >= 60) {
+              const firstKey = self._wireAvatarCache.keys().next().value;
+              if (firstKey !== undefined) self._wireAvatarCache.delete(firstKey);
+            }
+            self._wireAvatarCache.set(cacheKey, resultVal);
+          }
+          resolve(resultVal);
+        };
         let loadSrc = src;
         if (src.startsWith("vault://")) {
           if (typeof window.resolveVaultRefToDataUrl === "function") {
@@ -840,11 +878,9 @@
         }
         const isVaultOrBlob = src.startsWith("vault://") || src.startsWith("blob:") || loadSrc.startsWith("blob:");
         if (!loadSrc.startsWith("data:image") && !isVaultOrBlob) {
-          resolve(src);
+          finishWithCache(src);
           return;
         }
-        const maxDim = Number(customMaxDim) > 0 ? Number(customMaxDim) : 512;
-        const quality = Number(customQuality) > 0 ? Number(customQuality) : 0.90;
         const rawThreshold = customMaxDim ? 450000 : 250000;
         const isGifSource =
           loadSrc.startsWith("data:image/gif") ||
@@ -852,7 +888,7 @@
           /\.gif(?:[?#]|$)/i.test(loadSrc);
         if (isGifSource) {
           if (loadSrc.startsWith("data:image/gif")) {
-            resolve(loadSrc);
+            finishWithCache(loadSrc);
             return;
           }
           try {
@@ -866,7 +902,7 @@
                 fr.readAsDataURL(gifBlob);
               });
               if (gifDataUrl && gifDataUrl.startsWith("data:image/gif")) {
-                resolve(gifDataUrl);
+                finishWithCache(gifDataUrl);
                 return;
               }
             }
@@ -875,7 +911,7 @@
           return;
         }
         if (!isVaultOrBlob && loadSrc.length < rawThreshold) {
-          resolve(loadSrc);
+          finishWithCache(loadSrc);
           return;
         }
         const img = new Image();
@@ -908,9 +944,9 @@
             }
             const out = canvas.toDataURL("image/jpeg", quality);
             if (isVaultOrBlob) {
-              resolve(out || (loadSrc.startsWith("data:image") ? loadSrc : ""));
+              finishWithCache(out || (loadSrc.startsWith("data:image") ? loadSrc : ""));
             } else {
-              resolve(out && out.length < loadSrc.length ? out : loadSrc);
+              finishWithCache(out && out.length < loadSrc.length ? out : loadSrc);
             }
           } catch (e) {
             resolve(loadSrc.startsWith("data:image") ? loadSrc : (isVaultOrBlob ? "" : src));
@@ -1830,9 +1866,13 @@
             this.publishMyRetainedPresence("online", client);
             this.publishMyRetainedProfile(client);
             this.publishAllRetainedMailboxes(client);
-            this.retryOutboxPackets();
-            this.sendOnlinePingToFriends();
-            this.syncAllSinglePeerChatProfiles();
+            const nowTs = Date.now();
+            if (!this._lastGlobalConnectSyncTs || nowTs - this._lastGlobalConnectSyncTs > 4000) {
+              this._lastGlobalConnectSyncTs = nowTs;
+              this.retryOutboxPackets();
+              this.sendOnlinePingToFriends();
+              this.syncAllSinglePeerChatProfiles();
+            }
           });
 
           client.on("message", (topic, messageBuffer) => {
@@ -1909,10 +1949,18 @@
         try {
           this.bc.postMessage(payload);
         } catch (e) {}
+      } else {
+        const isNativeAppEnv = Boolean(
+          window.EPhoneNativeBridge ||
+          (window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform()) ||
+          /Capacitor/i.test(navigator.userAgent || "")
+        );
+        if (!isNativeAppEnv) {
+          try {
+            localStorage.setItem("tukey_peer_local_bus_pkt", jsonStr);
+          } catch (e) {}
+        }
       }
-      try {
-        localStorage.setItem("tukey_peer_local_bus_pkt", jsonStr);
-      } catch (e) {}
 
       if (this.mqttClients && this.mqttClients.length > 0) {
         this.mqttClients.forEach((c) => {
@@ -2187,17 +2235,24 @@
       const myCode = this.normalizePeerCode(this.getOrCreateMyPeerCode());
       try {
         if (window.state && window.state.chats) {
+          const seenChatObjs = new Set();
+          let addedAnySeen = false;
           for (const c of Object.values(window.state.chats)) {
-            if (!c || typeof c !== "object") continue;
+            if (!c || typeof c !== "object" || seenChatObjs.has(c)) continue;
+            seenChatObjs.add(c);
             const lists = [c.history, c.mainLineHistory];
             for (const arr of lists) {
               if (!Array.isArray(arr)) continue;
               for (const m of arr) {
-                if (m && m.eventId) {
-                  this.markEventIdSeen(m.eventId);
+                if (m && m.eventId && !this.seenEventIds.has(m.eventId)) {
+                  this.seenEventIds.add(m.eventId);
+                  addedAnySeen = true;
                 }
               }
             }
+          }
+          if (addedAnySeen) {
+            this.persistSeenEventIds();
           }
         }
       } catch (_) {}
@@ -2834,7 +2889,18 @@
       const contentDiv = document.getElementById("notification-content");
 
       if (bar && contentDiv) {
-        if (avatarImg) avatarImg.src = avatarUrl;
+        if (avatarImg) {
+          avatarImg.removeAttribute("data-vault-ref");
+          avatarImg.removeAttribute("data-vault-hydrated-src");
+          avatarImg.removeAttribute("data-vault-pending");
+          if (typeof avatarUrl === "string" && avatarUrl.startsWith("vault://")) {
+            avatarImg.setAttribute("data-vault-ref", avatarUrl);
+            avatarImg.setAttribute("data-vault-pending", "1");
+            avatarImg.setAttribute("src", avatarUrl);
+          } else {
+            avatarImg.src = avatarUrl;
+          }
+        }
         const nameEl = contentDiv.querySelector(".name");
         const msgEl = contentDiv.querySelector(".message");
         if (nameEl) nameEl.textContent = title;
@@ -2847,6 +2913,10 @@
         newBar.style.pointerEvents = "auto";
         newBar.style.cursor = "pointer";
         bar.parentNode.replaceChild(newBar, bar);
+
+        if (typeof window.hydrateDomVaultImages === "function") {
+          window.hydrateDomVaultImages(newBar);
+        }
 
         let handledTap = false;
         const triggerBarAction = (ev) => {
@@ -5086,11 +5156,10 @@
       const sharedGroupId = groupChat.peerGroupId || groupChat.id;
       groupChat.peerGroupId = sharedGroupId;
 
-      const myNick = this.resolveBestMyName(groupChat);
-      const myAva = await this.compressAvatarForWire(this.resolveBestMyAvatar(groupChat));
-      const myFrame = await this.compressAvatarFrameForWire((groupChat.settings && groupChat.settings.myAvatarFrame) || "");
+      const myNick = isFromLocalUser ? this.resolveBestMyName(groupChat) : "";
+      const myAva = isFromLocalUser ? await this.compressAvatarForWire(this.resolveBestMyAvatar(groupChat)) : "";
       const wireMsgSenderFrame = isFromLocalUser
-        ? myFrame
+        ? await this.compressAvatarFrameForWire((groupChat.settings && groupChat.settings.myAvatarFrame) || "")
         : await this.compressAvatarFrameForWire(msg.senderAvatarFrame || "");
 
       const baseEventId = msg.eventId || "gmsg_" + (msg.timestamp || Date.now()) + "_" + Math.random().toString(36).slice(2, 7);
