@@ -46,17 +46,17 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?ver=40.7" />
+    <link rel="stylesheet" href="style.css?ver=40.9" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?ver=40.7" defer></script>
-    <script src="forum.js?ver=40.7" defer></script>
+    <script src="game-hall.js?ver=40.9" defer></script>
+    <script src="forum.js?ver=40.9" defer></script>
     <script src="lovers-space.js" defer></script>
-    <script src="taobao.js?ver=40.7" defer></script>
+    <script src="taobao.js?ver=40.9" defer></script>
     <script src="weibo.js" defer></script>
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
@@ -65,7 +65,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
     <script src="tukey-accounting.js" defer></script>
-    <script src="kk-checkin.js?ver=40.7" defer></script>
+    <script src="kk-checkin.js?ver=40.9" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
@@ -77,10 +77,10 @@
     <script>if (typeof PDFLib === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"><\/script>'); }</script>
     <script src="pdf-decrypt.bundle.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
-    <script src="module-manager.js?ver=40.7" defer></script>
-    <script src="inventory-manager.js?ver=40.7" defer></script>
+    <script src="module-manager.js?ver=40.9" defer></script>
+    <script src="inventory-manager.js?ver=40.9" defer></script>
     <script src="combat-engine.js" defer></script>
-    <script src="peer-manager.js?ver=40.7" defer></script>
+    <script src="peer-manager.js?ver=40.9" defer></script>
 
     <style></style>
 
@@ -2661,7 +2661,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v40.7</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v40.9</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -23730,6 +23730,66 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           return false;
         };
 
+        // 按需异步后台探测：兼容旧版未重装 APK（旧壳未回调 onPause 导致 document.hidden 恒为 false）
+        // 仅在消息到达时触发单次 VSync 帧探测，前台约 16ms 立刻返回 false，切后台或息屏时因系统停止派发 VSync 帧在 400ms 内准确判定为 true，平时零 CPU 开销
+        let _lastBgProbeTs = 0;
+        let _lastBgProbeVal = false;
+        let _pendingBgProbePromise = null;
+        window.probeIsEPhoneAppInBackgroundAsync = function(forceFresh) {
+          if (window.isEPhoneAppInBackground()) {
+            _lastBgProbeTs = Date.now();
+            _lastBgProbeVal = true;
+            return Promise.resolve(true);
+          }
+          const now = Date.now();
+          if (!forceFresh && now - _lastBgProbeTs < 350) {
+            return Promise.resolve(_lastBgProbeVal);
+          }
+          if (_pendingBgProbePromise) {
+            return _pendingBgProbePromise;
+          }
+          if (typeof requestAnimationFrame !== "function") {
+            return Promise.resolve(false);
+          }
+          _pendingBgProbePromise = new Promise((resolve) => {
+            setTimeout(() => {
+              if (window.isEPhoneAppInBackground()) {
+                _lastBgProbeTs = Date.now();
+                _lastBgProbeVal = true;
+                _pendingBgProbePromise = null;
+                resolve(true);
+                return;
+              }
+              let settled = false;
+              let rafId = 0;
+              let fbTimer = 0;
+              const finish = (isBg) => {
+                if (settled) return;
+                settled = true;
+                if (rafId) {
+                  try { cancelAnimationFrame(rafId); } catch (_) {}
+                }
+                if (fbTimer) clearTimeout(fbTimer);
+                _lastBgProbeTs = Date.now();
+                _lastBgProbeVal = Boolean(isBg);
+                _pendingBgProbePromise = null;
+                resolve(Boolean(isBg));
+              };
+              try {
+                rafId = requestAnimationFrame(() => finish(false));
+              } catch (_) {
+                finish(window.isEPhoneAppInBackground());
+                return;
+              }
+              if (typeof window.waitDelay === "function") {
+                window.waitDelay(400).then(() => finish(true));
+              }
+              fbTimer = setTimeout(() => finish(true), 460);
+            }, 0);
+          });
+          return _pendingBgProbePromise;
+        };
+
         // 后台防降频延时器：利用 Web Worker 计时与 visibilitychange 唤醒，防止切后台时 setTimeout 被浏览器挂起数分钟
         (function initUnthrottledDelay() {
           let worker = null;
@@ -23738,7 +23798,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           let heartbeatActiveCount = 0;
           try {
             const blob = new Blob([
-              'let hbTimer = null; self.onmessage = function(e) { const d = e.data; if (!d) return; if (d.cmd === "start_hb") { if (!hbTimer) hbTimer = setInterval(function() { self.postMessage({ type: "hb" }); }, 400); return; } if (d.cmd === "stop_hb") { if (hbTimer) { clearInterval(hbTimer); hbTimer = null; } return; } setTimeout(function() { self.postMessage(d.id); }, d.ms); };'
+              'let hbTimer = null; self.onmessage = function(e) { const d = e.data; if (!d) return; if (d.cmd === "start_hb") { if (!hbTimer) hbTimer = setInterval(function() { self.postMessage({ type: "hb" }); }, 2500); return; } if (d.cmd === "stop_hb") { if (hbTimer) { clearInterval(hbTimer); hbTimer = null; } return; } setTimeout(function() { self.postMessage(d.id); }, d.ms); };'
             ], { type: 'application/javascript' });
             worker = new Worker(URL.createObjectURL(blob));
             worker.onmessage = function(e) {
@@ -23932,16 +23992,25 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
 
         function ensureBackgroundKeepAlive(evt, force) {
           const now = Date.now();
-          if (!force && evt && evt.type === "keydown" && now - _lastKeepAliveCheckTs < 4000) {
-            return;
+          if (!force) {
+            const minGap = evt && evt.type === "keydown" ? 4000 : 2500;
+            if (now - _lastKeepAliveCheckTs < minGap) {
+              return;
+            }
           }
           const audio = document.getElementById("strong-keep-alive-player") || document.getElementById("keep-alive-audio");
           if (audio) {
             audio._isKeepAliveAudio = true;
           }
           const isAudioPaused = !audio || audio.paused || audio.ended;
-          const isCtxSuspended = !_keepAliveAudioCtx || _keepAliveAudioCtx.state !== "running";
+          const needAudioCtx = Boolean(
+            _bgTaskKeepAliveCount > 0 ||
+            force ||
+            (window.state && window.state.globalSettings && window.state.globalSettings.alwaysKeepAlive)
+          );
+          const isCtxSuspended = needAudioCtx && (!_keepAliveAudioCtx || _keepAliveAudioCtx.state !== "running");
           if (!isAudioPaused && !isCtxSuspended && _keepAliveSrcConfigured && (!force || (_bgTaskKeepAliveCount === 0 && now - _lastKeepAliveCheckTs < 2500))) {
+            _lastKeepAliveCheckTs = now;
             return;
           }
           _lastKeepAliveCheckTs = now;
@@ -24067,16 +24136,14 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             }
           } catch (_) {}
         }
-        ["pointerdown", "touchend", "click"].forEach((evtName) => {
-          document.addEventListener(
-            evtName,
-            (evt) => {
-              ensureBackgroundKeepAlive(null, false);
-              tryRequestNotificationPermissionOnGesture(evt);
-            },
-            { passive: true }
-          );
-        });
+        document.addEventListener(
+          "pointerdown",
+          (evt) => {
+            ensureBackgroundKeepAlive(evt, false);
+            tryRequestNotificationPermissionOnGesture(evt);
+          },
+          { passive: true }
+        );
         document.addEventListener("keydown", ensureBackgroundKeepAlive, { passive: true });
         function flushPendingForegroundChatRender() {
           try {
@@ -24221,11 +24288,37 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           };
           resetTimeout();
 
+          const mergeSseToolCallDelta = (accMap, tcDelta, fallbackIdx) => {
+            if (!tcDelta || typeof tcDelta !== "object") return;
+            const idxKey = Number.isFinite(Number(tcDelta.index)) ? Number(tcDelta.index) : fallbackIdx;
+            let entry = accMap.get(idxKey);
+            if (!entry) {
+              entry = {
+                id: String(tcDelta.id || ("call_" + Date.now().toString(36) + "_" + idxKey)),
+                type: "function",
+                function: { name: "", arguments: "" },
+              };
+              accMap.set(idxKey, entry);
+            }
+            if (tcDelta.id) entry.id = String(tcDelta.id);
+            if (tcDelta.type) entry.type = String(tcDelta.type);
+            if (tcDelta.function && typeof tcDelta.function === "object") {
+              if (typeof tcDelta.function.name === "string" && tcDelta.function.name) {
+                entry.function.name += tcDelta.function.name;
+              }
+              if (typeof tcDelta.function.arguments === "string" && tcDelta.function.arguments) {
+                entry.function.arguments += tcDelta.function.arguments;
+              }
+            }
+          };
+
           const parseSseTextToSynthesized = (rawSseText, finishReasonOverride) => {
             let fullText = "";
             let fullThinking = "";
             let sawDone = false;
             let sawFinish = null;
+            const toolCallsMap = new Map();
+            let anthropicToolBlockIdx = -1;
             const lines = String(rawSseText || "").split("\n");
             for (const line of lines) {
               const trimmed = line.trim();
@@ -24266,19 +24359,65 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                   "";
                 if (deltaContent) fullText += deltaContent;
                 if (deltaReasoning) fullThinking += deltaReasoning;
+                const rawTcList = Array.isArray(delta.tool_calls)
+                  ? delta.tool_calls
+                  : (Array.isArray(choice?.message?.tool_calls) ? choice.message.tool_calls : null);
+                if (rawTcList) {
+                  rawTcList.forEach((tc, idx) => mergeSseToolCallDelta(toolCallsMap, tc, idx));
+                }
+                if (parsed.type === "content_block_start" && parsed.content_block?.type === "tool_use") {
+                  anthropicToolBlockIdx = Number.isFinite(Number(parsed.index)) ? Number(parsed.index) : toolCallsMap.size;
+                  mergeSseToolCallDelta(toolCallsMap, {
+                    index: anthropicToolBlockIdx,
+                    id: parsed.content_block.id,
+                    type: "function",
+                    function: {
+                      name: parsed.content_block.name || "",
+                      arguments: parsed.content_block.input && Object.keys(parsed.content_block.input).length > 0
+                        ? JSON.stringify(parsed.content_block.input)
+                        : "",
+                    },
+                  }, anthropicToolBlockIdx);
+                } else if (parsed.type === "content_block_delta" && parsed.delta?.type === "input_json_delta" && anthropicToolBlockIdx >= 0) {
+                  mergeSseToolCallDelta(toolCallsMap, {
+                    index: Number.isFinite(Number(parsed.index)) ? Number(parsed.index) : anthropicToolBlockIdx,
+                    function: { arguments: String(parsed.delta.partial_json || "") },
+                  }, anthropicToolBlockIdx);
+                } else if (Array.isArray(parsed.candidates?.[0]?.content?.parts)) {
+                  parsed.candidates[0].content.parts.forEach((part, pIdx) => {
+                    if (part && part.functionCall && part.functionCall.name) {
+                      mergeSseToolCallDelta(toolCallsMap, {
+                        index: toolCallsMap.size + pIdx,
+                        type: "function",
+                        function: {
+                          name: String(part.functionCall.name),
+                          arguments: JSON.stringify(part.functionCall.args || {}),
+                        },
+                      }, toolCallsMap.size + pIdx);
+                    }
+                  });
+                }
               } catch (_) {}
             }
-            if (!fullText && !fullThinking) return null;
-            const finalFinishReason = finishReasonOverride || sawFinish || (sawDone ? "stop" : "length");
+            const assembledToolCalls = Array.from(toolCallsMap.entries())
+              .sort((a, b) => a[0] - b[0])
+              .map((entry) => entry[1])
+              .filter((tc) => tc && tc.function && tc.function.name);
+            if (!fullText && !fullThinking && assembledToolCalls.length === 0) return null;
+            const finalFinishReason = finishReasonOverride || sawFinish || (assembledToolCalls.length > 0 ? "tool_calls" : (sawDone ? "stop" : "length"));
+            const synthMessage = {
+              role: "assistant",
+              content: fullText,
+              reasoning_content: fullThinking || undefined,
+            };
+            if (assembledToolCalls.length > 0) {
+              synthMessage.tool_calls = assembledToolCalls;
+            }
             return {
               choices: [
                 {
                   index: 0,
-                  message: {
-                    role: "assistant",
-                    content: fullText,
-                    reasoning_content: fullThinking || undefined,
-                  },
+                  message: synthMessage,
                   finish_reason: finalFinishReason,
                 },
               ],
@@ -24330,8 +24469,10 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                     first?.delta?.reasoning_content ||
                     first?.delta?.reasoning ||
                     first?.delta?.thinking ||
+                    first?.delta?.tool_calls ||
                     first?.message?.content ||
                     first?.message?.reasoning_content ||
+                    first?.message?.tool_calls ||
                     obj?.delta?.text ||
                     obj?.content_block?.text ||
                     obj?.content?.[0]?.text
@@ -24348,14 +24489,172 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             const executeUpstreamFetch = async (activeBodyObj) => {
               let currentRes = null;
               let currentDirectErr = null;
-              const sanitizeForUpstream = (bodyCandidate) => {
+              const isRobinApp2ApiEndpoint = (urlCandidate, bodyObj) => {
+                const u = String(urlCandidate || finalUrl || "").toLowerCase();
+                const m = String((bodyObj && bodyObj.model) || "").toLowerCase();
+                if (/(?:^|\/)(?:gemini-(?:neon|hydrogen|argon|auto|flash-lite))\b/.test(m)) return true;
+                if (/^https?:\/\/(?:127\.0\.0\.1|localhost|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+)(?::\d+)?\//.test(u)) {
+                  if (/:(?:18989|18080)\b/.test(u) || /gemini/i.test(m)) return true;
+                }
+                return false;
+              };
+
+              const sanitizeResponseFormat = (rf) => {
+                if (rf === undefined || rf === null) return undefined;
+                if (typeof rf === "string") {
+                  const norm = rf.trim().toLowerCase();
+                  if (norm === "text" || norm === "json_object" || norm === "json_schema") {
+                    return { type: norm };
+                  }
+                  return undefined;
+                }
+                if (typeof rf === "object" && !Array.isArray(rf)) {
+                  const outRf = Object.assign({}, rf);
+                  const rawType = typeof outRf.type === "string" ? outRf.type.trim().toLowerCase() : "";
+                  if (rawType === "text" || rawType === "json_object" || rawType === "json_schema") {
+                    outRf.type = rawType;
+                    if (rawType === "json_schema" && (!outRf.json_schema || typeof outRf.json_schema !== "object")) {
+                      return { type: "json_object" };
+                    }
+                    return outRf;
+                  }
+                  if (outRf.json_schema && typeof outRf.json_schema === "object") {
+                    outRf.type = "json_schema";
+                    return outRf;
+                  }
+                }
+                return undefined;
+              };
+
+              const sanitizeForUpstream = (bodyCandidate, targetUrlHint) => {
                 if (!bodyCandidate || typeof bodyCandidate !== "object") return bodyCandidate;
                 const copy = Object.assign({}, bodyCandidate);
                 delete copy.type;
                 delete copy.chat_completion_source;
                 delete copy.custom_api_format;
                 delete copy.dryRun;
+                delete copy.custom_prompt_post_processing;
+                delete copy.custom_include_body;
+                if ("response_format" in copy) {
+                  const fixedRf = sanitizeResponseFormat(copy.response_format);
+                  if (fixedRf) copy.response_format = fixedRf;
+                  else delete copy.response_format;
+                }
+                const isRobin = isRobinApp2ApiEndpoint(targetUrlHint || finalUrl, copy);
+                if (isRobin) {
+                  delete copy.extra_body;
+                  delete copy.provider;
+                  delete copy.metadata;
+                  delete copy.thinking;
+                  delete copy.thinkingBudget;
+                  delete copy.include_reasoning;
+                  delete copy.reasoning;
+                  delete copy.allow_fallbacks;
+                  delete copy.openrouter_allow_fallbacks;
+                  delete copy.openrouter_use_fallback;
+                  if (Array.isArray(copy.tools) && copy.tools.length > 0) {
+                    const cleanTools = [];
+                    const declaredNames = new Set();
+                    for (const t of copy.tools) {
+                      if (!t || typeof t !== "object") continue;
+                      const fn = t.function && typeof t.function === "object" ? Object.assign({}, t.function) : null;
+                      if (!fn || !fn.name) continue;
+                      if (fn.parameters && typeof fn.parameters === "object") {
+                        const paramsCopy = JSON.parse(JSON.stringify(fn.parameters));
+                        if (!paramsCopy.type) paramsCopy.type = "object";
+                        if (paramsCopy.type === "object" && !paramsCopy.properties) paramsCopy.properties = {};
+                        delete paramsCopy.$schema;
+                        fn.parameters = paramsCopy;
+                      } else {
+                        fn.parameters = { type: "object", properties: {} };
+                      }
+                      declaredNames.add(String(fn.name));
+                      cleanTools.push({ type: "function", function: fn });
+                    }
+                    if (cleanTools.length > 0) {
+                      copy.tools = cleanTools;
+                      if (copy.response_format && copy.response_format.type !== "text") {
+                        delete copy.response_format;
+                      }
+                      if (copy.tool_choice && typeof copy.tool_choice === "object") {
+                        const tcFnName = String(copy.tool_choice.function?.name || copy.tool_choice.name || "");
+                        if (tcFnName && declaredNames.has(tcFnName)) {
+                          copy.tool_choice = { type: "function", function: { name: tcFnName } };
+                        } else {
+                          copy.tool_choice = "auto";
+                        }
+                      } else if (typeof copy.tool_choice === "string") {
+                        const tcLow = copy.tool_choice.trim().toLowerCase();
+                        if (!["auto", "none", "required"].includes(tcLow)) {
+                          copy.tool_choice = "auto";
+                        } else {
+                          copy.tool_choice = tcLow;
+                        }
+                      }
+                    } else {
+                      delete copy.tools;
+                      delete copy.tool_choice;
+                    }
+                  } else {
+                    if (Array.isArray(copy.tools) && copy.tools.length === 0) delete copy.tools;
+                    if (copy.tool_choice !== undefined && !copy.tools) delete copy.tool_choice;
+                  }
+                  if (Array.isArray(copy.messages)) {
+                    const seenCallIds = new Set();
+                    const validCallIds = new Set();
+                    const normalizedMsgs = [];
+                    for (const origM of copy.messages) {
+                      if (!origM || typeof origM !== "object") continue;
+                      const m = Object.assign({}, origM);
+                      if (m.role === "assistant" && Array.isArray(m.tool_calls) && m.tool_calls.length > 0) {
+                        const fixedCalls = [];
+                        for (let ci = 0; ci < m.tool_calls.length; ci++) {
+                          const tc = m.tool_calls[ci];
+                          if (!tc || typeof tc !== "object") continue;
+                          const fnObj = tc.function && typeof tc.function === "object" ? Object.assign({}, tc.function) : null;
+                          if (!fnObj || !fnObj.name) continue;
+                          let cid = String(tc.id || ("call_" + Date.now() + "_" + ci));
+                          while (seenCallIds.has(cid)) cid = cid + "_" + Math.random().toString(36).slice(2, 5);
+                          seenCallIds.add(cid);
+                          validCallIds.add(cid);
+                          if (typeof fnObj.arguments !== "string") {
+                            try { fnObj.arguments = JSON.stringify(fnObj.arguments || {}); } catch (_) { fnObj.arguments = "{}"; }
+                          }
+                          fixedCalls.push({ id: cid, type: "function", function: fnObj });
+                        }
+                        if (fixedCalls.length > 0) m.tool_calls = fixedCalls;
+                        else delete m.tool_calls;
+                      }
+                      if (m.role === "tool") {
+                        const tcid = String(m.tool_call_id || "");
+                        if (!tcid || !validCallIds.has(tcid)) continue;
+                        if (typeof m.content !== "string") {
+                          try { m.content = JSON.stringify(m.content ?? ""); } catch (_) { m.content = String(m.content ?? ""); }
+                        }
+                      }
+                      normalizedMsgs.push(m);
+                    }
+                    copy.messages = normalizedMsgs;
+                  }
+                }
                 return copy;
+              };
+
+              const stripUnsafeCorsHeadersForDirectFetch = (hdrObj, targetUrlStr) => {
+                const outHdrs = Object.assign({}, hdrObj);
+                try {
+                  const parsedTarget = new URL(String(targetUrlStr || ""), window.location?.href || "http://127.0.0.1");
+                  const sameOrigin = window.location && parsedTarget.origin === window.location.origin;
+                  if (!sameOrigin) {
+                    const dropSet = new Set(["x-request-id", "x-session-id", "x-csrf-token", "cache-control", "pragma"]);
+                    Object.keys(outHdrs).forEach((k) => {
+                      if (dropSet.has(String(k).toLowerCase())) {
+                        delete outHdrs[k];
+                      }
+                    });
+                  }
+                } catch (_) {}
+                return outHdrs;
               };
 
               const isSubApiRequest = Boolean(options && options._isSubApiCall);
@@ -24388,19 +24687,39 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                     window.__ephoneActiveTurnMessages = pluginBodyObj.messages;
                     window.__ephoneRawTransportHook = async (hookUrl, hookInit = {}) => {
                       resetTimeout();
+                      const targetU = typeof hookUrl === "string" && hookUrl ? hookUrl : finalUrl;
                       let hookBodyObj = hookInit.body;
                       let isHookStream = isStreamReq;
                       if (typeof hookBodyObj === "string") {
-                        hookBodyObj = hookBodyObj
-                          .replace(/,\s*"(?:type|chat_completion_source|custom_api_format)"\s*:\s*"[^"]*"/g, "")
-                          .replace(/"(?:type|chat_completion_source|custom_api_format)"\s*:\s*"[^"]*"\s*,\s*/g, "")
-                          .replace(/,\s*"dryRun"\s*:\s*(?:true|false)/g, "")
-                          .replace(/"dryRun"\s*:\s*(?:true|false)\s*,\s*/g, "");
-                        if (/"stream"\s*:\s*true\b/.test(hookBodyObj)) isHookStream = true;
-                        else if (/"stream"\s*:\s*false\b/.test(hookBodyObj)) isHookStream = false;
+                        try {
+                          const parsedHook = JSON.parse(hookBodyObj);
+                          if (parsedHook && typeof parsedHook === "object") {
+                            if (typeof parsedHook.stream === "boolean") isHookStream = parsedHook.stream;
+                            const hasTopDirtyKeys =
+                              "type" in parsedHook ||
+                              "chat_completion_source" in parsedHook ||
+                              "custom_api_format" in parsedHook ||
+                              "dryRun" in parsedHook ||
+                              "custom_prompt_post_processing" in parsedHook ||
+                              "custom_include_body" in parsedHook;
+                            const hasBadRf = "response_format" in parsedHook && (
+                              !parsedHook.response_format ||
+                              typeof parsedHook.response_format !== "object" ||
+                              !["text", "json_object", "json_schema"].includes(String(parsedHook.response_format.type || "").toLowerCase())
+                            );
+                            const needsRobinClean = isRobinApp2ApiEndpoint(targetU, parsedHook);
+                            if (hasTopDirtyKeys || hasBadRf || needsRobinClean) {
+                              const cleanedHook = sanitizeForUpstream(parsedHook, targetU);
+                              hookBodyObj = JSON.stringify(cleanedHook);
+                            }
+                          }
+                        } catch (_) {
+                          if (/"stream"\s*:\s*true\b/.test(hookBodyObj)) isHookStream = true;
+                          else if (/"stream"\s*:\s*false\b/.test(hookBodyObj)) isHookStream = false;
+                        }
                       } else if (hookBodyObj && typeof hookBodyObj === "object") {
-                        hookBodyObj = sanitizeForUpstream(hookBodyObj);
-                        isHookStream = Boolean(hookBodyObj.stream);
+                        hookBodyObj = sanitizeForUpstream(hookBodyObj, targetU);
+                        if (typeof hookBodyObj.stream === "boolean") isHookStream = hookBodyObj.stream;
                       }
                       const mergedHeaders = Object.assign({}, headers);
                       if (hookInit.headers) {
@@ -24410,7 +24729,6 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                           Object.assign(mergedHeaders, hookInit.headers);
                         }
                       }
-                      const targetU = typeof hookUrl === "string" && hookUrl ? hookUrl : finalUrl;
                       if (!isHookStream && !options._forceDirectFetch && (options._forceLocalProxy || isLocalBackendSwitchEnabled())) {
                         const localProxyRes = await executeLocalBackendProxyFetch(
                           targetU,
@@ -24423,10 +24741,11 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                         );
                         if (localProxyRes) return localProxyRes;
                       }
+                      const directHeaders = stripUnsafeCorsHeadersForDirectFetch(mergedHeaders, targetU);
                       const rawPayloadStr = typeof hookBodyObj === "string" ? hookBodyObj : JSON.stringify(hookBodyObj);
                       return await origFetch(targetU, {
                         method,
-                        headers: mergedHeaders,
+                        headers: directHeaders,
                         body: rawPayloadStr,
                         signal: hookInit.signal || controller.signal,
                       });
@@ -24447,7 +24766,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                     }
                   }
 
-                  const cleanBodyObj = sanitizeForUpstream(activeBodyObj);
+                  const cleanBodyObj = sanitizeForUpstream(activeBodyObj, finalUrl);
                   const currentPayload = method !== "GET" && method !== "HEAD"
                     ? (typeof cleanBodyObj === "string" ? cleanBodyObj : JSON.stringify(cleanBodyObj))
                     : undefined;
@@ -24466,9 +24785,10 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                       return { res: localProxyRes, directErr: null };
                     }
                   }
+                  const safeDirectHeaders = stripUnsafeCorsHeadersForDirectFetch(headers, finalUrl);
                   currentRes = await origFetch(finalUrl, {
                     method,
-                    headers,
+                    headers: safeDirectHeaders,
                     body: currentPayload,
                     signal: controller.signal,
                   });
@@ -24695,16 +25015,29 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                 throw streamInterruptedErr;
               }
 
+              let streamedToolCalls = null;
+              if (rawStreamText && (rawStreamText.includes("tool_calls") || rawStreamText.includes("tool_use") || rawStreamText.includes("functionCall"))) {
+                const salvagedToolsObj = parseSseTextToSynthesized(rawStreamText, finishReason);
+                if (salvagedToolsObj?.choices?.[0]?.message?.tool_calls?.length) {
+                  streamedToolCalls = salvagedToolsObj.choices[0].message.tool_calls;
+                }
+              }
+
+              const synthStreamMsg = {
+                role: "assistant",
+                content: fullText,
+                reasoning_content: fullThinking || undefined,
+              };
+              if (streamedToolCalls && streamedToolCalls.length > 0) {
+                synthStreamMsg.tool_calls = streamedToolCalls;
+              }
+
               const synthesized = {
                 choices: [
                   {
                     index: 0,
-                    message: {
-                      role: "assistant",
-                      content: fullText,
-                      reasoning_content: fullThinking || undefined,
-                    },
-                    finish_reason: finishReason,
+                    message: synthStreamMsg,
+                    finish_reason: streamedToolCalls && streamedToolCalls.length > 0 ? "tool_calls" : finishReason,
                     stream_interrupted: Boolean(streamInterruptedErr || (!sawDoneMarker && !sawFinishReason)),
                   },
                 ],
@@ -31284,50 +31617,63 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
 
           let orderedRefs = [];
           if (Array.isArray(parsedJson.prompt_order) && parsedJson.prompt_order.length > 0) {
-            let chosenOrderObj =
-              parsedJson.prompt_order.find((o) => o && Number(o.character_id) === 100001 && Array.isArray(o.order)) ||
-              parsedJson.prompt_order.find((o) => o && Number(o.character_id) === 100000 && Array.isArray(o.order)) ||
-              null;
-            if (!chosenOrderObj) {
-              chosenOrderObj = parsedJson.prompt_order.reduce((best, cur) => {
-                if (!cur || !Array.isArray(cur.order)) return best;
-                if (!best || cur.order.length > best.order.length) return cur;
-                return best;
-              }, null);
-            }
-            if (chosenOrderObj && Array.isArray(chosenOrderObj.order)) {
-              orderedRefs = chosenOrderObj.order;
-            } else if (parsedJson.prompt_order.every((item) => item && item.identifier)) {
+            if (parsedJson.prompt_order.every((item) => item && typeof item === "object" && item.identifier)) {
               orderedRefs = parsedJson.prompt_order;
+            } else {
+              const validOrderGroups = parsedJson.prompt_order.filter((o) => o && Array.isArray(o.order) && o.order.length > 0);
+              const groups100001 = validOrderGroups.filter((o) => Number(o.character_id) === 100001);
+              const groups100000 = validOrderGroups.filter((o) => Number(o.character_id) === 100000);
+              let chosenOrderObj =
+                (groups100001.length > 0 ? groups100001[groups100001.length - 1] : null) ||
+                (groups100000.length > 0 ? groups100000[groups100000.length - 1] : null) ||
+                null;
+              if (!chosenOrderObj && validOrderGroups.length > 0) {
+                chosenOrderObj = validOrderGroups.reduce((best, cur) => {
+                  if (!best || cur.order.length > best.order.length) return cur;
+                  return best;
+                }, null);
+              }
+              if (chosenOrderObj && Array.isArray(chosenOrderObj.order)) {
+                orderedRefs = chosenOrderObj.order;
+              }
             }
           }
 
           const seenIds = new Set();
           const tavernPrompts = [];
-          const pushNormalizedItem = (p, isEnabled) => {
+          const tavernUnlinkedPrompts = [];
+          const normalizeTavernPromptItem = (p, isEnabled) => {
             const id = String(p.identifier || "").trim();
-            if (!id || seenIds.has(id)) return;
-            seenIds.add(id);
+            if (!id) return null;
             const markerMeta = TAVERN_MARKER_META[id];
             const isMarker = Boolean(p.marker || markerMeta);
             let rawContent = typeof p.content === "string" ? p.content.replace(/\r\n/g, "\n") : "";
             if (!rawContent.trim() && markerMeta && markerMeta.defaultText) {
               rawContent = markerMeta.defaultText;
             }
-            tavernPrompts.push({
+            const rawInjPos = p.injection_position;
+            const isDepthPos = rawInjPos === 1 || rawInjPos === "1" || (typeof rawInjPos === "string" && /^(?:in[_-]?chat|depth|@d)$/i.test(rawInjPos.trim()));
+            return {
               identifier: id,
               name: String(p.name || (markerMeta ? markerMeta.label : id)).trim(),
               role: p.role === "user" || p.role === "assistant" ? p.role : "system",
               content: rawContent,
               system_prompt: Boolean(p.system_prompt),
               marker: isMarker,
-              injection_position: Number(p.injection_position) === 1 ? 1 : 0,
+              injection_position: isDepthPos ? 1 : 0,
               injection_depth: Number(p.injection_depth ?? 4),
               injection_order: Number(p.injection_order ?? 100),
               forbid_overrides: Boolean(p.forbid_overrides),
               enabled: Boolean(isEnabled),
               collapsed: true,
-            });
+            };
+          };
+          const pushNormalizedItem = (targetArr, p, isEnabled) => {
+            const id = String(p.identifier || "").trim();
+            if (!id || seenIds.has(id)) return;
+            seenIds.add(id);
+            const normalized = normalizeTavernPromptItem(p, isEnabled);
+            if (normalized) targetArr.push(normalized);
           };
 
           if (orderedRefs.length > 0) {
@@ -31338,20 +31684,27 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               const p = promptById.get(id);
               if (!p) return;
               const isEnabled = ref.enabled !== undefined ? Boolean(ref.enabled) : (p.enabled !== false);
-              pushNormalizedItem(p, isEnabled);
+              pushNormalizedItem(tavernPrompts, p, isEnabled);
+            });
+            // Mirror native SillyTavern PromptManager.js: prompts not in prompt_order remain unlinked in pool and are NOT dumped into the bottom of the active order list
+            rawPrompts.forEach((p, idx) => {
+              if (!p || typeof p !== "object") return;
+              const id = String(p.identifier || p.id || p.name || ("prompt_" + idx)).trim();
+              if (!id || seenIds.has(id)) return;
+              const fullP = promptById.get(id) || p;
+              pushNormalizedItem(tavernUnlinkedPrompts, fullP, false);
+            });
+          } else {
+            rawPrompts.forEach((p, idx) => {
+              if (!p || typeof p !== "object") return;
+              const id = String(p.identifier || p.id || p.name || ("prompt_" + idx)).trim();
+              const fullP = promptById.get(id) || p;
+              pushNormalizedItem(tavernPrompts, fullP, fullP.enabled !== false);
             });
           }
 
-          rawPrompts.forEach((p, idx) => {
-            if (!p || typeof p !== "object") return;
-            const id = String(p.identifier || p.id || p.name || ("prompt_" + idx)).trim();
-            const fullP = promptById.get(id) || p;
-            const isEnabled = orderedRefs.length > 0 ? false : (fullP.enabled !== false);
-            pushNormalizedItem(fullP, isEnabled);
-          });
-
           if (tavernPrompts.length === 0) {
-            defaultMarkers.forEach((dm) => pushNormalizedItem(dm, true));
+            defaultMarkers.forEach((dm) => pushNormalizedItem(tavernPrompts, dm, true));
           }
 
           let rawRegexList = [];
@@ -31419,6 +31772,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             entries: [],
             isTavernFormat: true,
             tavernPrompts,
+            tavernUnlinkedPrompts,
             tavernRegexScripts,
             tavernRawPreset: slimRawPreset,
           };
@@ -31528,19 +31882,25 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
 
                   let orderedRefs = [];
                   if (Array.isArray(parsedJson.prompt_order) && parsedJson.prompt_order.length > 0) {
-                    let chosenOrderObj =
-                      parsedJson.prompt_order.find((o) => o && Number(o.character_id) === 100001 && Array.isArray(o.order)) ||
-                      parsedJson.prompt_order.find((o) => o && Number(o.character_id) === 100000 && Array.isArray(o.order)) ||
-                      null;
-                    if (!chosenOrderObj) {
-                      chosenOrderObj = parsedJson.prompt_order.reduce((best, cur) => {
-                        if (!cur || !Array.isArray(cur.order)) return best;
-                        if (!best || cur.order.length > best.order.length) return cur;
-                        return best;
-                      }, null);
-                    }
-                    if (chosenOrderObj && Array.isArray(chosenOrderObj.order)) {
-                      orderedRefs = chosenOrderObj.order;
+                    if (parsedJson.prompt_order.every((item) => item && typeof item === "object" && item.identifier)) {
+                      orderedRefs = parsedJson.prompt_order;
+                    } else {
+                      const validOrderGroups = parsedJson.prompt_order.filter((o) => o && Array.isArray(o.order) && o.order.length > 0);
+                      const groups100001 = validOrderGroups.filter((o) => Number(o.character_id) === 100001);
+                      const groups100000 = validOrderGroups.filter((o) => Number(o.character_id) === 100000);
+                      let chosenOrderObj =
+                        (groups100001.length > 0 ? groups100001[groups100001.length - 1] : null) ||
+                        (groups100000.length > 0 ? groups100000[groups100000.length - 1] : null) ||
+                        null;
+                      if (!chosenOrderObj && validOrderGroups.length > 0) {
+                        chosenOrderObj = validOrderGroups.reduce((best, cur) => {
+                          if (!best || cur.order.length > best.order.length) return cur;
+                          return best;
+                        }, null);
+                      }
+                      if (chosenOrderObj && Array.isArray(chosenOrderObj.order)) {
+                        orderedRefs = chosenOrderObj.order;
+                      }
                     }
                   }
 
@@ -31559,17 +31919,18 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                         enabled: ref.enabled !== undefined ? Boolean(ref.enabled) : p.enabled !== false,
                       });
                     });
-                  }
-                  parsedJson.prompts.forEach((p, idx) => {
-                    if (!p || typeof p !== "object") return;
-                    const id = String(p.identifier || p.name || "prompt_" + idx).trim();
-                    if (!id || seenIds.has(id) || skipMarkers.has(id)) return;
-                    seenIds.add(id);
-                    finalPromptItems.push({
-                      prompt: p,
-                      enabled: p.enabled !== false,
+                  } else {
+                    parsedJson.prompts.forEach((p, idx) => {
+                      if (!p || typeof p !== "object") return;
+                      const id = String(p.identifier || p.name || "prompt_" + idx).trim();
+                      if (!id || seenIds.has(id) || skipMarkers.has(id)) return;
+                      seenIds.add(id);
+                      finalPromptItems.push({
+                        prompt: p,
+                        enabled: p.enabled !== false,
+                      });
                     });
-                  });
+                  }
 
                   const stGroupId = "tcg_st_" + Date.now();
                   const stGroups = [
@@ -33392,6 +33753,20 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             chat.settings.tavernThoughtVars = {};
           }
           const vars = chat.settings.tavernThoughtVars;
+          let globalVars = null;
+          try {
+            const stCtx = window.SillyTavern && typeof window.SillyTavern.getContext === "function" ? window.SillyTavern.getContext() : null;
+            if (stCtx && stCtx.variables && stCtx.variables.global && typeof stCtx.variables.global === "object") {
+              globalVars = stCtx.variables.global;
+            }
+          } catch (_) {}
+          if (!globalVars) {
+            if (!window.__ephoneTavernGlobalVars || typeof window.__ephoneTavernGlobalVars !== "object") {
+              window.__ephoneTavernGlobalVars = {};
+            }
+            globalVars = window.__ephoneTavernGlobalVars;
+          }
+
           const userName = String(
             (extraCtx && extraCtx.userName) ||
             chat.settings.myNickname ||
@@ -33415,6 +33790,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             try {
               out = window.evaluateTavernPresetTextWithEjsAndMacros(out, {
                 variables: vars,
+                globalVariables: globalVars,
                 userName: userName,
                 charName: charName,
                 chatId: chat.id || "",
@@ -33422,7 +33798,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                 scenario: (extraCtx && extraCtx.scenario) || "",
                 lastUserMessage: (extraCtx && extraCtx.lastUserMessage) || "",
                 lastCharMessage: (extraCtx && extraCtx.lastCharMessage) || "",
-                chatHistoryCount: (extraCtx && extraCtx.chatHistoryCount) || 0,
+                chatHistoryCount: (extraCtx && extraCtx.chatHistoryCount) || (Array.isArray(chat.history) ? chat.history.length : 0),
               });
             } catch (ejsBridgeErr) {
               console.warn("[TavernThoughtChain] EJS宏求值回退:", ejsBridgeErr);
@@ -33441,164 +33817,223 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             return "";
           });
 
-          out = out.replace(/\{\{\/\/[\s\S]*?\}\}/g, "");
-          out = out.replace(/\{\{trim\}\}/gi, "");
+          out = out.replace(/\{\{\/\/[\s\S]*?\}\}/g, "").replace(/\{\{\/\*[\s\S]*?\*\/\}\}/g, "");
 
           const nowDt = new Date();
           const isoDateStr = `${nowDt.getFullYear()}-${String(nowDt.getMonth() + 1).padStart(2, "0")}-${String(nowDt.getDate()).padStart(2, "0")}`;
           const isoTimeStr = `${String(nowDt.getHours()).padStart(2, "0")}:${String(nowDt.getMinutes()).padStart(2, "0")}`;
           const weekdayArr = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
+          const turnCount = Number((extraCtx && extraCtx.chatHistoryCount) || (Array.isArray(chat.history) ? chat.history.length : 0)) || 0;
+          const chatSeedId = String(chat.id || charName || "default");
 
-          for (let pass = 0; pass < 4; pass++) {
-            let changed = false;
-            out = out.replace(/\{\{([^{}]+)\}\}/g, (fullMatch, innerRaw) => {
-              const inner = String(innerRaw || "").trim();
-              if (!inner) return fullMatch;
-              const lower = inner.toLowerCase();
-              if (lower === "user") {
-                changed = true;
-                return userName;
-              }
-              if (lower === "char") {
-                changed = true;
-                return charName;
-              }
-              if (lower === "isodate" || lower === "date") {
-                changed = true;
-                return isoDateStr;
-              }
-              if (lower === "isotime" || lower === "time") {
-                changed = true;
-                return isoTimeStr;
-              }
-              if (lower === "weekday") {
-                changed = true;
-                return weekdayArr[nowDt.getDay()] || "";
-              }
-              if (lower === "lastusermessage") {
-                changed = true;
-                return (extraCtx && extraCtx.lastUserMessage) || "";
-              }
-              if (lower === "lastcharmessage" || lower === "lastmessage") {
-                changed = true;
-                return (extraCtx && extraCtx.lastCharMessage) || "";
-              }
-              if (lower === "persona" || lower === "personadescription") {
-                changed = true;
-                return "\x7b\x7b我的人设\x7d\x7d";
-              }
-              if (lower === "description" || lower === "chardescription" || lower === "personality" || lower === "charpersonality") {
-                changed = true;
-                return "\x7b\x7b对方人设\x7d\x7d";
-              }
-              if (lower === "world_info" || lower === "worldinfobefore" || lower === "worldinfoafter") {
-                changed = true;
-                return "\x7b\x7b世界书\x7d\x7d";
-              }
-              if (lower === "scenario") {
-                changed = true;
-                return "\x7b\x7b当前情境\x7d\x7d";
-              }
-              if (lower === "chathistory" || lower === "chat_history") {
-                changed = true;
-                return "\x7b\x7b上下文\x7d\x7d";
-              }
+          const parseMacroOptionList = (rawArg) => {
+            if (rawArg.includes("::")) {
+              return rawArg.split("::");
+            }
+            return rawArg.replace(/\\,/g, "##ST_ESC_COMMA##").split(",").map((s) => s.replace(/##ST_ESC_COMMA##/g, ","));
+          };
 
-              if (/^(?:setvar|setglobalvar)::/i.test(inner)) {
-                const parts = inner.split("::");
-                const varName = String(parts[1] || "").trim();
-                const varVal = parts.slice(2).join("::");
-                if (varName) vars[varName] = varVal;
-                changed = true;
-                return "";
+          const rollDiceExpr = (rawExpr) => {
+            const expr = String(rawExpr || "").trim();
+            const dMatch = expr.match(/^(\d+)?d(\d+)([+-]\d+)?$/i);
+            if (dMatch) {
+              const count = Math.max(1, Math.min(100, parseInt(dMatch[1] || "1", 10)));
+              const sides = Math.max(1, parseInt(dMatch[2] || "6", 10));
+              const mod = dMatch[3] ? parseInt(dMatch[3], 10) : 0;
+              let sum = mod;
+              for (let r = 0; r < count; r++) {
+                sum += Math.floor(Math.random() * sides) + 1;
               }
+              return String(sum);
+            }
+            const maxVal = parseInt(expr, 10);
+            if (!Number.isNaN(maxVal) && maxVal > 0) {
+              return String(Math.floor(Math.random() * maxVal) + 1);
+            }
+            return "1";
+          };
 
-              if (/^(?:getvar|getglobalvar)::/i.test(inner)) {
-                const parts = inner.split("::");
-                const varName = String(parts[1] || "").trim();
-                changed = true;
-                return varName && vars[varName] !== undefined ? String(vars[varName]) : "";
-              }
+          const evalSingleMacroToken = (innerRaw, offset) => {
+            const inner = String(innerRaw || "").trim();
+            if (!inner) return null;
+            const lower = inner.toLowerCase();
+            if (lower === "user") return userName;
+            if (lower === "char" || lower === "charifnotgroup") return charName;
+            if (lower === "isodate" || lower === "date") return isoDateStr;
+            if (lower === "isotime" || lower === "time") return isoTimeStr;
+            if (lower === "weekday") return weekdayArr[nowDt.getDay()] || "";
+            if (lower === "newline") return "\n";
+            if (lower === "trim") return "__ST_TRIM_MARKER__";
+            if (lower === "lastusermessage") return (extraCtx && extraCtx.lastUserMessage) || "";
+            if (lower === "lastcharmessage" || lower === "lastmessage") return (extraCtx && extraCtx.lastCharMessage) || "";
+            if (lower === "lastmessageid") return String(Math.max(0, turnCount - 1));
+            if (lower === "persona" || lower === "personadescription") return "\x7b\x7b我的人设\x7d\x7d";
+            if (lower === "description" || lower === "chardescription" || lower === "personality" || lower === "charpersonality") return "\x7b\x7b对方人设\x7d\x7d";
+            if (lower === "world_info" || lower === "worldinfobefore" || lower === "worldinfoafter") return "\x7b\x7b世界书\x7d\x7d";
+            if (lower === "scenario") return "\x7b\x7b当前情境\x7d\x7d";
+            if (lower === "chathistory" || lower === "chat_history") return "\x7b\x7b上下文\x7d\x7d";
 
-              if (/^(?:addvar|addglobalvar)::/i.test(inner)) {
-                const parts = inner.split("::");
-                const varName = String(parts[1] || "").trim();
-                const deltaRaw = parts.slice(2).join("::").trim();
-                if (varName) {
-                  const curNum = Number(vars[varName]);
-                  const addNum = Number(deltaRaw);
-                  if (!Number.isNaN(curNum) && !Number.isNaN(addNum) && vars[varName] !== undefined && deltaRaw !== "") {
-                    vars[varName] = String(curNum + addNum);
-                  } else {
-                    vars[varName] = String(vars[varName] || "") + deltaRaw;
-                  }
-                }
-                changed = true;
-                return "";
-              }
-
-              if (/^(?:incvar|incglobalvar)::/i.test(inner)) {
-                const parts = inner.split("::");
-                const varName = String(parts[1] || "").trim();
-                if (varName) {
-                  const curNum = Number(vars[varName] || 0);
-                  vars[varName] = String((Number.isNaN(curNum) ? 0 : curNum) + 1);
-                }
-                changed = true;
-                return vars[varName] || "1";
-              }
-
-              if (/^(?:decvar|decglobalvar)::/i.test(inner)) {
-                const parts = inner.split("::");
-                const varName = String(parts[1] || "").trim();
-                if (varName) {
-                  const curNum = Number(vars[varName] || 0);
-                  vars[varName] = String((Number.isNaN(curNum) ? 0 : curNum) - 1);
-                }
-                changed = true;
-                return vars[varName] || "0";
-              }
-
-              if (/^(?:random|pick)::/i.test(inner) || /^(?:random|pick):/i.test(inner)) {
-                let list = [];
-                if (inner.includes("::")) {
-                  list = inner.split("::").slice(1);
+            if (/^(?:setvar|setglobalvar)::/i.test(inner)) {
+              const isGlobal = /^setglobalvar::/i.test(inner);
+              const store = isGlobal ? globalVars : vars;
+              const parts = inner.split("::");
+              const varName = String(parts[1] || "").trim();
+              const varVal = parts.slice(2).join("::");
+              if (varName) store[varName] = varVal;
+              return "";
+            }
+            if (/^(?:getvar|getglobalvar)::/i.test(inner)) {
+              const isGlobal = /^getglobalvar::/i.test(inner);
+              const store = isGlobal ? globalVars : vars;
+              const varName = String(inner.split("::")[1] || "").trim();
+              if (!varName) return "";
+              const val = store[varName] !== undefined ? store[varName] : (isGlobal ? vars[varName] : globalVars[varName]);
+              return val !== undefined && val !== null ? (typeof val === "object" ? JSON.stringify(val) : String(val)) : "";
+            }
+            if (/^(?:hasvar|hasglobalvar)::/i.test(inner)) {
+              const isGlobal = /^hasglobalvar::/i.test(inner);
+              const store = isGlobal ? globalVars : vars;
+              const varName = String(inner.split("::")[1] || "").trim();
+              return varName && store[varName] !== undefined ? "true" : "false";
+            }
+            if (/^(?:addvar|addglobalvar)::/i.test(inner)) {
+              const isGlobal = /^addglobalvar::/i.test(inner);
+              const store = isGlobal ? globalVars : vars;
+              const parts = inner.split("::");
+              const varName = String(parts[1] || "").trim();
+              const deltaRaw = parts.slice(2).join("::");
+              if (varName) {
+                const curNum = Number(store[varName]);
+                const addNum = Number(deltaRaw.trim());
+                if (!Number.isNaN(curNum) && !Number.isNaN(addNum) && store[varName] !== undefined && deltaRaw.trim() !== "") {
+                  store[varName] = String(curNum + addNum);
                 } else {
-                  const afterColon = inner.replace(/^(?:random|pick):/i, "");
-                  list = afterColon.split(",");
+                  store[varName] = String(store[varName] || "") + deltaRaw;
                 }
-                const cleanList = list.map((item) => String(item || "").trim()).filter((item) => item.length > 0);
-                changed = true;
-                if (cleanList.length === 0) return "";
-                return cleanList[Math.floor(Math.random() * cleanList.length)];
               }
+              return "";
+            }
+            if (/^(?:incvar|incglobalvar)::/i.test(inner)) {
+              const isGlobal = /^incglobalvar::/i.test(inner);
+              const store = isGlobal ? globalVars : vars;
+              const varName = String(inner.split("::")[1] || "").trim();
+              if (varName) {
+                const curNum = Number(store[varName] || 0);
+                store[varName] = String((Number.isNaN(curNum) ? 0 : curNum) + 1);
+              }
+              return varName ? String(store[varName] || "1") : "1";
+            }
+            if (/^(?:decvar|decglobalvar)::/i.test(inner)) {
+              const isGlobal = /^decglobalvar::/i.test(inner);
+              const store = isGlobal ? globalVars : vars;
+              const varName = String(inner.split("::")[1] || "").trim();
+              if (varName) {
+                const curNum = Number(store[varName] || 0);
+                store[varName] = String((Number.isNaN(curNum) ? 0 : curNum) - 1);
+              }
+              return varName ? String(store[varName] || "0") : "0";
+            }
+            if (/^random(?:::|:|\s+)/i.test(inner)) {
+              const rawArg = inner.replace(/^random(?:::|:|\s+)/i, "");
+              const list = parseMacroOptionList(rawArg);
+              if (list.length === 0) return "";
+              return String(list[Math.floor(Math.random() * list.length)] ?? "");
+            }
+            if (/^pick(?:::|:|\s+)/i.test(inner)) {
+              const rawArg = inner.replace(/^pick(?:::|:|\s+)/i, "");
+              const list = parseMacroOptionList(rawArg);
+              if (list.length === 0) return "";
+              const seedInput = `${chatSeedId}-${turnCount}-${offset}-${rawArg.length}`;
+              let hash = 2166136261;
+              for (let i = 0; i < seedInput.length; i++) {
+                hash ^= seedInput.charCodeAt(i);
+                hash = Math.imul(hash, 16777619);
+              }
+              return String(list[(hash >>> 0) % list.length] ?? "");
+            }
+            if (/^roll(?:::|:|\s+)/i.test(inner)) {
+              const expr = inner.replace(/^roll(?:::|:|\s+)/i, "").trim();
+              return rollDiceExpr(expr);
+            }
+            return null;
+          };
 
-              if (/^(?:roll)::/i.test(inner) || /^(?:roll):/i.test(inner)) {
-                const expr = inner.includes("::")
-                  ? String(inner.split("::")[1] || "").trim()
-                  : inner.replace(/^roll:/i, "").trim();
-                const dMatch = expr.match(/^(\d+)?d(\d+)([+-]\d+)?$/i);
-                changed = true;
-                if (dMatch) {
-                  const count = Math.max(1, Math.min(100, parseInt(dMatch[1] || "1", 10)));
-                  const sides = Math.max(1, parseInt(dMatch[2] || "6", 10));
-                  const mod = dMatch[3] ? parseInt(dMatch[3], 10) : 0;
-                  let sum = mod;
-                  for (let r = 0; r < count; r++) {
-                    sum += Math.floor(Math.random() * sides) + 1;
+          // Balanced innermost-first evaluation (handles nested {{setvar::k::{{random::a::b}}}} and single { } / JSON values ending in })
+          const replaceInnermostBalancedMacros = (src) => {
+            let result = "";
+            let pos = 0;
+            let changed = false;
+            const len = src.length;
+            while (pos < len) {
+              const openIdx = src.indexOf("{{", pos);
+              if (openIdx === -1) {
+                result += src.slice(pos);
+                break;
+              }
+              let scan = openIdx + 2;
+              let braceDepth = 0;
+              let nestedOpenIdx = -1;
+              let closeIdx = -1;
+              let fallbackCloseIdx = -1;
+              while (scan < len) {
+                if (src[scan] === "{" && src[scan + 1] === "{") {
+                  nestedOpenIdx = scan;
+                  break;
+                }
+                if (src[scan] === "{") {
+                  braceDepth++;
+                  scan++;
+                  continue;
+                }
+                if (src[scan] === "}") {
+                  if (braceDepth > 0) {
+                    if (src[scan + 1] === "}" && fallbackCloseIdx === -1) {
+                      fallbackCloseIdx = scan;
+                    }
+                    braceDepth--;
+                    scan++;
+                    continue;
                   }
-                  return String(sum);
+                  if (src[scan + 1] === "}") {
+                    closeIdx = scan;
+                    break;
+                  }
                 }
-                const maxVal = parseInt(expr, 10);
-                if (!Number.isNaN(maxVal) && maxVal > 0) {
-                  return String(Math.floor(Math.random() * maxVal) + 1);
-                }
-                return "1";
+                scan++;
               }
+              if (nestedOpenIdx !== -1) {
+                result += src.slice(pos, nestedOpenIdx);
+                pos = nestedOpenIdx;
+                continue;
+              }
+              if (closeIdx === -1) closeIdx = fallbackCloseIdx;
+              if (closeIdx === -1) {
+                result += src.slice(pos);
+                break;
+              }
+              result += src.slice(pos, openIdx);
+              const innerRaw = src.slice(openIdx + 2, closeIdx);
+              const evaluated = evalSingleMacroToken(innerRaw, openIdx);
+              if (evaluated !== null) {
+                result += evaluated;
+                changed = true;
+              } else {
+                result += src.slice(openIdx, closeIdx + 2);
+              }
+              pos = closeIdx + 2;
+            }
+            return { text: result, changed };
+          };
 
-              return fullMatch;
-            });
-            if (!changed) break;
+          for (let pass = 0; pass < 16; pass++) {
+            if (!out.includes("{{")) break;
+            const step = replaceInnermostBalancedMacros(out);
+            out = step.text;
+            if (!step.changed) break;
+          }
+
+          if (out.includes("__ST_TRIM_MARKER__")) {
+            out = out.replace(/[ \t\r\n]*__ST_TRIM_MARKER__[ \t\r\n]*/g, "");
           }
           out = out.replace(/<user>/gi, userName).replace(/<char>/gi, charName);
           return out;
@@ -44607,6 +45042,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           chatId,
           messageContent,
           specificAvatarUrl = null,
+          notifOptions = null,
         ) {
           const chat =
             (state.chats && (state.chats[chatId] || state.chats[String(chatId)] || state.chats[Number(chatId)])) ||
@@ -44636,13 +45072,20 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 String(state.activeChatId) === String(chat.id),
             );
 
-          const isBackgroundState = Boolean(
+          const forceBg = Boolean(notifOptions && notifOptions.forceBackground);
+          let isBackgroundState = Boolean(
+            forceBg ||
             (typeof window.isEPhoneAppInBackground === "function" && window.isEPhoneAppInBackground()) ||
             document.hidden ||
             document.visibilityState === "hidden"
           );
+          if (!isBackgroundState && typeof window.probeIsEPhoneAppInBackgroundAsync === "function") {
+            try {
+              isBackgroundState = await window.probeIsEPhoneAppInBackgroundAsync();
+            } catch (_) {}
+          }
 
-          // 2. 当处于后台时，立即发送外置浏览器系统弹窗通知（前台绝不触发浏览器外置弹窗）
+          // 2. 当处于后台时，立即发送外置系统弹窗通知（前台绝不触发外置弹窗）
           if (isBackgroundState) {
             playNotificationSound();
             const isSystemNotifyEnabled =
@@ -59328,10 +59771,6 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               ).toFixed(1);
             });
           }
-          const sysNotifSwitch = document.getElementById(
-            "system-notification-switch",
-          );
-
           // ★★★【修改点2：重写开关加载与交互逻辑】★★★
           const oldSysSwitch = document.getElementById(
             "system-notification-switch",
@@ -60164,6 +60603,14 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
         }
         window.renderChatList = renderChatList;
         window.renderChatListProxy = renderChatList;
+        let _debouncedChatListTimer = null;
+        window.scheduleRenderChatList = function () {
+          if (_debouncedChatListTimer) return;
+          _debouncedChatListTimer = setTimeout(() => {
+            _debouncedChatListTimer = null;
+            renderChatList();
+          }, 180);
+        };
 
         function isMessageVisibleToCurrentUser(msg, chat) {
           if (!msg || !Array.isArray(msg.visibleTo) || msg.visibleTo.length === 0) return true;
@@ -64706,7 +65153,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               let existsInHist = false;
               let maxHistTs = 0;
               const hist = chat.history;
-              for (let hi = hist.length - 1; hi >= 0; hi--) {
+              const scanStart = Math.max(0, hist.length - 80);
+              for (let hi = hist.length - 1; hi >= scanStart; hi--) {
                 const m = hist[hi];
                 if (!m) continue;
                 if (typeof m.timestamp === "number" && m.timestamp > maxHistTs) {
@@ -71450,11 +71898,16 @@ ${recentHistoryText}
                   .getElementById("chat-interface-screen")
                   .classList.contains("active") &&
                 String(state.activeChatId) === String(chatId);
-              const isOfflineInBg = Boolean(
+              let isOfflineInBg = Boolean(
                 (typeof window.isEPhoneAppInBackground === "function" && window.isEPhoneAppInBackground()) ||
                 document.hidden ||
                 document.visibilityState === "hidden"
               );
+              if (!isOfflineInBg && typeof window.probeIsEPhoneAppInBackgroundAsync === "function") {
+                try {
+                  isOfflineInBg = await window.probeIsEPhoneAppInBackgroundAsync();
+                } catch (_) {}
+              }
               const maxExistingOfflineTs = Array.isArray(chat.history)
                 ? chat.history.reduce((max, m) => (m && typeof m.timestamp === "number" && m.timestamp > max ? m.timestamp : max), 0)
                 : 0;
@@ -71466,12 +71919,13 @@ ${recentHistoryText}
                 if (firstOfflineTextObj) {
                   offlineNotifShown = true;
                   const offPrev = String(firstOfflineTextObj.content || "").trim();
-                  showNotification(chatId, offPrev.substring(0, 60) + (offPrev.length > 60 ? "..." : ""));
+                  showNotification(chatId, offPrev.substring(0, 60) + (offPrev.length > 60 ? "..." : ""), null, { forceBackground: isOfflineInBg });
                 }
               }
 
               for (const msgData of messagesArray) {
                 const isNowInBg = Boolean(
+                  isOfflineInBg ||
                   (typeof window.isEPhoneAppInBackground === "function" && window.isEPhoneAppInBackground()) ||
                   document.hidden ||
                   document.visibilityState === "hidden"
@@ -71533,7 +71987,7 @@ ${recentHistoryText}
                 if (!offlineNotifShown && (!isViewingThisChat || isNowInBg)) {
                   offlineNotifShown = true;
                   const offFallback = String(aiMessage.content || "收到一条新回复").trim();
-                  showNotification(chatId, offFallback.substring(0, 60) + (offFallback.length > 60 ? "..." : ""));
+                  showNotification(chatId, offFallback.substring(0, 60) + (offFallback.length > 60 ? "..." : ""), null, { forceBackground: isNowInBg });
                 }
                 await incrementMessageCount(chatId);
                 if (isViewingThisChat) {
@@ -73943,48 +74397,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 historyWithDepth.push(mObj);
               });
 
-              const anchorHistLen = historyWithDepth.length;
-              const depthPrompts = allPrompts
-                .filter((p) => p && p.enabled !== false && Number(p.injection_position) === 1 && !p.marker && String(p.content || "").trim());
-              if (depthPrompts.length > 0) {
-                const byDepth = new Map();
-                depthPrompts.forEach((dp) => {
-                  const d = Math.max(0, Number(dp.injection_depth ?? 4));
-                  const orderNum = Number(dp.injection_order ?? 100);
-                  const resolvedText = evalTavernText(String(dp.content || ""));
-                  if (!resolvedText) return;
-                  if (!byDepth.has(d)) byDepth.set(d, new Map());
-                  const orderMap = byDepth.get(d);
-                  if (!orderMap.has(orderNum)) orderMap.set(orderNum, []);
-                  orderMap.get(orderNum).push({
-                    role: dp.role === "user" || dp.role === "assistant" ? dp.role : "system",
-                    content: resolvedText,
-                  });
-                });
-                const sortedDepthsAsc = Array.from(byDepth.keys()).sort((a, b) => a - b);
-                sortedDepthsAsc.forEach((depthVal) => {
-                  const orderMap = byDepth.get(depthVal);
-                  const sortedOrdersAsc = Array.from(orderMap.keys()).sort((a, b) => a - b);
-                  const itemsToInject = [];
-                  sortedOrdersAsc.forEach((ordKey) => {
-                    const entriesAtOrd = orderMap.get(ordKey) || [];
-                    ["system", "user", "assistant"].forEach((rKey) => {
-                      const joinedRoleText = entriesAtOrd
-                        .filter((e) => e.role === rKey)
-                        .map((e) => e.content)
-                        .join("\n")
-                        .trim();
-                      if (joinedRoleText) {
-                        itemsToInject.push({ role: rKey, content: joinedRoleText });
-                      }
-                    });
-                  });
-                  if (itemsToInject.length === 0) return;
-                  const insertIdx = Math.max(0, anchorHistLen - depthVal);
-                  historyWithDepth.splice(insertIdx, 0, ...itemsToInject);
-                });
-              }
-
+              // Single chronological top-to-bottom pass over allPrompts so {{setvar}}/{{getvar}}/{{random}} execute in exact SillyTavern prompt_order sequence across both relative and @D depth prompts
               const builtTavernMsgs = [];
               if (tcHeaderPromptBlock && tcHeaderPromptBlock.trim()) {
                 builtTavernMsgs.push({ role: "system", content: tcHeaderPromptBlock.trim() });
@@ -73997,23 +74410,39 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               };
 
               let chatHistoryInserted = false;
-              let chatHistoryInsertIndex = -1;
+              let chatHistoryPlaceholderIdx = -1;
               let mainInsertIndex = -1;
               let firstMarkerIndex = -1;
+              const collectedDepthEntries = [];
 
-              allPrompts.forEach((item) => {
+              allPrompts.forEach((item, seqIdx) => {
                 if (!item || item.enabled === false) return;
-                if (Number(item.injection_position) === 1 && !item.marker) return;
                 const id = String(item.identifier || "").trim();
                 const role = item.role === "user" || item.role === "assistant" ? item.role : "system";
+
+                if (Number(item.injection_position) === 1 && !item.marker) {
+                  if (String(item.content || "").trim()) {
+                    const resolvedDepthTxt = evalTavernText(String(item.content || ""));
+                    if (resolvedDepthTxt) {
+                      collectedDepthEntries.push({
+                        depth: Math.max(0, Number(item.injection_depth ?? 4)),
+                        order: Number(item.injection_order ?? 100),
+                        seqIdx,
+                        role,
+                        content: resolvedDepthTxt,
+                      });
+                    }
+                  }
+                  return;
+                }
 
                 if (item.marker && firstMarkerIndex === -1) {
                   firstMarkerIndex = builtTavernMsgs.length;
                 }
 
                 if (id === "chatHistory") {
-                  chatHistoryInsertIndex = builtTavernMsgs.length;
-                  builtTavernMsgs.push(...historyWithDepth);
+                  chatHistoryPlaceholderIdx = builtTavernMsgs.length;
+                  builtTavernMsgs.push({ __isTavernChatHistorySlot: true });
                   chatHistoryInserted = true;
                   return;
                 }
@@ -74138,6 +74567,37 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 }
               });
 
+              const anchorHistLen = historyWithDepth.length;
+              if (collectedDepthEntries.length > 0) {
+                const byDepth = new Map();
+                collectedDepthEntries.forEach((entry) => {
+                  if (!byDepth.has(entry.depth)) byDepth.set(entry.depth, []);
+                  byDepth.get(entry.depth).push(entry);
+                });
+                const sortedDepthsAsc = Array.from(byDepth.keys()).sort((a, b) => a - b);
+                sortedDepthsAsc.forEach((depthVal) => {
+                  const group = byDepth.get(depthVal) || [];
+                  group.sort((a, b) => {
+                    const ordDiff = a.order - b.order;
+                    if (ordDiff !== 0) return ordDiff;
+                    return a.seqIdx - b.seqIdx;
+                  });
+                  const itemsToInject = [];
+                  group.forEach((entry) => {
+                    const prev = itemsToInject[itemsToInject.length - 1];
+                    if (prev && prev.role === entry.role && prev._order === entry.order) {
+                      prev.content += "\n" + entry.content;
+                    } else {
+                      itemsToInject.push({ role: entry.role, content: entry.content, _order: entry.order });
+                    }
+                  });
+                  const cleanInjected = itemsToInject.map((it) => ({ role: it.role, content: it.content }));
+                  if (cleanInjected.length === 0) return;
+                  const insertIdx = Math.max(0, anchorHistLen - depthVal);
+                  historyWithDepth.splice(insertIdx, 0, ...cleanInjected);
+                });
+              }
+
               const runtimeMechanicsParts = [
                 !consumedTavernKeys.has("keeper") ? mashuMap.keeper : "",
                 !consumedTavernKeys.has("format") ? mashuMap.format : "",
@@ -74162,30 +74622,41 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   builtTavernMsgs.splice(mainInsertIndex, 0, mechMsg);
                 } else if (firstMarkerIndex >= 0) {
                   builtTavernMsgs.splice(firstMarkerIndex, 0, mechMsg);
-                } else if (chatHistoryInserted && chatHistoryInsertIndex >= 0) {
-                  builtTavernMsgs.splice(chatHistoryInsertIndex, 0, mechMsg);
+                } else if (chatHistoryInserted && chatHistoryPlaceholderIdx >= 0) {
+                  builtTavernMsgs.splice(chatHistoryPlaceholderIdx, 0, mechMsg);
                 } else {
                   builtTavernMsgs.unshift(mechMsg);
                 }
               }
 
-              if (!chatHistoryInserted) {
-                builtTavernMsgs.push(...historyWithDepth);
-              }
-
-              if (syntheticUserExtras.length > 0) {
-                builtTavernMsgs.push(...syntheticUserExtras);
-              }
-
-              // 对齐酒馆 openai.js squashSystemMessages 与 prompt-converters.js mergeMessages：合并连续的 system 消息块，避免拆成上百条零碎消息
-              const squashedTavernMsgs = [];
+              const expandedTavernMsgs = [];
+              let slotReplaced = false;
               builtTavernMsgs.forEach((mItem) => {
+                if (!mItem) return;
+                if (mItem.__isTavernChatHistorySlot) {
+                  expandedTavernMsgs.push(...historyWithDepth);
+                  slotReplaced = true;
+                } else {
+                  expandedTavernMsgs.push(mItem);
+                }
+              });
+              if (!slotReplaced) {
+                expandedTavernMsgs.push(...historyWithDepth);
+              }
+              if (syntheticUserExtras.length > 0) {
+                expandedTavernMsgs.push(...syntheticUserExtras);
+              }
+
+              // Mirror SillyTavern openai.js squash_system_messages setting instead of always force-merging
+              const shouldSquashSystem = Boolean(activeTcPresetForTurn?.tavernRawPreset?.squash_system_messages);
+              const squashedTavernMsgs = [];
+              expandedTavernMsgs.forEach((mItem) => {
                 if (!mItem) return;
                 if (mItem.role === "system") {
                   const textStr = typeof mItem.content === "string" ? mItem.content.trim() : "";
                   if (!textStr) return;
                   const prev = squashedTavernMsgs[squashedTavernMsgs.length - 1];
-                  if (prev && prev.role === "system" && typeof prev.content === "string") {
+                  if (shouldSquashSystem && prev && prev.role === "system" && typeof prev.content === "string") {
                     prev.content = prev.content + "\n" + textStr;
                   } else {
                     squashedTavernMsgs.push({ role: "system", content: textStr });
@@ -74256,177 +74727,300 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               }, currentDebugLogId);
             }
 
-            let response;
-            try {
-              response = isGemini
-                ? await fetch(geminiConfig.url, geminiConfig.data)
-                : await fetch(`${proxyUrl}/v1/chat/completions`, {
-                    method: "POST",
-                    _noAutoRetry: true,
-                    headers: {
-                      "Content-Type": "application/json",
-                      Authorization: `Bearer ${apiKey}`,
-                      ...(useStreamInChat ? { Accept: "text/event-stream" } : {}),
-                    },
-                    body: JSON.stringify({
-                      model: model,
-                      messages: openAiMessages,
-                      temperature: parseFloat(state.apiConfig.temperature) || 0.8,
-                      stream: Boolean(useStreamInChat),
-                    }),
-                  });
-            } catch (fetchErr) {
-              if (typeof recordChatDebugLog === "function") {
-                recordChatDebugLog(chatId, debugSentPayload, {
-                  rawContent: "请求异常中断: " + (fetchErr?.message || String(fetchErr)),
-                  reasoningContent: null,
-                  fullData: "",
-                }, currentDebugLogId);
-              }
-              throw fetchErr;
-            }
-
-            if (!response.ok) {
-              const errText = await response.text();
-              if (typeof recordChatDebugLog === "function") {
-                recordChatDebugLog(chatId, debugSentPayload, {
-                  rawContent: `HTTP ${response.status}: ${errText}`,
-                  reasoningContent: null,
-                  fullData: errText,
-                }, currentDebugLogId);
-              }
-              throw new Error(`HTTP ${response.status}: ${errText}`);
-            }
+            const activeToolManager = (!isGemini && activeTcPresetForTurn && activeTcPresetForTurn.isTavernFormat && window.ToolManager && typeof window.ToolManager.getOpenAiTools === "function" && window.ToolManager.canPerformToolCalls())
+              ? window.ToolManager
+              : null;
+            const maxToolRounds = activeToolManager ? Math.max(1, Number(activeToolManager.RECURSE_LIMIT || 5)) : 0;
+            const workingOpenAiMessages = Array.isArray(openAiMessages) ? openAiMessages.slice() : [];
 
             let rawText = "";
             let fullContent = "";
             let fullReasoning = "";
+            let reasoningFromData = "";
 
-            if (useStreamInChat && response.body && typeof response.body.getReader === "function") {
-              const reader = response.body.getReader();
-              const decoder = new TextDecoder("utf-8");
-              let buffer = "";
-              let chatStreamDone = false;
+            for (let toolRound = 0; toolRound <= maxToolRounds; toolRound++) {
+              rawText = "";
+              fullContent = "";
+              fullReasoning = "";
+              reasoningFromData = "";
+              let roundToolCalls = [];
 
+              const roundTools = (activeToolManager && toolRound < maxToolRounds)
+                ? activeToolManager.getOpenAiTools()
+                : [];
+              const openAiReqBody = {
+                model: model,
+                messages: workingOpenAiMessages,
+                temperature: parseFloat(state.apiConfig.temperature) || 0.8,
+                stream: Boolean(useStreamInChat),
+              };
+              if (roundTools.length > 0) {
+                openAiReqBody.tools = roundTools;
+              }
+
+              let response;
               try {
-                while (true) {
-                  const { done, value } = await reader.read();
-                  if (done) break;
-                  const chunk = decoder.decode(value, { stream: true });
-                  rawText += chunk;
-                  buffer += chunk;
+                response = isGemini
+                  ? await fetch(geminiConfig.url, geminiConfig.data)
+                  : await fetch(`${proxyUrl}/v1/chat/completions`, {
+                      method: "POST",
+                      _noAutoRetry: true,
+                      headers: {
+                        "Content-Type": "application/json",
+                        Authorization: `Bearer ${apiKey}`,
+                        ...(useStreamInChat ? { Accept: "text/event-stream" } : {}),
+                      },
+                      body: JSON.stringify(openAiReqBody),
+                    });
+              } catch (fetchErr) {
+                if (typeof recordChatDebugLog === "function") {
+                  recordChatDebugLog(chatId, debugSentPayload, {
+                    rawContent: "请求异常中断: " + (fetchErr?.message || String(fetchErr)),
+                    reasoningContent: null,
+                    fullData: "",
+                  }, currentDebugLogId);
+                }
+                throw fetchErr;
+              }
 
-                  if (!rawText.trim().startsWith("{")) {
-                    const lines = buffer.split("\n");
-                    buffer = lines.pop() || "";
+              if (!response.ok) {
+                const errText = await response.text();
+                if (typeof recordChatDebugLog === "function") {
+                  recordChatDebugLog(chatId, debugSentPayload, {
+                    rawContent: `HTTP ${response.status}: ${errText}`,
+                    reasoningContent: null,
+                    fullData: errText,
+                  }, currentDebugLogId);
+                }
+                throw new Error(`HTTP ${response.status}: ${errText}`);
+              }
 
-                    for (const line of lines) {
-                      const trimmed = line.trim();
-                      if (!trimmed || !trimmed.startsWith("data:")) continue;
-                      const dataStr = trimmed.replace(/^data:\s*/, "");
-                      if (dataStr === "[DONE]") {
-                        chatStreamDone = true;
-                        break;
+              const streamTcMap = new Map();
+              const accumulateStreamToolCalls = (tcList) => {
+                if (!Array.isArray(tcList)) return;
+                tcList.forEach((tc, idx) => {
+                  if (!tc || typeof tc !== "object") return;
+                  const idxKey = Number.isFinite(Number(tc.index)) ? Number(tc.index) : idx;
+                  let entry = streamTcMap.get(idxKey);
+                  if (!entry) {
+                    entry = {
+                      id: String(tc.id || ("call_" + Date.now().toString(36) + "_" + idxKey)),
+                      type: "function",
+                      function: { name: "", arguments: "" },
+                    };
+                    streamTcMap.set(idxKey, entry);
+                  }
+                  if (tc.id) entry.id = String(tc.id);
+                  if (tc.type) entry.type = String(tc.type);
+                  if (tc.function && typeof tc.function === "object") {
+                    if (typeof tc.function.name === "string" && tc.function.name) entry.function.name += tc.function.name;
+                    if (typeof tc.function.arguments === "string" && tc.function.arguments) entry.function.arguments += tc.function.arguments;
+                  }
+                });
+              };
+
+              if (useStreamInChat && response.body && typeof response.body.getReader === "function") {
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder("utf-8");
+                let buffer = "";
+                let chatStreamDone = false;
+
+                try {
+                  while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    const chunk = decoder.decode(value, { stream: true });
+                    rawText += chunk;
+                    buffer += chunk;
+
+                    if (!rawText.trim().startsWith("{")) {
+                      const lines = buffer.split("\n");
+                      buffer = lines.pop() || "";
+
+                      for (const line of lines) {
+                        const trimmed = line.trim();
+                        if (!trimmed || !trimmed.startsWith("data:")) continue;
+                        const dataStr = trimmed.replace(/^data:\s*/, "");
+                        if (dataStr === "[DONE]") {
+                          chatStreamDone = true;
+                          break;
+                        }
+                        try {
+                          const parsed = JSON.parse(dataStr);
+                          const delta = parsed.choices?.[0]?.delta?.content
+                                     || parsed.choices?.[0]?.message?.content
+                                     || parsed.content?.[0]?.text
+                                     || "";
+                          fullContent += delta;
+                          const deltaReasoning = parsed.choices?.[0]?.delta?.reasoning_content
+                                              || parsed.choices?.[0]?.delta?.reasoning
+                                              || parsed.choices?.[0]?.delta?.thinking
+                                              || "";
+                          if (deltaReasoning) fullReasoning += deltaReasoning;
+                          if (Array.isArray(parsed.choices?.[0]?.delta?.tool_calls)) {
+                            accumulateStreamToolCalls(parsed.choices[0].delta.tool_calls);
+                          } else if (Array.isArray(parsed.choices?.[0]?.message?.tool_calls)) {
+                            accumulateStreamToolCalls(parsed.choices[0].message.tool_calls);
+                          }
+                        } catch (e) {}
                       }
-                      try {
-                        const parsed = JSON.parse(dataStr);
-                        const delta = parsed.choices?.[0]?.delta?.content 
-                                   || parsed.choices?.[0]?.message?.content 
-                                   || parsed.content?.[0]?.text 
-                                   || "";
-                        fullContent += delta;
-                        const deltaReasoning = parsed.choices?.[0]?.delta?.reasoning_content 
-                                            || parsed.choices?.[0]?.delta?.reasoning 
-                                            || parsed.choices?.[0]?.delta?.thinking 
-                                            || "";
-                        if (deltaReasoning) fullReasoning += deltaReasoning;
-                      } catch (e) {}
+                    }
+                    if (chatStreamDone) {
+                      try { await reader.cancel(); } catch (_) {}
+                      break;
                     }
                   }
-                  if (chatStreamDone) {
-                    try { await reader.cancel(); } catch (_) {}
-                    break;
+                } catch (streamReadErr) {
+                  if (!fullContent && !fullReasoning && !rawText.trim() && streamTcMap.size === 0) {
+                    throw streamReadErr;
+                  }
+                  console.warn("流式读取中途截断，保留已接收到的内容:", streamReadErr);
+                }
+
+                const tailDecoded = decoder.decode();
+                if (tailDecoded) {
+                  rawText += tailDecoded;
+                  buffer += tailDecoded;
+                }
+
+                if (!rawText.trim().startsWith("{") && buffer.trim().startsWith("data:")) {
+                  const dataStr = buffer.trim().replace(/^data:\s*/, "");
+                  if (dataStr !== "[DONE]") {
+                    try {
+                      const parsed = JSON.parse(dataStr);
+                      fullContent += (parsed.choices?.[0]?.delta?.content || parsed.choices?.[0]?.message?.content || parsed.content?.[0]?.text || "");
+                      const deltaReasoning = parsed.choices?.[0]?.delta?.reasoning_content
+                                          || parsed.choices?.[0]?.delta?.reasoning
+                                          || parsed.choices?.[0]?.delta?.thinking
+                                          || "";
+                      if (deltaReasoning) fullReasoning += deltaReasoning;
+                      if (Array.isArray(parsed.choices?.[0]?.delta?.tool_calls)) {
+                        accumulateStreamToolCalls(parsed.choices[0].delta.tool_calls);
+                      } else if (Array.isArray(parsed.choices?.[0]?.message?.tool_calls)) {
+                        accumulateStreamToolCalls(parsed.choices[0].message.tool_calls);
+                      }
+                    } catch (e) {}
                   }
                 }
-              } catch (streamReadErr) {
-                if (!fullContent && !fullReasoning && !rawText.trim()) {
-                  throw streamReadErr;
+                if (streamTcMap.size > 0) {
+                  roundToolCalls = Array.from(streamTcMap.entries())
+                    .sort((a, b) => a[0] - b[0])
+                    .map((e) => e[1])
+                    .filter((tc) => tc && tc.function && tc.function.name);
                 }
-                console.warn("流式读取中途截断，保留已接收到的内容:", streamReadErr);
+              } else {
+                // 强制铁律：无论什么情况下都不能把非流式改成流式
+                // 非流式模式：直接一次性读取完整响应文本，不与流式逻辑交互
+                rawText = await response.text();
               }
 
-              const tailDecoded = decoder.decode();
-              if (tailDecoded) {
-                rawText += tailDecoded;
-                buffer += tailDecoded;
-              }
-
-              if (!rawText.trim().startsWith("{") && buffer.trim().startsWith("data:")) {
-                const dataStr = buffer.trim().replace(/^data:\s*/, "");
-                if (dataStr !== "[DONE]") {
+              reasoningFromData = fullReasoning;
+              if ((!fullContent || roundToolCalls.length === 0) && rawText && rawText.trim()) {
+                let rawTrimmed = rawText.trim();
+                if (!rawTrimmed.startsWith("{") && /(?:^|\n)\s*data:\s*/i.test(rawTrimmed) && typeof window.parseSseTextToSynthesized === "function") {
+                  const salvagedSseObj = window.parseSseTextToSynthesized(rawTrimmed);
+                  if (salvagedSseObj) {
+                    rawTrimmed = JSON.stringify(salvagedSseObj);
+                  }
+                } else if (!rawTrimmed.startsWith("{")) {
+                  const fb = rawTrimmed.indexOf("{");
+                  const lb = rawTrimmed.lastIndexOf("}");
+                  if (fb !== -1 && lb > fb) {
+                    rawTrimmed = rawTrimmed.slice(fb, lb + 1);
+                  }
+                }
+                if (rawTrimmed.startsWith("{")) {
                   try {
-                    const parsed = JSON.parse(dataStr);
-                    fullContent += (parsed.choices?.[0]?.delta?.content || parsed.choices?.[0]?.message?.content || parsed.content?.[0]?.text || "");
-                    const deltaReasoning = parsed.choices?.[0]?.delta?.reasoning_content 
-                                        || parsed.choices?.[0]?.delta?.reasoning 
-                                        || parsed.choices?.[0]?.delta?.thinking 
-                                        || "";
-                    if (deltaReasoning) fullReasoning += deltaReasoning;
-                  } catch (e) {}
+                    const jsonObj = JSON.parse(rawTrimmed);
+                    if (jsonObj.error) {
+                      throw new Error(jsonObj.error.message || JSON.stringify(jsonObj.error));
+                    }
+                    const candidateParts = jsonObj.candidates?.[0]?.content?.parts;
+                    const geminiText = Array.isArray(candidateParts) ? candidateParts.map(p => (typeof p.text === "string" ? p.text : "")).join("") : (candidateParts?.[0]?.text || "");
+                    const rawMsgObj = jsonObj.choices?.[0]?.message || jsonObj.choices?.[0]?.delta || {};
+                    if (roundToolCalls.length === 0 && Array.isArray(rawMsgObj.tool_calls) && rawMsgObj.tool_calls.length > 0) {
+                      roundToolCalls = rawMsgObj.tool_calls.filter((tc) => tc && tc.function && tc.function.name);
+                    }
+                    if (!fullContent) {
+                      const rawMsgContent = rawMsgObj.content;
+                      const normalizedMsgText = Array.isArray(rawMsgContent)
+                        ? rawMsgContent.map(b => (typeof b === "string" ? b : (b?.text || ""))).join("")
+                        : (typeof rawMsgContent === "string" ? rawMsgContent : "");
+                      const normalizedRootContent = Array.isArray(jsonObj.content)
+                        ? jsonObj.content.map(b => (typeof b === "string" ? b : (b?.text || ""))).join("")
+                        : "";
+                      fullContent = normalizedMsgText
+                                 || jsonObj.choices?.[0]?.delta?.content
+                                 || normalizedRootContent
+                                 || geminiText
+                                 || "";
+                    }
+                    reasoningFromData = rawMsgObj.reasoning_content
+                                     || rawMsgObj.reasoning
+                                     || fullReasoning
+                                     || "";
+                  } catch (e) {
+                    if (e && e.message && !e.message.includes("Unexpected")) {
+                      throw new Error("解析返回内容失败: " + e.message);
+                    }
+                    if (!fullContent) fullContent = rawTrimmed;
+                  }
                 }
               }
-            } else {
-              // 强制铁律：无论什么情况下都不能把非流式改成流式
-              // 非流式模式：直接一次性读取完整响应文本，不与流式逻辑交互
-              rawText = await response.text();
-            }
 
-            let reasoningFromData = fullReasoning;
-            if (!fullContent && rawText && rawText.trim()) {
-              let rawTrimmed = rawText.trim();
-              if (!rawTrimmed.startsWith("{") && /(?:^|\n)\s*data:\s*/i.test(rawTrimmed) && typeof window.parseSseTextToSynthesized === "function") {
-                const salvagedSseObj = window.parseSseTextToSynthesized(rawTrimmed);
-                if (salvagedSseObj) {
-                  rawTrimmed = JSON.stringify(salvagedSseObj);
-                }
-              } else if (!rawTrimmed.startsWith("{")) {
-                const fb = rawTrimmed.indexOf("{");
-                const lb = rawTrimmed.lastIndexOf("}");
-                if (fb !== -1 && lb > fb) {
-                  rawTrimmed = rawTrimmed.slice(fb, lb + 1);
+              if (roundToolCalls.length > 0 && activeToolManager && toolRound < maxToolRounds) {
+                const registeredCalls = roundToolCalls.filter((tc) => activeToolManager.hasTool(tc.function.name));
+                if (registeredCalls.length > 0) {
+                  workingOpenAiMessages.push({
+                    role: "assistant",
+                    content: fullContent || null,
+                    tool_calls: roundToolCalls.map((tc, idx) => ({
+                      id: String(tc.id || ("call_" + toolRound + "_" + idx)),
+                      type: "function",
+                      function: {
+                        name: String(tc.function.name),
+                        arguments: typeof tc.function.arguments === "string" ? tc.function.arguments : JSON.stringify(tc.function.arguments || {}),
+                      },
+                    })),
+                  });
+                  for (let tcIdx = 0; tcIdx < roundToolCalls.length; tcIdx++) {
+                    const tc = roundToolCalls[tcIdx];
+                    const callId = String(tc.id || ("call_" + toolRound + "_" + tcIdx));
+                    const toolName = String(tc.function.name || "");
+                    let parsedArgs = {};
+                    try {
+                      parsedArgs = typeof tc.function.arguments === "string"
+                        ? (tc.function.arguments.trim() ? JSON.parse(tc.function.arguments) : {})
+                        : (tc.function.arguments || {});
+                    } catch (_) {
+                      parsedArgs = { raw: String(tc.function.arguments || "") };
+                    }
+                    const toolResult = await activeToolManager.invokeFunctionTool(toolName, parsedArgs);
+                    workingOpenAiMessages.push({
+                      role: "tool",
+                      tool_call_id: callId,
+                      name: toolName,
+                      content: typeof toolResult === "string" ? toolResult : JSON.stringify(toolResult ?? ""),
+                    });
+                  }
+                  continue;
+                } else if (!fullContent) {
+                  const unwrappedFromArgs = roundToolCalls
+                    .map((tc) => {
+                      const rawArgs = tc?.function?.arguments;
+                      if (!rawArgs) return "";
+                      if (typeof window.unwrapToolCallEnvelope === "function") {
+                        return window.unwrapToolCallEnvelope(typeof rawArgs === "string" ? rawArgs : JSON.stringify(rawArgs));
+                      }
+                      return typeof rawArgs === "string" ? rawArgs : JSON.stringify(rawArgs);
+                    })
+                    .filter(Boolean)
+                    .join("\n");
+                  if (unwrappedFromArgs) fullContent = unwrappedFromArgs;
                 }
               }
-              if (rawTrimmed.startsWith("{")) {
-                try {
-                  const jsonObj = JSON.parse(rawTrimmed);
-                  if (jsonObj.error) {
-                    throw new Error(jsonObj.error.message || JSON.stringify(jsonObj.error));
-                  }
-                  const candidateParts = jsonObj.candidates?.[0]?.content?.parts;
-                  const geminiText = Array.isArray(candidateParts) ? candidateParts.map(p => (typeof p.text === "string" ? p.text : "")).join("") : (candidateParts?.[0]?.text || "");
-                  const rawMsgContent = jsonObj.choices?.[0]?.message?.content;
-                  const normalizedMsgText = Array.isArray(rawMsgContent)
-                    ? rawMsgContent.map(b => (typeof b === "string" ? b : (b?.text || ""))).join("")
-                    : (typeof rawMsgContent === "string" ? rawMsgContent : "");
-                  const normalizedRootContent = Array.isArray(jsonObj.content)
-                    ? jsonObj.content.map(b => (typeof b === "string" ? b : (b?.text || ""))).join("")
-                    : "";
-                  fullContent = normalizedMsgText
-                             || jsonObj.choices?.[0]?.delta?.content 
-                             || normalizedRootContent 
-                             || geminiText 
-                             || "";
-                  reasoningFromData = jsonObj.choices?.[0]?.message?.reasoning_content 
-                                   || jsonObj.choices?.[0]?.message?.reasoning 
-                                   || fullReasoning 
-                                   || "";
-                } catch (e) {
-                  if (e && e.message && !e.message.includes("Unexpected")) {
-                    throw new Error("解析返回内容失败: " + e.message);
-                  }
-                  fullContent = rawTrimmed;
-                }
-              }
+
+              break;
             }
 
             if (!fullContent && reasoningFromData) {
@@ -75662,11 +76256,17 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
             const isCurrentlyViewingPreLoop =
               document.getElementById("chat-interface-screen")?.classList.contains("active") &&
               String(state.activeChatId) === String(chat.id);
-            const isAppInBackgroundPreLoop = Boolean(
+            let isAppInBackgroundPreLoop = Boolean(
               (typeof window.isEPhoneAppInBackground === "function" && window.isEPhoneAppInBackground()) ||
               document.hidden ||
               document.visibilityState === "hidden"
             );
+            if (!isAppInBackgroundPreLoop && typeof window.probeIsEPhoneAppInBackgroundAsync === "function") {
+              try {
+                isAppInBackgroundPreLoop = await window.probeIsEPhoneAppInBackgroundAsync();
+              } catch (_) {}
+            }
+            let lastLoopBgProbeTs = Date.now();
             if (!notificationShown && (!isCurrentlyViewingPreLoop || isAppInBackgroundPreLoop) && Array.isArray(messagesArray)) {
               const isIgnoredPreNotifType = (t) =>
                 t === "system_status" ||
@@ -75743,7 +76343,8 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                 showNotification(
                   chat.id,
                   finalPreNotif.substring(0, 60) + (finalPreNotif.length > 60 ? "..." : ""),
-                  preAvatar
+                  preAvatar,
+                  { forceBackground: isAppInBackgroundPreLoop }
                 );
                 break;
               }
@@ -75755,7 +76356,7 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                 });
                 if (hasAnyVisibleMsg) {
                   notificationShown = true;
-                  showNotification(chat.id, "收到一条新回复", chat.isGroup ? null : (chat.settings?.aiAvatar || null));
+                  showNotification(chat.id, "收到一条新回复", chat.isGroup ? null : (chat.settings?.aiAvatar || null), { forceBackground: true });
                 }
               }
             }
@@ -79479,11 +80080,25 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                 const isCurrentlyViewingThisChat =
                   document.getElementById("chat-interface-screen")?.classList.contains("active") &&
                   String(state.activeChatId) === String(chat.id);
-                const isAppInBackground = Boolean(
+                let isAppInBackground = Boolean(
+                  isAppInBackgroundPreLoop ||
                   (typeof window.isEPhoneAppInBackground === "function" && window.isEPhoneAppInBackground()) ||
                   document.hidden ||
                   document.visibilityState === "hidden"
                 );
+                if (
+                  !isAppInBackground &&
+                  !notificationShown &&
+                  isCurrentlyViewingThisChat &&
+                  Date.now() - lastLoopBgProbeTs > 1200 &&
+                  typeof window.probeIsEPhoneAppInBackgroundAsync === "function"
+                ) {
+                  lastLoopBgProbeTs = Date.now();
+                  try {
+                    isAppInBackground = await window.probeIsEPhoneAppInBackgroundAsync(true);
+                    if (isAppInBackground) isAppInBackgroundPreLoop = true;
+                  } catch (_) {}
+                }
 
                 const isAsyncGeneratingNaiPlaceholder =
                   aiMessage.type === "naiimag" && !aiMessage.imageUrl;
@@ -79561,6 +80176,7 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                     finalNotifText.substring(0, 60) +
                       (finalNotifText.length > 60 ? "..." : ""),
                     senderAvatarForNotify,
+                    { forceBackground: isAppInBackground },
                   );
                 }
 
@@ -79575,7 +80191,8 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                 if (!isCurrentlyViewingThisChat || isAppInBackground) {
                   if (isVisibleToMeLocal) {
                     chat.unreadCount = (chat.unreadCount || 0) + 1;
-                    if (typeof renderChatList === "function") renderChatList();
+                    if (typeof window.scheduleRenderChatList === "function") window.scheduleRenderChatList();
+                    else if (typeof renderChatList === "function") renderChatList();
                     if (typeof updateGlobalChatUnreadBadge === "function") updateGlobalChatUnreadBadge();
                   }
                 } else {
@@ -99264,15 +99881,20 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
               if (chat.isGroup && chat.isPeerGroup && window.PeerManager && typeof window.PeerManager.broadcastGroupMessage === "function") {
                 window.PeerManager.broadcastGroupMessage(chat, { ...targetNaiMsg, eventId: undefined, isMessageUpdate: true }, false);
               }
-              const isAppBgNow = Boolean(
+              let isAppBgNow = Boolean(
                 (typeof window.isEPhoneAppInBackground === "function" && window.isEPhoneAppInBackground()) ||
                 document.hidden ||
                 document.visibilityState === "hidden"
               );
+              if (!isAppBgNow && !targetNaiMsg._suppressTurnNotify && typeof window.probeIsEPhoneAppInBackgroundAsync === "function") {
+                try {
+                  isAppBgNow = await window.probeIsEPhoneAppInBackgroundAsync();
+                } catch (_) {}
+              }
               if (isAppBgNow && !targetNaiMsg._suppressTurnNotify && typeof showNotification === "function") {
                 const notifTxt = chat.isGroup ? `${targetNaiMsg.senderName || chat.name}: [图片]` : "[图片]";
                 const notifyAv = targetNaiMsg.senderAvatar || (chat.isGroup ? chat.settings?.groupAvatar : chat.settings?.aiAvatar) || defaultAvatar;
-                showNotification(chat.id, notifTxt, notifyAv);
+                showNotification(chat.id, notifTxt, notifyAv, { forceBackground: true });
               }
             });
           } catch (error) {
@@ -100926,15 +101548,20 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
               if (typeof playNotificationSound === "function" && String(state.activeChatId) === String(chat.id)) {
                 playNotificationSound();
               }
-              const isAppBgForKeeper = Boolean(
+              let isAppBgForKeeper = Boolean(
                 (typeof window.isEPhoneAppInBackground === "function" && window.isEPhoneAppInBackground()) ||
                 document.hidden ||
                 document.visibilityState === "hidden"
               );
+              if (!isAppBgForKeeper && !targetMsg._suppressTurnNotify && typeof window.probeIsEPhoneAppInBackgroundAsync === "function") {
+                try {
+                  isAppBgForKeeper = await window.probeIsEPhoneAppInBackgroundAsync();
+                } catch (_) {}
+              }
               if (isAppBgForKeeper && !targetMsg._suppressTurnNotify && typeof showNotification === "function") {
                 const notifTxt = chat.isGroup ? `${targetMsg.senderName || chat.name}: [图片]` : "[图片]";
                 const notifyAv = targetMsg.senderAvatar || (chat.isGroup ? chat.settings?.groupAvatar : chat.settings?.aiAvatar) || defaultAvatar;
-                showNotification(chat.id, notifTxt, notifyAv);
+                showNotification(chat.id, notifTxt, notifyAv, { forceBackground: true });
               }
               if (chat.isGroup && chat.isPeerGroup && window.PeerManager && typeof window.PeerManager.broadcastGroupMessage === "function") {
                 window.PeerManager.broadcastGroupMessage(chat, { ...targetMsg, eventId: undefined, isMessageUpdate: true }, false);
@@ -121397,6 +122024,21 @@ ${specificRules}`;
             state.globalSettings.notificationSoundUrl =
               "https://laddy-lulu.github.io/Ephone-stuffs/message.mp3";
           }
+          const bootSysNotifSwitchEl = document.getElementById("system-notification-switch");
+          if (bootSysNotifSwitchEl) {
+            const hasNativeBridgeOnBoot = Boolean(
+              window.EPhoneNativeBridge &&
+              typeof window.EPhoneNativeBridge.showNativeNotification === "function"
+            );
+            if (typeof state.globalSettings.enableSystemNotifications !== "undefined") {
+              bootSysNotifSwitchEl.checked = Boolean(state.globalSettings.enableSystemNotifications);
+            } else {
+              bootSysNotifSwitchEl.checked = hasNativeBridgeOnBoot
+                ? true
+                : ("Notification" in window && Notification.permission === "granted");
+            }
+            bootSysNotifSwitchEl.dataset.ephoneNotifHydrated = "1";
+          }
 
           renderHomeScreenProfileFrame(); // 初始化时渲染主页头像框
 
@@ -124397,8 +125039,7 @@ ${specificRules}`;
               const sysNotifSwitchEl = document.getElementById("system-notification-switch");
               if (
                 sysNotifSwitchEl &&
-                (sysNotifSwitchEl.dataset.ephoneNotifHydrated === "1" ||
-                  typeof state.globalSettings.enableSystemNotifications !== "undefined")
+                sysNotifSwitchEl.dataset.ephoneNotifHydrated === "1"
               ) {
                 state.globalSettings.enableSystemNotifications = sysNotifSwitchEl.checked;
               }
@@ -135690,54 +136331,7 @@ ${specificRules}`;
           document
             .getElementById("wardrobe-try-on-btn")
             .addEventListener("click", handleTryOn);
-          const sysNotifSwitch = document.getElementById(
-            "system-notification-switch",
-          );
-          if (sysNotifSwitch) {
-            sysNotifSwitch.addEventListener("change", (e) => {
-              if (e.target.checked) {
-                if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.showNativeNotification === "function") {
-                  try {
-                    if (typeof window.EPhoneNativeBridge.requestNotificationPermission === "function") {
-                      window.EPhoneNativeBridge.requestNotificationPermission();
-                    }
-                    window.EPhoneNativeBridge.showNativeNotification("四半世紀", "系统弹窗通知功能正常！", "", "sys_test");
-                  } catch (_) {}
-                  return;
-                }
-                if (!("Notification" in window)) {
-                  alert("抱歉，你的设备或浏览器不支持系统通知。");
-                  e.target.checked = false;
-                } else if (Notification.permission === "granted") {
-                  try {
-                    new Notification("EPhone", {
-                      body: "测试通知：系统通知功能正常！",
-                    });
-                  } catch (_) {}
-                } else if (Notification.permission !== "denied") {
-                  Notification.requestPermission().then((permission) => {
-                    if (permission === "granted") {
-                      try {
-                        new Notification("EPhone", {
-                          body: "成功开启！以后收到消息会有弹窗哦。",
-                        });
-                      } catch (_) {}
-                    } else {
-                      e.target.checked = false;
-                      alert(
-                        "你拒绝了通知权限。如需开启，请在手机系统设置中允许本应用发送通知。",
-                      );
-                    }
-                  });
-                } else {
-                  alert(
-                    "权限已被拒绝。请前往手机【设置 -> 通知】中找到本应用，手动开启通知权限。",
-                  );
-                  e.target.checked = false;
-                }
-              }
-            });
-          }
+          // system-notification-switch 交互事件由 API 设置页统一绑定并持久化保存
           // --- 情侣头像库功能事件 ---
 
           // 1. 打开管理弹窗
@@ -145493,14 +146087,26 @@ ${specificRules}`;
               rawImgs.push(img);
             }
             if (rawImgs.length > 6) {
-              const vh = window.innerHeight || 800;
-              const visMap = new Map();
+              let uncachedImgCount = 0;
               for (let i = 0; i < rawImgs.length; i++) {
                 const el = rawImgs[i];
-                const r = el.getBoundingClientRect();
-                visMap.set(el, r.bottom >= -300 && r.top <= vh + 300 ? 0 : 1);
+                const aSrc = el.getAttribute("src") || "";
+                const rRef = aSrc.startsWith("vault://") ? aSrc : el.getAttribute("data-vault-ref");
+                if (rRef && !(window.getCachedVaultBlobUrl && window.getCachedVaultBlobUrl(rRef))) {
+                  uncachedImgCount++;
+                  if (uncachedImgCount > 6) break;
+                }
               }
-              rawImgs.sort((a, b) => (visMap.get(a) || 0) - (visMap.get(b) || 0));
+              if (uncachedImgCount > 6) {
+                const vh = window.innerHeight || 800;
+                const visMap = new Map();
+                for (let i = 0; i < rawImgs.length; i++) {
+                  const el = rawImgs[i];
+                  const r = el.getBoundingClientRect();
+                  visMap.set(el, r.bottom >= -300 && r.top <= vh + 300 ? 0 : 1);
+                }
+                rawImgs.sort((a, b) => (visMap.get(a) || 0) - (visMap.get(b) || 0));
+              }
             }
             rawImgs.forEach((img) => {
               const attrSrc = img.getAttribute("src") || "";
@@ -145662,8 +146268,20 @@ ${specificRules}`;
               });
             });
             const bgElsNodeList = queryRoot.querySelectorAll('[style*="vault://"], [data-vault-bg-ref]');
-            const bgEls = Array.from(bgElsNodeList);
-            if (bgEls.length > 6) {
+            const bgEls = [];
+            let uncachedBgCount = 0;
+            for (let i = 0; i < bgElsNodeList.length; i++) {
+              const el = bgElsNodeList[i];
+              const st = el.getAttribute("style") || "";
+              const m = /vault:\/\/[a-zA-Z0-9._-]+/.exec(st);
+              const ref = (m && m[0]) || el.getAttribute("data-vault-bg-ref");
+              if (!ref || !ref.startsWith("vault://")) continue;
+              const cachedFast = window.getCachedVaultBlobUrl ? window.getCachedVaultBlobUrl(ref) : null;
+              if (cachedFast && !st.includes(ref) && st.includes(cachedFast)) continue;
+              if (!cachedFast) uncachedBgCount++;
+              bgEls.push(el);
+            }
+            if (uncachedBgCount > 6) {
               const vh = window.innerHeight || 800;
               const bgVisMap = new Map();
               for (let i = 0; i < bgEls.length; i++) {
@@ -149367,6 +149985,7 @@ ${specificRules}`;
 
             let hydrateTimer = null;
             const pendingHydrateRoots = new Set();
+            const pendingAddedCheckNodes = new Set();
             function nodeContainsVaultRef(n) {
               if (!n || n.nodeType !== 1) return false;
               if (
@@ -149382,6 +150001,7 @@ ${specificRules}`;
               if (n.tagName === "STYLE") {
                 return Boolean(n.textContent && n.textContent.includes("vault://"));
               }
+              if (n.childElementCount === 0) return false;
               if (n.querySelector) {
                 return Boolean(
                   n.querySelector('img[src^="vault://"], img[data-vault-pending], img[data-vault-ref]:not([data-vault-hydrated-src]), audio[src^="vault://"], [style*="vault://"], [data-vault-bg-ref]')
@@ -149389,49 +150009,28 @@ ${specificRules}`;
               }
               return false;
             }
-            const obs = new MutationObserver((mutations) => {
-              let mayContainVaultImg = false;
-              for (let i = 0; i < mutations.length; i++) {
-                const m = mutations[i];
-                const target = m.target;
-                if (!target || target.nodeType !== 1) continue;
-                if (m.type === "attributes") {
-                  if (m.attributeName === "style") {
-                    const st = target.getAttribute && target.getAttribute("style");
-                    if (!st || !st.includes("vault://")) continue;
-                    mayContainVaultImg = true;
-                    pendingHydrateRoots.add(target.parentElement || target);
-                    continue;
+            const scheduleVaultMutationHydrate = () => {
+              if (hydrateTimer) return;
+              hydrateTimer = setTimeout(() => {
+                hydrateTimer = null;
+                if (pendingAddedCheckNodes.size > 0) {
+                  if (pendingAddedCheckNodes.size > 40) {
+                    pendingAddedCheckNodes.clear();
+                    pendingHydrateRoots.clear();
+                    hydrateDomVaultImages();
+                    return;
                   }
-                  const curSrc = target.getAttribute && (target.getAttribute("src") || "");
-                  const hydSrc = target.getAttribute && (target.getAttribute("data-vault-hydrated-src") || "");
-                  if (curSrc && hydSrc && curSrc === hydSrc && !target.hasAttribute("data-vault-pending")) {
-                    continue;
-                  }
-                  if (target.hasAttribute && (target.hasAttribute("data-vault-pending") || (target.hasAttribute("data-vault-ref") && !hydSrc))) {
-                    mayContainVaultImg = true;
-                    pendingHydrateRoots.add(target.parentElement || target);
-                    continue;
-                  }
-                  if (curSrc && curSrc.includes("vault://")) {
-                    mayContainVaultImg = true;
-                    pendingHydrateRoots.add(target.parentElement || target);
-                    continue;
-                  }
-                } else if (m.type === "childList" && m.addedNodes && m.addedNodes.length > 0) {
-                  for (let j = 0; j < m.addedNodes.length; j++) {
-                    const addedNode = m.addedNodes[j];
-                    if (nodeContainsVaultRef(addedNode)) {
-                      mayContainVaultImg = true;
-                      pendingHydrateRoots.add(addedNode.nodeType === 1 ? addedNode : target);
+                  const addedArr = Array.from(pendingAddedCheckNodes);
+                  pendingAddedCheckNodes.clear();
+                  for (let k = 0; k < addedArr.length; k++) {
+                    const nd = addedArr[k];
+                    if (nd && nd.isConnected && nodeContainsVaultRef(nd)) {
+                      pendingHydrateRoots.add(nd);
                     }
                   }
                 }
-              }
-              if (!mayContainVaultImg || hydrateTimer) return;
-              hydrateTimer = setTimeout(() => {
-                hydrateTimer = null;
-                if (pendingHydrateRoots.size > 0 && pendingHydrateRoots.size <= 12) {
+                if (pendingHydrateRoots.size === 0) return;
+                if (pendingHydrateRoots.size <= 12) {
                   const roots = Array.from(pendingHydrateRoots);
                   pendingHydrateRoots.clear();
                   for (let r = 0; r < roots.length; r++) {
@@ -149443,7 +150042,58 @@ ${specificRules}`;
                   pendingHydrateRoots.clear();
                   hydrateDomVaultImages();
                 }
-              }, 80);
+              }, 100);
+            };
+            const obs = new MutationObserver((mutations) => {
+              let hasPendingWork = false;
+              for (let i = 0; i < mutations.length; i++) {
+                const m = mutations[i];
+                const target = m.target;
+                if (!target || target.nodeType !== 1) continue;
+                if (m.type === "attributes") {
+                  if (m.attributeName === "style") {
+                    const st = target.getAttribute && target.getAttribute("style");
+                    if (!st || !st.includes("vault://")) continue;
+                    hasPendingWork = true;
+                    pendingHydrateRoots.add(target.parentElement || target);
+                    continue;
+                  }
+                  const curSrc = target.getAttribute && (target.getAttribute("src") || "");
+                  const hydSrc = target.getAttribute && (target.getAttribute("data-vault-hydrated-src") || "");
+                  if (curSrc && hydSrc && curSrc === hydSrc && !target.hasAttribute("data-vault-pending")) {
+                    continue;
+                  }
+                  if (target.hasAttribute && (target.hasAttribute("data-vault-pending") || (target.hasAttribute("data-vault-ref") && !hydSrc))) {
+                    hasPendingWork = true;
+                    pendingHydrateRoots.add(target.parentElement || target);
+                    continue;
+                  }
+                  if (curSrc && curSrc.includes("vault://")) {
+                    hasPendingWork = true;
+                    pendingHydrateRoots.add(target.parentElement || target);
+                    continue;
+                  }
+                } else if (m.type === "childList" && m.addedNodes && m.addedNodes.length > 0) {
+                  for (let j = 0; j < m.addedNodes.length; j++) {
+                    const addedNode = m.addedNodes[j];
+                    if (!addedNode || addedNode.nodeType !== 1) continue;
+                    if (addedNode.childElementCount === 0) {
+                      const tag = addedNode.tagName;
+                      if (tag !== "IMG" && tag !== "AUDIO" && tag !== "STYLE") {
+                        const leafStyle = addedNode.getAttribute && addedNode.getAttribute("style");
+                        if ((!leafStyle || !leafStyle.includes("vault://")) && !addedNode.hasAttribute("data-vault-bg-ref")) {
+                          continue;
+                        }
+                      }
+                    }
+                    hasPendingWork = true;
+                    pendingAddedCheckNodes.add(addedNode);
+                  }
+                }
+              }
+              if (hasPendingWork) {
+                scheduleVaultMutationHydrate();
+              }
             });
             obs.observe(document.body, {
               childList: true,

@@ -2872,76 +2872,94 @@
         (typeof window.isEPhoneAppInBackground === "function" && window.isEPhoneAppInBackground())
       );
 
+      const renderInAppBanner = () => {
+        if (isViewingThisChat) {
+          return;
+        }
+        this.playNoticeAlertSound();
+
+        const bar = document.getElementById("notification-bar");
+        const avatarImg = document.getElementById("notification-avatar");
+        const contentDiv = document.getElementById("notification-content");
+
+        if (bar && contentDiv) {
+          if (avatarImg) {
+            avatarImg.removeAttribute("data-vault-ref");
+            avatarImg.removeAttribute("data-vault-hydrated-src");
+            avatarImg.removeAttribute("data-vault-pending");
+            if (typeof avatarUrl === "string" && avatarUrl.startsWith("vault://")) {
+              avatarImg.setAttribute("data-vault-ref", avatarUrl);
+              avatarImg.setAttribute("data-vault-pending", "1");
+              avatarImg.setAttribute("src", avatarUrl);
+            } else {
+              avatarImg.src = avatarUrl;
+            }
+          }
+          const nameEl = contentDiv.querySelector(".name");
+          const msgEl = contentDiv.querySelector(".message");
+          if (nameEl) nameEl.textContent = title;
+          if (msgEl) msgEl.textContent = message;
+
+          bar.classList.remove("visible", "notif-anim-replay");
+          const newBar = bar.cloneNode(true);
+          newBar.classList.remove("visible", "notif-anim-replay");
+          newBar.style.zIndex = "20005";
+          newBar.style.pointerEvents = "auto";
+          newBar.style.cursor = "pointer";
+          bar.parentNode.replaceChild(newBar, bar);
+
+          if (typeof window.hydrateDomVaultImages === "function") {
+            window.hydrateDomVaultImages(newBar);
+          }
+
+          let handledTap = false;
+          const triggerBarAction = (ev) => {
+            if (handledTap) return;
+            handledTap = true;
+            if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
+            newBar.classList.remove("visible", "notif-anim-replay");
+            if (typeof onClick === "function") {
+              try { onClick(); } catch (_) {}
+            } else if (opts.openRequests) {
+              try { this.openPeerModal(); } catch (_) {}
+            } else if (opts.chatId && typeof window.openChat === "function") {
+              try { window.openChat(opts.chatId); } catch (_) {}
+            }
+          };
+
+          newBar.addEventListener("click", triggerBarAction);
+
+          void newBar.offsetWidth;
+          newBar.classList.add("visible", "notif-anim-replay");
+          if (this.noticeTimer) clearTimeout(this.noticeTimer);
+          const holdMs = opts.openRequests ? 10000 : 4500;
+          this.noticeTimer = setTimeout(() => {
+            newBar.classList.remove("visible", "notif-anim-replay");
+          }, holdMs);
+        }
+      };
+
       if (isBgNow) {
         this.playNoticeAlertSound();
         this.triggerMobileSystemNotification(title, message, avatarUrl, opts);
         return;
       }
 
-      if (isViewingThisChat) {
+      if (typeof window.probeIsEPhoneAppInBackgroundAsync === "function") {
+        window.probeIsEPhoneAppInBackgroundAsync().then((bgConfirmed) => {
+          if (bgConfirmed) {
+            this.playNoticeAlertSound();
+            this.triggerMobileSystemNotification(title, message, avatarUrl, opts);
+          } else {
+            renderInAppBanner();
+          }
+        }).catch(() => {
+          renderInAppBanner();
+        });
         return;
       }
 
-      this.playNoticeAlertSound();
-
-      const bar = document.getElementById("notification-bar");
-      const avatarImg = document.getElementById("notification-avatar");
-      const contentDiv = document.getElementById("notification-content");
-
-      if (bar && contentDiv) {
-        if (avatarImg) {
-          avatarImg.removeAttribute("data-vault-ref");
-          avatarImg.removeAttribute("data-vault-hydrated-src");
-          avatarImg.removeAttribute("data-vault-pending");
-          if (typeof avatarUrl === "string" && avatarUrl.startsWith("vault://")) {
-            avatarImg.setAttribute("data-vault-ref", avatarUrl);
-            avatarImg.setAttribute("data-vault-pending", "1");
-            avatarImg.setAttribute("src", avatarUrl);
-          } else {
-            avatarImg.src = avatarUrl;
-          }
-        }
-        const nameEl = contentDiv.querySelector(".name");
-        const msgEl = contentDiv.querySelector(".message");
-        if (nameEl) nameEl.textContent = title;
-        if (msgEl) msgEl.textContent = message;
-
-        bar.classList.remove("visible", "notif-anim-replay");
-        const newBar = bar.cloneNode(true);
-        newBar.classList.remove("visible", "notif-anim-replay");
-        newBar.style.zIndex = "20005";
-        newBar.style.pointerEvents = "auto";
-        newBar.style.cursor = "pointer";
-        bar.parentNode.replaceChild(newBar, bar);
-
-        if (typeof window.hydrateDomVaultImages === "function") {
-          window.hydrateDomVaultImages(newBar);
-        }
-
-        let handledTap = false;
-        const triggerBarAction = (ev) => {
-          if (handledTap) return;
-          handledTap = true;
-          if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
-          newBar.classList.remove("visible", "notif-anim-replay");
-          if (typeof onClick === "function") {
-            onClick();
-          } else if (opts.openRequests) {
-            this.openPeerModal();
-          }
-        };
-
-        newBar.addEventListener("click", triggerBarAction);
-
-        void newBar.offsetWidth;
-        newBar.classList.add("visible", "notif-anim-replay");
-
-        if (this.noticeTimer) clearTimeout(this.noticeTimer);
-        const holdMs = opts.openRequests ? 10000 : 4500;
-        this.noticeTimer = setTimeout(() => {
-          newBar.classList.remove("visible", "notif-anim-replay");
-        }, holdMs);
-      }
+      renderInAppBanner();
     },
 
     ensureDefaultGroupId: async function () {

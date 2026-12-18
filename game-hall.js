@@ -5504,6 +5504,22 @@ code, pre {
     return [];
   }
 
+  function selectNativeSillyTavernPromptOrderGroup(promptOrderArr) {
+    if (!Array.isArray(promptOrderArr) || promptOrderArr.length === 0) return [];
+    if (promptOrderArr[0] && promptOrderArr[0].identifier) {
+      return promptOrderArr;
+    }
+    const validGroups = promptOrderArr.filter(o => o && Array.isArray(o.order) && o.order.length > 0);
+    if (validGroups.length === 0) return [];
+    // Native SillyTavern PromptManager.js uses dummyId = 100001 (prefer last matching 100001, then 100000, then longest)
+    const groups100001 = validGroups.filter(o => Number(o.character_id) === 100001);
+    if (groups100001.length > 0) return groups100001[groups100001.length - 1].order;
+    const groups100000 = validGroups.filter(o => Number(o.character_id) === 100000);
+    if (groups100000.length > 0) return groups100000[groups100000.length - 1].order;
+    validGroups.sort((a, b) => b.order.length - a.order.length);
+    return validGroups[0].order;
+  }
+
   function ensurePresetHasPromptOrder(preset) {
     if (!preset || typeof preset !== 'object') return preset;
     if (!Array.isArray(preset.prompts)) {
@@ -5515,28 +5531,22 @@ code, pre {
     if (Array.isArray(preset.regexScripts) && !Array.isArray(preset.extensions.regex_scripts)) {
       preset.extensions.regex_scripts = preset.regexScripts;
     }
+    const orderArr = preset.prompts.map(p => ({
+      identifier: p.identifier,
+      enabled: p.enabled !== false
+    }));
     if (!Array.isArray(preset.prompt_order) || preset.prompt_order.length === 0) {
-      const orderArr = preset.prompts.map(p => ({
-        identifier: p.identifier,
-        enabled: p.enabled !== false
-      }));
       preset.prompt_order = [{ character_id: 100001, order: orderArr }];
     } else {
-      let targetEntry = preset.prompt_order.find(o => o && Number(o.character_id) === 100001) ||
-        preset.prompt_order.find(o => o && Number(o.character_id) === 100000) ||
+      const matching100001 = preset.prompt_order.filter(o => o && Number(o.character_id) === 100001);
+      const matching100000 = preset.prompt_order.filter(o => o && Number(o.character_id) === 100000);
+      let targetEntry = (matching100001.length > 0 ? matching100001[matching100001.length - 1] : null) ||
+        (matching100000.length > 0 ? matching100000[matching100000.length - 1] : null) ||
         preset.prompt_order[preset.prompt_order.length - 1];
       if (!targetEntry || typeof targetEntry !== 'object' || !Array.isArray(targetEntry.order)) {
-        const orderArr = preset.prompts.map(p => ({
-          identifier: p.identifier,
-          enabled: p.enabled !== false
-        }));
         targetEntry = { character_id: 100001, order: orderArr };
         preset.prompt_order.push(targetEntry);
       } else {
-        const orderArr = preset.prompts.map(p => ({
-          identifier: p.identifier,
-          enabled: p.enabled !== false
-        }));
         targetEntry.order = orderArr;
       }
     }
@@ -5548,7 +5558,7 @@ code, pre {
     const scalarKeys = [
       'temperature', 'frequency_penalty', 'presence_penalty', 'top_p', 'top_k',
       'min_p', 'typical_p', 'repetition_penalty', 'openai_max_context', 'openai_max_tokens',
-      'seed', 'stream_openai', 'reasoning_effort', 'squash_system_messages',
+      'seed', 'stream_openai', 'reasoning_effort', 'squash_system_messages', 'function_calling',
       'impersonation_prompt', 'new_chat_prompt', 'continue_nudge_prompt',
       'wi_format', 'scenario_format', 'personality_format'
     ];
@@ -5567,19 +5577,7 @@ code, pre {
       rawPrompts.forEach(p => {
         if (p && p.identifier) promptMap.set(p.identifier, p);
       });
-      let orderList = [];
-      if (Array.isArray(data.prompt_order) && data.prompt_order.length > 0) {
-        if (data.prompt_order[0] && data.prompt_order[0].identifier) {
-          orderList = data.prompt_order;
-        } else {
-          const entry = data.prompt_order.find(o => o && Number(o.character_id) === 100001) ||
-            data.prompt_order.find(o => o && Number(o.character_id) === 100000) ||
-            data.prompt_order[data.prompt_order.length - 1];
-          if (entry && Array.isArray(entry.order)) {
-            orderList = entry.order;
-          }
-        }
-      }
+      const orderList = selectNativeSillyTavernPromptOrderGroup(data.prompt_order);
       const structuralMarkers = ['worldInfoBefore', 'worldInfoAfter', 'personaDescription', 'charDescription', 'charPersonality', 'scenario', 'dialogueExamples', 'chatHistory'];
       const normalizeInjPos = (val) => {
         if (val === 1 || val === '1') return 1;
@@ -5590,6 +5588,7 @@ code, pre {
         return 0;
       };
       const mergedPrompts = [];
+      const unlinkedPrompts = [];
       const usedIds = new Set();
       orderList.forEach((item, seqIdx) => {
         if (!item || !item.identifier || usedIds.has(item.identifier)) return;
@@ -5616,7 +5615,7 @@ code, pre {
         usedIds.add(p.identifier);
         const resolvedContent = p.content || '';
         const isMarker = structuralMarkers.includes(p.identifier) || (Boolean(p.marker) && !String(resolvedContent || '').trim() && !['main', 'jailbreak', 'nsfw', 'enhanceDefinitions'].includes(p.identifier));
-        mergedPrompts.push({
+        const normalizedObj = {
           identifier: p.identifier,
           name: p.name || p.identifier,
           enabled: orderList.length === 0 ? Boolean(p.enabled ?? true) : false,
@@ -5628,11 +5627,17 @@ code, pre {
           injection_order: Number(p.injection_order ?? (100 + rawIdx)),
           forbid_overrides: Boolean(p.forbid_overrides),
           system_prompt: Boolean(p.system_prompt)
-        });
+        };
+        if (orderList.length === 0) {
+          mergedPrompts.push(normalizedObj);
+        } else {
+          unlinkedPrompts.push(normalizedObj);
+        }
       });
       if (mergedPrompts.length > 0) {
         targetPreset.prompts = mergedPrompts;
       }
+      targetPreset.unlinkedPrompts = unlinkedPrompts;
       if (Array.isArray(data.prompt_order) && data.prompt_order.length > 0) {
         targetPreset.prompt_order = JSON.parse(JSON.stringify(data.prompt_order));
       } else {
@@ -5688,6 +5693,8 @@ code, pre {
     liveOaiSettingsCache.freq_pen_openai = Number(activePreset?.frequency_penalty ?? 0);
     liveOaiSettingsCache.pres_pen_openai = Number(activePreset?.presence_penalty ?? 0);
     liveOaiSettingsCache.stream_openai = Boolean(activePreset?.stream_openai ?? true);
+    liveOaiSettingsCache.squash_system_messages = Boolean(activePreset?.squash_system_messages);
+    liveOaiSettingsCache.function_calling = activePreset?.function_calling !== undefined ? Boolean(activePreset.function_calling) : true;
     liveOaiSettingsCache.openai_max_context = Number(activePreset?.openai_max_context || 64000);
     liveOaiSettingsCache.openai_max_tokens = Number(activePreset?.openai_max_tokens || 4096);
     if (liveOaiSettingsCache.bind_preset_to_connection === undefined) {
@@ -5792,6 +5799,99 @@ code, pre {
     }
     return st;
   }
+
+  // Native SillyTavern ToolManager (aligned with SillyTavern public/scripts/tool-calling.js)
+  const sanitizeToolParametersSchema = (rawParams) => {
+    if (!rawParams || typeof rawParams !== 'object' || Array.isArray(rawParams)) {
+      return { type: 'object', properties: {} };
+    }
+    const clean = JSON.parse(JSON.stringify(rawParams));
+    delete clean.$schema;
+    if (!clean.type) clean.type = 'object';
+    if (clean.type === 'object' && (!clean.properties || typeof clean.properties !== 'object')) {
+      clean.properties = {};
+    }
+    return clean;
+  };
+
+  const TavernToolManager = {
+    RECURSE_LIMIT: 5,
+    tools: [],
+    registerFunctionTool(definition) {
+      if (!definition || typeof definition !== 'object') return false;
+      const name = String(definition.name || '').trim();
+      if (!name || typeof definition.action !== 'function') return false;
+      const normalized = {
+        name,
+        displayName: String(definition.displayName || name),
+        description: String(definition.description || ''),
+        parameters: sanitizeToolParametersSchema(definition.parameters),
+        action: definition.action,
+        formatMessage: typeof definition.formatMessage === 'function' ? definition.formatMessage : null,
+        shouldRegister: definition.shouldRegister !== undefined ? definition.shouldRegister : true,
+        stealth: Boolean(definition.stealth)
+      };
+      const existingIdx = this.tools.findIndex(t => t && t.name === name);
+      if (existingIdx >= 0) {
+        this.tools[existingIdx] = normalized;
+      } else {
+        this.tools.push(normalized);
+      }
+      return true;
+    },
+    unregisterFunctionTool(name) {
+      const target = String(name || '').trim();
+      if (!target) return false;
+      const before = this.tools.length;
+      this.tools = this.tools.filter(t => t && t.name !== target);
+      return this.tools.length !== before;
+    },
+    hasTool(name) {
+      const target = String(name || '').trim();
+      return Boolean(target && this.tools.some(t => t && t.name === target));
+    },
+    isToolCallingSupported() {
+      return true;
+    },
+    getActiveTools() {
+      return this.tools.filter(t => {
+        if (!t || !t.name || typeof t.action !== 'function') return false;
+        if (typeof t.shouldRegister === 'function') {
+          try { return Boolean(t.shouldRegister()); } catch (_) { return false; }
+        }
+        return Boolean(t.shouldRegister !== false);
+      });
+    },
+    canPerformToolCalls() {
+      if (window.__ephoneDisableToolCalling === true) return false;
+      return this.getActiveTools().length > 0;
+    },
+    getOpenAiTools() {
+      return this.getActiveTools().map(t => ({
+        type: 'function',
+        function: {
+          name: t.name,
+          description: t.description || t.displayName || t.name,
+          parameters: sanitizeToolParametersSchema(t.parameters)
+        }
+      }));
+    },
+    async invokeFunctionTool(name, parameters = {}) {
+      const target = String(name || '').trim();
+      const tool = this.tools.find(t => t && t.name === target);
+      if (!tool || typeof tool.action !== 'function') {
+        return JSON.stringify({ error: `Tool "${target}" is not registered.` });
+      }
+      try {
+        const res = await tool.action(parameters || {});
+        if (res === undefined || res === null) return '';
+        return typeof res === 'string' ? res : JSON.stringify(res);
+      } catch (err) {
+        return JSON.stringify({ error: err && err.message ? err.message : String(err) });
+      }
+    }
+  };
+  window.ToolManager = TavernToolManager;
 
   function buildSillyTavernContextObject() {
     const sess = getActiveChatSession();
@@ -5957,6 +6057,11 @@ code, pre {
       extensionPrompts: extensionPrompts,
       extension_prompts: extensionPrompts,
       macros: tavernMacroRegistry,
+      ToolManager: TavernToolManager,
+      registerFunctionTool: (def) => TavernToolManager.registerFunctionTool(def),
+      unregisterFunctionTool: (name) => TavernToolManager.unregisterFunctionTool(name),
+      isToolCallingSupported: () => TavernToolManager.isToolCallingSupported(),
+      canPerformToolCalls: () => TavernToolManager.canPerformToolCalls(),
       variables: {
         local: getChatVariablesStore(),
         global: getGlobalVariablesStore(),
@@ -12018,13 +12123,14 @@ code, pre {
       /setTimeout\(\(\) => \{\s*try \{\s*init\(\);\s*\} catch \(error\) \{\s*console\.error\(`\[\$\{PLUGIN_NAME\}\] init failed`, error\);\s*\}\s*\}, 0\);/,
       'try { init(); } catch (error) { console.error(`[${PLUGIN_NAME}] init failed`, error); }'
     );
+    // Keep Twintail native default for streamToolAntiRoute (false) so strict gateways like Robin (gemini-app2api) do not fail-closed on unrequested synthetic tool turns
     out = out.replace(
-      "streamToolAntiRoute: { type: 'bool', def: false }",
-      "streamToolAntiRoute: { type: 'bool', def: true }"
+      'const skipCustomCorsHdrs = sameOrigin || Boolean(prep.policy?.isGoogleNative) || isOfficialDirectApi;',
+      'const isLocalLoopbackOrLan = /^https?:\\/\\/(?:127\\.0\\.0\\.1|localhost|\\[::1\\]|0\\.0\\.0\\.0|192\\.168\\.\\d+\\.\\d+|10\\.\\d+\\.\\d+\\.\\d+|172\\.(?:1[6-9]|2\\d|3[01])\\.\\d+\\.\\d+)(?::\\d+)?(?:\\/|$)/i.test(String(targetUrl || ""));\n            const skipCustomCorsHdrs = sameOrigin || Boolean(prep.policy?.isGoogleNative) || isOfficialDirectApi || isLocalLoopbackOrLan;'
     );
     out = out.replace(
       'const serialized = stringifyWithWireUnicodeEscape(body, wireEscapeAll);',
-      'if (!isSameOriginApiPath(targetUrl) && body && typeof body === "object") { delete body.type; delete body.chat_completion_source; delete body.custom_api_format; delete body.dryRun; }\n            const serialized = stringifyWithWireUnicodeEscape(body, wireEscapeAll);'
+      'if (!isSameOriginApiPath(targetUrl) && body && typeof body === "object") { delete body.type; delete body.chat_completion_source; delete body.custom_api_format; delete body.dryRun; delete body.custom_prompt_post_processing; delete body.custom_include_body; if ("response_format" in body) { const rf = body.response_format; if (!rf || typeof rf !== "object" || !["text", "json_object", "json_schema"].includes(String(rf.type || "").toLowerCase())) { delete body.response_format; } } }\n            const serialized = stringifyWithWireUnicodeEscape(body, wireEscapeAll);'
     );
     out = out.replace(
       /button\.addEventListener\('mousedown', onDown\);[\s\S]*?doc\.body\.appendChild\(button\);\s*runtime\.launcher = button;/,
@@ -13537,31 +13643,14 @@ code, pre {
       throw new Error('预设JSON无效');
     }
     const promptItems = [];
+    const unlinkedPromptItems = [];
     const rawPrompts = Array.isArray(rawJson.prompts) ? rawJson.prompts : [];
     const promptMap = {};
     rawPrompts.forEach(p => {
       if (p && p.identifier) promptMap[p.identifier] = p;
     });
 
-    let orderList = [];
-    if (Array.isArray(rawJson.prompt_order) && rawJson.prompt_order.length > 0) {
-      if (rawJson.prompt_order[0] && rawJson.prompt_order[0].identifier) {
-        // Direct flat prompt_order array
-        orderList = rawJson.prompt_order;
-      } else {
-        // Official SillyTavern PromptManager always prefers character_id === 100001 (dummyId = 100001) first
-        const validGroups = rawJson.prompt_order.filter(o => o && Array.isArray(o.order) && o.order.length > 0);
-        if (validGroups.length > 0) {
-          validGroups.sort((a, b) => {
-            const aPref = Number(a.character_id) === 100001 ? 2 : (Number(a.character_id) === 100000 ? 1 : 0);
-            const bPref = Number(b.character_id) === 100001 ? 2 : (Number(b.character_id) === 100000 ? 1 : 0);
-            if (bPref !== aPref) return bPref - aPref;
-            return b.order.length - a.order.length;
-          });
-          orderList = validGroups[0].order;
-        }
-      }
-    }
+    const orderList = selectNativeSillyTavernPromptOrderGroup(rawJson.prompt_order);
 
     const normalizeInjPos = (val) => {
       if (val === 1 || val === '1') return 1;
@@ -13596,13 +13685,13 @@ code, pre {
       });
     });
 
-    // Preserve all prompts from rawPrompts even if not referenced in orderList (keep unreferenced prompts disabled by default, or enabled if orderList was empty)
+    // Mirror native SillyTavern PromptManager.js: prompts not in prompt_order remain unlinked in pool and are NOT dumped onto the bottom of active order list
     rawPrompts.forEach((p, rawIdx) => {
       if (!p || !p.identifier || usedIds.has(p.identifier)) return;
       usedIds.add(p.identifier);
       const resolvedContent = p.content || '';
       const isMarker = structuralMarkers.includes(p.identifier) || (Boolean(p.marker) && !String(resolvedContent || '').trim() && !['main', 'jailbreak', 'nsfw', 'enhanceDefinitions'].includes(p.identifier));
-      promptItems.push({
+      const normalizedItem = {
         identifier: p.identifier,
         name: p.name || p.identifier,
         enabled: orderList.length === 0 ? Boolean(p.enabled ?? true) : false,
@@ -13613,13 +13702,17 @@ code, pre {
         injection_depth: Number(p.injection_depth ?? 4),
         injection_order: Number(p.injection_order ?? (100 + rawIdx)),
         forbid_overrides: Boolean(p.forbid_overrides)
-      });
+      };
+      if (orderList.length === 0) {
+        promptItems.push(normalizedItem);
+      } else {
+        unlinkedPromptItems.push(normalizedItem);
+      }
     });
 
     if (promptItems.length === 0) {
       promptItems.push(...getDefaultPromptOrderItems());
     } else if (!promptItems.some(p => p.identifier === 'chatHistory')) {
-      // Ensure chatHistory marker exists so conversation messages are always included
       const jbIdx = promptItems.findIndex(p => p.identifier === 'jailbreak');
       const chatHistoryItem = {
         identifier: 'chatHistory',
@@ -13637,9 +13730,6 @@ code, pre {
       } else {
         promptItems.push(chatHistoryItem);
       }
-    } else {
-      const chItem = promptItems.find(p => p.identifier === 'chatHistory');
-      if (chItem) chItem.enabled = true;
     }
 
     const presetRegexScripts = extractPresetRegexScripts(rawJson);
@@ -13661,6 +13751,7 @@ code, pre {
       stream_openai: rawJson.stream_openai !== undefined ? Boolean(rawJson.stream_openai) : true,
       reasoning_effort: rawJson.reasoning_effort || 'medium',
       squash_system_messages: Boolean(rawJson.squash_system_messages),
+      function_calling: rawJson.function_calling !== undefined ? Boolean(rawJson.function_calling) : true,
       impersonation_prompt: rawJson.impersonation_prompt || tavernState.formatting.impersonationPrompt,
       new_chat_prompt: rawJson.new_chat_prompt || tavernState.formatting.newChatPrompt,
       continue_nudge_prompt: rawJson.continue_nudge_prompt || tavernState.formatting.continueNudgePrompt,
@@ -13669,7 +13760,8 @@ code, pre {
       personality_format: rawJson.personality_format || '\x7b\x7bpersonality\x7d\x7d',
       extensions: (rawJson.extensions && typeof rawJson.extensions === 'object') ? JSON.parse(JSON.stringify(rawJson.extensions)) : {},
       regexScripts: presetRegexScripts,
-      prompts: promptItems
+      prompts: promptItems,
+      unlinkedPrompts: unlinkedPromptItems
     };
     return ensurePresetHasPromptOrder(parsedPresetObj);
   }
@@ -13677,10 +13769,110 @@ code, pre {
   // ============================================================================
   // 7. Macro Replacer, Regex Engine & Scoped Theme CSS Engine
   // ============================================================================
+  function parseTavernMacroOptionList(rawArg) {
+    if (rawArg.includes('::')) {
+      return rawArg.split('::');
+    }
+    return rawArg.replace(/\\,/g, '##COMMA##').split(',').map(item => item.trim().replace(/##COMMA##/g, ','));
+  }
+
+  function rollTavernDiceExpr(rawExpr) {
+    const expr = String(rawExpr || '').trim();
+    const dMatch = expr.match(/^(\d+)?d(\d+)([+-]\d+)?$/i);
+    if (dMatch) {
+      const cnt = Math.max(1, Math.min(100, parseInt(dMatch[1] || '1', 10)));
+      const sides = Math.max(1, parseInt(dMatch[2] || '6', 10));
+      const mod = dMatch[3] ? parseInt(dMatch[3], 10) : 0;
+      let sum = mod;
+      for (let i = 0; i < cnt; i++) sum += Math.floor(Math.random() * sides) + 1;
+      return String(sum);
+    }
+    const maxVal = parseInt(expr, 10);
+    if (!Number.isNaN(maxVal) && maxVal > 0) {
+      return String(Math.floor(Math.random() * maxVal) + 1);
+    }
+    return '1';
+  }
+
+  function runBalancedInnermostMacroPasses(rawStr, evalTokenFn, maxPasses = 16) {
+    let out = String(rawStr || '');
+    for (let pass = 0; pass < maxPasses; pass++) {
+      if (!out.includes('{{')) break;
+      let result = '';
+      let pos = 0;
+      let changed = false;
+      const len = out.length;
+      while (pos < len) {
+        const openIdx = out.indexOf('{{', pos);
+        if (openIdx === -1) {
+          result += out.slice(pos);
+          break;
+        }
+        let scan = openIdx + 2;
+        let braceDepth = 0;
+        let nestedOpenIdx = -1;
+        let closeIdx = -1;
+        let fallbackCloseIdx = -1;
+        while (scan < len) {
+          if (out[scan] === '{' && out[scan + 1] === '{') {
+            nestedOpenIdx = scan;
+            break;
+          }
+          if (out[scan] === '{') {
+            braceDepth++;
+            scan++;
+            continue;
+          }
+          if (out[scan] === '}') {
+            if (braceDepth > 0) {
+              if (out[scan + 1] === '}' && fallbackCloseIdx === -1) {
+                fallbackCloseIdx = scan;
+              }
+              braceDepth--;
+              scan++;
+              continue;
+            }
+            if (out[scan + 1] === '}') {
+              closeIdx = scan;
+              break;
+            }
+          }
+          scan++;
+        }
+        if (nestedOpenIdx !== -1) {
+          result += out.slice(pos, nestedOpenIdx);
+          pos = nestedOpenIdx;
+          continue;
+        }
+        if (closeIdx === -1) closeIdx = fallbackCloseIdx;
+        if (closeIdx === -1) {
+          result += out.slice(pos);
+          break;
+        }
+        result += out.slice(pos, openIdx);
+        const innerRaw = out.slice(openIdx + 2, closeIdx);
+        const evaluated = evalTokenFn(innerRaw, openIdx);
+        if (evaluated !== null && evaluated !== undefined) {
+          result += String(evaluated);
+          changed = true;
+        } else {
+          result += out.slice(openIdx, closeIdx + 2);
+        }
+        pos = closeIdx + 2;
+      }
+      out = result;
+      if (!changed) break;
+    }
+    if (out.includes('__ST_TRIM_MARKER__')) {
+      out = out.replace(/[ \t\r\n]*__ST_TRIM_MARKER__[ \t\r\n]*/g, '');
+    }
+    return out;
+  }
+
   function replaceTavernMacros(rawText, cardObj) {
     if (!rawText) return '';
     const rawStr = String(rawText);
-    if (!rawStr.includes('{{') && !rawStr.includes('<USER>') && !rawStr.includes('<BOT>')) {
+    if (!rawStr.includes('{{') && !rawStr.includes('<USER>') && !rawStr.includes('<BOT>') && !rawStr.includes('<user>') && !rawStr.includes('<char>')) {
       return rawStr;
     }
     const card = cardObj || getActiveCard();
@@ -13703,66 +13895,120 @@ code, pre {
     const localVars = getChatVariablesStore();
     const globalVars = getGlobalVariablesStore();
     const now = new Date();
+    const chatSeedId = (sess && sess.chatId) ? String(sess.chatId) : (card && card.id ? String(card.id) : 'default');
+    const turnCount = msgs.length;
 
-    return String(rawText)
+    let preCleaned = rawStr
       .replace(/\{\{\/\/[\s\S]*?\}\}/g, '')
-      .replace(/\{\{\/\*[\s\S]*?\*\/\}\}/g, '')
-      .replace(/\{\{setvar::([^:}]+)::([^}]*)\}\}/gi, (_, k, v) => {
-        setDeepVarByPath(localVars, k.trim(), v);
+      .replace(/\{\{\/\*[\s\S]*?\*\/\}\}/g, '');
+
+    preCleaned = runBalancedInnermostMacroPasses(preCleaned, (innerRaw, offset) => {
+      const inner = String(innerRaw || '').trim();
+      if (!inner) return null;
+      const lower = inner.toLowerCase();
+
+      if (lower === 'user') return userName;
+      if (lower === 'char' || lower === 'charifnotgroup') return charName;
+      if (lower === 'group') return '';
+      if (lower === 'persona') return persona ? (persona.description || '') : '';
+      if (lower === 'description') return card ? (card.description || '') : '';
+      if (lower === 'personality') return card ? (card.personality || '') : '';
+      if (lower === 'scenario') return card ? (card.scenario || '') : '';
+      if (lower === 'mesexamples') return card ? (card.mes_example || '') : '';
+      if (lower === 'charprompt') return card ? (card.system_prompt || '') : '';
+      if (lower === 'charinstruction') return card ? (card.post_history_instructions || '') : '';
+      if (lower === 'maxprompt') return String(preset ? (preset.openai_max_context || 64000) : 64000);
+      if (lower === 'idle_duration') return '刚刚';
+      if (lower === 'lastgenerationtype') return 'normal';
+      if (lower === 'lastmessage') {
+        const entry = tavernMacroRegistry.registry.getMacro('lastMessage');
+        if (entry && typeof entry.handler === 'function') {
+          try { return String(entry.handler() ?? ''); } catch (_) {}
+        }
+        return lastMsg;
+      }
+      if (lower === 'lastmessageid') return String(Math.max(0, msgs.length - 1));
+      if (lower === 'lastusermessage') {
+        const entry = tavernMacroRegistry.registry.getMacro('lastUserMessage');
+        if (entry && typeof entry.handler === 'function') {
+          try { return String(entry.handler() ?? ''); } catch (_) {}
+        }
+        return lastUserMsgObj ? (lastUserMsgObj.mes || '') : '';
+      }
+      if (lower === 'lastcharmessage') {
+        const entry = tavernMacroRegistry.registry.getMacro('lastCharMessage');
+        if (entry && typeof entry.handler === 'function') {
+          try { return String(entry.handler() ?? ''); } catch (_) {}
+        }
+        return lastCharMsgObj ? (lastCharMsgObj.mes || '') : '';
+      }
+      if (lower === 'newline') return '\n';
+      if (lower === 'trim') return '__ST_TRIM_MARKER__';
+      if (lower === 'time') return now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      if (lower === 'date') return now.toLocaleDateString();
+      if (lower === 'isodate') return now.toISOString().slice(0, 10);
+      if (lower === 'isotime') return now.toTimeString().slice(0, 8);
+      if (lower === 'weekday') return ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'][now.getDay()];
+
+      if (/^(?:setvar|setglobalvar)::/i.test(inner)) {
+        const isGlobal = /^setglobalvar::/i.test(inner);
+        const store = isGlobal ? globalVars : localVars;
+        const parts = inner.split('::');
+        const key = String(parts[1] || '').trim();
+        const val = parts.slice(2).join('::');
+        if (key) setDeepVarByPath(store, key, val);
         return '';
-      })
-      .replace(/\{\{addvar::([^:}]+)::([^}]*)\}\}/gi, (_, k, v) => {
-        const key = k.trim();
-        const rawCur = getDeepVarByPath(localVars, key);
-        const cur = Number(rawCur);
-        const delta = Number(v);
-        if (rawCur !== undefined && !Number.isNaN(cur) && !Number.isNaN(delta)) {
-          setDeepVarByPath(localVars, key, cur + delta);
-        } else {
-          setDeepVarByPath(localVars, key, String(rawCur ?? '') + v);
+      }
+      if (/^(?:addvar|addglobalvar)::/i.test(inner)) {
+        const isGlobal = /^addglobalvar::/i.test(inner);
+        const store = isGlobal ? globalVars : localVars;
+        const parts = inner.split('::');
+        const key = String(parts[1] || '').trim();
+        const deltaRaw = parts.slice(2).join('::');
+        if (key) {
+          const rawCur = getDeepVarByPath(store, key);
+          const cur = Number(rawCur);
+          const delta = Number(deltaRaw.trim());
+          if (rawCur !== undefined && !Number.isNaN(cur) && !Number.isNaN(delta) && deltaRaw.trim() !== '') {
+            setDeepVarByPath(store, key, cur + delta);
+          } else {
+            setDeepVarByPath(store, key, String(rawCur ?? '') + deltaRaw);
+          }
         }
         return '';
-      })
-      .replace(/\{\{incvar::([^}]+)\}\}/gi, (_, k) => {
-        const key = k.trim();
-        const nextVal = (Number(getDeepVarByPath(localVars, key)) || 0) + 1;
-        setDeepVarByPath(localVars, key, nextVal);
+      }
+      if (/^(?:incvar|incglobalvar)::/i.test(inner)) {
+        const isGlobal = /^incglobalvar::/i.test(inner);
+        const store = isGlobal ? globalVars : localVars;
+        const key = String(inner.split('::')[1] || '').trim();
+        const nextVal = (Number(getDeepVarByPath(store, key)) || 0) + 1;
+        if (key) setDeepVarByPath(store, key, nextVal);
         return String(nextVal);
-      })
-      .replace(/\{\{decvar::([^}]+)\}\}/gi, (_, k) => {
-        const key = k.trim();
-        const nextVal = (Number(getDeepVarByPath(localVars, key)) || 0) - 1;
-        setDeepVarByPath(localVars, key, nextVal);
+      }
+      if (/^(?:decvar|decglobalvar)::/i.test(inner)) {
+        const isGlobal = /^decglobalvar::/i.test(inner);
+        const store = isGlobal ? globalVars : localVars;
+        const key = String(inner.split('::')[1] || '').trim();
+        const nextVal = (Number(getDeepVarByPath(store, key)) || 0) - 1;
+        if (key) setDeepVarByPath(store, key, nextVal);
         return String(nextVal);
-      })
-      .replace(/\{\{getvar::([^}]+)\}\}/gi, (_, k) => {
-        const val = getDeepVarByPath(localVars, k.trim());
+      }
+      if (/^(?:getvar|getglobalvar)::/i.test(inner)) {
+        const isGlobal = /^getglobalvar::/i.test(inner);
+        const store = isGlobal ? globalVars : localVars;
+        const key = String(inner.split('::')[1] || '').trim();
+        const val = key ? getDeepVarByPath(store, key) : undefined;
         if (val === undefined || val === null) return '';
         return typeof val === 'object' ? JSON.stringify(val) : String(val);
-      })
-      .replace(/\{\{setglobalvar::([^:}]+)::([^}]*)\}\}/gi, (_, k, v) => {
-        setDeepVarByPath(globalVars, k.trim(), v);
-        return '';
-      })
-      .replace(/\{\{addglobalvar::([^:}]+)::([^}]*)\}\}/gi, (_, k, v) => {
-        const key = k.trim();
-        const rawCur = getDeepVarByPath(globalVars, key);
-        const cur = Number(rawCur);
-        const delta = Number(v);
-        if (rawCur !== undefined && !Number.isNaN(cur) && !Number.isNaN(delta)) {
-          setDeepVarByPath(globalVars, key, cur + delta);
-        } else {
-          setDeepVarByPath(globalVars, key, String(rawCur ?? '') + v);
-        }
-        return '';
-      })
-      .replace(/\{\{getglobalvar::([^}]+)\}\}/gi, (_, k) => {
-        const val = getDeepVarByPath(globalVars, k.trim());
-        if (val === undefined || val === null) return '';
-        return typeof val === 'object' ? JSON.stringify(val) : String(val);
-      })
-      .replace(/\{\{outlet::([^}]+)\}\}/gi, (_, k) => {
-        const key = String(k || '').trim();
+      }
+      if (/^(?:hasvar|hasglobalvar)::/i.test(inner)) {
+        const isGlobal = /^hasglobalvar::/i.test(inner);
+        const store = isGlobal ? globalVars : localVars;
+        const key = String(inner.split('::')[1] || '').trim();
+        return key && getDeepVarByPath(store, key) !== undefined ? 'true' : 'false';
+      }
+      if (/^outlet::/i.test(inner)) {
+        const key = String(inner.slice(8) || '').trim();
         const outlets = uiRuntime.activeWorldInfoOutlets || {};
         if (Array.isArray(outlets[key]) && outlets[key].length > 0) {
           return outlets[key].join('\n\n');
@@ -13773,82 +14019,43 @@ code, pre {
           return outlets[matchedKey].join('\n\n');
         }
         return '';
-      })
-      .replace(/\{\{user\}\}/gi, userName)
-      .replace(/\{\{char\}\}/gi, charName)
-      .replace(/\{\{charIfNotGroup\}\}/gi, charName)
-      .replace(/\{\{group\}\}/gi, '')
-      .replace(/<USER>/g, userName)
-      .replace(/<BOT>/g, charName)
-      .replace(/\{\{persona\}\}/gi, persona ? (persona.description || '') : '')
-      .replace(/\{\{description\}\}/gi, card ? (card.description || '') : '')
-      .replace(/\{\{personality\}\}/gi, card ? (card.personality || '') : '')
-      .replace(/\{\{scenario\}\}/gi, card ? (card.scenario || '') : '')
-      .replace(/\{\{mesExamples\}\}/gi, card ? (card.mes_example || '') : '')
-      .replace(/\{\{charPrompt\}\}/gi, card ? (card.system_prompt || '') : '')
-      .replace(/\{\{charInstruction\}\}/gi, card ? (card.post_history_instructions || '') : '')
-      .replace(/\{\{maxPrompt\}\}/gi, String(preset ? (preset.openai_max_context || 64000) : 64000))
-      .replace(/\{\{idle_duration\}\}/gi, '刚刚')
-      .replace(/\{\{lastGenerationType\}\}/gi, 'normal')
-      .replace(/\{\{lastMessage\}\}/gi, () => {
-        const entry = tavernMacroRegistry.registry.getMacro('lastMessage');
-        if (entry && typeof entry.handler === 'function') {
-          try { return String(entry.handler() ?? ''); } catch (_) {}
-        }
-        return lastMsg;
-      })
-      .replace(/\{\{lastMessageId\}\}/gi, String(Math.max(0, msgs.length - 1)))
-      .replace(/\{\{lastUserMessage\}\}/gi, () => {
-        const entry = tavernMacroRegistry.registry.getMacro('lastUserMessage');
-        if (entry && typeof entry.handler === 'function') {
-          try { return String(entry.handler() ?? ''); } catch (_) {}
-        }
-        return lastUserMsgObj ? (lastUserMsgObj.mes || '') : '';
-      })
-      .replace(/\{\{lastCharMessage\}\}/gi, () => {
-        const entry = tavernMacroRegistry.registry.getMacro('lastCharMessage');
-        if (entry && typeof entry.handler === 'function') {
-          try { return String(entry.handler() ?? ''); } catch (_) {}
-        }
-        return lastCharMsgObj ? (lastCharMsgObj.mes || '') : '';
-      })
-      .replace(/\{\{newline\}\}/gi, '\n')
-      .replace(/\{\{trim\}\}/gi, '')
-      .replace(/\{\{time\}\}/gi, now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))
-      .replace(/\{\{date\}\}/gi, now.toLocaleDateString())
-      .replace(/\{\{isodate\}\}/gi, now.toISOString().slice(0, 10))
-      .replace(/\{\{isotime\}\}/gi, now.toTimeString().slice(0, 8))
-      .replace(/\{\{weekday\}\}/gi, ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'][now.getDay()])
-      .replace(/\{\{roll:(\d+)d(\d+)\}\}/gi, (_, countStr, sidesStr) => {
-        const c = Math.min(20, Math.max(1, parseInt(countStr, 10) || 1));
-        const s = Math.max(2, parseInt(sidesStr, 10) || 100);
-        let sum = 0;
-        for (let i = 0; i < c; i++) sum += Math.floor(Math.random() * s) + 1;
-        return String(sum);
-      })
-      .replace(/\{\{random\s?::?([^}]+)\}\}/gi, (_, listString) => {
-        const list = listString.includes('::')
-          ? listString.split('::')
-          : listString.replace(/\\,/g, '##COMMA##').split(',').map(item => item.trim().replace(/##COMMA##/g, ','));
+      }
+      if (/^random(?:::|:|\s+)/i.test(inner)) {
+        const rawArg = inner.replace(/^random(?:::|:|\s+)/i, '');
+        const list = parseTavernMacroOptionList(rawArg);
         if (list.length === 0) return '';
-        return list[Math.floor(Math.random() * list.length)];
-      })
-      .replace(/\{\{pick\s?::?([^}]+)\}\}/gi, (_, listString, offset) => {
-        const list = listString.includes('::')
-          ? listString.split('::')
-          : listString.replace(/\\,/g, '##COMMA##').split(',').map(item => item.trim().replace(/##COMMA##/g, ','));
+        return String(list[Math.floor(Math.random() * list.length)] ?? '');
+      }
+      if (/^pick(?:::|:|\s+)/i.test(inner)) {
+        const rawArg = inner.replace(/^pick(?:::|:|\s+)/i, '');
+        const list = parseTavernMacroOptionList(rawArg);
         if (list.length === 0) return '';
-        const sess = getActiveChatSession();
-        const chatSeedId = (sess && sess.chatId) ? String(sess.chatId) : (card && card.id ? String(card.id) : 'default');
-        const seedInput = `${chatSeedId}-${String(rawText || '').length}-${offset}-${listString.length}`;
+        const seedInput = `${chatSeedId}-${turnCount}-${offset}-${rawArg.length}`;
         let hash = 2166136261;
         for (let i = 0; i < seedInput.length; i++) {
           hash ^= seedInput.charCodeAt(i);
           hash = Math.imul(hash, 16777619);
         }
         const idx = (hash >>> 0) % list.length;
-        return list[idx];
-      });
+        return String(list[idx] ?? '');
+      }
+      if (/^roll(?:::|:|\s+)/i.test(inner)) {
+        const expr = inner.replace(/^roll(?:::|:|\s+)/i, '').trim();
+        return rollTavernDiceExpr(expr);
+      }
+
+      const customMacro = tavernMacroRegistry?.registry?.getMacro ? tavernMacroRegistry.registry.getMacro(inner) : null;
+      if (customMacro && typeof customMacro.handler === 'function') {
+        try { return String(customMacro.handler() ?? ''); } catch (_) {}
+      }
+      return null;
+    });
+
+    return preCleaned
+      .replace(/<USER>/g, userName)
+      .replace(/<BOT>/g, charName)
+      .replace(/<user>/gi, userName)
+      .replace(/<char>/gi, charName);
   }
 
   function getStPromptTemplateConfig() {
@@ -14476,8 +14683,13 @@ code, pre {
     const chatVars = (chatContext && chatContext.variables && typeof chatContext.variables === 'object')
       ? chatContext.variables
       : {};
+    const globalVars = (chatContext && chatContext.globalVariables && typeof chatContext.globalVariables === 'object')
+      ? chatContext.globalVariables
+      : getGlobalVariablesStore();
     const userName = String(chatContext.userName || '玩家').trim();
     const charName = String(chatContext.charName || '角色').trim();
+    const turnCount = Number(chatContext.chatHistoryCount || 0) || 0;
+    const chatSeedId = String(chatContext.chatId || charName || 'default');
     const fakeCard = {
       id: chatContext.chatId || 'ephone_chat_card',
       name: charName,
@@ -14494,7 +14706,6 @@ code, pre {
       char: charName
     };
     let out = String(rawText);
-    // Support SillyTavern <initvar>...</initvar> blocks
     out = out.replace(/<initvar>([\s\S]*?)<\/initvar>/gi, (_, inner) => {
       const trimmed = String(inner || '').trim();
       if (trimmed) {
@@ -14519,98 +14730,104 @@ code, pre {
     if (out.includes('<%')) {
       out = evaluateStPromptTemplate(out, fakeCard, envObj);
     }
-    // Strip comments and trim macro
-    out = out.replace(/\{\{\/\/[\s\S]*?\}\}/g, '').replace(/\{\{trim\}\}/gi, '');
-    // Multi-pass macro resolution supporting multi-line {{random::...}} / {{pick::...}} and variable macros
-    for (let pass = 0; pass < 4; pass++) {
-      let changed = false;
-      out = out.replace(/\{\{([^{}]+)\}\}/g, (fullMatch, innerRaw) => {
-        const inner = String(innerRaw || '').trim();
-        if (!inner) return fullMatch;
-        const lower = inner.toLowerCase();
-        if (lower === 'user') { changed = true; return userName; }
-        if (lower === 'char') { changed = true; return charName; }
-        if (/^(?:setvar|setglobalvar)::/i.test(inner)) {
-          const parts = inner.split('::');
-          const k = String(parts[1] || '').trim();
-          const v = parts.slice(2).join('::');
-          if (k) chatVars[k] = v;
-          changed = true;
-          return '';
-        }
-        if (/^(?:getvar|getglobalvar)::/i.test(inner)) {
-          const parts = inner.split('::');
-          const k = String(parts[1] || '').trim();
-          changed = true;
-          return k && chatVars[k] !== undefined ? String(chatVars[k]) : '';
-        }
-        if (/^(?:addvar|addglobalvar)::/i.test(inner)) {
-          const parts = inner.split('::');
-          const k = String(parts[1] || '').trim();
-          const deltaRaw = parts.slice(2).join('::').trim();
-          if (k) {
-            const curNum = Number(chatVars[k]);
-            const addNum = Number(deltaRaw);
-            if (!Number.isNaN(curNum) && !Number.isNaN(addNum) && chatVars[k] !== undefined && deltaRaw !== '') {
-              chatVars[k] = String(curNum + addNum);
-            } else {
-              chatVars[k] = String(chatVars[k] || '') + deltaRaw;
-            }
-          }
-          changed = true;
-          return '';
-        }
-        if (/^(?:incvar|incglobalvar)::/i.test(inner)) {
-          const k = String(inner.split('::')[1] || '').trim();
-          if (k) {
-            const curNum = Number(chatVars[k] || 0);
-            chatVars[k] = String((Number.isNaN(curNum) ? 0 : curNum) + 1);
-          }
-          changed = true;
-          return chatVars[k] || '1';
-        }
-        if (/^(?:decvar|decglobalvar)::/i.test(inner)) {
-          const k = String(inner.split('::')[1] || '').trim();
-          if (k) {
-            const curNum = Number(chatVars[k] || 0);
-            chatVars[k] = String((Number.isNaN(curNum) ? 0 : curNum) - 1);
-          }
-          changed = true;
-          return chatVars[k] || '0';
-        }
-        if (/^(?:random|pick)::/i.test(inner) || /^(?:random|pick):/i.test(inner)) {
-          let list = [];
-          if (inner.includes('::')) {
-            list = inner.split('::').slice(1);
+    out = out.replace(/\{\{\/\/[\s\S]*?\}\}/g, '').replace(/\{\{\/\*[\s\S]*?\*\/\}\}/g, '');
+
+    out = runBalancedInnermostMacroPasses(out, (innerRaw, offset) => {
+      const inner = String(innerRaw || '').trim();
+      if (!inner) return null;
+      const lower = inner.toLowerCase();
+      if (lower === 'user') return userName;
+      if (lower === 'char' || lower === 'charifnotgroup') return charName;
+      if (lower === 'newline') return '\n';
+      if (lower === 'trim') return '__ST_TRIM_MARKER__';
+      if (lower === 'lastusermessage') return String(chatContext.lastUserMessage || '');
+      if (lower === 'lastcharmessage' || lower === 'lastmessage') return String(chatContext.lastCharMessage || '');
+      if (lower === 'lastmessageid') return String(Math.max(0, turnCount - 1));
+      if (/^(?:setvar|setglobalvar)::/i.test(inner)) {
+        const isGlobal = /^setglobalvar::/i.test(inner);
+        const store = isGlobal ? globalVars : chatVars;
+        const parts = inner.split('::');
+        const k = String(parts[1] || '').trim();
+        const v = parts.slice(2).join('::');
+        if (k) store[k] = v;
+        return '';
+      }
+      if (/^(?:getvar|getglobalvar)::/i.test(inner)) {
+        const isGlobal = /^getglobalvar::/i.test(inner);
+        const store = isGlobal ? globalVars : chatVars;
+        const k = String(inner.split('::')[1] || '').trim();
+        if (!k) return '';
+        const val = store[k] !== undefined ? store[k] : (isGlobal ? chatVars[k] : globalVars[k]);
+        return val !== undefined && val !== null ? (typeof val === 'object' ? JSON.stringify(val) : String(val)) : '';
+      }
+      if (/^(?:hasvar|hasglobalvar)::/i.test(inner)) {
+        const isGlobal = /^hasglobalvar::/i.test(inner);
+        const store = isGlobal ? globalVars : chatVars;
+        const k = String(inner.split('::')[1] || '').trim();
+        return k && store[k] !== undefined ? 'true' : 'false';
+      }
+      if (/^(?:addvar|addglobalvar)::/i.test(inner)) {
+        const isGlobal = /^addglobalvar::/i.test(inner);
+        const store = isGlobal ? globalVars : chatVars;
+        const parts = inner.split('::');
+        const k = String(parts[1] || '').trim();
+        const deltaRaw = parts.slice(2).join('::');
+        if (k) {
+          const curNum = Number(store[k]);
+          const addNum = Number(deltaRaw.trim());
+          if (!Number.isNaN(curNum) && !Number.isNaN(addNum) && store[k] !== undefined && deltaRaw.trim() !== '') {
+            store[k] = String(curNum + addNum);
           } else {
-            list = inner.replace(/^(?:random|pick):/i, '').split(',');
+            store[k] = String(store[k] || '') + deltaRaw;
           }
-          const cleanList = list.map(item => String(item || '').trim()).filter(Boolean);
-          changed = true;
-          if (cleanList.length === 0) return '';
-          return cleanList[Math.floor(Math.random() * cleanList.length)];
         }
-        if (/^(?:roll)::/i.test(inner) || /^(?:roll):/i.test(inner)) {
-          const expr = inner.includes('::')
-            ? String(inner.split('::')[1] || '').trim()
-            : inner.replace(/^roll:/i, '').trim();
-          const dMatch = expr.match(/^(\d+)?d(\d+)([+-]\d+)?$/i);
-          changed = true;
-          if (dMatch) {
-            const cnt = Math.max(1, Math.min(100, parseInt(dMatch[1] || '1', 10)));
-            const sides = Math.max(1, parseInt(dMatch[2] || '6', 10));
-            const mod = dMatch[3] ? parseInt(dMatch[3], 10) : 0;
-            let sum = mod;
-            for (let r = 0; r < cnt; r++) sum += Math.floor(Math.random() * sides) + 1;
-            return String(sum);
-          }
-          const maxVal = parseInt(expr, 10);
-          return (!Number.isNaN(maxVal) && maxVal > 0) ? String(Math.floor(Math.random() * maxVal) + 1) : '1';
+        return '';
+      }
+      if (/^(?:incvar|incglobalvar)::/i.test(inner)) {
+        const isGlobal = /^incglobalvar::/i.test(inner);
+        const store = isGlobal ? globalVars : chatVars;
+        const k = String(inner.split('::')[1] || '').trim();
+        if (k) {
+          const curNum = Number(store[k] || 0);
+          store[k] = String((Number.isNaN(curNum) ? 0 : curNum) + 1);
         }
-        return fullMatch;
-      });
-      if (!changed) break;
-    }
+        return k ? String(store[k] || '1') : '1';
+      }
+      if (/^(?:decvar|decglobalvar)::/i.test(inner)) {
+        const isGlobal = /^decglobalvar::/i.test(inner);
+        const store = isGlobal ? globalVars : chatVars;
+        const k = String(inner.split('::')[1] || '').trim();
+        if (k) {
+          const curNum = Number(store[k] || 0);
+          store[k] = String((Number.isNaN(curNum) ? 0 : curNum) - 1);
+        }
+        return k ? String(store[k] || '0') : '0';
+      }
+      if (/^random(?:::|:|\s+)/i.test(inner)) {
+        const rawArg = inner.replace(/^random(?:::|:|\s+)/i, '');
+        const list = parseTavernMacroOptionList(rawArg);
+        if (list.length === 0) return '';
+        return String(list[Math.floor(Math.random() * list.length)] ?? '');
+      }
+      if (/^pick(?:::|:|\s+)/i.test(inner)) {
+        const rawArg = inner.replace(/^pick(?:::|:|\s+)/i, '');
+        const list = parseTavernMacroOptionList(rawArg);
+        if (list.length === 0) return '';
+        const seedInput = `${chatSeedId}-${turnCount}-${offset}-${rawArg.length}`;
+        let hash = 2166136261;
+        for (let i = 0; i < seedInput.length; i++) {
+          hash ^= seedInput.charCodeAt(i);
+          hash = Math.imul(hash, 16777619);
+        }
+        return String(list[(hash >>> 0) % list.length] ?? '');
+      }
+      if (/^roll(?:::|:|\s+)/i.test(inner)) {
+        const expr = inner.replace(/^roll(?:::|:|\s+)/i, '').trim();
+        return rollTavernDiceExpr(expr);
+      }
+      return null;
+    });
+
     if (out.includes('<%')) {
       out = evaluateStPromptTemplate(out, fakeCard, envObj);
     }
@@ -18230,28 +18447,10 @@ function buildFallbackCodeFromItem(drinkObj) {
       return false;
     };
 
-    // Relative and In-Chat custom prompts from preset (preserve exact prompt_order sequence via seqIdx)
+    // Relative and In-Chat custom prompts from preset: evaluated in ONE chronological top-to-bottom pass so {{setvar}}/{{getvar}}/{{random}} follow exact SillyTavern prompt_order sequence
     const allPresetPromptList = Array.isArray(preset.prompts) ? preset.prompts : [];
     const allPresetIds = new Set(allPresetPromptList.map(p => p && p.identifier).filter(Boolean));
     const enabledPresetPrompts = allPresetPromptList.filter(p => p && p.enabled);
-    enabledPresetPrompts.forEach((p, seqIdx) => {
-      if (!p.marker && isItemInChatDepth(p) && p.content && p.content.trim()) {
-        const pDepth = Math.max(0, Number(p.injection_depth ?? 4));
-        const processedContent = cleanPresetPromptContent(
-          applyTavernRegexPipeline(p.content, { isPrompt: true, isPresetPrompt: true, depth: pDepth, card })
-        );
-        if (processedContent) {
-          depthInjections.push({
-            role: p.role || 'system',
-            depth: pDepth,
-            order: Number(p.injection_order ?? 100),
-            seqIdx,
-            content: processedContent,
-            _debugLabel: '预设深度提示词 @D' + pDepth
-          });
-        }
-      }
-    });
 
     // Build chat history slice and strip any residual reasoning blocks from historical floors (excluding floors hidden by SillyTavern /hide or ST-BaiBai-Book)
     const maxFloors = Math.max(4, Number(tavernState.memory?.contextFloors || 40));
@@ -18303,8 +18502,233 @@ function buildFallbackCodeFromItem(drinkObj) {
       });
     }
 
-    // Official SillyTavern populateInjectionPrompts logic:
-    // Group @D depth injections by depth, sort by injection_order ascending (smaller order injected first, same order + role joined by \n)
+    // Assemble top-level prompt order in ONE single top-to-bottom pass across both relative and @D depth prompts
+    const stagedMessages = [...beforePromptExtensionMessages];
+
+    if (!allPresetIds.has('main')) {
+      const fallbackMain = (card && card.system_prompt && card.system_prompt.trim()) || tavernState.formatting.systemPrompt || '';
+      const cleanedFallbackMain = cleanPresetPromptContent(
+        applyTavernRegexPipeline(fallbackMain, { isPrompt: true, isPresetPrompt: true, card })
+      );
+      if (cleanedFallbackMain) {
+        stagedMessages.push({
+          role: 'system',
+          content: cleanedFallbackMain,
+          _debugLabel: '系统主提示词'
+        });
+      }
+    }
+
+    for (let seqIdx = 0; seqIdx < enabledPresetPrompts.length; seqIdx++) {
+      const item = enabledPresetPrompts[seqIdx];
+      const id = item.identifier;
+      if (!item.marker && isItemInChatDepth(item)) {
+        if (item.content && item.content.trim()) {
+          const pDepth = Math.max(0, Number(item.injection_depth ?? 4));
+          const processedContent = cleanPresetPromptContent(
+            applyTavernRegexPipeline(item.content, { isPrompt: true, isPresetPrompt: true, depth: pDepth, card })
+          );
+          if (processedContent) {
+            depthInjections.push({
+              role: item.role || 'system',
+              depth: pDepth,
+              order: Number(item.injection_order ?? 100),
+              seqIdx,
+              content: processedContent,
+              _debugLabel: '预设深度提示词 @D' + pDepth
+            });
+          }
+        }
+        continue;
+      }
+      if (id === 'worldInfoBefore') {
+        if (wiBuckets.beforeChar.length > 0) {
+          stagedMessages.push({
+            role: 'system',
+            content: wiBuckets.beforeChar.join('\n\n'),
+            _debugLabel: '世界书 · 角色定义前'
+          });
+        }
+      } else if (id === 'worldInfoAfter') {
+        if (wiBuckets.afterChar.length > 0) {
+          stagedMessages.push({
+            role: 'system',
+            content: wiBuckets.afterChar.join('\n\n'),
+            _debugLabel: '世界书 · 角色定义后'
+          });
+        }
+      } else if (id === 'personaDescription') {
+        if (persona && persona.description && Number(persona.position) !== 4) {
+          stagedMessages.push({
+            role: 'system',
+            content: replaceTavernMacros(persona.description, card),
+            _debugLabel: '用户人设 · Persona'
+          });
+        }
+      } else if (id === 'charDescription') {
+        if (card && card.description && card.description.trim()) {
+          stagedMessages.push({
+            role: 'system',
+            content: applyTavernRegexPipeline(card.description, { isPrompt: true, isCharacterDef: true, card }),
+            _debugLabel: '角色设定 · Description'
+          });
+        }
+      } else if (id === 'charPersonality') {
+        if (card && card.personality && card.personality.trim()) {
+          const fmt = preset.personality_format || tavernState.formatting.personalityFormat || '\x7b\x7bpersonality\x7d\x7d';
+          stagedMessages.push({
+            role: 'system',
+            content: applyTavernRegexPipeline(fmt.replace(/\{\{personality\}\}/gi, card.personality), { isPrompt: true, isCharacterDef: true, card }),
+            _debugLabel: '角色性格 · Personality'
+          });
+        }
+      } else if (id === 'scenario') {
+        if (card && card.scenario && card.scenario.trim()) {
+          const fmt = preset.scenario_format || tavernState.formatting.scenarioFormat || '\x7b\x7bscenario\x7d\x7d';
+          stagedMessages.push({
+            role: 'system',
+            content: applyTavernRegexPipeline(fmt.replace(/\{\{scenario\}\}/gi, card.scenario), { isPrompt: true, isCharacterDef: true, card }),
+            _debugLabel: '场景设定 · Scenario'
+          });
+        }
+      } else if (id === 'dialogueExamples') {
+        const parts = [];
+        if (wiBuckets.beforeExample.length > 0) parts.push(wiBuckets.beforeExample.join('\n'));
+        if (card && card.mes_example && card.mes_example.trim()) {
+          parts.push(applyTavernRegexPipeline(card.mes_example, { isPrompt: true, isCharacterDef: true, card }));
+        }
+        if (wiBuckets.afterExample.length > 0) parts.push(wiBuckets.afterExample.join('\n'));
+        if (parts.length > 0) {
+          stagedMessages.push({
+            role: 'system',
+            content: parts.join('\n\n'),
+            _debugLabel: '对话示例 · Dialogue Examples'
+          });
+        }
+      } else if (id === 'chatHistory') {
+        if (!allPresetIds.has('worldInfoBefore') && wiBuckets.beforeChar.length > 0) {
+          stagedMessages.push({
+            role: 'system',
+            content: wiBuckets.beforeChar.join('\n\n'),
+            _debugLabel: '世界书 · 角色定义前'
+          });
+        }
+        if (!allPresetIds.has('personaDescription') && persona && persona.description && Number(persona.position) !== 4) {
+          stagedMessages.push({
+            role: 'system',
+            content: replaceTavernMacros(persona.description, card),
+            _debugLabel: '用户人设 · Persona'
+          });
+        }
+        if (!allPresetIds.has('charDescription') && card && card.description && card.description.trim()) {
+          stagedMessages.push({
+            role: 'system',
+            content: applyTavernRegexPipeline(card.description, { isPrompt: true, isCharacterDef: true, card }),
+            _debugLabel: '角色设定 · Description'
+          });
+        }
+        if (!allPresetIds.has('charPersonality') && card && card.personality && card.personality.trim()) {
+          const fmt = preset.personality_format || tavernState.formatting.personalityFormat || '\x7b\x7bpersonality\x7d\x7d';
+          stagedMessages.push({
+            role: 'system',
+            content: applyTavernRegexPipeline(fmt.replace(/\{\{personality\}\}/gi, card.personality), { isPrompt: true, isCharacterDef: true, card }),
+            _debugLabel: '角色性格 · Personality'
+          });
+        }
+        if (!allPresetIds.has('scenario') && card && card.scenario && card.scenario.trim()) {
+          const fmt = preset.scenario_format || tavernState.formatting.scenarioFormat || '\x7b\x7bscenario\x7d\x7d';
+          stagedMessages.push({
+            role: 'system',
+            content: applyTavernRegexPipeline(fmt.replace(/\{\{scenario\}\}/gi, card.scenario), { isPrompt: true, isCharacterDef: true, card }),
+            _debugLabel: '场景设定 · Scenario'
+          });
+        }
+        if (!allPresetIds.has('dialogueExamples')) {
+          const parts = [];
+          if (wiBuckets.beforeExample.length > 0) parts.push(wiBuckets.beforeExample.join('\n'));
+          if (card && card.mes_example && card.mes_example.trim()) {
+            parts.push(applyTavernRegexPipeline(card.mes_example, { isPrompt: true, isCharacterDef: true, card }));
+          }
+          if (wiBuckets.afterExample.length > 0) parts.push(wiBuckets.afterExample.join('\n'));
+          if (parts.length > 0) {
+            stagedMessages.push({
+              role: 'system',
+              content: parts.join('\n\n'),
+              _debugLabel: '对话示例 · Dialogue Examples'
+            });
+          }
+        }
+        if (!allPresetIds.has('worldInfoAfter') && wiBuckets.afterChar.length > 0) {
+          stagedMessages.push({
+            role: 'system',
+            content: wiBuckets.afterChar.join('\n\n'),
+            _debugLabel: '世界书 · 角色定义后'
+          });
+        }
+        if (inPromptExtensionMessages.length > 0) {
+          stagedMessages.push(...inPromptExtensionMessages);
+        }
+        if (tavernState.formatting.newChatPrompt && chatHistoryMessages.length > 0) {
+          stagedMessages.push({
+            role: 'system',
+            content: replaceTavernMacros(tavernState.formatting.newChatPrompt, card),
+            _debugLabel: '新对话开始提示词'
+          });
+        }
+        stagedMessages.push({ __isChatHistoryPlaceholder: true });
+      } else if (id === 'main') {
+        const defaultMain = item.content || tavernState.formatting.systemPrompt || '';
+        let content = defaultMain;
+        if (card && card.system_prompt && card.system_prompt.trim() && !item.forbid_overrides) {
+          if (/\{\{original\}\}/i.test(card.system_prompt) || !String(defaultMain).trim()) {
+            content = card.system_prompt.replace(/\{\{original\}\}/gi, defaultMain);
+          }
+        }
+        const cleanedMain = cleanPresetPromptContent(
+          applyTavernRegexPipeline(content, { isPrompt: true, isPresetPrompt: true, card })
+        );
+        if (cleanedMain) {
+          stagedMessages.push({
+            role: item.role || 'system',
+            content: cleanedMain,
+            _debugLabel: '系统主提示词'
+          });
+        }
+      } else if (id === 'jailbreak') {
+        const defaultJb = item.content || tavernState.formatting.postHistoryPrompt || '';
+        let content = defaultJb;
+        if (card && card.post_history_instructions && card.post_history_instructions.trim() && !item.forbid_overrides) {
+          if (/\{\{original\}\}/i.test(card.post_history_instructions) || !String(defaultJb).trim()) {
+            content = card.post_history_instructions.replace(/\{\{original\}\}/gi, defaultJb);
+          }
+        }
+        const cleanedJb = cleanPresetPromptContent(
+          applyTavernRegexPipeline(content, { isPrompt: true, isPresetPrompt: true, card })
+        );
+        if (cleanedJb) {
+          stagedMessages.push({
+            role: item.role || 'system',
+            content: cleanedJb,
+            _debugLabel: '后置指令'
+          });
+        }
+      } else if (!item.marker) {
+        if (item.content && item.content.trim()) {
+          const cleanedItemContent = cleanPresetPromptContent(
+            applyTavernRegexPipeline(item.content, { isPrompt: true, isPresetPrompt: true, card })
+          );
+          if (cleanedItemContent) {
+            stagedMessages.push({
+              role: item.role || 'system',
+              content: cleanedItemContent,
+              _debugLabel: '预设提示词'
+            });
+          }
+        }
+      }
+    }
+
+    // Splice @D depth injections into chatHistoryMessages now that ALL prompts have been evaluated top-to-bottom
     const originalChatLen = chatHistoryMessages.length;
     const depthGroupsMap = new Map();
     depthInjections.forEach(inj => {
@@ -18313,8 +18737,6 @@ function buildFallbackCodeFromItem(drinkObj) {
       if (!depthGroupsMap.has(d)) depthGroupsMap.set(d, []);
       depthGroupsMap.get(d).push(inj);
     });
-
-    // Sort depths ascending (0, 1, 2, ...): splicing at originalChatLen - d from bottom (d=0) to top (larger d) never shifts indices of earlier messages at <= originalChatLen - d
     const sortedDepthsAsc = Array.from(depthGroupsMap.keys()).sort((a, b) => a - b);
     sortedDepthsAsc.forEach(d => {
       const group = depthGroupsMap.get(d);
@@ -18343,210 +18765,18 @@ function buildFallbackCodeFromItem(drinkObj) {
       chatHistoryMessages.splice(targetIdx, 0, ...formattedGroup);
     });
 
-    // Assemble top-level prompt order
-    const finalMessages = [...beforePromptExtensionMessages];
-
-    if (!allPresetIds.has('main')) {
-      const fallbackMain = (card && card.system_prompt && card.system_prompt.trim()) || tavernState.formatting.systemPrompt || '';
-      const cleanedFallbackMain = cleanPresetPromptContent(
-        applyTavernRegexPipeline(fallbackMain, { isPrompt: true, isPresetPrompt: true, card })
-      );
-      if (cleanedFallbackMain) {
-        finalMessages.push({
-          role: 'system',
-          content: cleanedFallbackMain,
-          _debugLabel: '系统主提示词'
-        });
-      }
-    }
-
-    for (const item of enabledPresetPrompts) {
-      const id = item.identifier;
-      if (id === 'worldInfoBefore') {
-        if (wiBuckets.beforeChar.length > 0) {
-          finalMessages.push({
-            role: 'system',
-            content: wiBuckets.beforeChar.join('\n\n'),
-            _debugLabel: '世界书 · 角色定义前'
-          });
-        }
-      } else if (id === 'worldInfoAfter') {
-        if (wiBuckets.afterChar.length > 0) {
-          finalMessages.push({
-            role: 'system',
-            content: wiBuckets.afterChar.join('\n\n'),
-            _debugLabel: '世界书 · 角色定义后'
-          });
-        }
-      } else if (id === 'personaDescription') {
-        if (persona && persona.description && Number(persona.position) !== 4) {
-          finalMessages.push({
-            role: 'system',
-            content: replaceTavernMacros(persona.description, card),
-            _debugLabel: '用户人设 · Persona'
-          });
-        }
-      } else if (id === 'charDescription') {
-        if (card && card.description && card.description.trim()) {
-          finalMessages.push({
-            role: 'system',
-            content: applyTavernRegexPipeline(card.description, { isPrompt: true, isCharacterDef: true, card }),
-            _debugLabel: '角色设定 · Description'
-          });
-        }
-      } else if (id === 'charPersonality') {
-        if (card && card.personality && card.personality.trim()) {
-          const fmt = preset.personality_format || tavernState.formatting.personalityFormat || '\x7b\x7bpersonality\x7d\x7d';
-          finalMessages.push({
-            role: 'system',
-            content: applyTavernRegexPipeline(fmt.replace(/\{\{personality\}\}/gi, card.personality), { isPrompt: true, isCharacterDef: true, card }),
-            _debugLabel: '角色性格 · Personality'
-          });
-        }
-      } else if (id === 'scenario') {
-        if (card && card.scenario && card.scenario.trim()) {
-          const fmt = preset.scenario_format || tavernState.formatting.scenarioFormat || '\x7b\x7bscenario\x7d\x7d';
-          finalMessages.push({
-            role: 'system',
-            content: applyTavernRegexPipeline(fmt.replace(/\{\{scenario\}\}/gi, card.scenario), { isPrompt: true, isCharacterDef: true, card }),
-            _debugLabel: '场景设定 · Scenario'
-          });
-        }
-      } else if (id === 'dialogueExamples') {
-        const parts = [];
-        if (wiBuckets.beforeExample.length > 0) parts.push(wiBuckets.beforeExample.join('\n'));
-        if (card && card.mes_example && card.mes_example.trim()) {
-          parts.push(applyTavernRegexPipeline(card.mes_example, { isPrompt: true, isCharacterDef: true, card }));
-        }
-        if (wiBuckets.afterExample.length > 0) parts.push(wiBuckets.afterExample.join('\n'));
-        if (parts.length > 0) {
-          finalMessages.push({
-            role: 'system',
-            content: parts.join('\n\n'),
-            _debugLabel: '对话示例 · Dialogue Examples'
-          });
-        }
-      } else if (id === 'chatHistory') {
-        if (!allPresetIds.has('worldInfoBefore') && wiBuckets.beforeChar.length > 0) {
-          finalMessages.push({
-            role: 'system',
-            content: wiBuckets.beforeChar.join('\n\n'),
-            _debugLabel: '世界书 · 角色定义前'
-          });
-        }
-        if (!allPresetIds.has('personaDescription') && persona && persona.description && Number(persona.position) !== 4) {
-          finalMessages.push({
-            role: 'system',
-            content: replaceTavernMacros(persona.description, card),
-            _debugLabel: '用户人设 · Persona'
-          });
-        }
-        if (!allPresetIds.has('charDescription') && card && card.description && card.description.trim()) {
-          finalMessages.push({
-            role: 'system',
-            content: applyTavernRegexPipeline(card.description, { isPrompt: true, isCharacterDef: true, card }),
-            _debugLabel: '角色设定 · Description'
-          });
-        }
-        if (!allPresetIds.has('charPersonality') && card && card.personality && card.personality.trim()) {
-          const fmt = preset.personality_format || tavernState.formatting.personalityFormat || '\x7b\x7bpersonality\x7d\x7d';
-          finalMessages.push({
-            role: 'system',
-            content: applyTavernRegexPipeline(fmt.replace(/\{\{personality\}\}/gi, card.personality), { isPrompt: true, isCharacterDef: true, card }),
-            _debugLabel: '角色性格 · Personality'
-          });
-        }
-        if (!allPresetIds.has('scenario') && card && card.scenario && card.scenario.trim()) {
-          const fmt = preset.scenario_format || tavernState.formatting.scenarioFormat || '\x7b\x7bscenario\x7d\x7d';
-          finalMessages.push({
-            role: 'system',
-            content: applyTavernRegexPipeline(fmt.replace(/\{\{scenario\}\}/gi, card.scenario), { isPrompt: true, isCharacterDef: true, card }),
-            _debugLabel: '场景设定 · Scenario'
-          });
-        }
-        if (!allPresetIds.has('dialogueExamples')) {
-          const parts = [];
-          if (wiBuckets.beforeExample.length > 0) parts.push(wiBuckets.beforeExample.join('\n'));
-          if (card && card.mes_example && card.mes_example.trim()) {
-            parts.push(applyTavernRegexPipeline(card.mes_example, { isPrompt: true, isCharacterDef: true, card }));
-          }
-          if (wiBuckets.afterExample.length > 0) parts.push(wiBuckets.afterExample.join('\n'));
-          if (parts.length > 0) {
-            finalMessages.push({
-              role: 'system',
-              content: parts.join('\n\n'),
-              _debugLabel: '对话示例 · Dialogue Examples'
-            });
-          }
-        }
-        if (!allPresetIds.has('worldInfoAfter') && wiBuckets.afterChar.length > 0) {
-          finalMessages.push({
-            role: 'system',
-            content: wiBuckets.afterChar.join('\n\n'),
-            _debugLabel: '世界书 · 角色定义后'
-          });
-        }
-        if (inPromptExtensionMessages.length > 0) {
-          finalMessages.push(...inPromptExtensionMessages);
-        }
-        if (tavernState.formatting.newChatPrompt && chatHistoryMessages.length > 0) {
-          finalMessages.push({
-            role: 'system',
-            content: replaceTavernMacros(tavernState.formatting.newChatPrompt, card),
-            _debugLabel: '新对话开始提示词'
-          });
-        }
+    const finalMessages = [];
+    let chatHistoryExpanded = false;
+    stagedMessages.forEach(m => {
+      if (m && m.__isChatHistoryPlaceholder) {
         finalMessages.push(...chatHistoryMessages);
-      } else if (id === 'main') {
-        const defaultMain = item.content || tavernState.formatting.systemPrompt || '';
-        let content = defaultMain;
-        if (card && card.system_prompt && card.system_prompt.trim() && !item.forbid_overrides) {
-          if (/\{\{original\}\}/i.test(card.system_prompt) || !String(defaultMain).trim()) {
-            content = card.system_prompt.replace(/\{\{original\}\}/gi, defaultMain);
-          }
-        }
-        const cleanedMain = cleanPresetPromptContent(
-          applyTavernRegexPipeline(content, { isPrompt: true, isPresetPrompt: true, card })
-        );
-        if (cleanedMain) {
-          finalMessages.push({
-            role: item.role || 'system',
-            content: cleanedMain,
-            _debugLabel: '系统主提示词'
-          });
-        }
-      } else if (id === 'jailbreak') {
-        const defaultJb = item.content || tavernState.formatting.postHistoryPrompt || '';
-        let content = defaultJb;
-        if (card && card.post_history_instructions && card.post_history_instructions.trim() && !item.forbid_overrides) {
-          if (/\{\{original\}\}/i.test(card.post_history_instructions) || !String(defaultJb).trim()) {
-            content = card.post_history_instructions.replace(/\{\{original\}\}/gi, defaultJb);
-          }
-        }
-        const cleanedJb = cleanPresetPromptContent(
-          applyTavernRegexPipeline(content, { isPrompt: true, isPresetPrompt: true, card })
-        );
-        if (cleanedJb) {
-          finalMessages.push({
-            role: item.role || 'system',
-            content: cleanedJb,
-            _debugLabel: '后置指令'
-          });
-        }
-      } else if (!item.marker && !isItemInChatDepth(item)) {
-        if (item.content && item.content.trim()) {
-          const cleanedItemContent = cleanPresetPromptContent(
-            applyTavernRegexPipeline(item.content, { isPrompt: true, isPresetPrompt: true, card })
-          );
-          if (cleanedItemContent) {
-            finalMessages.push({
-              role: item.role || 'system',
-              content: cleanedItemContent,
-              _debugLabel: '预设提示词'
-            });
-          }
-        }
+        chatHistoryExpanded = true;
+      } else {
+        finalMessages.push(m);
       }
+    });
+    if (!chatHistoryExpanded) {
+      finalMessages.push(...chatHistoryMessages);
     }
 
     if (!allPresetIds.has('jailbreak')) {
@@ -18941,30 +19171,122 @@ function buildFallbackCodeFromItem(drinkObj) {
       : Math.min(8192, Math.max(1024, Number(preset.openai_max_tokens || 4096)));
     const cleanWireMessages = await postProcessTavernWireMessages(messages, { strict: true, placeholders: true });
 
-    const isClaudeModel = /claude/i.test(creds.model || '');
-    const payload = {
-      model: creds.model,
-      messages: cleanWireMessages,
-      temperature: Number(preset.temperature ?? 1.0),
-      max_tokens: requestedMaxTokens,
-      stream: useStreaming
-    };
-    const topPVal = Number(preset.top_p ?? 1.0);
-    if (!isClaudeModel && topPVal > 0 && topPVal < 1.0) {
-      payload.top_p = topPVal;
-    }
-    const freqPenVal = Number(preset.frequency_penalty ?? 0);
-    if (!isClaudeModel && freqPenVal !== 0) {
-      payload.frequency_penalty = freqPenVal;
-    }
-    const presPenVal = Number(preset.presence_penalty ?? 0);
-    if (!isClaudeModel && presPenVal !== 0) {
-      payload.presence_penalty = presPenVal;
-    }
+    const workingWireMessages = Array.isArray(cleanWireMessages) ? cleanWireMessages.slice() : [];
+    const allowToolCalling = !isBackground && !options?.disableTools && TavernToolManager.canPerformToolCalls();
+    const maxToolRounds = allowToolCalling ? Math.max(1, Number(TavernToolManager.RECURSE_LIMIT || 5)) : 0;
 
-    if (!isBackground && Array.isArray(tavernState.formatting?.customStoppingStrings) && tavernState.formatting.customStoppingStrings.length > 0) {
-      payload.stop = tavernState.formatting.customStoppingStrings;
-    }
+    const isClaudeModel = /claude/i.test(creds.model || '');
+    const buildRoundPayload = (roundIdx) => {
+      const p = {
+        model: creds.model,
+        messages: workingWireMessages,
+        temperature: Number(preset.temperature ?? 1.0),
+        max_tokens: requestedMaxTokens,
+        stream: useStreaming
+      };
+      const topPVal = Number(preset.top_p ?? 1.0);
+      if (!isClaudeModel && topPVal > 0 && topPVal < 1.0) {
+        p.top_p = topPVal;
+      }
+      const freqPenVal = Number(preset.frequency_penalty ?? 0);
+      if (!isClaudeModel && freqPenVal !== 0) {
+        p.frequency_penalty = freqPenVal;
+      }
+      const presPenVal = Number(preset.presence_penalty ?? 0);
+      if (!isClaudeModel && presPenVal !== 0) {
+        p.presence_penalty = presPenVal;
+      }
+      if (!isBackground && Array.isArray(tavernState.formatting?.customStoppingStrings) && tavernState.formatting.customStoppingStrings.length > 0) {
+        p.stop = tavernState.formatting.customStoppingStrings;
+      }
+      if (allowToolCalling && roundIdx < maxToolRounds) {
+        const activeOpenAiTools = TavernToolManager.getOpenAiTools();
+        if (activeOpenAiTools.length > 0) {
+          p.tools = activeOpenAiTools;
+        }
+      }
+      return p;
+    };
+
+    const mergeTavernToolCallDeltas = (accMap, tcList) => {
+      if (!Array.isArray(tcList)) return;
+      tcList.forEach((tc, idx) => {
+        if (!tc || typeof tc !== 'object') return;
+        const idxKey = Number.isFinite(Number(tc.index)) ? Number(tc.index) : idx;
+        let entry = accMap.get(idxKey);
+        if (!entry) {
+          entry = {
+            id: String(tc.id || ('call_' + Date.now().toString(36) + '_' + idxKey)),
+            type: 'function',
+            function: { name: '', arguments: '' }
+          };
+          accMap.set(idxKey, entry);
+        }
+        if (tc.id) entry.id = String(tc.id);
+        if (tc.type) entry.type = String(tc.type);
+        if (tc.function && typeof tc.function === 'object') {
+          if (typeof tc.function.name === 'string' && tc.function.name) entry.function.name += tc.function.name;
+          if (typeof tc.function.arguments === 'string' && tc.function.arguments) entry.function.arguments += tc.function.arguments;
+        }
+      });
+    };
+
+    const finalizeToolCallMap = (accMap) => {
+      return Array.from(accMap.entries())
+        .sort((a, b) => a[0] - b[0])
+        .map(e => e[1])
+        .filter(tc => tc && tc.function && tc.function.name);
+    };
+
+    const executeToolRoundIfNeeded = async (roundToolCalls, roundRawContent, roundIdx) => {
+      if (!Array.isArray(roundToolCalls) || roundToolCalls.length === 0) return { shouldContinue: false, fallbackText: '' };
+      const hasRegistered = allowToolCalling && roundIdx < maxToolRounds && roundToolCalls.some(tc => TavernToolManager.hasTool(tc.function.name));
+      if (hasRegistered) {
+        workingWireMessages.push({
+          role: 'assistant',
+          content: roundRawContent || null,
+          tool_calls: roundToolCalls.map((tc, idx) => ({
+            id: String(tc.id || ('call_' + roundIdx + '_' + idx)),
+            type: 'function',
+            function: {
+              name: String(tc.function.name),
+              arguments: typeof tc.function.arguments === 'string' ? tc.function.arguments : JSON.stringify(tc.function.arguments || {})
+            }
+          }))
+        });
+        for (let tcIdx = 0; tcIdx < roundToolCalls.length; tcIdx++) {
+          const tc = roundToolCalls[tcIdx];
+          const callId = String(tc.id || ('call_' + roundIdx + '_' + tcIdx));
+          const toolName = String(tc.function.name || '');
+          let parsedArgs = {};
+          try {
+            parsedArgs = typeof tc.function.arguments === 'string'
+              ? (tc.function.arguments.trim() ? JSON.parse(tc.function.arguments) : {})
+              : (tc.function.arguments || {});
+          } catch (_) {
+            parsedArgs = { raw: String(tc.function.arguments || '') };
+          }
+          const toolOut = await TavernToolManager.invokeFunctionTool(toolName, parsedArgs);
+          workingWireMessages.push({
+            role: 'tool',
+            tool_call_id: callId,
+            name: toolName,
+            content: typeof toolOut === 'string' ? toolOut : JSON.stringify(toolOut ?? '')
+          });
+        }
+        return { shouldContinue: true, fallbackText: '' };
+      }
+      if (!roundRawContent) {
+        const unwrapped = roundToolCalls.map(tc => {
+          const rawArgs = tc?.function?.arguments;
+          if (!rawArgs) return '';
+          const strArgs = typeof rawArgs === 'string' ? rawArgs : JSON.stringify(rawArgs);
+          return typeof window.unwrapToolCallEnvelope === 'function' ? window.unwrapToolCallEnvelope(strArgs) : strArgs;
+        }).filter(Boolean).join('\n');
+        return { shouldContinue: false, fallbackText: unwrapped };
+      }
+      return { shouldContinue: false, fallbackText: '' };
+    };
 
     const abortCtrl = new AbortController();
     if (!isBackground) {
@@ -19034,6 +19356,9 @@ function buildFallbackCodeFromItem(drinkObj) {
           }
         }
       };
+
+      for (let toolRound = 0; toolRound <= maxToolRounds; toolRound++) {
+      const payload = buildRoundPayload(toolRound);
       let res = null;
       try {
         resetTavernTimeout();
@@ -19154,6 +19479,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         let rawContent = '';
         let nativeReasoning = '';
         let refusalReason = null;
+        const nonStreamTcMap = new Map();
         const strippedKeepAlive = rawText.replace(/^\s*:[^\r\n]*$/gm, '').trim();
 
         if (/^\s*data:\s*/m.test(strippedKeepAlive)) {
@@ -19176,6 +19502,7 @@ function buildFallbackCodeFromItem(drinkObj) {
               const refErr = checkFinishReasonRefusal(choice, parsedChunk);
               if (refErr) refusalReason = refErr;
               const delta = choice.delta || choice.message || {};
+              if (Array.isArray(delta.tool_calls)) mergeTavernToolCallDeltas(nonStreamTcMap, delta.tool_calls);
               if (typeof delta.content === 'string') {
                 rawContent += delta.content;
               } else if (Array.isArray(delta.content)) {
@@ -19226,6 +19553,7 @@ function buildFallbackCodeFromItem(drinkObj) {
             const refErr = checkFinishReasonRefusal(choice, data);
             if (refErr) refusalReason = refErr;
             const msgObj = choice.message || choice.delta || {};
+            if (Array.isArray(msgObj.tool_calls)) mergeTavernToolCallDeltas(nonStreamTcMap, msgObj.tool_calls);
             if (typeof msgObj.content === 'string') {
               rawContent = msgObj.content;
             } else if (Array.isArray(msgObj.content)) {
@@ -19241,7 +19569,14 @@ function buildFallbackCodeFromItem(drinkObj) {
           } else if (Array.isArray(data.content)) {
             data.content.forEach(block => {
               if (!block) return;
-              if (block.type === 'thinking' && (block.thinking || block.text)) {
+              if (block.type === 'tool_use' && block.name) {
+                mergeTavernToolCallDeltas(nonStreamTcMap, [{
+                  index: nonStreamTcMap.size,
+                  id: block.id,
+                  type: 'function',
+                  function: { name: block.name, arguments: JSON.stringify(block.input || {}) }
+                }]);
+              } else if (block.type === 'thinking' && (block.thinking || block.text)) {
                 nativeReasoning += (block.thinking || block.text);
               } else if (typeof block.text === 'string') {
                 rawContent += block.text;
@@ -19254,13 +19589,28 @@ function buildFallbackCodeFromItem(drinkObj) {
             if (refErr) refusalReason = refErr;
             const parts = data.candidates[0]?.content?.parts || [];
             parts.forEach(p => {
-              if (!p || typeof p.text !== 'string') return;
-              if (p.thought) nativeReasoning += p.text;
-              else rawContent += p.text;
+              if (!p) return;
+              if (p.functionCall && p.functionCall.name) {
+                mergeTavernToolCallDeltas(nonStreamTcMap, [{
+                  index: nonStreamTcMap.size,
+                  type: 'function',
+                  function: { name: p.functionCall.name, arguments: JSON.stringify(p.functionCall.args || {}) }
+                }]);
+              } else if (typeof p.text === 'string') {
+                if (p.thought) nativeReasoning += p.text;
+                else rawContent += p.text;
+              }
             });
           } else if (typeof data.content === 'string') {
             rawContent = data.content;
           }
+        }
+
+        const nonStreamToolCalls = finalizeToolCallMap(nonStreamTcMap);
+        if (nonStreamToolCalls.length > 0) {
+          const tcAction = await executeToolRoundIfNeeded(nonStreamToolCalls, rawContent, toolRound);
+          if (tcAction.shouldContinue) continue;
+          if (!rawContent && tcAction.fallbackText) rawContent = tcAction.fallbackText;
         }
 
         const parsed = extractReasoningAndCleanReply(rawContent, { hasPrefill, isLiveStream: false });
@@ -19290,6 +19640,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       let networkContent = '';
       let nativeReasoningAccum = '';
       let streamErrorMsg = null;
+      const streamTcMap = new Map();
 
       const parseSseLines = (linesArr) => {
         for (const rawLine of linesArr) {
@@ -19314,6 +19665,7 @@ function buildFallbackCodeFromItem(drinkObj) {
             const choice = parsedChunk.choices && parsedChunk.choices[0];
             if (!choice) continue;
             const delta = choice.delta || choice.message || {};
+            if (Array.isArray(delta.tool_calls)) mergeTavernToolCallDeltas(streamTcMap, delta.tool_calls);
             if (typeof delta.content === 'string' && delta.content) {
               networkContent += delta.content;
             } else if (Array.isArray(delta.content)) {
@@ -19398,18 +19750,26 @@ function buildFallbackCodeFromItem(drinkObj) {
       }
 
       // Check if proxy returned a raw JSON body without SSE "data:" prefixes
-      if (!networkContent && !nativeReasoningAccum && sseBuffer.trim().startsWith('{')) {
+      if (!networkContent && !nativeReasoningAccum && streamTcMap.size === 0 && sseBuffer.trim().startsWith('{')) {
         try {
           const fallbackJson = JSON.parse(sseBuffer.trim());
           const apiErr = extractErrorFromJson(fallbackJson);
           if (apiErr) throw new Error('API返回错误: ' + apiErr);
           const choice = fallbackJson.choices && fallbackJson.choices[0];
           const msgObj = choice ? (choice.message || choice.delta || {}) : {};
+          if (Array.isArray(msgObj.tool_calls)) mergeTavernToolCallDeltas(streamTcMap, msgObj.tool_calls);
           networkContent = msgObj.content || '';
           nativeReasoningAccum = msgObj.reasoning_content || msgObj.reasoning || '';
         } catch (e) {
           if (e.message && e.message.startsWith('API')) throw e;
         }
+      }
+
+      const streamToolCalls = finalizeToolCallMap(streamTcMap);
+      if (streamToolCalls.length > 0) {
+        const tcAction = await executeToolRoundIfNeeded(streamToolCalls, networkContent, toolRound);
+        if (tcAction.shouldContinue) continue;
+        if (!networkContent && tcAction.fallbackText) networkContent = tcAction.fallbackText;
       }
 
       const elapsedSec = ((performance.now() - t0) / 1000).toFixed(1) + 's';
@@ -19428,7 +19788,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       };
     }
 
-    // Fallback when proxy returns application/json even though stream:true was requested
+    // Fallback when proxy returns application/json even though stream:true was requested (including requestLlmapiWithFallback synthesized JSON)
     const data = typeof res.json === 'function'
       ? await res.json()
       : JSON.parse(typeof res.text === 'string' && res.text.trim() ? res.text : '{}');
@@ -19437,8 +19797,16 @@ function buildFallbackCodeFromItem(drinkObj) {
     const choice = data.choices && data.choices[0];
     const refErr = checkFinishReasonRefusal(choice, data);
     const msgObj = choice ? (choice.message || choice.delta || {}) : {};
-    const rawContent = msgObj.content || '';
+    let rawContent = msgObj.content || '';
     const nativeReasoning = msgObj.reasoning_content || msgObj.reasoning || '';
+    const fallbackTcMap = new Map();
+    if (Array.isArray(msgObj.tool_calls)) mergeTavernToolCallDeltas(fallbackTcMap, msgObj.tool_calls);
+    const fallbackToolCalls = finalizeToolCallMap(fallbackTcMap);
+    if (fallbackToolCalls.length > 0) {
+      const tcAction = await executeToolRoundIfNeeded(fallbackToolCalls, rawContent, toolRound);
+      if (tcAction.shouldContinue) continue;
+      if (!rawContent && tcAction.fallbackText) rawContent = tcAction.fallbackText;
+    }
 
     const parsed = extractReasoningAndCleanReply(rawContent, { hasPrefill, isLiveStream: false });
     const combinedReasoning = [nativeReasoning, parsed.reasoning].filter(Boolean).join('\n\n');
@@ -19465,6 +19833,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       rawContent: rawContent || combinedReasoning,
       genTime: elapsedSec
     };
+      }
     } catch (callErr) {
       try {
         if (typeof markApiCallFail === 'function') {
