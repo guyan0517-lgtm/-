@@ -605,14 +605,12 @@ code, pre {
         });
       }
       if (resolvedVaultBlobMap.size > 0 && !isTavernActive()) {
-        for (const [, blobUrl] of resolvedVaultBlobMap.entries()) {
-          if (typeof blobUrl === 'string' && blobUrl.startsWith('blob:')) {
-            try { URL.revokeObjectURL(blobUrl); } catch (_) {}
-            cleanedCount++;
-          }
-        }
+        cleanedCount += resolvedVaultBlobMap.size;
         resolvedVaultBlobMap.clear();
         pendingVaultResolutionSet.clear();
+        if (typeof window.releaseUnusedBrowserBlobCache === 'function') {
+          try { window.releaseUnusedBrowserBlobCache(); } catch (_) {}
+        }
       }
     } catch (_) {}
     return cleanedCount;
@@ -726,6 +724,23 @@ code, pre {
 
   const resolvedVaultBlobMap = new Map();
   const pendingVaultResolutionSet = new Set();
+
+  window.__ephonePruneTavernBlobUrl = function (revokedBlobUrl) {
+    if (!revokedBlobUrl) return;
+    for (const [k, v] of resolvedVaultBlobMap.entries()) {
+      if (v === revokedBlobUrl) {
+        resolvedVaultBlobMap.delete(k);
+      }
+    }
+  };
+
+  window.__ephoneReleaseTavernUiMemory = function () {
+    try {
+      if (isTavernActive()) return;
+      resolvedVaultBlobMap.clear();
+      pendingVaultResolutionSet.clear();
+    } catch (_) {}
+  };
 
   function refreshLiveDomWithResolvedVaultUrl(vaultRef, blobUrl) {
     if (!vaultRef || !blobUrl) return;
