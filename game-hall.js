@@ -737,8 +737,20 @@ code, pre {
   window.__ephoneReleaseTavernUiMemory = function () {
     try {
       if (isTavernActive()) return;
+      if (typeof uiRuntime !== 'undefined' && uiRuntime && uiRuntime.isGenerating) return;
       resolvedVaultBlobMap.clear();
       pendingVaultResolutionSet.clear();
+      const chatEl = document.getElementById('chat');
+      if (chatEl && chatEl.childElementCount > 0) {
+        chatEl.innerHTML = '';
+      }
+      if (typeof uiRuntime !== 'undefined' && uiRuntime) {
+        uiRuntime.lazyFloorChatId = null;
+      }
+      const bgLayer = document.getElementById('tavern-bg-layer');
+      if (bgLayer && bgLayer.style && bgLayer.style.backgroundImage) {
+        bgLayer.style.backgroundImage = '';
+      }
     } catch (_) {}
   };
 
@@ -1294,7 +1306,41 @@ code, pre {
     c.regexScripts = normalizeRegexList(rawRx, 'card');
   }
 
+  let _tavernStoreSaving = false;
+  let _tavernStorePending = false;
+  let _tavernFullSaveDeferredOnHidden = false;
+
+  async function saveActiveTavernCardLightweightOnly() {
+    try {
+      if (!hasLoadedTavernStoreOnce || isDefaultStarterOnlyState(tavernState)) return;
+      const cid = tavernState.activeCardId;
+      const activeSessNow = cid && tavernState.chatsByCardId ? tavernState.chatsByCardId[cid] : null;
+      if (!cid || !activeSessNow) return;
+      const perCardPayload = JSON.stringify({
+        cardId: cid,
+        updatedAt: Date.now(),
+        activeSession: activeSessNow,
+        archives: (tavernState.chatArchivesByCardId && tavernState.chatArchivesByCardId[cid]) || []
+      });
+      if (isTavernInternalStorageEnabled() && typeof window.__ephoneAppLocalWriteText === 'function') {
+        await window.__ephoneAppLocalWriteText('tavern_chats/' + encodeURIComponent(cid) + '.json', perCardPayload);
+      } else if (window.__ephoneOrigWindowFetch) {
+        const baseUrl = getTermuxBaseUrl();
+        await window.__ephoneOrigWindowFetch(baseUrl + '/tavern_chats/' + encodeURIComponent(cid) + '.json', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: perCardPayload
+        });
+      }
+    } catch (_) {}
+  }
+
   async function performTavernStoreSaveNow() {
+    if (_tavernStoreSaving) {
+      _tavernStorePending = true;
+      return;
+    }
+    _tavernStoreSaving = true;
     try {
       if (inflightTavernLoadPromise) {
         await inflightTavernLoadPromise;
@@ -1393,8 +1439,15 @@ code, pre {
         }
         hasLoadedFromExternalOrIdb = true;
       }
+      _tavernFullSaveDeferredOnHidden = false;
     } catch (err) {
       console.error('保存酒馆状态失败:', err);
+    } finally {
+      _tavernStoreSaving = false;
+      if (_tavernStorePending) {
+        _tavernStorePending = false;
+        saveTavernStore(false);
+      }
     }
   }
 
@@ -1420,7 +1473,7 @@ code, pre {
     saveTimer = setTimeout(() => {
       saveTimer = null;
       performTavernStoreSaveNow();
-    }, 350);
+    }, 1500);
   }
   const saveTavernState = saveTavernStore;
 
@@ -1428,7 +1481,13 @@ code, pre {
     if (document.visibilityState === 'hidden' && saveTimer) {
       clearTimeout(saveTimer);
       saveTimer = null;
-      performTavernStoreSaveNow();
+      _tavernFullSaveDeferredOnHidden = true;
+      if (!_tavernStoreSaving) {
+        saveActiveTavernCardLightweightOnly();
+      }
+    } else if (document.visibilityState === 'visible' && _tavernFullSaveDeferredOnHidden) {
+      _tavernFullSaveDeferredOnHidden = false;
+      saveTavernStore(false);
     }
   });
 
@@ -11263,6 +11322,23 @@ code, pre {
       #twintail-console-panel .ufi-paw-track {
         display: none !important;
         animation: none !important;
+      }
+      #twintail-console-panel *,
+      #twintail-console-panel *::before,
+      #twintail-console-panel *::after {
+        animation: none !important;
+        transition-duration: 0.08s !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+      }
+      #twintail-console-panel .ufi-card,
+      #twintail-console-panel .ufi-btn,
+      #twintail-console-panel .ufi-tab,
+      #twintail-console-panel .ufi-row,
+      #twintail-console-panel .ufi-panel,
+      #twintail-console-panel .ufi-box {
+        box-shadow: none !important;
+        filter: none !important;
       }
     `;
     const head = document.head || document.documentElement;

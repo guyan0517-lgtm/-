@@ -8442,16 +8442,35 @@ ${sharedGroupMemoryText ? `【共享的群聊记忆总结与近期群内动态�
       });
     },
 
+    hasAnyActiveQqbotRule() {
+      const cfg = (this.serverState && this.serverState.config) || {};
+      const groups = cfg.groups || {};
+      for (const k of Object.keys(groups)) {
+        if (groups[k] && groups[k].enabled !== false) return true;
+      }
+      const privates = cfg.privateChats || {};
+      for (const k of Object.keys(privates)) {
+        if (privates[k] && privates[k].enabled !== false) return true;
+      }
+      return false;
+    },
+
     onBackgroundHeartbeatTick() {
       const now = Date.now();
       if (now - (this.bgLastTickAt || 0) < 700) return;
       this.bgLastTickAt = now;
       this.bgTickCount = (this.bgTickCount || 0) + 1;
 
-      if (!this.isGlobalPaused()) {
+      const isPaused = this.isGlobalPaused();
+      if (!isPaused) {
         this.checkDueDebounceDeadlines();
       }
       if (this.bgTickCount % 3 === 0) {
+        const qqScreen = document.getElementById("qqbot-screen");
+        const isQqScreenOpen = Boolean(qqScreen && qqScreen.classList.contains("active"));
+        if (!isQqScreenOpen && (isPaused || (!this.directWsConnected && !this.hasAnyActiveQqbotRule()))) {
+          return;
+        }
         this.ensureAutoDirectWsConnection().catch(() => {});
         this.tickGroupWatchers().catch(() => {});
       }
@@ -8485,10 +8504,21 @@ ${sharedGroupMemoryText ? `【共享的群聊记忆总结与近期群内动态�
           this.renderMasterPauseUI();
           return;
         }
+        const nowTick = Date.now();
+        if (this._qqbotStateNextTryAt && nowTick < this._qqbotStateNextTryAt) {
+          return;
+        }
         this.checkDueDebounceDeadlines();
 
         const res = await fetch("/api/qqbot/state");
-        if (!res.ok) return;
+        if (!res.ok) {
+          this._qqbotStateFailCount = Math.min(6, (this._qqbotStateFailCount || 0) + 1);
+          const backoffMs = Math.min(120000, 15000 * Math.pow(2, this._qqbotStateFailCount - 1));
+          this._qqbotStateNextTryAt = Date.now() + backoffMs;
+          return;
+        }
+        this._qqbotStateFailCount = 0;
+        this._qqbotStateNextTryAt = 0;
         const stateData = await res.json();
         if (!stateData || !stateData.ok) return;
 
