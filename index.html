@@ -46,17 +46,17 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?ver=41.7" />
+    <link rel="stylesheet" href="style.css?ver=42.1" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?ver=41.7" defer></script>
-    <script src="forum.js?ver=41.7" defer></script>
+    <script src="game-hall.js?ver=42.1" defer></script>
+    <script src="forum.js?ver=42.1" defer></script>
     <script src="lovers-space.js" defer></script>
-    <script src="taobao.js?ver=41.7" defer></script>
+    <script src="taobao.js?ver=42.1" defer></script>
     <script src="weibo.js" defer></script>
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
@@ -64,8 +64,8 @@
     <script src="https://cdn.jsdelivr.net/npm/darkreader@4.9.84/darkreader.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
-    <script src="tukey-accounting.js?ver=41.7" defer></script>
-    <script src="kk-checkin.js?ver=41.7" defer></script>
+    <script src="tukey-accounting.js?ver=42.1" defer></script>
+    <script src="kk-checkin.js?ver=42.1" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
@@ -77,10 +77,10 @@
     <script>if (typeof PDFLib === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"><\/script>'); }</script>
     <script src="pdf-decrypt.bundle.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
-    <script src="module-manager.js?ver=41.7" defer></script>
-    <script src="inventory-manager.js?ver=41.7" defer></script>
-    <script src="combat-engine.js?ver=41.7" defer></script>
-    <script src="peer-manager.js?ver=41.7" defer></script>
+    <script src="module-manager.js?ver=42.1" defer></script>
+    <script src="inventory-manager.js?ver=42.1" defer></script>
+    <script src="combat-engine.js?ver=42.1" defer></script>
+    <script src="peer-manager.js?ver=42.1" defer></script>
 
     <style></style>
 
@@ -2661,7 +2661,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v41.7</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v42.1</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -23795,17 +23795,20 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           }
           if (window.__ephoneNativeInBackground === true) return true;
           if (document.hidden || document.visibilityState === "hidden") return true;
-          if (typeof document.hasFocus === "function" && !document.hasFocus() && window.__ephoneWindowBlurred) {
-            return true;
-          }
-          if (window.__ephoneWindowBlurred && (!document.activeElement || document.activeElement.tagName !== "IFRAME")) {
-            return true;
+          if (typeof document.hasFocus === "function") {
+            if (document.hasFocus()) {
+              window.__ephoneWindowBlurred = false;
+              return false;
+            }
+            if (window.__ephoneWindowBlurred) {
+              return true;
+            }
           }
           return false;
         };
 
         // 按需异步后台探测：兼容旧版未重装 APK（旧壳未回调 onPause 导致 document.hidden 恒为 false）
-        // 仅在消息到达时触发单次 VSync 帧探测，前台约 16ms 立刻返回 false，切后台或息屏时因系统停止派发 VSync 帧在 400ms 内准确判定为 true，平时零 CPU 开销
+        // 若当前页面在普通浏览器中清晰可见且有焦点，直接判定为前台，避免主线程短暂解析卡顿误判为后台而提前弹出外置通知
         let _lastBgProbeTs = 0;
         let _lastBgProbeVal = false;
         let _pendingBgProbePromise = null;
@@ -23814,6 +23817,17 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             _lastBgProbeTs = Date.now();
             _lastBgProbeVal = true;
             return Promise.resolve(true);
+          }
+          const isClearlyForegroundBrowser =
+            !document.hidden &&
+            document.visibilityState === "visible" &&
+            typeof document.hasFocus === "function" &&
+            document.hasFocus() &&
+            !window.EPhoneNativeBridge;
+          if (isClearlyForegroundBrowser) {
+            _lastBgProbeTs = Date.now();
+            _lastBgProbeVal = false;
+            return Promise.resolve(false);
           }
           const now = Date.now();
           if (!forceFresh && now - _lastBgProbeTs < 350) {
@@ -23856,9 +23870,9 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                 return;
               }
               if (typeof window.waitDelay === "function") {
-                window.waitDelay(400).then(() => finish(true));
+                window.waitDelay(1200).then(() => finish(true));
               }
-              fbTimer = setTimeout(() => finish(true), 460);
+              fbTimer = setTimeout(() => finish(true), 1300);
             }, 0);
           });
           return _pendingBgProbePromise;
@@ -24418,12 +24432,23 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                   sawFinish = "length";
                 }
                 const delta = choice?.delta || {};
+                const isNativeBlockThinking = (b) => Boolean(b && (b.thought === true || b.type === "thinking" || b.type === "redacted_thinking" || b.type === "reasoning"));
+                const extractBlocksTextOnly = (arr) => Array.isArray(arr) ? arr.map((b) => (typeof b === "string" ? b : (!isNativeBlockThinking(b) && typeof b?.text === "string" ? b.text : ""))).join("") : "";
+                const extractBlocksThinkingOnly = (arr) => Array.isArray(arr) ? arr.map((b) => (isNativeBlockThinking(b) ? (typeof b.thinking === "string" ? b.thinking : (typeof b.text === "string" ? b.text : "")) : "")).join("") : "";
+                const msgContentStr = typeof choice?.message?.content === "string" ? choice.message.content : extractBlocksTextOnly(choice?.message?.content);
+                const msgContentThinking = extractBlocksThinkingOnly(choice?.message?.content);
+                const deltaContentStr = typeof delta.content === "string" ? delta.content : extractBlocksTextOnly(delta.content);
+                const deltaContentThinking = extractBlocksThinkingOnly(delta.content);
+                const rootContentStr = Array.isArray(parsed.content) ? extractBlocksTextOnly(parsed.content) : "";
+                const rootContentThinking = Array.isArray(parsed.content) ? extractBlocksThinkingOnly(parsed.content) : "";
+                const contentBlockIsThinking = isNativeBlockThinking(parsed.content_block);
+                const deltaIsThinking = parsed.delta?.type === "thinking_delta" || parsed.delta?.type === "reasoning_delta";
                 const deltaContent =
-                  delta.content ||
-                  choice?.message?.content ||
-                  parsed.delta?.text ||
-                  parsed.content_block?.text ||
-                  parsed.content?.[0]?.text ||
+                  deltaContentStr ||
+                  msgContentStr ||
+                  (!deltaIsThinking ? (parsed.delta?.text || "") : "") ||
+                  (!contentBlockIsThinking ? (parsed.content_block?.text || "") : "") ||
+                  rootContentStr ||
                   (parsed.candidates?.[0]?.content?.parts
                     ? parsed.candidates[0].content.parts.map((p) => (p && !p.thought ? p.text || "" : "")).join("")
                     : "") ||
@@ -24432,8 +24457,13 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                   delta.reasoning_content ||
                   delta.reasoning ||
                   delta.thinking ||
+                  deltaContentThinking ||
                   choice?.message?.reasoning_content ||
-                  (parsed.delta?.type === "thinking_delta" ? parsed.delta.thinking || "" : "") ||
+                  choice?.message?.reasoning ||
+                  msgContentThinking ||
+                  (deltaIsThinking ? (parsed.delta?.thinking || parsed.delta?.text || "") : "") ||
+                  (contentBlockIsThinking ? (parsed.content_block?.thinking || parsed.content_block?.text || "") : "") ||
+                  rootContentThinking ||
                   (parsed.candidates?.[0]?.content?.parts
                     ? parsed.candidates[0].content.parts.map((p) => (p && p.thought ? p.text || "" : "")).join("")
                     : "") ||
@@ -24950,12 +24980,23 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                     finishReason = "stop";
                   }
                   const delta = choice?.delta || {};
+                  const isNativeBlockThinking = (b) => Boolean(b && (b.thought === true || b.type === "thinking" || b.type === "redacted_thinking" || b.type === "reasoning"));
+                  const extractBlocksTextOnly = (arr) => Array.isArray(arr) ? arr.map((b) => (typeof b === "string" ? b : (!isNativeBlockThinking(b) && typeof b?.text === "string" ? b.text : ""))).join("") : "";
+                  const extractBlocksThinkingOnly = (arr) => Array.isArray(arr) ? arr.map((b) => (isNativeBlockThinking(b) ? (typeof b.thinking === "string" ? b.thinking : (typeof b.text === "string" ? b.text : "")) : "")).join("") : "";
+                  const msgContentStr = typeof choice?.message?.content === "string" ? choice.message.content : extractBlocksTextOnly(choice?.message?.content);
+                  const msgContentThinking = extractBlocksThinkingOnly(choice?.message?.content);
+                  const deltaContentStr = typeof delta.content === "string" ? delta.content : extractBlocksTextOnly(delta.content);
+                  const deltaContentThinking = extractBlocksThinkingOnly(delta.content);
+                  const rootContentStr = Array.isArray(parsed.content) ? extractBlocksTextOnly(parsed.content) : "";
+                  const rootContentThinking = Array.isArray(parsed.content) ? extractBlocksThinkingOnly(parsed.content) : "";
+                  const contentBlockIsThinking = isNativeBlockThinking(parsed.content_block);
+                  const deltaIsThinking = parsed.delta?.type === "thinking_delta" || parsed.delta?.type === "reasoning_delta";
                   const deltaContent =
-                    delta.content ||
-                    choice?.message?.content ||
-                    parsed.delta?.text ||
-                    parsed.content_block?.text ||
-                    parsed.content?.[0]?.text ||
+                    deltaContentStr ||
+                    msgContentStr ||
+                    (!deltaIsThinking ? (parsed.delta?.text || "") : "") ||
+                    (!contentBlockIsThinking ? (parsed.content_block?.text || "") : "") ||
+                    rootContentStr ||
                     (parsed.candidates?.[0]?.content?.parts
                       ? parsed.candidates[0].content.parts.map((p) => (p && !p.thought ? p.text || "" : "")).join("")
                       : "") ||
@@ -24964,8 +25005,13 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                     delta.reasoning_content ||
                     delta.reasoning ||
                     delta.thinking ||
+                    deltaContentThinking ||
                     choice?.message?.reasoning_content ||
-                    (parsed.delta?.type === "thinking_delta" ? parsed.delta.thinking || "" : "") ||
+                    choice?.message?.reasoning ||
+                    msgContentThinking ||
+                    (deltaIsThinking ? (parsed.delta?.thinking || parsed.delta?.text || "") : "") ||
+                    (contentBlockIsThinking ? (parsed.content_block?.thinking || parsed.content_block?.text || "") : "") ||
+                    rootContentThinking ||
                     (parsed.candidates?.[0]?.content?.parts
                       ? parsed.candidates[0].content.parts.map((p) => (p && p.thought ? p.text || "" : "")).join("")
                       : "") ||
@@ -26071,14 +26117,15 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               }
             }
 
-            // 兼容不同中转站返回结构，确保 choices[0].message.content 一定为字符串
+            // 兼容不同中转站返回结构，确保 choices[0].message.content 一定为字符串，且原生思考块绝不混入正文
             if (!Array.isArray(data.choices) && Array.isArray(data.content)) {
               let textOut = "";
               let thinkingOut = "";
               for (const block of data.content) {
-                if (block?.type === "thinking" && block.thinking) {
-                  thinkingOut += block.thinking;
-                } else if (block?.type === "text" && typeof block.text === "string") {
+                if (block && (block.thought === true || block.type === "thinking" || block.type === "redacted_thinking" || block.type === "reasoning")) {
+                  const tPiece = typeof block.thinking === "string" ? block.thinking : (typeof block.text === "string" ? block.text : "");
+                  if (tPiece) thinkingOut += tPiece;
+                } else if (typeof block?.text === "string") {
                   textOut += block.text;
                 }
               }
@@ -26127,8 +26174,9 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                 for (const block of msg.content) {
                   if (typeof block === "string") {
                     textOut += block;
-                  } else if (block?.type === "thinking" && block.thinking) {
-                    thinkingOut += block.thinking;
+                  } else if (block && (block.thought === true || block.type === "thinking" || block.type === "redacted_thinking" || block.type === "reasoning")) {
+                    const tPiece = typeof block.thinking === "string" ? block.thinking : (typeof block.text === "string" ? block.text : "");
+                    if (tPiece) thinkingOut += tPiece;
                   } else if (typeof block?.text === "string") {
                     textOut += block.text;
                   }
@@ -26139,7 +26187,6 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                 }
               } else if (!msg.content && (msg.reasoning_content || msg.reasoning)) {
                 const rVal = msg.reasoning_content || msg.reasoning;
-                msg.content = rVal;
                 if (!msg.reasoning_content) {
                   msg.reasoning_content = rVal;
                 }
@@ -36737,7 +36784,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                 }
                 window.releaseUnusedBrowserBlobCache();
               } catch (_) {}
-            }, 180);
+            }, 1200);
           }
 
           if (screenId === "chat-list-screen") {
@@ -36757,8 +36804,14 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             const msgsContainer = document.getElementById("chat-messages");
             if (msgsContainer && msgsContainer.children.length > 0) {
               msgsContainer.scrollTop = msgsContainer.scrollHeight;
+              if (typeof window.syncChatMessagesBottomAnchor === "function") {
+                window.syncChatMessagesBottomAnchor(true);
+              }
               requestAnimationFrame(() => {
                 msgsContainer.scrollTop = msgsContainer.scrollHeight;
+                if (typeof window.syncChatMessagesBottomAnchor === "function") {
+                  window.syncChatMessagesBottomAnchor(true);
+                }
               });
             }
           }
@@ -40826,7 +40879,12 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 break;
               case "messages-view":
                 if (typeof renderChatList === "function") {
-                  renderChatList();
+                  const listElNow = document.getElementById("chat-list");
+                  if (window._chatListNeedsRender !== false || !listElNow || listElNow.children.length === 0) {
+                    renderChatList();
+                  } else if (typeof updateGlobalChatUnreadBadge === "function") {
+                    updateGlobalChatUnreadBadge();
+                  }
                 }
                 break;
             }
@@ -45690,11 +45748,111 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
         }
         window.unwrapToolCallEnvelope = unwrapToolCallEnvelope;
 
+        function stripNativeThinkingOutsideJson(rawStr, options) {
+          let s = String(rawStr || "");
+          if (!s) return "";
+          const opts = options || {};
+          const includeThinkingTag = Boolean(opts.includeThinkingTag);
+          const nativeTagPattern = includeThinkingTag
+            ? "think|thought|thinking|cot|reasoning|antThinking|thought_process|analysis|reflection|inner_thought|seed:think"
+            : "think|thought|reasoning|antThinking|thought_process|analysis|reflection|inner_thought|seed:think";
+          const pairedRe = new RegExp("<(" + nativeTagPattern + ")(?:\\s[^>]*)?>[\\s\\S]*?<\\/\\1>", "gi");
+          s = s.replace(pairedRe, "").trim();
+          const orphanCloseRe = new RegExp("^[\\s\\S]*?<\\/(?:" + nativeTagPattern + ")>\\s*", "i");
+          const orphanMatch = s.match(orphanCloseRe);
+          if (orphanMatch) {
+            const afterOrphan = s.slice(orphanMatch[0].length).trim();
+            if (afterOrphan) {
+              s = afterOrphan;
+            }
+          }
+          const unclosedBeforeJsonRe = new RegExp(
+            "<(?:" + nativeTagPattern + ")(?:\\s[^>]*)?>[\\s\\S]*?(?=```(?:json)?\\s*[\\{\\[]|\\{\\s*\"(?:thinking|chatResponse|messages|innerVoice|type|name|content)\"\\s*:|\\[\\s*\\{\\s*\"(?:type|name|content|message|prompt|sticker_name)\"\\s*:)",
+            "gi"
+          );
+          s = s.replace(unclosedBeforeJsonRe, "").trim();
+          const unclosedWholeRe = new RegExp("^<(?:" + nativeTagPattern + ")(?:\\s[^>]*)?>[\\s\\S]*$", "i");
+          if (unclosedWholeRe.test(s) && !/"(?:chatResponse|messages)"\s*:\s*\[/i.test(s)) {
+            return "";
+          }
+          return s.trim();
+        }
+        window.stripNativeThinkingOutsideJson = stripNativeThinkingOutsideJson;
+
+        function extractBestFencedJsonBlock(rawStr) {
+          const s = String(rawStr || "");
+          if (!s) return null;
+          const fencedRe = /```(?:json|jsonc|javascript|js)?\s*([\s\S]*?)```/gi;
+          let m;
+          let bestPreferred = null;
+          let bestGeneric = null;
+          while ((m = fencedRe.exec(s)) !== null) {
+            const inner = String(m[1] || "").trim();
+            if (!inner) continue;
+            if (/"(?:chatResponse|messages|thinking|innerVoice)"\s*:/i.test(inner) || (/^\s*[\{\[]/.test(inner) && /"(?:type|content|message|prompt|sticker_name|quote_reply)"\s*:/i.test(inner))) {
+              bestPreferred = inner;
+            } else if (/^\s*[\{\[]/.test(inner) && (inner.includes("{") || inner.includes("["))) {
+              bestGeneric = inner;
+            }
+          }
+          if (bestPreferred) return bestPreferred;
+          if (bestGeneric) return bestGeneric;
+          const unclosedRe = /```(?:json|jsonc)?\s*([\{\[][\s\S]*)$/i;
+          const uMatch = s.match(unclosedRe);
+          if (uMatch && uMatch[1] && uMatch[1].trim()) {
+            return uMatch[1].trim();
+          }
+          return null;
+        }
+        window.extractBestFencedJsonBlock = extractBestFencedJsonBlock;
+
+        function locateJsonReplySlice(rawStr) {
+          const s = String(rawStr || "").trim();
+          if (!s) return s;
+          const rootObjMatch = s.match(/\{\s*"(?:thinking|chatResponse|messages|innerVoice)"\s*:/i);
+          if (rootObjMatch && rootObjMatch.index !== undefined) {
+            const lastBrace = s.lastIndexOf("}");
+            if (lastBrace > rootObjMatch.index) {
+              return s.slice(rootObjMatch.index, lastBrace + 1).trim();
+            }
+            return s.slice(rootObjMatch.index).trim();
+          }
+          const rootArrMatch = s.match(/\[\s*\{\s*"(?:type|name|sender|senderName|content|message|prompt|sticker_name|quote_reply)"\s*:/i);
+          if (rootArrMatch && rootArrMatch.index !== undefined) {
+            const lastBracket = s.lastIndexOf("]");
+            if (lastBracket > rootArrMatch.index) {
+              return s.slice(rootArrMatch.index, lastBracket + 1).trim();
+            }
+            return s.slice(rootArrMatch.index).trim();
+          }
+          const firstBracket = s.indexOf("[");
+          const firstBrace = s.indexOf("{");
+          const lastBracePos = s.lastIndexOf("}");
+          const lastBracket = s.lastIndexOf("]");
+          const isRootJsonArray = firstBracket !== -1 && (firstBrace === -1 || firstBracket < firstBrace) && /^\[\s*\{/.test(s.slice(firstBracket)) && lastBracket > lastBracePos;
+          if (isRootJsonArray) {
+            return s.substring(firstBracket, lastBracket + 1).trim();
+          }
+          if (firstBrace !== -1 && lastBracePos > firstBrace) {
+            return s.substring(firstBrace, lastBracePos + 1).trim();
+          }
+          return s;
+        }
+        window.locateJsonReplySlice = locateJsonReplySlice;
+
+        function isNativeThinkingPreambleText(str) {
+          const t = String(str || "").trim();
+          if (!t) return true;
+          if (/^<\s*\/?\s*(?:think|thought|thinking|cot|reasoning|antThinking|thought_process|analysis|reflection|inner_thought|seed:think)\b/i.test(t)) return true;
+          if (/^(?:Thinking Process|Thought Process|Internal Monologue|Chain of Thought|Reasoning|Thought|Analysis|Step\s*1)\s*[:：\n]/i.test(t)) return true;
+          if (/^(?:\*\*)?(?:Thinking Process|Thought|Reasoning|Analysis)(?:\*\*)?\s*[:：\n]/i.test(t)) return true;
+          if (/\b(?:Thinking Process|Analyze the Request|Format as JSON|Output format|chatResponse)\b/i.test(t) && t.length > 40) return true;
+          return false;
+        }
+
         function parseAiResponse(content) {
           content = unwrapToolCallEnvelope(content || "");
-          let trimmedContent = (content || "").trim();
-          // 移除思维链标签
-          trimmedContent = trimmedContent.replace(/<(?:think|thought|thinking)>[\s\S]*?<\/(?:think|thought|thinking)>/gi, "").trim();
+          let trimmedContent = stripNativeThinkingOutsideJson(content || "", { includeThinkingTag: true });
 
           // 内部辅助函数：清理正文或字段中残留的行尾反斜杠续行符
           function cleanLineContinuationBackslashes(text) {
@@ -46000,10 +46158,10 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             return null;
           }
 
-          // 方案1：包裹在markdown代码块中时，提取内部内容
-          const codeBlockMatch = trimmedContent.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
-          if (codeBlockMatch && codeBlockMatch[1] && (codeBlockMatch[1].includes("{") || codeBlockMatch[1].includes("["))) {
-            trimmedContent = normalizeDoubleEscapedJsonStructure(codeBlockMatch[1].trim());
+          // 方案1：包裹在markdown代码块中时，精准提取包含回复JSON的代码块，丢弃代码块外部的一切原生思考文本
+          const bestFencedBlock = extractBestFencedJsonBlock(trimmedContent);
+          if (bestFencedBlock) {
+            trimmedContent = normalizeDoubleEscapedJsonStructure(bestFencedBlock);
           }
 
           // 如果开头是残缺的 thinking 尾巴（例如开头没了 {"thinking": "，直接从思考文字 + ", "chatResponse": [ 开始），自动补齐或剥离出开头的思考文字与后面的 chatResponse 数组
@@ -46012,7 +46170,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             const arrKeyPreMatch = trimmedContent.match(/"(?:chatResponse|messages)"\s*:\s*\[/i);
             if (arrKeyPreMatch && arrKeyPreMatch.index !== undefined) {
               const prefixBeforeChatResp = trimmedContent.substring(0, arrKeyPreMatch.index).trim();
-              const firstBraceBefore = prefixBeforeChatResp.indexOf("{");
+              const rootObjBefore = prefixBeforeChatResp.match(/\{\s*"(?:thinking|chatResponse|messages|innerVoice)"\s*:/i);
+              const firstBraceBefore = rootObjBefore && rootObjBefore.index !== undefined ? rootObjBefore.index : prefixBeforeChatResp.indexOf("{");
               if (firstBraceBefore !== -1) {
                 trimmedContent = trimmedContent.substring(firstBraceBefore).trim();
               } else {
@@ -46021,7 +46180,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   .replace(/^\s*"?(?:thinking"?\s*:\s*"?)?/i, "")
                   .replace(/"?\s*,\s*$/i, "")
                   .trim();
-                if (cleanedLeadingThinking) {
+                if (cleanedLeadingThinking && !isNativeThinkingPreambleText(cleanedLeadingThinking)) {
                   preExtractedThinking = cleanLineContinuationBackslashes(cleanedLeadingThinking);
                 }
                 const bracketOpenPos = trimmedContent.indexOf("[", arrKeyPreMatch.index);
@@ -46037,19 +46196,11 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             }
           }
 
-          // 如果开头夹杂了诸如 [当前回合计数：...] 等非JSON前缀，但后面紧跟完整的大括号对象，先定位到首个 {
+          // 如果开头夹杂了原生思考文本或诸如 [当前回合计数：...] 等非JSON前缀，精准定位到真正的JSON回复起点
           if (!trimmedContent.startsWith("{") && !trimmedContent.startsWith("[")) {
-            const firstObjIdx = trimmedContent.indexOf("{");
-            const lastObjIdx = trimmedContent.lastIndexOf("}");
-            if (firstObjIdx !== -1 && lastObjIdx > firstObjIdx) {
-              trimmedContent = trimmedContent.substring(firstObjIdx, lastObjIdx + 1).trim();
-            }
+            trimmedContent = locateJsonReplySlice(trimmedContent);
           } else if (trimmedContent.startsWith("[") && !/^\[\s*\{/.test(trimmedContent)) {
-            const firstObjIdx = trimmedContent.indexOf("{");
-            const lastObjIdx = trimmedContent.lastIndexOf("}");
-            if (firstObjIdx !== -1 && lastObjIdx > firstObjIdx) {
-              trimmedContent = trimmedContent.substring(firstObjIdx, lastObjIdx + 1).trim();
-            }
+            trimmedContent = locateJsonReplySlice(trimmedContent);
           }
 
           // 方案1.5：如果整体是一个带有 thinking 和 chatResponse/messages 的外层对象，但因为内部换行符或未转义双引号导致外层 JSON.parse 失败，
@@ -46293,8 +46444,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               if (r.start > lastPos) {
                 const textBefore = trimmedContent.substring(lastPos, r.start)
                   .replace(/```(?:json)?/gi, "").replace(/```/g, "").trim();
-                const cleanBefore = textBefore.replace(/^[\[\],\s]+|[\[\],\s]+$/g, "").trim();
-                if (cleanBefore && !isJsonWrapperResidue(cleanBefore)) {
+                const cleanBefore = stripNativeThinkingOutsideJson(textBefore.replace(/^[\[\],\s]+|[\[\],\s]+$/g, "").trim(), { includeThinkingTag: true });
+                if (cleanBefore && !isJsonWrapperResidue(cleanBefore) && !(lastPos === 0 && isNativeThinkingPreambleText(cleanBefore))) {
                   const beforeObj = tryParseLooseJsonObject(cleanBefore);
                   if (beforeObj && typeof beforeObj === "object") {
                     finalItems.push(beforeObj);
@@ -46308,8 +46459,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             }
             const textAfter = trimmedContent.substring(lastPos)
                 .replace(/```(?:json)?/gi, "").replace(/```/g, "").trim();
-            const cleanAfter = textAfter.replace(/^[\[\],\s]+|[\[\],\s]+$/g, "").trim();
-            if (cleanAfter && !isJsonWrapperResidue(cleanAfter)) {
+            const cleanAfter = stripNativeThinkingOutsideJson(textAfter.replace(/^[\[\],\s]+|[\[\],\s]+$/g, "").trim(), { includeThinkingTag: true });
+            if (cleanAfter && !isJsonWrapperResidue(cleanAfter) && !isNativeThinkingPreambleText(cleanAfter)) {
               const tailObj = tryParseLooseJsonObject(cleanAfter);
               if (tailObj && typeof tailObj === "object") {
                 finalItems.push(tailObj);
@@ -46323,16 +46474,16 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             return finalItems;
           }
 
-          // 方案4：最终备用文本消息
+          // 方案4：最终备用文本消息（严禁把被清理掉的原生思维链原样塞回正文气泡）
           const fallbackItems = [];
           if (preExtractedThinking) {
             fallbackItems.push({ type: "thinking", content: preExtractedThinking });
           }
-          const cleanFallback = (trimmedContent || content || "").trim();
-          if (cleanFallback) {
+          const cleanFallback = (trimmedContent || "").trim();
+          if (cleanFallback && !isNativeThinkingPreambleText(cleanFallback)) {
             fallbackItems.push({ type: "text", content: cleanFallback });
           }
-          return fallbackItems.length > 0 ? fallbackItems : [{ type: "text", content: content }];
+          return fallbackItems;
         }
         /**
          * “拉取”并填充Minimax语音模型的下拉框
@@ -61416,15 +61567,25 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
         })();
 
         let _draftLsFlushTimer = null;
+        let _lastFlushedDraftJson = null;
         window.saveChatDraftRealtime = function (chatId, text, immediateDb = false) {
           if (chatId === null || chatId === undefined || chatId === "") return;
           const key = String(chatId);
           const val = typeof text === "string" ? text : "";
           window.chatDrafts = window.chatDrafts || {};
+          const prevVal = window.chatDrafts[key] || "";
           if (val) {
             window.chatDrafts[key] = val;
           } else {
             delete window.chatDrafts[key];
+          }
+          const chatObj =
+            (state && state.chats && (state.chats[chatId] || state.chats[key] || state.chats[Number(chatId)])) || null;
+          if (chatObj) {
+            chatObj.draftText = val;
+          }
+          if (prevVal === val && _lastFlushedDraftJson !== null && !_draftLsFlushTimer) {
+            return;
           }
           const flushDraftsToLs = () => {
             if (_draftLsFlushTimer) {
@@ -61432,19 +61593,17 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               _draftLsFlushTimer = null;
             }
             try {
-              localStorage.setItem(CHAT_DRAFTS_LS_KEY, JSON.stringify(window.chatDrafts));
+              const serialized = JSON.stringify(window.chatDrafts);
+              if (serialized !== _lastFlushedDraftJson) {
+                localStorage.setItem(CHAT_DRAFTS_LS_KEY, serialized);
+                _lastFlushedDraftJson = serialized;
+              }
             } catch (_) {}
           };
           if (immediateDb) {
             flushDraftsToLs();
           } else if (!_draftLsFlushTimer) {
             _draftLsFlushTimer = setTimeout(flushDraftsToLs, 200);
-          }
-
-          const chatObj =
-            (state && state.chats && (state.chats[chatId] || state.chats[key] || state.chats[Number(chatId)])) || null;
-          if (chatObj) {
-            chatObj.draftText = val;
           }
         };
 
@@ -61830,7 +61989,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           currentRenderedCount = 0;
           const initialMessages = history.slice(-MESSAGE_RENDER_WINDOW);
           const chatRenderLookup = buildChatRenderLookup(chat);
-          const progressiveTailCount = 14;
+          const progressiveTailCount = 12;
           const useProgressiveRender = Boolean(
             renderOptions && renderOptions.progressive === true && initialMessages.length > progressiveTailCount + 2
           );
@@ -61946,7 +62105,10 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           }
 
           if (useProgressiveRender && olderMessages.length > 0) {
-            requestAnimationFrame(() => {
+            // 将视口上方的较早消息拆成小批次异步插入，彻底避免进入聊天时主线程卡死白屏2-4秒
+            let olderEndIdx = olderMessages.length;
+            const CHUNK_SIZE = 6;
+            const renderNextOlderChunk = () => {
               if (
                 renderSeq !== window._chatRenderSeq ||
                 !state ||
@@ -61956,27 +62118,38 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               ) {
                 return;
               }
+              const chunkStart = Math.max(0, olderEndIdx - CHUNK_SIZE);
+              const slice = olderMessages.slice(chunkStart, olderEndIdx);
+              let prevValidTs = null;
+              if (chunkStart > 0) {
+                for (let pi = chunkStart - 1; pi >= 0; pi--) {
+                  if (isRenderableChatMessage(olderMessages[pi], chat)) {
+                    prevValidTs = olderMessages[pi].timestamp;
+                    break;
+                  }
+                }
+              }
               const olderFrag = document.createDocumentFragment();
-              if (totalMessages > initialMessages.length) {
+              if (chunkStart === 0 && totalMessages > initialMessages.length && !document.getElementById("load-more-btn")) {
                 const loadMoreBtn = document.createElement("button");
                 loadMoreBtn.id = "load-more-btn";
                 loadMoreBtn.textContent = "加载更早的记录";
                 loadMoreBtn.addEventListener("click", loadMoreMessages);
                 olderFrag.appendChild(loadMoreBtn);
               }
-              let olderLastTs = null;
+              let chunkLastTs = prevValidTs;
               window._activeChatRenderLookup = chatRenderLookup;
               try {
-                olderMessages.forEach((msg) => {
+                slice.forEach((msg) => {
                   if (msg.isHidden) return;
                   const messageEl = createMessageElement(msg, chat);
                   if (messageEl) {
-                    if (isNewDay(msg.timestamp, olderLastTs)) {
+                    if (isNewDay(msg.timestamp, chunkLastTs)) {
                       const dateStampEl = createDateStampElement(msg.timestamp);
                       olderFrag.appendChild(dateStampEl);
                     }
                     olderFrag.appendChild(messageEl);
-                    olderLastTs = msg.timestamp;
+                    chunkLastTs = msg.timestamp;
                   }
                 });
               } finally {
@@ -61986,7 +62159,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               const prevTop = messagesContainer.scrollTop;
               const wasNearBottom = prevHeight - prevTop - messagesContainer.clientHeight <= 140;
               messagesContainer.insertBefore(olderFrag, messagesContainer.firstChild);
-              currentRenderedCount += olderMessages.length;
+              currentRenderedCount += slice.length;
               if (wasNearBottom) {
                 messagesContainer.scrollTop = messagesContainer.scrollHeight;
                 if (typeof window.syncChatMessagesBottomAnchor === "function") {
@@ -61995,9 +62168,15 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               } else {
                 messagesContainer.scrollTop = prevTop + (messagesContainer.scrollHeight - prevHeight);
               }
-              if (typeof window.hydrateDomVaultImages === "function" && messagesContainer.querySelector('img[data-vault-pending], img[src^="vault://"]')) {
+              olderEndIdx = chunkStart;
+              if (olderEndIdx > 0) {
+                requestAnimationFrame(() => setTimeout(renderNextOlderChunk, 16));
+              } else if (typeof window.hydrateDomVaultImages === "function" && messagesContainer.querySelector('img[data-vault-pending], img[src^="vault://"]')) {
                 window.hydrateDomVaultImages(messagesContainer);
               }
+            };
+            requestAnimationFrame(() => {
+              setTimeout(renderNextOlderChunk, 45);
             });
           }
         }
@@ -64631,13 +64810,20 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               }
             }
 
+            // 无论是否开启自定义思维链，一律清除残留的模型原生思考标签，绝不渲染到聊天气泡或思维链折叠框
+            if (typeof window.stripNativeThinkingOutsideJson === "function") {
+              rawContentText = window.stripNativeThinkingOutsideJson(rawContentText, { includeThinkingTag: false });
+            } else {
+              rawContentText = rawContentText.replace(/<(think|thought|reasoning|antThinking|thought_process|analysis|reflection|inner_thought|seed:think)(?:\s[^>]*)?>[\s\S]*?<\/\1>/gi, "").trim();
+            }
+
             const hasThinkingModule = activeLookup ? activeLookup.hasThinkingModule : (typeof isChatThoughtChainActive === "function" ? isChatThoughtChainActive(chat) : Boolean(chat && chat.thoughtChainEnabled !== false && (chat.thoughtChainId || chat.settings?.thinkingPresetId || (state.globalSettings && state.globalSettings.defaultThoughtChainId))));
             extractedThinkingText = hasThinkingModule ? (msg.thinking || null) : null;
             if (hasThinkingModule) {
-              const bubbleThinkingRe = /<(thinking|thought|think|cot)>([\s\S]*?)<\/\1>/gi;
+              const bubbleThinkingRe = /<(thinking|cot)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/gi;
               if (bubbleThinkingRe.test(rawContentText)) {
                 const foundParts = [];
-                rawContentText = rawContentText.replace(/<(thinking|thought|think|cot)>([\s\S]*?)<\/\1>/gi, (_, _tTag, inner) => {
+                rawContentText = rawContentText.replace(/<(thinking|cot)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/gi, (_, _tTag, inner) => {
                   if (inner && String(inner).trim()) {
                     foundParts.push(String(inner).trim());
                   }
@@ -64648,6 +64834,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   msg.thinking = extractedThinkingText;
                 }
               }
+            } else if (/<(thinking|cot)(?:\s[^>]*)?>[\s\S]*?<\/\1>/i.test(rawContentText)) {
+              rawContentText = rawContentText.replace(/<(thinking|cot)(?:\s[^>]*)?>[\s\S]*?<\/\1>/gi, "").trim();
             }
 
             // 自动模式换章与多章节管理指令解析（独立生成通知气泡或切换卡片）
@@ -64873,6 +65061,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               }
             }
 
+            if (typeof window.stripAiForeshadowingTags === "function" && typeof rawContentText === "string" && rawContentText) {
+              rawContentText = window.stripAiForeshadowingTags(rawContentText);
+            }
             if (typeof window.applyActiveTavernDisplayRegex === "function" && typeof rawContentText === "string" && rawContentText) {
               rawContentText = window.applyActiveTavernDisplayRegex(rawContentText, chat, msg, isUser);
             }
@@ -65806,8 +65997,11 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             chat.isPeerGroup = false;
           }
 
-          showScreen("chat-interface-screen");
+          if (typeof window.flushPendingSendChatSave === "function") {
+            window.flushPendingSendChatSave();
+          }
           renderChatInterface(chat.id, { progressive: true });
+          showScreen("chat-interface-screen");
           if (typeof window.updateListenTogetherIconProxy === "function") {
             window.updateListenTogetherIconProxy(state.activeChatId);
           }
@@ -72367,38 +72561,39 @@ ${recentHistoryText}
                   .getElementById("chat-interface-screen")
                   .classList.contains("active") &&
                 String(state.activeChatId) === String(chatId);
-              let isOfflineInBg = Boolean(
-                (typeof window.isEPhoneAppInBackground === "function" && window.isEPhoneAppInBackground()) ||
-                document.hidden ||
-                document.visibilityState === "hidden"
-              );
-              if (!isOfflineInBg && typeof window.probeIsEPhoneAppInBackgroundAsync === "function") {
-                try {
-                  isOfflineInBg = await window.probeIsEPhoneAppInBackgroundAsync();
-                } catch (_) {}
-              }
               const maxExistingOfflineTs = Array.isArray(chat.history)
                 ? chat.history.reduce((max, m) => (m && typeof m.timestamp === "number" && m.timestamp > max ? m.timestamp : max), 0)
                 : 0;
               let messageTimestamp = Math.max(Date.now(), (window.lastAssignedMessageTimestamp || 0) + 1, maxExistingOfflineTs + 1);
               let offlineNotifShown = false;
-
-              if ((!isViewingThisChat || isOfflineInBg) && Array.isArray(messagesArray)) {
-                const firstOfflineTextObj = messagesArray.find((m) => m && m.type !== "naiimag" && String(m.content || "").trim());
-                if (firstOfflineTextObj) {
-                  offlineNotifShown = true;
-                  const offPrev = String(firstOfflineTextObj.content || "").trim();
-                  showNotification(chatId, offPrev.substring(0, 60) + (offPrev.length > 60 ? "..." : ""), null, { forceBackground: isOfflineInBg });
-                }
-              }
+              let pendingOfflineNotifText = "";
+              let offlineVisibleRendered = 0;
 
               for (const msgData of messagesArray) {
-                const isNowInBg = Boolean(
-                  isOfflineInBg ||
+                let isViewingNowOff =
+                  document
+                    .getElementById("chat-interface-screen")
+                    .classList.contains("active") &&
+                  String(state.activeChatId) === String(chatId);
+                let isNowInBg = Boolean(
                   (typeof window.isEPhoneAppInBackground === "function" && window.isEPhoneAppInBackground()) ||
                   document.hidden ||
                   document.visibilityState === "hidden"
                 );
+                // 第一条立即显示，从第二条起在前台停留时保留自然逐条停顿间隔
+                if (offlineVisibleRendered > 0 && isViewingNowOff && !isNowInBg && typeof window.waitDelay === "function") {
+                  await window.waitDelay(Math.random() * 600 + 300);
+                  isViewingNowOff =
+                    document
+                      .getElementById("chat-interface-screen")
+                      .classList.contains("active") &&
+                    String(state.activeChatId) === String(chatId);
+                  isNowInBg = Boolean(
+                    (typeof window.isEPhoneAppInBackground === "function" && window.isEPhoneAppInBackground()) ||
+                    document.hidden ||
+                    document.visibilityState === "hidden"
+                  );
+                }
                 // 2.1 如果是 naiimag 类型，执行生图逻辑 (复用线上代码)
                 if (msgData.type === "naiimag") {
                   if (!enableNai) continue; // 如果开关关了，跳过
@@ -72421,13 +72616,12 @@ ${recentHistoryText}
                     imageUrl: "",
                     isGeneratingNai: true,
                     prompt: aiPrompt,
-                    _suppressTurnNotify: offlineNotifShown,
+                    _suppressTurnNotify: Boolean(pendingOfflineNotifText),
                   };
                   imgMsg._naiQueued = true;
-                  offlineNotifShown = true;
                   chat.history.push(imgMsg);
-                  await db.chats.put(chat);
-                  if (isViewingThisChat) {
+                  offlineVisibleRendered++;
+                  if (isViewingNowOff) {
                     const msgBoxOffImg = document.getElementById("chat-messages");
                     if (!msgBoxOffImg || !msgBoxOffImg.querySelector(`[data-timestamp="${imgMsg.timestamp}"]`)) {
                       appendMessage(imgMsg, chat);
@@ -72445,7 +72639,10 @@ ${recentHistoryText}
                 }
 
                 // 2.2 普通文本消息
-                const rawOfflineText = msgData.content || "";
+                const rawOfflineText = typeof window.stripAiForeshadowingTags === "function"
+                  ? window.stripAiForeshadowingTags(msgData.content || "")
+                  : (msgData.content || "");
+                if (!String(rawOfflineText || "").trim()) continue;
                 const aiMessage = {
                   role: "assistant",
                   senderName: chat.name,
@@ -72453,13 +72650,12 @@ ${recentHistoryText}
                   content: rawOfflineText,
                 };
                 chat.history.push(aiMessage);
-                if (!offlineNotifShown && (!isViewingThisChat || isNowInBg)) {
-                  offlineNotifShown = true;
-                  const offFallback = String(aiMessage.content || "收到一条新回复").trim();
-                  showNotification(chatId, offFallback.substring(0, 60) + (offFallback.length > 60 ? "..." : ""), null, { forceBackground: isNowInBg });
+                offlineVisibleRendered++;
+                if (!pendingOfflineNotifText && String(aiMessage.content || "").trim()) {
+                  pendingOfflineNotifText = String(aiMessage.content || "").trim();
                 }
-                await incrementMessageCount(chatId);
-                if (isViewingThisChat) {
+                await incrementMessageCount(chatId, true);
+                if (isViewingNowOff) {
                   const msgBoxOff = document.getElementById("chat-messages");
                   if (!msgBoxOff || !msgBoxOff.querySelector(`[data-timestamp="${aiMessage.timestamp}"]`)) {
                     appendMessage(aiMessage, chat);
@@ -72474,6 +72670,30 @@ ${recentHistoryText}
               }
               if (messageTimestamp > (window.lastAssignedMessageTimestamp || 0)) {
                 window.lastAssignedMessageTimestamp = messageTimestamp;
+              }
+              const isViewingOfflineAfterLoop =
+                document
+                  .getElementById("chat-interface-screen")
+                  .classList.contains("active") &&
+                String(state.activeChatId) === String(chatId);
+              let isOfflineBgAfterLoop = Boolean(
+                (typeof window.isEPhoneAppInBackground === "function" && window.isEPhoneAppInBackground()) ||
+                document.hidden ||
+                document.visibilityState === "hidden"
+              );
+              if (!isOfflineBgAfterLoop && typeof window.probeIsEPhoneAppInBackgroundAsync === "function") {
+                try {
+                  isOfflineBgAfterLoop = await window.probeIsEPhoneAppInBackgroundAsync();
+                } catch (_) {}
+              }
+              if (!offlineNotifShown && pendingOfflineNotifText && (!isViewingOfflineAfterLoop || isOfflineBgAfterLoop)) {
+                offlineNotifShown = true;
+                showNotification(
+                  chatId,
+                  pendingOfflineNotifText.substring(0, 60) + (pendingOfflineNotifText.length > 60 ? "..." : ""),
+                  null,
+                  { forceBackground: isOfflineBgAfterLoop }
+                );
               }
 
               // 保存
@@ -73170,7 +73390,8 @@ ${recentHistoryText}
 - 伏笔：仅记录自由剧情或模组推进中表面看似寻常意外、实则暗藏玄机或延迟爆发的暗线设定。例如：小孩撞翻PC茶水后跑开，表面只是普通小意外，实则顺手偷走了PC的钱包，或该小孩实为古神化身在撞击瞬间给PC种下了过段时间才会发作的诅咒。
 - 滚动更新原则：每一回合请对照上一回合尾部的记录。若某项短期动作或谜底在本回合正文中已经揭晓完成，或者某条伏笔已经彻底爆发揭开，必须在本回合直接将其删掉；若尚未揭晓或尚未发作，必须原样保留；若本回合新产生了上述值得记录的悬念动作或暗线伏笔，立刻补充进去；若某一项确实没有任何需要记录的内容，则填无。
 - 输出格式：请在本回合最后一条消息正文的末尾换行附加：
-[伏笔状态｜短期：具体内容或无｜伏笔：具体内容或无]` : ""));
+[伏笔状态｜短期：具体内容或无｜伏笔：具体内容或无]
+- 严格防剧透铁律：正文的剧情描写、角色台词与旁白中绝对禁止提前说出、暗示透底或重复写出尚未揭晓的短期盘算与伏笔真相，正文中只能写表面现象；同时在 [伏笔状态｜...] 标记内部严禁使用任何方括号或中括号，也禁止把标记改写成其他括号或纯文本格式。` : ""));
 
             let systemPrompt, messagesPayload;
             // 记忆互通核心逻辑 - 构建附加上下文
@@ -75174,16 +75395,21 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
               const expandedTavernMsgs = [];
               let slotReplaced = false;
+              let hasTrailingPresetAssistantPrefill = false;
               const fallbackHistBoundary = findPostHistoryBoundaryIdx();
+              const hasExplicitHistSlot = builtTavernMsgs.some((x) => x && x.__isTavernChatHistorySlot);
               builtTavernMsgs.forEach((mItem, idx) => {
                 if (!mItem) return;
                 if (mItem.__isTavernChatHistorySlot) {
                   expandedTavernMsgs.push(...historyWithDepth);
                   slotReplaced = true;
                 } else {
-                  if (!slotReplaced && idx === fallbackHistBoundary && !builtTavernMsgs.some((x) => x && x.__isTavernChatHistorySlot)) {
+                  if (!slotReplaced && idx === fallbackHistBoundary && !hasExplicitHistSlot) {
                     expandedTavernMsgs.push(...historyWithDepth);
                     slotReplaced = true;
+                  }
+                  if (slotReplaced && mItem.role === "assistant") {
+                    hasTrailingPresetAssistantPrefill = true;
                   }
                   expandedTavernMsgs.push({ role: mItem.role, content: mItem.content });
                 }
@@ -75192,59 +75418,79 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 expandedTavernMsgs.push(...historyWithDepth);
               }
 
-              // Mirror SillyTavern openai.js squash_system_messages setting and drop empty messages so strict relays never reject with HTTP 400
-              const shouldSquashSystem = Boolean(activeTcPresetForTurn?.tavernRawPreset?.squash_system_messages);
-              const squashedTavernMsgs = [];
+              // Mirror SillyTavern Semi-Strict Prompt Post-Processing:
+              // 1) Merge leading system blocks into one top system message (exact order preserved)
+              // 2) Convert mid/trailing system blocks (after first user/assistant turn) into user role so strict OpenAI/Gemini/Claude/DeepSeek relays never reject with 400/503
+              // 3) Merge consecutive same-role turns while preserving multimodal image parts
+              // 4) Guarantee first non-system turn is user, and cap trailing assistant when incompatible with the target model
+              const leadingSystemParts = [];
+              const normalizedTurns = [];
+              const appendTurnMerged = (targetRole, payloadContent) => {
+                const prev = normalizedTurns[normalizedTurns.length - 1];
+                if (prev && prev.role === targetRole) {
+                  if (typeof prev.content === "string" && typeof payloadContent === "string") {
+                    prev.content = prev.content + "\n\n" + payloadContent;
+                  } else {
+                    const prevArr = Array.isArray(prev.content)
+                      ? prev.content
+                      : [{ type: "text", text: String(prev.content || "") }];
+                    const nextArr = Array.isArray(payloadContent)
+                      ? payloadContent
+                      : [{ type: "text", text: String(payloadContent || "") }];
+                    prev.content = [...prevArr, ...nextArr];
+                  }
+                } else {
+                  normalizedTurns.push({ role: targetRole, content: payloadContent });
+                }
+              };
+
               expandedTavernMsgs.forEach((mItem) => {
                 if (!mItem) return;
                 const roleNorm = mItem.role === "user" || mItem.role === "assistant" ? mItem.role : "system";
                 if (roleNorm === "system") {
                   const textStr = typeof mItem.content === "string" ? mItem.content.trim() : "";
                   if (!textStr) return;
-                  const prev = squashedTavernMsgs[squashedTavernMsgs.length - 1];
-                  if (shouldSquashSystem && prev && prev.role === "system" && typeof prev.content === "string") {
-                    prev.content = prev.content + "\n\n" + textStr;
+                  if (normalizedTurns.length === 0) {
+                    leadingSystemParts.push(textStr);
                   } else {
-                    squashedTavernMsgs.push({ role: "system", content: textStr });
+                    appendTurnMerged("user", textStr);
                   }
                 } else if (Array.isArray(mItem.content)) {
                   if (mItem.content.length === 0) return;
-                  squashedTavernMsgs.push({ role: roleNorm, content: mItem.content });
+                  appendTurnMerged(roleNorm, mItem.content);
                 } else {
                   const textStr = typeof mItem.content === "string" ? mItem.content : String(mItem.content || "");
                   if (!textStr.trim()) return;
-                  squashedTavernMsgs.push({ role: roleNorm, content: textStr });
+                  appendTurnMerged(roleNorm, textStr);
                 }
               });
 
-              // Guarantee at least one user turn exists (placed before any trailing assistant prefill) so OpenAI/Claude/DeepSeek/Gemini relays never return 400 on an empty chat
-              if (!squashedTavernMsgs.some((m) => m && m.role === "user")) {
-                let insertUserAt = squashedTavernMsgs.length;
-                while (insertUserAt > 0 && squashedTavernMsgs[insertUserAt - 1]?.role === "assistant") {
-                  insertUserAt--;
+              if (normalizedTurns.length === 0) {
+                normalizedTurns.push({ role: "user", content: "继续当前场景" });
+              } else {
+                if (normalizedTurns[0].role !== "user") {
+                  normalizedTurns.unshift({ role: "user", content: "开始对话" });
                 }
-                squashedTavernMsgs.splice(insertUserAt, 0, { role: "user", content: "继续当前场景" });
+                const lastTurn = normalizedTurns[normalizedTurns.length - 1];
+                const modelForbidsPrefill = /gemini|deepseek|reasoner|r1|o1|o3|o4|thinking|think|gpt|qwen/i.test(String(model || ""));
+                if (lastTurn && lastTurn.role === "assistant" && (!hasTrailingPresetAssistantPrefill || modelForbidsPrefill)) {
+                  normalizedTurns.push({ role: "user", content: "继续当前场景" });
+                }
               }
 
-              openAiMessages = squashedTavernMsgs;
+              const tavernMergedSystem = leadingSystemParts.join("\n\n");
+              openAiMessages = [];
+              if (tavernMergedSystem) {
+                openAiMessages.push({ role: "system", content: tavernMergedSystem });
+              }
+              openAiMessages.push(...normalizedTurns);
 
-              const leadingSysParts = [];
-              let firstNonSysIdx = 0;
-              while (firstNonSysIdx < openAiMessages.length && openAiMessages[firstNonSysIdx].role === "system") {
-                leadingSysParts.push(openAiMessages[firstNonSysIdx].content);
-                firstNonSysIdx++;
-              }
-              const tavernGeminiSys = leadingSysParts.join("\n\n");
-              let tavernGeminiRest = openAiMessages.slice(firstNonSysIdx);
-              if (tavernGeminiRest.length === 0 && openAiMessages.length > 0) {
-                tavernGeminiRest = [{ role: "user", content: "继续当前场景" }];
-              }
-              systemPrompt = tavernGeminiSys;
+              systemPrompt = tavernMergedSystem;
               geminiConfig = toGeminiRequestData(
                 model,
                 apiKey,
-                tavernGeminiSys,
-                tavernGeminiRest,
+                tavernMergedSystem,
+                normalizedTurns,
                 isGemini,
               );
             } else {
@@ -75303,6 +75549,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             let fullReasoning = "";
             let reasoningFromData = "";
 
+            let didTavernStrictFallbackRetry = false;
+            let forceDisableTavernTools = false;
             for (let toolRound = 0; toolRound <= maxToolRounds; toolRound++) {
               rawText = "";
               fullContent = "";
@@ -75310,7 +75558,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               reasoningFromData = "";
               let roundToolCalls = [];
 
-              const roundTools = (activeToolManager && toolRound < maxToolRounds)
+              const roundTools = (!forceDisableTavernTools && activeToolManager && toolRound < maxToolRounds)
                 ? activeToolManager.getOpenAiTools()
                 : [];
               const openAiReqBody = {
@@ -75350,6 +75598,29 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
               if (!response.ok) {
                 const errText = await response.text();
+                if (
+                  !isGemini &&
+                  activeTcPresetForTurn &&
+                  activeTcPresetForTurn.isTavernFormat &&
+                  !didTavernStrictFallbackRetry &&
+                  (response.status === 400 || response.status === 422 || response.status === 500 || response.status === 503)
+                ) {
+                  let tightened = false;
+                  if (roundTools.length > 0 && !forceDisableTavernTools) {
+                    forceDisableTavernTools = true;
+                    tightened = true;
+                  }
+                  const tailMsg = workingOpenAiMessages[workingOpenAiMessages.length - 1];
+                  if (tailMsg && tailMsg.role === "assistant") {
+                    workingOpenAiMessages.push({ role: "user", content: "继续当前场景" });
+                    tightened = true;
+                  }
+                  if (tightened) {
+                    didTavernStrictFallbackRetry = true;
+                    toolRound--;
+                    continue;
+                  }
+                }
                 if (typeof recordChatDebugLog === "function") {
                   recordChatDebugLog(chatId, debugSentPayload, {
                     rawContent: `HTTP ${response.status}: ${errText}`,
@@ -75412,14 +75683,33 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                         }
                         try {
                           const parsed = JSON.parse(dataStr);
-                          const delta = parsed.choices?.[0]?.delta?.content
-                                     || parsed.choices?.[0]?.message?.content
-                                     || parsed.content?.[0]?.text
+                          const isNativeThBlk = (b) => Boolean(b && (b.thought === true || b.type === "thinking" || b.type === "redacted_thinking" || b.type === "reasoning"));
+                          const extBlkTxt = (arr) => Array.isArray(arr) ? arr.map((b) => (typeof b === "string" ? b : (!isNativeThBlk(b) && typeof b?.text === "string" ? b.text : ""))).join("") : "";
+                          const extBlkTh = (arr) => Array.isArray(arr) ? arr.map((b) => (isNativeThBlk(b) ? (typeof b.thinking === "string" ? b.thinking : (typeof b.text === "string" ? b.text : "")) : "")).join("") : "";
+                          const rawDeltaC = parsed.choices?.[0]?.delta?.content;
+                          const rawMsgC = parsed.choices?.[0]?.message?.content;
+                          const dIsTh = parsed.delta?.type === "thinking_delta" || parsed.delta?.type === "reasoning_delta";
+                          const cbIsTh = isNativeThBlk(parsed.content_block);
+                          const gemParts = parsed.candidates?.[0]?.content?.parts;
+                          const delta = (typeof rawDeltaC === "string" ? rawDeltaC : extBlkTxt(rawDeltaC))
+                                     || (typeof rawMsgC === "string" ? rawMsgC : extBlkTxt(rawMsgC))
+                                     || (!dIsTh ? (parsed.delta?.text || "") : "")
+                                     || (!cbIsTh ? (parsed.content_block?.text || "") : "")
+                                     || extBlkTxt(parsed.content)
+                                     || (Array.isArray(gemParts) ? gemParts.map((p) => (p && !p.thought && typeof p.text === "string" ? p.text : "")).join("") : "")
                                      || "";
                           fullContent += delta;
                           const deltaReasoning = parsed.choices?.[0]?.delta?.reasoning_content
                                               || parsed.choices?.[0]?.delta?.reasoning
                                               || parsed.choices?.[0]?.delta?.thinking
+                                              || extBlkTh(rawDeltaC)
+                                              || parsed.choices?.[0]?.message?.reasoning_content
+                                              || parsed.choices?.[0]?.message?.reasoning
+                                              || extBlkTh(rawMsgC)
+                                              || (dIsTh ? (parsed.delta?.thinking || parsed.delta?.text || "") : "")
+                                              || (cbIsTh ? (parsed.content_block?.thinking || parsed.content_block?.text || "") : "")
+                                              || extBlkTh(parsed.content)
+                                              || (Array.isArray(gemParts) ? gemParts.map((p) => (p && p.thought && typeof p.text === "string" ? p.text : "")).join("") : "")
                                               || "";
                           if (deltaReasoning) fullReasoning += deltaReasoning;
                           if (Array.isArray(parsed.choices?.[0]?.delta?.tool_calls)) {
@@ -75453,10 +75743,34 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   if (dataStr !== "[DONE]") {
                     try {
                       const parsed = JSON.parse(dataStr);
-                      fullContent += (parsed.choices?.[0]?.delta?.content || parsed.choices?.[0]?.message?.content || parsed.content?.[0]?.text || "");
+                      const isNativeThBlk = (b) => Boolean(b && (b.thought === true || b.type === "thinking" || b.type === "redacted_thinking" || b.type === "reasoning"));
+                      const extBlkTxt = (arr) => Array.isArray(arr) ? arr.map((b) => (typeof b === "string" ? b : (!isNativeThBlk(b) && typeof b?.text === "string" ? b.text : ""))).join("") : "";
+                      const extBlkTh = (arr) => Array.isArray(arr) ? arr.map((b) => (isNativeThBlk(b) ? (typeof b.thinking === "string" ? b.thinking : (typeof b.text === "string" ? b.text : "")) : "")).join("") : "";
+                      const rawDeltaC = parsed.choices?.[0]?.delta?.content;
+                      const rawMsgC = parsed.choices?.[0]?.message?.content;
+                      const dIsTh = parsed.delta?.type === "thinking_delta" || parsed.delta?.type === "reasoning_delta";
+                      const cbIsTh = isNativeThBlk(parsed.content_block);
+                      const gemParts = parsed.candidates?.[0]?.content?.parts;
+                      fullContent += (
+                        (typeof rawDeltaC === "string" ? rawDeltaC : extBlkTxt(rawDeltaC)) ||
+                        (typeof rawMsgC === "string" ? rawMsgC : extBlkTxt(rawMsgC)) ||
+                        (!dIsTh ? (parsed.delta?.text || "") : "") ||
+                        (!cbIsTh ? (parsed.content_block?.text || "") : "") ||
+                        extBlkTxt(parsed.content) ||
+                        (Array.isArray(gemParts) ? gemParts.map((p) => (p && !p.thought && typeof p.text === "string" ? p.text : "")).join("") : "") ||
+                        ""
+                      );
                       const deltaReasoning = parsed.choices?.[0]?.delta?.reasoning_content
                                           || parsed.choices?.[0]?.delta?.reasoning
                                           || parsed.choices?.[0]?.delta?.thinking
+                                          || extBlkTh(rawDeltaC)
+                                          || parsed.choices?.[0]?.message?.reasoning_content
+                                          || parsed.choices?.[0]?.message?.reasoning
+                                          || extBlkTh(rawMsgC)
+                                          || (dIsTh ? (parsed.delta?.thinking || parsed.delta?.text || "") : "")
+                                          || (cbIsTh ? (parsed.content_block?.thinking || parsed.content_block?.text || "") : "")
+                                          || extBlkTh(parsed.content)
+                                          || (Array.isArray(gemParts) ? gemParts.map((p) => (p && p.thought && typeof p.text === "string" ? p.text : "")).join("") : "")
                                           || "";
                       if (deltaReasoning) fullReasoning += deltaReasoning;
                       if (Array.isArray(parsed.choices?.[0]?.delta?.tool_calls)) {
@@ -75500,28 +75814,52 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     if (jsonObj.error) {
                       throw new Error(jsonObj.error.message || JSON.stringify(jsonObj.error));
                     }
+                    const isNativeThBlk = (b) => Boolean(b && (b.thought === true || b.type === "thinking" || b.type === "redacted_thinking" || b.type === "reasoning"));
                     const candidateParts = jsonObj.candidates?.[0]?.content?.parts;
-                    const geminiText = Array.isArray(candidateParts) ? candidateParts.map(p => (typeof p.text === "string" ? p.text : "")).join("") : (candidateParts?.[0]?.text || "");
+                    const geminiText = Array.isArray(candidateParts)
+                      ? candidateParts.map(p => (p && !p.thought && typeof p.text === "string" ? p.text : "")).join("")
+                      : (candidateParts?.[0] && !candidateParts[0].thought ? (candidateParts[0].text || "") : "");
+                    const geminiThought = Array.isArray(candidateParts)
+                      ? candidateParts.map(p => (p && p.thought && typeof p.text === "string" ? p.text : "")).join("")
+                      : (candidateParts?.[0]?.thought ? (candidateParts[0].text || "") : "");
                     const rawMsgObj = jsonObj.choices?.[0]?.message || jsonObj.choices?.[0]?.delta || {};
                     if (roundToolCalls.length === 0 && Array.isArray(rawMsgObj.tool_calls) && rawMsgObj.tool_calls.length > 0) {
                       roundToolCalls = rawMsgObj.tool_calls.filter((tc) => tc && tc.function && tc.function.name);
                     }
+                    let blockThinkingOut = "";
                     if (!fullContent) {
                       const rawMsgContent = rawMsgObj.content;
                       const normalizedMsgText = Array.isArray(rawMsgContent)
-                        ? rawMsgContent.map(b => (typeof b === "string" ? b : (b?.text || ""))).join("")
+                        ? rawMsgContent.map(b => {
+                            if (typeof b === "string") return b;
+                            if (isNativeThBlk(b)) {
+                              blockThinkingOut += (typeof b.thinking === "string" ? b.thinking : (typeof b.text === "string" ? b.text : ""));
+                              return "";
+                            }
+                            return typeof b?.text === "string" ? b.text : "";
+                          }).join("")
                         : (typeof rawMsgContent === "string" ? rawMsgContent : "");
                       const normalizedRootContent = Array.isArray(jsonObj.content)
-                        ? jsonObj.content.map(b => (typeof b === "string" ? b : (b?.text || ""))).join("")
+                        ? jsonObj.content.map(b => {
+                            if (typeof b === "string") return b;
+                            if (isNativeThBlk(b)) {
+                              blockThinkingOut += (typeof b.thinking === "string" ? b.thinking : (typeof b.text === "string" ? b.text : ""));
+                              return "";
+                            }
+                            return typeof b?.text === "string" ? b.text : "";
+                          }).join("")
                         : "";
                       fullContent = normalizedMsgText
-                                 || jsonObj.choices?.[0]?.delta?.content
+                                 || (typeof jsonObj.choices?.[0]?.delta?.content === "string" ? jsonObj.choices[0].delta.content : "")
                                  || normalizedRootContent
                                  || geminiText
                                  || "";
                     }
                     reasoningFromData = rawMsgObj.reasoning_content
                                      || rawMsgObj.reasoning
+                                     || rawMsgObj.thinking
+                                     || blockThinkingOut
+                                     || geminiThought
                                      || fullReasoning
                                      || "";
                   } catch (e) {
@@ -75589,7 +75927,11 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             }
 
             if (!fullContent && reasoningFromData) {
-              fullContent = reasoningFromData;
+              if (/"(?:chatResponse|messages)"\s*:\s*\[/i.test(reasoningFromData) || /```(?:json)?\s*[\{\[]/i.test(reasoningFromData)) {
+                fullContent = reasoningFromData;
+              } else {
+                throw new Error("模型仅输出了原生思考过程，未输出正式回复内容，请重试");
+              }
             }
 
             if (!fullContent) {
@@ -75625,51 +75967,73 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               (msg) => msg && !msg.isTemporary && !postFetchDeletedSet.has(String(msg.timestamp)) && (!postFetchClearedAt || (Number(msg.timestamp) || 0) > postFetchClearedAt)
             );
 
-            // 智能解析AI回复，确保心声与思维链数据不丢失
+            // 智能解析AI回复：彻底剔除代码块外部的模型原生思维链，仅保留合法自定义思维链与正文回复
             let messagesArray = [];
             let innerVoiceData = null;
             let extractedThinking = null;
+            const tavernUsesXmlThinkingTag = Boolean(
+              activeTcPresetForTurn &&
+              activeTcPresetForTurn.isTavernFormat &&
+              Array.isArray(activeTcPresetForTurn.tavernPrompts) &&
+              activeTcPresetForTurn.tavernPrompts.some((p) => p && p.enabled !== false && /<(?:thinking|cot)\b/i.test(String(p.content || "")))
+            );
 
             let cleanedContentWithoutThinking = aiResponseContent;
             try {
-              // 在解析前，先对AI的原始回复进行“净化”处理
-              let sanitizedContent = aiResponseContent
-                .replace(/^```json\s*/i, "") // 移除开头的 ```json
-                .replace(/^```\s*/i, "")
-                .replace(/```$/i, "")
-                .trim(); // 移除首尾的空格和换行
+              // 1. 先彻底清除所有模型原生思维链标签（<think>/<thought>/<reasoning>/<antThinking>/半截闭合标签等），直接丢弃不展示
+              let sanitizedContent = typeof window.stripNativeThinkingOutsideJson === "function"
+                ? window.stripNativeThinkingOutsideJson(aiResponseContent, { includeThinkingTag: false })
+                : String(aiResponseContent || "").trim();
 
-              // 尝试从字符串中提取 <thinking>/<thought>/<think>/<cot> 标签
-              const thinkingTagRegex = /<(thinking|thought|think|cot)>([\s\S]*?)<\/\1>/gi;
+              // 2. 处理代码块外部的 <thinking>/<cot> 标签：仅当酒馆预设本身定义了 XML 标签思维链时暂存为候选，否则视为外部原生思考一并丢弃
+              const xmlThinkingTagRegex = /<(thinking|cot)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/gi;
               const extractedThinkingParts = [];
-              sanitizedContent = sanitizedContent.replace(thinkingTagRegex, (_, _tagName, innerThought) => {
-                if (innerThought && String(innerThought).trim()) {
+              sanitizedContent = sanitizedContent.replace(xmlThinkingTagRegex, (_, _tagName, innerThought) => {
+                if (tavernUsesXmlThinkingTag && innerThought && String(innerThought).trim()) {
                   extractedThinkingParts.push(String(innerThought).trim());
                 }
                 return "";
               }).trim();
-              if (extractedThinkingParts.length > 0) {
+              if (tavernUsesXmlThinkingTag && extractedThinkingParts.length > 0) {
                 extractedThinking = extractedThinkingParts.join("\n\n");
               }
-              cleanedContentWithoutThinking = sanitizedContent;
-
-              // 再次净化：仅当 [ 后面紧跟 { 且右方括号在最后一个右大括号之后时才按顶层数组提取，避免把开头的 [当前回合计数] 误判为JSON数组而漏切外层大括号
-              const firstBracket = sanitizedContent.indexOf("[");
-              const firstBrace = sanitizedContent.indexOf("{");
-              const lastBracePos = sanitizedContent.lastIndexOf("}");
-              const lastBracket = sanitizedContent.lastIndexOf("]");
-              const isRootJsonArray = firstBracket !== -1 && (firstBrace === -1 || firstBracket < firstBrace) && /^\[\s*\{/.test(sanitizedContent.slice(firstBracket)) && lastBracket > lastBracePos;
-              if (isRootJsonArray) {
-                sanitizedContent = sanitizedContent.substring(
-                  firstBracket,
-                  lastBracket + 1,
-                );
-              } else if (firstBrace !== -1 && lastBracePos > firstBrace) {
-                sanitizedContent = sanitizedContent.substring(
-                  firstBrace,
-                  lastBracePos + 1,
-                );
+              // 清理残余的半截 </thinking> 或 </cot> 闭合前缀
+              const orphanXmlClose = sanitizedContent.match(/^[\s\S]*?<\/(?:thinking|cot)>\s*/i);
+              if (orphanXmlClose) {
+                const afterXmlClose = sanitizedContent.slice(orphanXmlClose[0].length).trim();
+                if (afterXmlClose) sanitizedContent = afterXmlClose;
               }
+
+              // 3. 优先提取被 ```json ... ``` 包裹的完整代码块，直接丢弃代码块外部任何无标签原生思考文字（如 Thinking Process: ...）
+              const bestFencedJson = typeof window.extractBestFencedJsonBlock === "function"
+                ? window.extractBestFencedJsonBlock(sanitizedContent)
+                : null;
+              if (bestFencedJson) {
+                sanitizedContent = bestFencedJson;
+              } else {
+                sanitizedContent = sanitizedContent
+                  .replace(/^```json\s*/i, "")
+                  .replace(/^```\s*/i, "")
+                  .replace(/```$/i, "")
+                  .trim();
+              }
+
+              // 4. 若没有代码块包裹，精准定位到真正的 JSON 回复根对象/数组起点，避开前面无标签原生思考里可能出现的 { 或 [
+              if (typeof window.locateJsonReplySlice === "function") {
+                sanitizedContent = window.locateJsonReplySlice(sanitizedContent);
+              } else {
+                const firstBracket = sanitizedContent.indexOf("[");
+                const firstBrace = sanitizedContent.indexOf("{");
+                const lastBracePos = sanitizedContent.lastIndexOf("}");
+                const lastBracket = sanitizedContent.lastIndexOf("]");
+                const isRootJsonArray = firstBracket !== -1 && (firstBrace === -1 || firstBracket < firstBrace) && /^\[\s*\{/.test(sanitizedContent.slice(firstBracket)) && lastBracket > lastBracePos;
+                if (isRootJsonArray) {
+                  sanitizedContent = sanitizedContent.substring(firstBracket, lastBracket + 1);
+                } else if (firstBrace !== -1 && lastBracePos > firstBrace) {
+                  sanitizedContent = sanitizedContent.substring(firstBrace, lastBracePos + 1);
+                }
+              }
+              cleanedContentWithoutThinking = sanitizedContent;
 
               let fullResponse;
               try {
@@ -75709,8 +76073,11 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               ) {
                 messagesArray.forEach((mObj) => {
                   if (mObj && typeof mObj.content === "string" && mObj.content) {
-                    mObj.content = mObj.content.replace(/<(thinking|thought|think|cot)>([\s\S]*?)<\/\1>/gi, (_, _tTag, innerThought) => {
-                      if (innerThought && String(innerThought).trim()) {
+                    if (typeof window.stripNativeThinkingOutsideJson === "function") {
+                      mObj.content = window.stripNativeThinkingOutsideJson(mObj.content, { includeThinkingTag: false });
+                    }
+                    mObj.content = mObj.content.replace(/<(thinking|cot)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/gi, (_, _tTag, innerThought) => {
+                      if (tavernUsesXmlThinkingTag && innerThought && String(innerThought).trim()) {
                         extractedThinking = (extractedThinking ? extractedThinking + "\n\n" : "") + String(innerThought).trim();
                       }
                       return "";
@@ -75991,9 +76358,18 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 continue;
               }
 
-              if (/<(thinking|thought|think|cot)>[\s\S]*?<\/\1>/i.test(text)) {
-                text = text.replace(/<(thinking|thought|think|cot)>([\s\S]*?)<\/\1>/gi, (_, _tTag, inner) => {
-                  if (inner && String(inner).trim()) {
+              if (typeof window.stripNativeThinkingOutsideJson === "function") {
+                const strippedBubbleNative = window.stripNativeThinkingOutsideJson(text, { includeThinkingTag: false });
+                if (strippedBubbleNative !== text) {
+                  text = strippedBubbleNative;
+                  if (item.content !== undefined) item.content = text;
+                  if (item.message !== undefined) item.message = text;
+                }
+              }
+
+              if (/<(thinking|cot)(?:\s[^>]*)?>[\s\S]*?<\/\1>/i.test(text)) {
+                text = text.replace(/<(thinking|cot)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/gi, (_, _tTag, inner) => {
+                  if (tavernUsesXmlThinkingTag && inner && String(inner).trim()) {
                     collectedThinking = (collectedThinking ? collectedThinking + "\n" : "") + String(inner).trim();
                   }
                   return "";
@@ -76057,19 +76433,17 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
             messagesArray = filteredMessages;
             if (messagesArray.length === 0) {
-              if (collectedThinking && collectedThinking.trim()) {
+              const pureResidualText = typeof window.stripNativeThinkingOutsideJson === "function"
+                ? window.stripNativeThinkingOutsideJson(cleanedContentWithoutThinking || "", { includeThinkingTag: true })
+                : "";
+              const looksLikeOnlyJsonShell = !pureResidualText || /^[\[\]\{\},:\s"']*$/.test(pureResidualText) || /"thinking"\s*:/.test(pureResidualText);
+              if (pureResidualText && !looksLikeOnlyJsonShell && !isNativeThinkingPreambleText(pureResidualText)) {
                 messagesArray.push({
                   type: "text",
-                  content: collectedThinking.trim(),
-                  thinking: collectedThinking.trim(),
-                });
-              } else if (aiResponseContent && aiResponseContent.trim()) {
-                messagesArray.push({
-                  type: "text",
-                  content: aiResponseContent.trim(),
+                  content: pureResidualText,
                 });
               } else {
-                throw new Error("模型未返回有效回复内容，请检查模型状态");
+                throw new Error("模型仅输出了思考过程，未返回有效回复正文，请重试");
               }
             }
             if (chat && Array.isArray(messagesArray)) {
@@ -76212,15 +76586,17 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               }
               messagesArray = keptAfterCounterStrip;
 
-              const foreshadowTagRegex = /[\[【](?:当前)?伏笔(?:状态|栏|记录)?\s*[|｜:：]\s*([\s\S]*?)[\]】]/gi;
-              const stripForeshadowTags = (str) => String(str || "").replace(foreshadowTagRegex, "").trim();
+              const stripForeshadowTags = (str) =>
+                typeof window.stripAiForeshadowingTags === "function"
+                  ? window.stripAiForeshadowingTags(str)
+                  : String(str || "").replace(/\n*[\[【](?:当前)?伏笔(?:状态|栏|记录)?\s*[|｜:：][\s\S]*?[\]】]/gi, "").trim();
               const parseAndSaveForeshadowExpr = (innerStr, speakerInfo) => {
                 const rawInner = String(innerStr || "").trim();
                 if (!rawInner) return;
                 let parsedShort = null;
                 let parsedPlot = null;
-                const shortMatch = rawInner.match(/短期(?:事件|动作|意图)?\s*[:：]\s*([\s\S]*?)(?=(?:\s*[|｜/／；;\n]\s*伏笔|\s*伏笔(?:暗线)?\s*[:：]|$))/i);
-                const plotMatch = rawInner.match(/伏笔(?:暗线)?\s*[:：]\s*([\s\S]*?)(?=(?:\s*[|｜/／；;\n]\s*短期|$))/i);
+                const shortMatch = rawInner.match(/短期(?:事件|动作|意图|盘算|状态|记录)?\s*[:：]\s*([\s\S]*?)(?=(?:\s*[|｜/／；;\n]\s*伏笔|\s*伏笔(?:暗线|状态|记录)?\s*[:：]|$))/i);
+                const plotMatch = rawInner.match(/伏笔(?:暗线|状态|记录)?\s*[:：]\s*([\s\S]*?)(?=(?:\s*[|｜/／；;\n]\s*短期|$))/i);
                 if (shortMatch) parsedShort = shortMatch[1].replace(/[|｜\s]+$/g, "").trim();
                 if (plotMatch) parsedPlot = plotMatch[1].replace(/[|｜\s]+$/g, "").trim();
                 if (parsedShort === null && parsedPlot === null) {
@@ -76261,21 +76637,51 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   parseAndSaveForeshadowExpr(`短期：${sVal}｜伏笔：${pVal}`, speakerInfo);
                   continue;
                 }
-                const rawItemText = String(item.content || item.message || item.text || item.reply_content || (item.quote_reply && item.quote_reply.reply_content) || "");
-                if (rawItemText && /[\[【](?:当前)?伏笔(?:状态|栏|记录)?\s*[|｜:：]/i.test(rawItemText)) {
-                  let fsMatch;
-                  const localFsRegex = /[\[【](?:当前)?伏笔(?:状态|栏|记录)?\s*[|｜:：]\s*([\s\S]*?)[\]】]/gi;
-                  while ((fsMatch = localFsRegex.exec(rawItemText)) !== null) {
-                    parseAndSaveForeshadowExpr(fsMatch[1], speakerInfo);
+                if (item.shortTerm || item.foreshadowing) {
+                  const sVal = String(item.shortTerm || "无").trim();
+                  const pVal = String(item.foreshadowing || "无").trim();
+                  parseAndSaveForeshadowExpr(`短期：${sVal}｜伏笔：${pVal}`, speakerInfo);
+                  delete item.shortTerm;
+                  delete item.foreshadowing;
+                }
+                const textFields = ["content", "message", "text", "reply", "body", "reply_content"];
+                let itemHadForeshadow = false;
+                for (const fieldKey of textFields) {
+                  if (typeof item[fieldKey] === "string" && item[fieldKey]) {
+                    const fieldRes = typeof window.extractAndStripForeshadowing === "function"
+                      ? window.extractAndStripForeshadowing(item[fieldKey])
+                      : { extracted: [], cleaned: stripForeshadowTags(item[fieldKey]) };
+                    if (fieldRes.extracted.length > 0 || fieldRes.cleaned !== item[fieldKey].trim()) {
+                      itemHadForeshadow = true;
+                      for (const exprInner of fieldRes.extracted) {
+                        parseAndSaveForeshadowExpr(exprInner, speakerInfo);
+                      }
+                      item[fieldKey] = fieldRes.cleaned;
+                    }
                   }
-                  if (typeof item.content === "string") item.content = stripForeshadowTags(item.content);
-                  if (typeof item.message === "string") item.message = stripForeshadowTags(item.message);
-                  if (typeof item.text === "string") item.text = stripForeshadowTags(item.text);
-                  if (typeof item.reply_content === "string") item.reply_content = stripForeshadowTags(item.reply_content);
-                  if (item.quote_reply && typeof item.quote_reply.reply_content === "string") {
-                    item.quote_reply.reply_content = stripForeshadowTags(item.quote_reply.reply_content);
+                }
+                if (item.quote_reply && typeof item.quote_reply.reply_content === "string" && item.quote_reply.reply_content) {
+                  const qrRes = typeof window.extractAndStripForeshadowing === "function"
+                    ? window.extractAndStripForeshadowing(item.quote_reply.reply_content)
+                    : { extracted: [], cleaned: stripForeshadowTags(item.quote_reply.reply_content) };
+                  if (qrRes.extracted.length > 0 || qrRes.cleaned !== item.quote_reply.reply_content.trim()) {
+                    itemHadForeshadow = true;
+                    for (const exprInner of qrRes.extracted) {
+                      parseAndSaveForeshadowExpr(exprInner, speakerInfo);
+                    }
+                    item.quote_reply.reply_content = qrRes.cleaned;
                   }
-                  const hasRemainingText = Boolean((item.content && item.content.trim()) || (item.message && item.message.trim()) || (item.quote_reply && item.quote_reply.reply_content && item.quote_reply.reply_content.trim()));
+                }
+                if (itemHadForeshadow) {
+                  const hasRemainingText = Boolean(
+                    (item.content && item.content.trim()) ||
+                    (item.message && item.message.trim()) ||
+                    (item.text && item.text.trim()) ||
+                    (item.reply && item.reply.trim()) ||
+                    (item.body && item.body.trim()) ||
+                    (item.reply_content && item.reply_content.trim()) ||
+                    (item.quote_reply && item.quote_reply.reply_content && item.quote_reply.reply_content.trim())
+                  );
                   const hasOtherPayload = Boolean(item.image || item.imageUrl || item.payload || item.prompt || item.fields || item.values || item.give_item);
                   if (!hasRemainingText && !hasOtherPayload) {
                     continue;
@@ -76738,13 +77144,16 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                       if (rawTrim2.startsWith("{")) {
                         try {
                           const j2 = JSON.parse(rawTrim2);
+                          const isNativeThBlk2 = (b) => Boolean(b && (b.thought === true || b.type === "thinking" || b.type === "redacted_thinking" || b.type === "reasoning"));
                           const cParts2 = j2.candidates?.[0]?.content?.parts;
-                          const gemTxt2 = Array.isArray(cParts2) ? cParts2.map(p => (typeof p.text === "string" ? p.text : "")).join("") : (cParts2?.[0]?.text || "");
+                          const gemTxt2 = Array.isArray(cParts2)
+                            ? cParts2.map(p => (p && !p.thought && typeof p.text === "string" ? p.text : "")).join("")
+                            : (cParts2?.[0] && !cParts2[0].thought ? (cParts2[0].text || "") : "");
                           const rawMsg2 = j2.choices?.[0]?.message?.content;
                           const normMsg2 = Array.isArray(rawMsg2)
-                            ? rawMsg2.map(b => (typeof b === "string" ? b : (b?.text || ""))).join("")
+                            ? rawMsg2.map(b => (typeof b === "string" ? b : (!isNativeThBlk2(b) && typeof b?.text === "string" ? b.text : ""))).join("")
                             : (typeof rawMsg2 === "string" ? rawMsg2 : "");
-                          secondFullContent = normMsg2 || j2.choices?.[0]?.delta?.content || gemTxt2 || "";
+                          secondFullContent = normMsg2 || (typeof j2.choices?.[0]?.delta?.content === "string" ? j2.choices[0].delta.content : "") || gemTxt2 || "";
                         } catch (_) {
                           secondFullContent = rawTrim2;
                         }
@@ -76753,16 +77162,29 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                         const unwrapped2 = typeof window.unwrapToolCallEnvelope === "function"
                           ? window.unwrapToolCallEnvelope(secondFullContent)
                           : secondFullContent;
-                        let clean2 = unwrapped2
-                          .replace(/^```json\s*/i, "")
-                          .replace(/^```\s*/i, "")
-                          .replace(/```$/i, "")
-                          .replace(/<thinking>[\s\S]*?<\/thinking>/gi, "")
-                          .trim();
-                        const fbIdx2 = clean2.indexOf("{");
-                        const lbIdx2 = clean2.lastIndexOf("}");
-                        if (fbIdx2 !== -1 && lbIdx2 > fbIdx2) {
-                          clean2 = clean2.slice(fbIdx2, lbIdx2 + 1);
+                        let clean2 = typeof window.stripNativeThinkingOutsideJson === "function"
+                          ? window.stripNativeThinkingOutsideJson(unwrapped2, { includeThinkingTag: true })
+                          : unwrapped2.replace(/<thinking>[\s\S]*?<\/thinking>/gi, "").trim();
+                        const fenced2 = typeof window.extractBestFencedJsonBlock === "function"
+                          ? window.extractBestFencedJsonBlock(clean2)
+                          : null;
+                        if (fenced2) {
+                          clean2 = fenced2;
+                        } else {
+                          clean2 = clean2
+                            .replace(/^```json\s*/i, "")
+                            .replace(/^```\s*/i, "")
+                            .replace(/```$/i, "")
+                            .trim();
+                        }
+                        if (typeof window.locateJsonReplySlice === "function") {
+                          clean2 = window.locateJsonReplySlice(clean2);
+                        } else {
+                          const fbIdx2 = clean2.indexOf("{");
+                          const lbIdx2 = clean2.lastIndexOf("}");
+                          if (fbIdx2 !== -1 && lbIdx2 > fbIdx2) {
+                            clean2 = clean2.slice(fbIdx2, lbIdx2 + 1);
+                          }
                         }
                         let secondBubbles = [];
                         try {
@@ -76818,113 +77240,9 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
               window.maybeApplyMashuTypoAndCorrection(chat, messagesArray);
             }
 
-            const isCurrentlyViewingPreLoop =
-              document.getElementById("chat-interface-screen")?.classList.contains("active") &&
-              String(state.activeChatId) === String(chat.id);
-            let isAppInBackgroundPreLoop = Boolean(
-              (typeof window.isEPhoneAppInBackground === "function" && window.isEPhoneAppInBackground()) ||
-              document.hidden ||
-              document.visibilityState === "hidden"
-            );
-            if (!isAppInBackgroundPreLoop && typeof window.probeIsEPhoneAppInBackgroundAsync === "function") {
-              try {
-                isAppInBackgroundPreLoop = await window.probeIsEPhoneAppInBackgroundAsync();
-              } catch (_) {}
-            }
-            let lastLoopBgProbeTs = Date.now();
-            if (!notificationShown && (!isCurrentlyViewingPreLoop || isAppInBackgroundPreLoop) && Array.isArray(messagesArray)) {
-              const isIgnoredPreNotifType = (t) =>
-                t === "system_status" ||
-                t === "status_bar" ||
-                t === "update_status" ||
-                t === "system_message" ||
-                t === "thinking" ||
-                t === "thought" ||
-                t === "weibo_post" ||
-                t === "weibo_comment" ||
-                t === "weibo_reply" ||
-                t === "qzone_post" ||
-                t === "qzone_comment" ||
-                t === "qzone_like" ||
-                t === "create_memory" ||
-                t === "create_countdown" ||
-                t === "change_avatar" ||
-                t === "change_music";
-              for (const preItem of messagesArray) {
-                if (!preItem || typeof preItem !== "object") continue;
-                const pType = String(preItem.type || "").trim();
-                if (
-                  isIgnoredPreNotifType(pType) ||
-                  (pType === "naiimag" && !preItem.imageUrl)
-                ) {
-                  continue;
-                }
-                let preNotifText = "";
-                if (pType === "transfer") {
-                  preNotifText = "[收到一笔转账]";
-                } else if (pType === "waimai_request") {
-                  preNotifText = "[收到一个外卖代付请求]";
-                } else if (pType === "voice_message") {
-                  preNotifText = "[语音]";
-                } else if (pType === "sticker") {
-                  preNotifText = preItem.meaning ? `[表情: ${preItem.meaning}]` : "[表情]";
-                } else if (
-                  pType === "ai_image" ||
-                  pType === "realimag" ||
-                  pType === "image" ||
-                  pType === "nov" ||
-                  pType === "sd" ||
-                  pType === "novelai" ||
-                  pType === "nai_image" ||
-                  pType === "module_pure_image" ||
-                  preItem.imageUrl ||
-                  preItem.image
-                ) {
-                  preNotifText = "[图片]";
-                } else {
-                  preNotifText = String(
-                    preItem.content ||
-                    preItem.message ||
-                    preItem.text ||
-                    preItem.reply ||
-                    preItem.reply_content ||
-                    (preItem.quote_reply && preItem.quote_reply.reply_content) ||
-                    ""
-                  ).trim();
-                }
-                if (!preNotifText) continue;
-                const pSender = preItem.name || preItem.senderName || chat.name;
-                const finalPreNotif = chat.isGroup ? `${pSender}: ${preNotifText}` : preNotifText;
-                let preAvatar = null;
-                if (chat.isGroup) {
-                  const mem = (chat.members || []).find(
-                    (m) => m && (m.originalName === pSender || m.groupNickname === pSender)
-                  );
-                  if (mem) preAvatar = mem.avatar;
-                } else {
-                  preAvatar = chat.settings?.aiAvatar || null;
-                }
-                notificationShown = true;
-                showNotification(
-                  chat.id,
-                  finalPreNotif.substring(0, 60) + (finalPreNotif.length > 60 ? "..." : ""),
-                  preAvatar,
-                  { forceBackground: isAppInBackgroundPreLoop }
-                );
-                break;
-              }
-              if (!notificationShown && isAppInBackgroundPreLoop) {
-                const hasAnyVisibleMsg = messagesArray.some((item) => {
-                  if (!item || typeof item !== "object") return false;
-                  const t = String(item.type || "").trim();
-                  return !isIgnoredPreNotifType(t) && !(t === "naiimag" && !item.imageUrl);
-                });
-                if (hasAnyVisibleMsg) {
-                  notificationShown = true;
-                  showNotification(chat.id, "收到一条新回复", chat.isGroup ? null : (chat.settings?.aiAvatar || null), { forceBackground: true });
-                }
-              }
-            }
+            // 不在消息入库前提前空弹通知；前台停留时第一条0延迟立刻显示，后续气泡保留逐条自然停顿间隔；切到后台则跳过等待立刻入库并弹出通知
+            let pendingTurnNotification = null;
+            let visibleRenderedInTurn = 0;
 
             for (const msgData of messagesArray) {
               if (!msgData || typeof msgData !== "object") {
@@ -80608,8 +80926,14 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                 if (!aiMessage.timestamp || (Array.isArray(chat.history) && chat.history.some((m) => m && m.timestamp === aiMessage.timestamp))) {
                   aiMessage.timestamp = getNextUniqueAiMsgTs();
                 }
+                if (typeof aiMessage.content === "string" && aiMessage.content && typeof window.stripAiForeshadowingTags === "function") {
+                  aiMessage.content = window.stripAiForeshadowingTags(aiMessage.content);
+                }
                 if (typeof aiMessage.content === "string" && aiMessage.content && typeof window.sanitizeAiHumanDiceCommands === "function") {
                   aiMessage.content = window.sanitizeAiHumanDiceCommands(aiMessage.content, chat);
+                }
+                if (aiMessage.type === "text" && typeof aiMessage.content === "string" && !aiMessage.content.trim() && !aiMessage.image && !aiMessage.imageUrl && !aiMessage.payload && !aiMessage.htmlContent) {
+                  continue;
                 }
                 if (chat.isGroup && chat.activeLineMode === "solo") {
                   const activeThread = typeof window.getActiveSoloThread === "function" ? window.getActiveSoloThread(chat) : null;
@@ -80617,6 +80941,36 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                   aiMessage.soloThreadId = activeTId;
                   aiMessage.isSoloMessage = true;
                 }
+                const isVisibleToMeLocal = typeof isMessageVisibleToCurrentUser === "function" ? isMessageVisibleToCurrentUser(aiMessage, chat) : true;
+                let isCurrentlyViewingThisChat =
+                  document.getElementById("chat-interface-screen")?.classList.contains("active") &&
+                  String(state.activeChatId) === String(chat.id);
+                let isAppInBackground = Boolean(
+                  (typeof window.isEPhoneAppInBackground === "function" && window.isEPhoneAppInBackground()) ||
+                  document.hidden ||
+                  document.visibilityState === "hidden"
+                );
+
+                // 第一条可见消息 0 延迟立刻上屏；从第二条起，只要当前正在前台看这个聊天，就保留逐条自然停顿间隔模仿真实气泡
+                if (
+                  visibleRenderedInTurn > 0 &&
+                  isVisibleToMeLocal &&
+                  aiMessage.type !== "system_status" &&
+                  isCurrentlyViewingThisChat &&
+                  !isAppInBackground &&
+                  typeof window.waitDelay === "function"
+                ) {
+                  await window.waitDelay(Math.random() * 600 + 300);
+                  isCurrentlyViewingThisChat =
+                    document.getElementById("chat-interface-screen")?.classList.contains("active") &&
+                    String(state.activeChatId) === String(chat.id);
+                  isAppInBackground = Boolean(
+                    (typeof window.isEPhoneAppInBackground === "function" && window.isEPhoneAppInBackground()) ||
+                    document.hidden ||
+                    document.visibilityState === "hidden"
+                  );
+                }
+
                 // 1. 将新消息存入历史记录
                 chat.history.push(aiMessage);
                 if (chat.isGroup && chat.activeLineMode === "solo" && typeof window.ensureSoloLineConfig === "function") {
@@ -80641,38 +80995,14 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                   state.chats[String(chat.id)] = chat;
                   state.chats[chatId] = chat;
                 }
-                const isVisibleToMeLocal = typeof isMessageVisibleToCurrentUser === "function" ? isMessageVisibleToCurrentUser(aiMessage, chat) : true;
-                const isCurrentlyViewingThisChat =
-                  document.getElementById("chat-interface-screen")?.classList.contains("active") &&
-                  String(state.activeChatId) === String(chat.id);
-                let isAppInBackground = Boolean(
-                  isAppInBackgroundPreLoop ||
-                  (typeof window.isEPhoneAppInBackground === "function" && window.isEPhoneAppInBackground()) ||
-                  document.hidden ||
-                  document.visibilityState === "hidden"
-                );
-                if (
-                  !isAppInBackground &&
-                  !notificationShown &&
-                  isCurrentlyViewingThisChat &&
-                  Date.now() - lastLoopBgProbeTs > 1200 &&
-                  typeof window.probeIsEPhoneAppInBackgroundAsync === "function"
-                ) {
-                  lastLoopBgProbeTs = Date.now();
-                  try {
-                    isAppInBackground = await window.probeIsEPhoneAppInBackgroundAsync(true);
-                    if (isAppInBackground) isAppInBackgroundPreLoop = true;
-                  } catch (_) {}
-                }
 
                 const isAsyncGeneratingNaiPlaceholder =
                   aiMessage.type === "naiimag" && !aiMessage.imageUrl;
                 if (isAsyncGeneratingNaiPlaceholder) {
-                  aiMessage._suppressTurnNotify = notificationShown;
+                  aiMessage._suppressTurnNotify = Boolean(notificationShown || pendingTurnNotification);
                 }
 
-                if (!notificationShown && (!isCurrentlyViewingThisChat || isAppInBackground) && isVisibleToMeLocal && aiMessage.type !== "system_status" && !isAsyncGeneratingNaiPlaceholder) {
-                  notificationShown = true;
+                if (!notificationShown && !pendingTurnNotification && isVisibleToMeLocal && aiMessage.type !== "system_status" && !isAsyncGeneratingNaiPlaceholder) {
                   let notificationText;
                   switch (aiMessage.type) {
                     case "transfer":
@@ -80709,40 +81039,38 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                       ) {
                         notificationText = `[图片]`;
                       } else {
-                        notificationText = String(aiMessage.content || "")
+                        const rawPreviewStr = typeof window.stripAiForeshadowingTags === "function"
+                          ? window.stripAiForeshadowingTags(String(aiMessage.content || ""))
+                          : String(aiMessage.content || "");
+                        notificationText = rawPreviewStr
                           .replace(/<!--[\s\S]*?-->/g, "")
                           .replace(/<!--[\s\S]*$/g, "")
-                          .replace(/<(thinking|thought|think|cot)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
+                          .replace(/<(thinking|thought|think|cot|reasoning|antThinking)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
                           .replace(/\s+/g, " ")
                           .trim();
                       }
                   }
-                  const finalNotifText = chat.isGroup
-                    ? `${aiMessage.senderName}: ${notificationText}`
-                    : notificationText;
-                  // 确定具体的头像URL
-                  let senderAvatarForNotify = null;
-
-                  if (chat.isGroup) {
-                    // 如果是群聊，尝试根据消息发送者名字找到对应的成员头像
-                    const member = (chat.members || []).find(
-                      (m) => m.originalName === aiMessage.senderName || m.groupNickname === aiMessage.senderName,
-                    );
-                    if (member) {
-                      senderAvatarForNotify = member.avatar;
+                  if (notificationText) {
+                    const finalNotifText = chat.isGroup
+                      ? `${aiMessage.senderName}: ${notificationText}`
+                      : notificationText;
+                    let senderAvatarForNotify = null;
+                    if (chat.isGroup) {
+                      const member = (chat.members || []).find(
+                        (m) => m.originalName === aiMessage.senderName || m.groupNickname === aiMessage.senderName,
+                      );
+                      if (member) {
+                        senderAvatarForNotify = member.avatar;
+                      }
+                    } else {
+                      senderAvatarForNotify = chat.settings.aiAvatar;
                     }
-                  } else {
-                    // 如果是单聊，直接用AI头像
-                    senderAvatarForNotify = chat.settings.aiAvatar;
+                    pendingTurnNotification = {
+                      chatId: chat.id,
+                      text: finalNotifText.substring(0, 60) + (finalNotifText.length > 60 ? "..." : ""),
+                      avatar: senderAvatarForNotify,
+                    };
                   }
-
-                  showNotification(
-                    chat.id,
-                    finalNotifText.substring(0, 60) +
-                      (finalNotifText.length > 60 ? "..." : ""),
-                    senderAvatarForNotify,
-                    { forceBackground: isAppInBackground },
-                  );
                 }
 
                 if (state.chats) {
@@ -80764,7 +81092,7 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                   chat.unreadCount = 0;
                 }
 
-                // 2. 只要当前活跃会话 ID 是此聊天，前后台都按顺序上屏保留包括系统状态栏在内的全部消息；后台时跳过延迟与前台提示音，切回前台时再补校与清未读
+                // 2. 渲染气泡上屏
                 const isThisChatLoadedInDom = String(state.activeChatId) === String(chat.id);
                 if ((isCurrentlyViewingThisChat || isThisChatLoadedInDom) && isVisibleToMeLocal) {
                   const msgBoxCur = document.getElementById("chat-messages");
@@ -80772,24 +81100,46 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                   if (!alreadyRendered) {
                     appendMessage(aiMessage, chat);
                   }
+                  if (aiMessage.type !== "system_status") {
+                    visibleRenderedInTurn++;
+                  }
                   if (aiMessage.type === "naiimag" && !aiMessage.imageUrl && typeof window.executeChatNaiImageGeneration === "function") {
                     window.executeChatNaiImageGeneration(chat, aiMessage);
                   }
                   if (isAppInBackground) {
                     window.__ephonePendingForegroundRenderChatId = String(chat.id);
-                  } else if (isCurrentlyViewingThisChat) {
+                  } else if (isCurrentlyViewingThisChat && aiMessage.type !== "system_status") {
                     playNotificationSound();
-                    if (typeof window.waitDelay === "function") {
-                      await window.waitDelay(Math.random() * 600 + 300);
-                    } else {
-                      await new Promise((resolve) =>
-                        setTimeout(resolve, Math.random() * 600 + 300),
-                      );
-                    }
                   }
                 } else if (aiMessage.type === "naiimag" && !aiMessage.imageUrl && typeof window.executeChatNaiImageGeneration === "function") {
                   window.executeChatNaiImageGeneration(chat, aiMessage);
                 }
+              }
+            }
+
+            // 全部消息写入历史并完成上屏后，再按当前真实前后台状态决定是否发通知，确保用户切回页面立刻看到消息
+            if (!notificationShown && pendingTurnNotification) {
+              const isViewingNowAfterLoop =
+                document.getElementById("chat-interface-screen")?.classList.contains("active") &&
+                String(state.activeChatId) === String(chat.id);
+              let isBgNowAfterLoop = Boolean(
+                (typeof window.isEPhoneAppInBackground === "function" && window.isEPhoneAppInBackground()) ||
+                document.hidden ||
+                document.visibilityState === "hidden"
+              );
+              if (!isBgNowAfterLoop && typeof window.probeIsEPhoneAppInBackgroundAsync === "function") {
+                try {
+                  isBgNowAfterLoop = await window.probeIsEPhoneAppInBackgroundAsync();
+                } catch (_) {}
+              }
+              if (!isViewingNowAfterLoop || isBgNowAfterLoop) {
+                notificationShown = true;
+                showNotification(
+                  pendingTurnNotification.chatId,
+                  pendingTurnNotification.text,
+                  pendingTurnNotification.avatar,
+                  { forceBackground: isBgNowAfterLoop }
+                );
               }
             }
 
@@ -83657,9 +84007,13 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
               );
             }
             const data = await response.json();
+            const bgGemParts = data?.candidates?.[0]?.content?.parts;
+            const bgMsgContent = data?.choices?.[0]?.message?.content;
             const aiResponseContent = isGemini
-              ? data?.candidates?.[0]?.content?.parts?.[0]?.text
-              : data?.choices?.[0]?.message?.content;
+              ? (Array.isArray(bgGemParts) ? bgGemParts.map((p) => (p && !p.thought && typeof p.text === "string" ? p.text : "")).join("") : "")
+              : (Array.isArray(bgMsgContent)
+                  ? bgMsgContent.map((b) => (typeof b === "string" ? b : (b && !(b.thought === true || b.type === "thinking" || b.type === "redacted_thinking" || b.type === "reasoning") && typeof b.text === "string" ? b.text : ""))).join("")
+                  : bgMsgContent);
             if (!aiResponseContent) {
               console.warn(
                 `API为空回或格式不正确（可能因安全设置被拦截），角色 "${chat.name}" 的本次后台活动跳过。返回数据:`,
@@ -83950,7 +84304,9 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
           if (!styleTag) return;
 
           if (!cssString || cssString.trim() === "") {
-            styleTag.innerHTML = "";
+            if (styleTag.innerHTML !== "") {
+              styleTag.innerHTML = "";
+            }
             if (styleTagId === "custom-bubble-style") {
               window.__ephoneCharCssChatPlaceholder = "";
               syncChatInputPlaceholderDom();
@@ -83996,6 +84352,9 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
 
           if (styleTag.innerHTML === scopedCss) return;
           styleTag.innerHTML = scopedCss;
+          if (typeof window.__ephonePinThemeCssImages === "function" && styleTagId === "custom-bubble-style") {
+            window.__ephonePinThemeCssImages(scopedCss, "bubble");
+          }
           if (typeof window.syncDynamicFontStyleOrder === "function") {
             window.syncDynamicFontStyleOrder();
           }
@@ -90956,6 +91315,81 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
          * 将CSS代码应用到页面上
          * @param {string} cssCode - 要应用的CSS代码字符串
          */
+        window.__ephonePinThemeCssImages = function (cssCode, bucketKey = "global") {
+          try {
+            const raw = String(cssCode || "");
+            window.__ephoneThemeImgBuckets = window.__ephoneThemeImgBuckets || { global: [], bubble: [] };
+            const found = [];
+            const urlRe = /url\(\s*['"]?(https?:\/\/[^'")\s]+)['"]?\s*\)/gi;
+            let um;
+            while ((um = urlRe.exec(raw)) !== null) {
+              const u = String(um[1] || "").trim();
+              if (u && !found.includes(u)) {
+                found.push(u);
+                if (found.length >= 30) break;
+              }
+            }
+            window.__ephoneThemeImgBuckets[bucketKey] = found;
+            const merged = Array.from(
+              new Set([
+                ...(window.__ephoneThemeImgBuckets.global || []),
+                ...(window.__ephoneThemeImgBuckets.bubble || []),
+              ])
+            ).slice(0, 40);
+            window.__ephonePinnedThemeImgMap = window.__ephonePinnedThemeImgMap || new Map();
+            const mergedSet = new Set(merged);
+            for (const [oldUrl, oldImg] of Array.from(window.__ephonePinnedThemeImgMap.entries())) {
+              if (!mergedSet.has(oldUrl)) {
+                if (oldImg && oldImg.parentNode) oldImg.parentNode.removeChild(oldImg);
+                window.__ephonePinnedThemeImgMap.delete(oldUrl);
+              }
+            }
+            if (merged.length === 0) return;
+
+            let pinBox = document.getElementById("ephone-theme-img-pin-box");
+            if (!pinBox && document.body) {
+              pinBox = document.createElement("div");
+              pinBox.id = "ephone-theme-img-pin-box";
+              pinBox.setAttribute("aria-hidden", "true");
+              pinBox.style.cssText =
+                "position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.001;pointer-events:none;overflow:hidden;z-index:-1;";
+              document.body.appendChild(pinBox);
+            }
+            for (let i = 0; i < merged.length; i++) {
+              const u = merged[i];
+              if (!window.__ephonePinnedThemeImgMap.has(u)) {
+                const img = document.createElement("img");
+                img.decoding = "async";
+                img.loading = "eager";
+                img.style.cssText = "width:1px;height:1px;display:block;";
+                img.src = u;
+                if (typeof img.decode === "function") {
+                  img.decode().catch(() => {});
+                }
+                if (pinBox) pinBox.appendChild(img);
+                window.__ephonePinnedThemeImgMap.set(u, img);
+              }
+            }
+
+            const sendToSw = (sw) => {
+              if (sw && typeof sw.postMessage === "function") {
+                try {
+                  sw.postMessage({ type: "CACHE_THEME_IMAGE_URLS", urls: merged });
+                } catch (_) {}
+              }
+            };
+            if (navigator.serviceWorker) {
+              if (navigator.serviceWorker.controller) {
+                sendToSw(navigator.serviceWorker.controller);
+              } else if (navigator.serviceWorker.ready) {
+                navigator.serviceWorker.ready.then((reg) => {
+                  sendToSw((reg && reg.active) || navigator.serviceWorker.controller);
+                }).catch(() => {});
+              }
+            }
+          } catch (_) {}
+        };
+
         function applyThemeCss(cssCode) {
           const styleTag = document.getElementById("custom-theme-style");
           if (styleTag) {
@@ -90967,7 +91401,12 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
             ) {
               finalCss += "\n#wait-reply-btn img { display: none !important; }";
             }
-            styleTag.innerHTML = finalCss;
+            if (styleTag.innerHTML !== finalCss) {
+              styleTag.innerHTML = finalCss;
+            }
+            if (typeof window.__ephonePinThemeCssImages === "function") {
+              window.__ephonePinThemeCssImages(finalCss, "global");
+            }
           }
           if (typeof window.syncDynamicFontStyleOrder === "function") {
             window.syncDynamicFontStyleOrder();
@@ -112051,17 +112490,99 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
         }
 
         // ================= 伏笔面板与控制台隐藏及正则系统核心逻辑 =================
+        window.extractAndStripForeshadowing = function (str) {
+          if (!str || typeof str !== "string") return { extracted: [], cleaned: str || "" };
+          const extracted = [];
+          let working = str;
+
+          // 1. 支持嵌套中括号/方括号与多行格式的平衡剥离（防止内容里带【人物】或[道具]或换行时提前截断导致残留暴露在正文）
+          const openMap = { "[": "]", "【": "】", "(": ")", "（": "）", "<": ">" };
+          const headerRe = /(?:\*\*|__)?([\[【\(（<])\s*(?:(?:当前|隐藏|短期与|短期)?伏笔(?:状态|栏|记录|追踪)?(?:\s*[|｜:：]|\s+(?=短期|伏笔))|(?:当前|隐藏)?短期(?:事件|动作|意图|盘算|状态|记录)?\s*[:：][^\]】\)）>]*?(?:[|｜\n]\s*|\s+)伏笔(?:暗线|状态|记录)?\s*[:：])/gi;
+          let result = "";
+          let cursor = 0;
+          while (cursor < working.length) {
+            headerRe.lastIndex = cursor;
+            const m = headerRe.exec(working);
+            if (!m) {
+              result += working.slice(cursor);
+              break;
+            }
+            const matchStart = m.index;
+            const hasLeadingBold = working.slice(matchStart, matchStart + 2) === "**" || working.slice(matchStart, matchStart + 2) === "__";
+            const startIdx = hasLeadingBold ? matchStart + 2 : matchStart;
+            const openCh = m[1];
+            const closeCh = openMap[openCh] || "]";
+            // 查找匹配的闭合括号（支持内部嵌套 [] 或 【】）
+            let depth = 0;
+            let endIdx = -1;
+            for (let i = startIdx; i < working.length; i++) {
+              const ch = working[i];
+              if (ch === openCh || (openCh === "[" && ch === "【") || (openCh === "【" && ch === "[")) {
+                depth++;
+              } else if (ch === closeCh || (openCh === "[" && ch === "】") || (openCh === "【" && ch === "]")) {
+                depth--;
+                if (depth === 0) {
+                  endIdx = i + 1;
+                  break;
+                }
+              }
+            }
+            // 若 AI 漏写闭合括号，直接剥离到该行末尾或文末
+            if (endIdx === -1) {
+              const nextNl = working.indexOf("\n", startIdx);
+              endIdx = nextNl === -1 ? working.length : nextNl;
+            }
+            const fullTag = working.slice(startIdx, endIdx);
+            const innerBody = fullTag
+              .replace(/^[\[【\(（<]\s*(?:(?:当前|隐藏|短期与|短期)?伏笔(?:状态|栏|记录|追踪)?(?:\s*[|｜:：]|\s+(?=短期|伏笔))\s*)?/i, "")
+              .replace(/[\]】\)）>]\s*$/, "")
+              .trim();
+            if (innerBody) {
+              extracted.push(innerBody);
+            }
+            let consumeEnd = endIdx;
+            if (hasLeadingBold && (working.slice(consumeEnd, consumeEnd + 2) === "**" || working.slice(consumeEnd, consumeEnd + 2) === "__")) {
+              consumeEnd += 2;
+            }
+            result += working.slice(cursor, matchStart).replace(/\n+$/, "");
+            cursor = consumeEnd;
+          }
+          working = result;
+
+          // 2. 剥离多行未加括号的裸露块（如 伏笔状态：\n短期：...\n伏笔：... 或 短期：...\n伏笔：...）
+          const bareMultiLineRe = /(?:^|\n)[ \t]*(?:\*\*|__)?(?:(?:当前|隐藏|短期与|短期)?伏笔(?:状态|栏|记录|追踪)?[ \t]*[|｜:：]?[ \t]*(?:\*\*|__)?[ \t]*\n[ \t]*)?(?:\*\*|__)?(?:[-*•]\s*)?(短期(?:事件|动作|意图|盘算|状态|记录)?\s*[:：][^\n]+)\n[ \t]*(?:\*\*|__)?(?:[-*•]\s*)?(伏笔(?:暗线|状态|记录)?\s*[:：][^\n]+)(?:\*\*|__)?[ \t]*(?=\n|$)/gi;
+          working = working.replace(bareMultiLineRe, (_, shortLine, plotLine) => {
+            const s = String(shortLine || "").replace(/(?:\*\*|__)\s*$/, "").trim();
+            const p = String(plotLine || "").replace(/(?:\*\*|__)\s*$/, "").trim();
+            if (s || p) extracted.push(`${s}｜${p}`);
+            return "";
+          });
+
+          // 3. 剥离单行未加括号的裸露行（如 伏笔状态｜短期：...｜伏笔：... 或 短期：...｜伏笔：...）
+          const bareLineRe = /(?:^|\n)[ \t]*(?:\*\*|__)?(?:(?:当前|隐藏)?伏笔(?:状态|栏|记录|追踪)?\s*[|｜:：]\s*([^\n]+)|(短期(?:事件|动作|意图|盘算|状态|记录)?\s*[:：][^\n]*?[|｜]\s*伏笔(?:暗线|状态|记录)?\s*[:：][^\n]*))(?:\*\*|__)?[ \t]*(?=\n|$)/gi;
+          working = working.replace(bareLineRe, (_, g1, g2) => {
+            const inner = String(g1 || g2 || "").replace(/(?:\*\*|__)\s*$/, "").trim();
+            if (inner) extracted.push(inner);
+            return "";
+          });
+
+          return {
+            extracted,
+            cleaned: working.replace(/\n{3,}/g, "\n\n").trim(),
+          };
+        };
+
         window.stripAiForeshadowingTags = function (str) {
           if (!str || typeof str !== "string") return str;
-          return str.replace(/\n*[\[【](?:当前)?伏笔(?:状态|栏|记录)?\s*[|｜:：][\s\S]*?[\]】]/gi, "").trim();
+          return window.extractAndStripForeshadowing(str).cleaned;
         };
 
         window.stripForeshadowingFromDebugText = function (str) {
           if (!str || typeof str !== "string") return str;
           let cleaned = str;
-          cleaned = cleaned.replace(/\n*6\.\s*隐藏短期与伏笔记录指令：[\s\S]*?\[伏笔状态｜短期：具体内容或无｜伏笔：具体内容或无\]/g, "");
-          cleaned = cleaned.replace(/\n*[\[【](?:当前)?伏笔(?:状态|栏|记录)?\s*[|｜:：][\s\S]*?[\]】]/gi, "");
-          cleaned = cleaned.replace(/\\n[\[【](?:当前)?伏笔(?:状态|栏|记录)?\s*[|｜:：][\s\S]*?[\]】]/gi, "");
+          cleaned = cleaned.replace(/\n*6\.\s*隐藏短期与伏笔记录指令：[\s\S]*?(?:\[伏笔状态｜短期：具体内容或无｜伏笔：具体内容或无\](?:\n-\s*严格防剧透铁律：[^\n]*)?)/g, "");
+          cleaned = cleaned.replace(/\\n[\[【\(（<]\s*(?:当前|隐藏)?伏笔(?:状态|栏|记录|追踪)?\s*[|｜:：][^\n]*/gi, "");
+          cleaned = window.stripAiForeshadowingTags(cleaned);
           return cleaned;
         };
 
@@ -118280,7 +118801,9 @@ ${specificRules}`;
           let text = rawStr;
           text = text.replace(/<(?:thinking|thought|inner_thought)[\s\S]*?<\/(?:thinking|thought|inner_thought)>/gi, "");
           text = text.replace(/\[计数[:：][^\]]*\]/g, "");
-          text = text.replace(/\[(?:当前)?伏笔状态[｜|][^\]]*\]/g, "");
+          text = typeof window.stripAiForeshadowingTags === "function"
+            ? window.stripAiForeshadowingTags(text)
+            : text.replace(/\[(?:当前)?伏笔状态[｜|][^\]]*\]/g, "");
           if (/<[a-z][\s\S]*>/i.test(text)) {
             text = text
               .replace(/<br\s*\/?>/gi, "\n")
@@ -124426,13 +124949,9 @@ ${specificRules}`;
             .getElementById("back-to-list-btn")
             .addEventListener("click", () => {
               stopPetDecayTimer();
-
-              applyScopedCss("", "#chat-messages", "custom-bubble-style"); // 清除真实聊天界面的自定义样式
-              applyScopedCss(
-                "",
-                "#settings-preview-area",
-                "preview-bubble-style",
-              ); // 清除预览区的自定义样式
+              if (typeof window.flushPendingSendChatSave === "function") {
+                window.flushPendingSendChatSave();
+              }
 
               const exitInput = document.getElementById("chat-input");
               if (state.activeChatId !== null && state.activeChatId !== undefined) {
@@ -124456,11 +124975,6 @@ ${specificRules}`;
               exitSelectionMode();
               state.activeChatId = null;
               window._chatRenderSeq = (window._chatRenderSeq || 0) + 1;
-              const exitingChatMsgs = document.getElementById("chat-messages");
-              if (exitingChatMsgs) {
-                exitingChatMsgs.innerHTML = "";
-                currentRenderedCount = 0;
-              }
               // 【心声功能】返回列表时，隐藏心形按钮
               document.getElementById("char-heart-btn").style.display = "none";
               const groupAffectionBtn = document.getElementById("group-affection-btn");
@@ -124468,6 +124982,17 @@ ${specificRules}`;
               const chatAffectionBottomBtn = document.getElementById("chat-affection-bottom-btn");
               if (chatAffectionBottomBtn) chatAffectionBottomBtn.style.display = "none";
               showScreen("chat-list-screen");
+              applyScopedCss("", "#chat-messages", "custom-bubble-style");
+              applyScopedCss(
+                "",
+                "#settings-preview-area",
+                "preview-bubble-style",
+              );
+              const exitingChatMsgs = document.getElementById("chat-messages");
+              if (exitingChatMsgs && exitingChatMsgs.childElementCount > 0) {
+                exitingChatMsgs.innerHTML = "";
+                currentRenderedCount = 0;
+              }
             });
 
           // 为歌曲封面/歌词区域绑定点击切换事件
@@ -125776,26 +126301,50 @@ ${specificRules}`;
                 } catch (_) {}
               }
 
-              // 在浏览器完成当前帧渲染后再执行一次数据库落盘，避免点击发送瞬间的阻塞感与双写
+              // 延后约420ms落盘数据库，错开发送瞬间与收起输入法键盘动画，彻底避免收键盘卡顿
               const chatIdForPersist = state.activeChatId;
-              setTimeout(async () => {
-                try {
-                  await incrementMessageCount(chatIdForPersist, true);
-                  if (typeof window.saveChatToDb === "function") {
-                    await window.saveChatToDb(chat);
-                  } else {
-                    const dbInstance = typeof db !== 'undefined' ? db : (window.database || null);
-                    if (dbInstance && dbInstance.chats) {
-                      await dbInstance.chats.put(chat);
-                    }
+              window._pendingSendSaveChat = chat;
+              window._pendingSendSaveChatId = chatIdForPersist;
+              if (typeof window.flushPendingSendChatSave !== "function") {
+                window.flushPendingSendChatSave = function () {
+                  if (window._pendingSendSaveTimer) {
+                    clearTimeout(window._pendingSendSaveTimer);
+                    window._pendingSendSaveTimer = null;
                   }
-                } catch (dbErr) {
-                  console.error("保存消息异常:", dbErr);
-                }
-              }, 0);
+                  const targetChat = window._pendingSendSaveChat;
+                  const targetId = window._pendingSendSaveChatId;
+                  window._pendingSendSaveChat = null;
+                  window._pendingSendSaveChatId = null;
+                  if (!targetChat) return;
+                  (async () => {
+                    try {
+                      if (targetId !== null && targetId !== undefined) {
+                        await incrementMessageCount(targetId, true);
+                      }
+                      if (typeof window.saveChatToDb === "function") {
+                        await window.saveChatToDb(targetChat);
+                      } else {
+                        const dbInstance = typeof db !== 'undefined' ? db : (window.database || null);
+                        if (dbInstance && dbInstance.chats) {
+                          await dbInstance.chats.put(targetChat);
+                        }
+                      }
+                    } catch (dbErr) {
+                      console.error("保存消息异常:", dbErr);
+                    }
+                  })();
+                };
+              }
+              if (window._pendingSendSaveTimer) {
+                clearTimeout(window._pendingSendSaveTimer);
+              }
+              window._pendingSendSaveTimer = setTimeout(() => {
+                window.flushPendingSendChatSave();
+              }, 420);
 
-              if (typeof renderChatList === "function") {
-                renderChatList();
+              window._chatListNeedsRender = true;
+              if (typeof updateGlobalChatUnreadBadge === "function") {
+                updateGlobalChatUnreadBadge();
               }
 
               if (chat.roleType === "peer") {
@@ -125937,8 +126486,14 @@ ${specificRules}`;
           document.addEventListener("visibilitychange", () => {
             if (document.visibilityState === "hidden") syncActiveInputDraftNow(true);
           });
-          window.addEventListener("pagehide", () => syncActiveInputDraftNow(true));
-          window.addEventListener("beforeunload", () => syncActiveInputDraftNow(true));
+          window.addEventListener("pagehide", () => {
+            syncActiveInputDraftNow(true);
+            if (typeof window.flushPendingSendChatSave === "function") window.flushPendingSendChatSave();
+          });
+          window.addEventListener("beforeunload", () => {
+            syncActiveInputDraftNow(true);
+            if (typeof window.flushPendingSendChatSave === "function") window.flushPendingSendChatSave();
+          });
 
           (function setupChatMessagesBottomAnchor() {
             const getMsgsEl = () => document.getElementById("chat-messages");
@@ -125953,7 +126508,8 @@ ${specificRules}`;
             let anchorBottom = 0;
             let isApplyingResizeScroll = false;
             let keyboardLockUntil = 0;
-            let rafLoopId = null;
+            let scheduledRafId = null;
+            let settleTimerId = null;
 
             const computeCurrentBottomEdge = (el) => {
               if (!el || el.clientHeight <= 0) return 0;
@@ -125964,9 +126520,13 @@ ${specificRules}`;
             const snapshotBottomAnchorNow = (resetLock = false) => {
               if (resetLock) {
                 keyboardLockUntil = 0;
-                if (rafLoopId) {
-                  cancelAnimationFrame(rafLoopId);
-                  rafLoopId = null;
+                if (scheduledRafId) {
+                  cancelAnimationFrame(scheduledRafId);
+                  scheduledRafId = null;
+                }
+                if (settleTimerId) {
+                  clearTimeout(settleTimerId);
+                  settleTimerId = null;
                 }
               }
               const el = getMsgsEl();
@@ -126000,7 +126560,7 @@ ${specificRules}`;
                 }
               }
 
-              if (!heightChanged && !inKeyboardLock) {
+              if (!heightChanged) {
                 return;
               }
 
@@ -126020,18 +126580,23 @@ ${specificRules}`;
               }
             };
 
-            const startKeyboardSyncLoop = (durationMs = 700) => {
-              keyboardLockUntil = Date.now() + durationMs;
-              if (rafLoopId) cancelAnimationFrame(rafLoopId);
-              const step = () => {
+            // 合并同一帧内多次 ResizeObserver/visualViewport/resize 回调为单次 rAF，彻底消除收键盘时的逐帧强制重排卡顿
+            const scheduleBottomAnchorSync = () => {
+              if (scheduledRafId) return;
+              scheduledRafId = requestAnimationFrame(() => {
+                scheduledRafId = null;
                 applyBottomAnchorOnResize();
-                if (Date.now() < keyboardLockUntil) {
-                  rafLoopId = requestAnimationFrame(step);
-                } else {
-                  rafLoopId = null;
-                }
-              };
-              rafLoopId = requestAnimationFrame(step);
+              });
+            };
+
+            const armKeyboardTransitionLock = (durationMs = 480) => {
+              keyboardLockUntil = Date.now() + durationMs;
+              scheduleBottomAnchorSync();
+              if (settleTimerId) clearTimeout(settleTimerId);
+              settleTimerId = setTimeout(() => {
+                settleTimerId = null;
+                applyBottomAnchorOnResize();
+              }, 260);
             };
 
             window.syncChatMessagesBottomAnchor = snapshotBottomAnchorNow;
@@ -126044,9 +126609,9 @@ ${specificRules}`;
 
               const cancelLockOnUserTouch = () => {
                 keyboardLockUntil = 0;
-                if (rafLoopId) {
-                  cancelAnimationFrame(rafLoopId);
-                  rafLoopId = null;
+                if (settleTimerId) {
+                  clearTimeout(settleTimerId);
+                  settleTimerId = null;
                 }
               };
               msgsEl.addEventListener("touchstart", cancelLockOnUserTouch, { passive: true });
@@ -126060,7 +126625,7 @@ ${specificRules}`;
                 if (curH <= 0) return;
 
                 if (lastClientHeight > 0 && Math.abs(curH - lastClientHeight) > 0.5) {
-                  applyBottomAnchorOnResize();
+                  scheduleBottomAnchorSync();
                   return;
                 }
 
@@ -126072,7 +126637,7 @@ ${specificRules}`;
                 }
 
                 if (Date.now() < keyboardLockUntil && anchorBottom > 0) {
-                  applyBottomAnchorOnResize();
+                  scheduleBottomAnchorSync();
                   return;
                 }
 
@@ -126082,7 +126647,7 @@ ${specificRules}`;
 
               if (typeof ResizeObserver === "function") {
                 const ro = new ResizeObserver(() => {
-                  applyBottomAnchorOnResize();
+                  scheduleBottomAnchorSync();
                 });
                 ro.observe(msgsEl);
                 if (inputAreaEl) ro.observe(inputAreaEl);
@@ -126097,26 +126662,26 @@ ${specificRules}`;
                 if (Date.now() >= keyboardLockUntil || lastClientHeight <= 0) {
                   snapshotBottomAnchorNow(false);
                 }
-                startKeyboardSyncLoop(700);
+                armKeyboardTransitionLock(480);
               };
               chatInput.addEventListener("touchstart", onBeforeKeyboardTransition, { passive: true });
               chatInput.addEventListener("pointerdown", onBeforeKeyboardTransition, { passive: true });
               chatInput.addEventListener("focus", onBeforeKeyboardTransition, { passive: true });
               chatInput.addEventListener("blur", () => {
-                startKeyboardSyncLoop(700);
+                armKeyboardTransitionLock(480);
               }, { passive: true });
               chatInput.addEventListener("input", () => {
-                applyBottomAnchorOnResize();
+                scheduleBottomAnchorSync();
               }, { passive: true });
             }
 
             if (window.visualViewport) {
               window.visualViewport.addEventListener("resize", () => {
-                applyBottomAnchorOnResize();
+                scheduleBottomAnchorSync();
               });
             }
             window.addEventListener("resize", () => {
-              applyBottomAnchorOnResize();
+              scheduleBottomAnchorSync();
             });
           })();
 
@@ -143120,6 +143685,15 @@ ${specificRules}`;
                 if (st.includes("blob:")) {
                   const m = st.match(/blob:[^\s"')]+/g);
                   if (m) m.forEach((u) => set.add(u));
+                }
+              }
+              const themeStyleIds = ["custom-theme-style", "custom-bubble-style"];
+              for (let si = 0; si < themeStyleIds.length; si++) {
+                const stTag = document.getElementById(themeStyleIds[si]);
+                const cssTxt = stTag && stTag.textContent ? stTag.textContent : "";
+                if (cssTxt && cssTxt.includes("blob:")) {
+                  const bm = cssTxt.match(/blob:[^\s"')]+/g);
+                  if (bm) bm.forEach((u) => set.add(u));
                 }
               }
             } catch (_) {}

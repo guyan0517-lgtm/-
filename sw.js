@@ -1,8 +1,19 @@
-// Service Worker v41.7 - Push Notifications & Version-Safe Hot Update Cache
-const CACHE_NAME = "ephone-tuk-cache-v41.7";
-const CURRENT_SW_VERSION = 41.7;
+// Service Worker v42.1 - Push Notifications, Theme UI Image Cache & Version-Safe Hot Update Cache
+const CACHE_NAME = "ephone-tuk-cache-v42.1";
+const CURRENT_SW_VERSION = 42.1;
 const HOT_UPDATE_CACHE = "ephone-hot-update-bundle-v1";
+const THEME_IMG_CACHE = "ephone-theme-img-cache-v1";
 let verifiedHotCacheState = 0; // 0 = unknown, 1 = valid, -1 = invalidated
+const cachedThemeImageUrls = new Set();
+
+function hydrateThemeImgUrlSetFromCache() {
+  if (typeof caches === "undefined") return Promise.resolve();
+  return caches.open(THEME_IMG_CACHE).then(cache => cache.keys()).then(reqs => {
+    for (let i = 0; i < reqs.length; i++) {
+      if (reqs[i] && reqs[i].url) cachedThemeImageUrls.add(reqs[i].url);
+    }
+  }).catch(() => {});
+}
 
 function extractHtmlVersion(htmlText) {
   if (!htmlText || typeof htmlText !== "string") return 0;
@@ -11,6 +22,8 @@ function extractHtmlVersion(htmlText) {
 }
 
 if (typeof window === "undefined" && typeof self !== "undefined" && typeof self.skipWaiting === "function") {
+  hydrateThemeImgUrlSetFromCache();
+
   self.addEventListener("install", event => {
     self.skipWaiting();
   });
@@ -20,6 +33,9 @@ if (typeof window === "undefined" && typeof self !== "undefined" && typeof self.
       caches.keys().then(async cacheNames => {
         await Promise.all(
           cacheNames.map(async cache => {
+            if (cache === THEME_IMG_CACHE) {
+              return Promise.resolve();
+            }
             if (cache === HOT_UPDATE_CACHE) {
               try {
                 const hotCache = await caches.open(HOT_UPDATE_CACHE);
@@ -43,7 +59,7 @@ if (typeof window === "undefined" && typeof self !== "undefined" && typeof self.
             return caches.delete(cache);
           })
         );
-      }).then(() => self.clients.claim())
+      }).then(() => hydrateThemeImgUrlSetFromCache()).then(() => self.clients.claim())
     );
   });
 
@@ -56,7 +72,22 @@ if (typeof window === "undefined" && typeof self !== "undefined" && typeof self.
     } catch (_) {
       return;
     }
-    if (urlObj.origin !== self.location.origin) return;
+    if (urlObj.origin !== self.location.origin) {
+      if (cachedThemeImageUrls.has(req.url)) {
+        event.respondWith(
+          caches.open(THEME_IMG_CACHE).then(async cache => {
+            const hit = await cache.match(req.url);
+            if (hit) return hit;
+            const netRes = await fetch(req);
+            if (netRes && (netRes.ok || netRes.type === "opaque")) {
+              try { cache.put(req.url, netRes.clone()); } catch (_) {}
+            }
+            return netRes;
+          }).catch(() => fetch(req))
+        );
+      }
+      return;
+    }
     if (urlObj.pathname.startsWith("/api/")) return;
     const normPath = (urlObj.pathname === "/" || urlObj.pathname === "") ? "/index.html" : urlObj.pathname;
     const reqVersionParam = parseFloat(urlObj.searchParams.get("v") || "0") || 0;
@@ -132,7 +163,32 @@ if (typeof window === "undefined" && typeof self !== "undefined" && typeof self.
 
   self.addEventListener("message", event => {
     const data = event.data;
-    if (!data || (data.type !== "SHOW_PEER_NOTIFICATION" && data.type !== "SHOW_AI_NOTIFICATION")) return;
+    if (!data) return;
+    if (data.type === "CACHE_THEME_IMAGE_URLS" && Array.isArray(data.urls)) {
+      const urls = data.urls
+        .filter(u => typeof u === "string" && /^https?:\/\//i.test(u.trim()))
+        .map(u => u.trim())
+        .slice(0, 40);
+      if (urls.length === 0) return;
+      event.waitUntil(
+        caches.open(THEME_IMG_CACHE).then(async cache => {
+          for (let i = 0; i < urls.length; i++) {
+            const u = urls[i];
+            cachedThemeImageUrls.add(u);
+            try {
+              const existing = await cache.match(u);
+              if (existing) continue;
+              const resp = await fetch(new Request(u, { mode: "no-cors", cache: "force-cache" }));
+              if (resp && (resp.ok || resp.type === "opaque")) {
+                await cache.put(u, resp);
+              }
+            } catch (_) {}
+          }
+        }).catch(() => {})
+      );
+      return;
+    }
+    if (data.type !== "SHOW_PEER_NOTIFICATION" && data.type !== "SHOW_AI_NOTIFICATION") return;
     const title = data.title || "新消息";
     const tag = data.tag || ("peer_notif_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6));
     const notifData = {

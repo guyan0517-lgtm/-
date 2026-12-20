@@ -147,8 +147,8 @@ button, input, select, textarea, .moe-btn, .moe-btn-mini, .moe-btn-secondary, .d
   opacity: 0;
   visibility: hidden;
   transition:
-    opacity 0.3s,
-    visibility 0.3s;
+    opacity 0.08s ease,
+    visibility 0.08s ease;
 }
 .screen.active {
   opacity: 1;
