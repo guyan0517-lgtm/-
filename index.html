@@ -46,17 +46,17 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?ver=41.4" />
+    <link rel="stylesheet" href="style.css?ver=41.7" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?ver=41.4" defer></script>
-    <script src="forum.js?ver=41.4" defer></script>
+    <script src="game-hall.js?ver=41.7" defer></script>
+    <script src="forum.js?ver=41.7" defer></script>
     <script src="lovers-space.js" defer></script>
-    <script src="taobao.js?ver=41.4" defer></script>
+    <script src="taobao.js?ver=41.7" defer></script>
     <script src="weibo.js" defer></script>
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
@@ -64,8 +64,8 @@
     <script src="https://cdn.jsdelivr.net/npm/darkreader@4.9.84/darkreader.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
-    <script src="tukey-accounting.js?ver=41.4" defer></script>
-    <script src="kk-checkin.js?ver=41.4" defer></script>
+    <script src="tukey-accounting.js?ver=41.7" defer></script>
+    <script src="kk-checkin.js?ver=41.7" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
@@ -77,10 +77,10 @@
     <script>if (typeof PDFLib === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"><\/script>'); }</script>
     <script src="pdf-decrypt.bundle.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
-    <script src="module-manager.js?ver=41.4" defer></script>
-    <script src="inventory-manager.js?ver=41.4" defer></script>
-    <script src="combat-engine.js?ver=41.4" defer></script>
-    <script src="peer-manager.js?ver=41.4" defer></script>
+    <script src="module-manager.js?ver=41.7" defer></script>
+    <script src="inventory-manager.js?ver=41.7" defer></script>
+    <script src="combat-engine.js?ver=41.7" defer></script>
+    <script src="peer-manager.js?ver=41.7" defer></script>
 
     <style></style>
 
@@ -2661,7 +2661,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v41.4</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v41.7</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -5513,11 +5513,12 @@
             <span id="selection-count"></span>
             <div class="header-actions">
               <span id="selection-favorite-btn" class="action-btn">收藏</span>
+              <span id="selection-extra-story-btn" class="action-btn">番外</span>
               <span id="selection-share-btn" class="action-btn">分享</span>
               <span
                 id="selection-delete-btn"
                 class="action-btn"
-                style="color: #ff3b30"
+                style="color: var(--tukey-expense, #ff3b30)"
                 >删除</span
               >
             </div>
@@ -21265,7 +21266,14 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
       <div class="modal-content" style="height: 70%">
         <div class="modal-header">
           <span>时间轴管理</span>
-          <div class="header-actions">
+          <div class="header-actions" style="display: flex; align-items: center; gap: 10px;">
+            <button
+              id="open-extra-stories-btn"
+              class="action-button"
+              style="font-size: 14px"
+            >
+              番外
+            </button>
             <button
               id="create-branch-btn"
               class="action-button"
@@ -21324,6 +21332,61 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             关闭
           </button>
         </div>
+      </div>
+    </div>
+
+    <!-- 番外列表弹窗 -->
+    <div id="extra-story-list-modal" class="modal">
+      <div class="modal-content" style="height: 75%">
+        <div class="modal-header">
+          <span>番外</span>
+        </div>
+        <div
+          class="modal-body"
+          style="padding: 0; display: flex; flex-direction: column; overflow: hidden;"
+        >
+          <div
+            id="extra-story-list"
+            class="list-container"
+            style="flex-grow: 1; background-color: var(--secondary-bg); overflow-y: auto;"
+          ></div>
+        </div>
+        <div class="modal-footer">
+          <button
+            class="save"
+            id="close-extra-story-list-btn"
+            style="width: 100%"
+          >
+            关闭
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 番外电子书阅读器 -->
+    <div id="extra-story-reader-modal" class="modal extra-reader-overlay">
+      <div class="extra-reader-container">
+        <div class="extra-reader-header">
+          <button
+            type="button"
+            id="extra-story-reader-back-btn"
+            class="extra-reader-icon-btn"
+            aria-label="返回"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M15 18l-6-6 6-6"></path>
+            </svg>
+          </button>
+          <span id="extra-story-reader-title" class="extra-reader-title">番外</span>
+          <div class="extra-reader-font-actions">
+            <button type="button" id="extra-story-font-dec-btn" class="extra-reader-font-btn">小</button>
+            <button type="button" id="extra-story-font-inc-btn" class="extra-reader-font-btn">大</button>
+          </div>
+        </div>
+        <div id="extra-story-reader-body" class="extra-reader-body"></div>
+      </div>
+      <div id="extra-story-img-preview" class="extra-reader-img-preview">
+        <img id="extra-story-img-preview-el" src="" alt="" />
       </div>
     </div>
     <!-- KK查岗物品详情专用弹窗 -->
@@ -41727,6 +41790,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
         function displayFilteredFavorites(items) {
           const listEl = document.getElementById("favorites-list");
           listEl.innerHTML = "";
+          items = (items || []).filter((item) => item && item.type !== "extra_story");
 
           if (items.length === 0) {
             const searchTerm = document.getElementById(
@@ -41947,11 +42011,11 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
          * 负责准备数据并触发渲染
          */
         async function renderFavoritesScreen() {
-          // 1. 从数据库获取最新数据并缓存
-          allFavoriteItems = await db.favorites
+          // 1. 从数据库获取最新数据并缓存，排除番外条目
+          allFavoriteItems = (await db.favorites
             .orderBy("timestamp")
             .reverse()
-            .toArray();
+            .toArray()).filter((item) => item && item.type !== "extra_story");
 
           // 2. 清空搜索框并隐藏清除按钮
           const searchInput = document.getElementById("favorites-search-input");
@@ -44955,7 +45019,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           if (!state.qzoneSettings.weiboAvatarFrame)
             state.qzoneSettings.weiboAvatarFrame = "";
 
-          allFavoriteItems = initialFavorites || [];
+          allFavoriteItems = (initialFavorites || []).filter((item) => item && item.type !== "extra_story");
 
           if (
             typeof state.globalSettings.notificationSoundUrl === "undefined"
@@ -61745,7 +61809,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             chat.settings.background ||
             state.globalSettings.globalChatBackground;
 
-          if (backgroundToApply) {
+          if (typeof window.applyChatScreenBackgroundImmediate === "function") {
+            window.applyChatScreenBackgroundImmediate(chatScreen, backgroundToApply);
+          } else if (backgroundToApply) {
             chatScreen.style.backgroundImage = `url(${backgroundToApply})`;
           } else {
             chatScreen.style.backgroundImage = "none";
@@ -62137,13 +62203,74 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
         window.renderWallpaperScreenProxy = renderWallpaperScreen;
 
+        window.applyChatScreenBackgroundImmediate = function (targetEl, bgVal) {
+          if (!targetEl) return;
+          const val = typeof bgVal === "string" ? bgVal.trim() : "";
+          if (!val) {
+            targetEl.removeAttribute("data-vault-bg-ref");
+            targetEl.style.backgroundImage = "none";
+            return;
+          }
+          if (val.startsWith("vault://")) {
+            const prevRef = targetEl.getAttribute("data-vault-bg-ref") || "";
+            targetEl.setAttribute("data-vault-bg-ref", val);
+            const cached =
+              typeof window.getCachedVaultBlobUrl === "function"
+                ? window.getCachedVaultBlobUrl(val)
+                : null;
+            if (cached) {
+              const targetCss = `url("${cached}")`;
+              if (targetEl.style.backgroundImage !== targetCss) {
+                targetEl.style.backgroundImage = targetCss;
+              }
+              return;
+            }
+            if (prevRef !== val) {
+              targetEl.style.backgroundImage = "none";
+            }
+            if (typeof window.resolveVaultRefToUrl === "function") {
+              window
+                .resolveVaultRefToUrl(val)
+                .then((resolved) => {
+                  if (targetEl.getAttribute("data-vault-bg-ref") !== val) return;
+                  if (resolved && !resolved.startsWith("vault://")) {
+                    targetEl.style.backgroundImage = `url("${resolved}")`;
+                  }
+                })
+                .catch(() => {});
+            } else {
+              targetEl.style.backgroundImage = `url("${val}")`;
+            }
+            return;
+          }
+          targetEl.removeAttribute("data-vault-bg-ref");
+          if (
+            val.startsWith("data:") ||
+            val.startsWith("blob:") ||
+            val.startsWith("http://") ||
+            val.startsWith("https://") ||
+            val.startsWith("/") ||
+            val.startsWith("./")
+          ) {
+            targetEl.style.backgroundImage = `url("${val}")`;
+          } else {
+            targetEl.style.backgroundImage = val;
+          }
+        };
+
         function applyGlobalWallpaper() {
           const homeScreen = document.getElementById("home-screen");
           if (!homeScreen) return;
           const wallpaper = state.globalSettings.wallpaper;
           if (wallpaper && wallpaper.startsWith("vault://")) {
             homeScreen.setAttribute("data-vault-bg-ref", wallpaper);
-            if (typeof window.resolveVaultRefToUrl === "function") {
+            const cachedWallpaper =
+              typeof window.getCachedVaultBlobUrl === "function"
+                ? window.getCachedVaultBlobUrl(wallpaper)
+                : null;
+            if (cachedWallpaper) {
+              homeScreen.style.backgroundImage = `url("${cachedWallpaper}")`;
+            } else if (typeof window.resolveVaultRefToUrl === "function") {
               window.resolveVaultRefToUrl(wallpaper).then((resolved) => {
                 if (resolved && !resolved.startsWith("vault://")) {
                   homeScreen.style.backgroundImage = `url("${resolved}")`;
@@ -62156,6 +62283,20 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           } else if (wallpaper) {
             homeScreen.removeAttribute("data-vault-bg-ref");
             homeScreen.style.backgroundImage = wallpaper;
+          }
+
+          const globalChatBg = state.globalSettings && state.globalSettings.globalChatBackground;
+          if (
+            typeof globalChatBg === "string" &&
+            globalChatBg.startsWith("vault://") &&
+            typeof window.resolveVaultRefToUrl === "function"
+          ) {
+            const alreadyCached =
+              typeof window.getCachedVaultBlobUrl === "function" &&
+              window.getCachedVaultBlobUrl(globalChatBg);
+            if (!alreadyCached) {
+              window.resolveVaultRefToUrl(globalChatBg).catch(() => {});
+            }
           }
         }
 
@@ -69525,7 +69666,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           const dbInstance = typeof db !== "undefined" ? db : (window.database || null);
           if (dbInstance && dbInstance.favorites) {
             await dbInstance.favorites.add(favItem);
-            allFavoriteItems = await dbInstance.favorites.orderBy("timestamp").reverse().toArray();
+            allFavoriteItems = (await dbInstance.favorites.orderBy("timestamp").reverse().toArray()).filter((item) => item && item.type !== "extra_story");
             if (typeof showCustomAlert === "function") {
               await showCustomAlert("成功", "已加入收藏");
             }
@@ -74703,7 +74844,13 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 if (!realHistoryDepthMap.has(origIdx)) {
                   if (mObj.role === "system") {
                     if (typeof mObj.content === "string" && mObj.content.trim()) {
-                      syntheticSystemExtras.push(mObj.content.trim());
+                      const trimmedSys = mObj.content.trim();
+                      const isDupNaturalAuthorNote =
+                        trimmedSys.includes("【自然交互原则】") &&
+                        /^={10,}\n【作者注释 开始】/.test(trimmedSys);
+                      if (!isDupNaturalAuthorNote) {
+                        syntheticSystemExtras.push(trimmedSys);
+                      }
                     }
                   } else {
                     syntheticUserExtras.push(mObj);
@@ -74749,7 +74896,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               // Single chronological top-to-bottom pass over allPrompts so {{setvar}}/{{getvar}}/{{random}} execute in exact SillyTavern prompt_order sequence across both relative and @D depth prompts
               const builtTavernMsgs = [];
               if (tcHeaderPromptBlock && tcHeaderPromptBlock.trim()) {
-                builtTavernMsgs.push({ role: "system", content: tcHeaderPromptBlock.trim() });
+                builtTavernMsgs.push({ role: "system", content: tcHeaderPromptBlock.trim(), _stSlot: "tcHeader" });
               }
 
               const stripOldMarkerTag = (rawTxt, oldTag) => {
@@ -74758,10 +74905,6 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 return t;
               };
 
-              let chatHistoryInserted = false;
-              let chatHistoryPlaceholderIdx = -1;
-              let mainInsertIndex = -1;
-              let firstMarkerIndex = -1;
               const collectedDepthEntries = [];
 
               allPrompts.forEach((item, seqIdx) => {
@@ -74785,14 +74928,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   return;
                 }
 
-                if (item.marker && firstMarkerIndex === -1) {
-                  firstMarkerIndex = builtTavernMsgs.length;
-                }
-
                 if (id === "chatHistory") {
-                  chatHistoryPlaceholderIdx = builtTavernMsgs.length;
-                  builtTavernMsgs.push({ __isTavernChatHistorySlot: true });
-                  chatHistoryInserted = true;
+                  builtTavernMsgs.push({ __isTavernChatHistorySlot: true, _stSlot: "chatHistory" });
                   return;
                 }
 
@@ -74806,7 +74943,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     if (ev) parts.push(ev);
                   }
                   const joined = parts.join("\n\n").trim();
-                  if (joined) builtTavernMsgs.push({ role: role, content: joined });
+                  if (joined) builtTavernMsgs.push({ role: role, content: joined, _stSlot: "personaDescription" });
                   return;
                 }
 
@@ -74822,7 +74959,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     if (ev) parts.push(ev);
                   }
                   const joined = parts.join("\n\n").trim();
-                  if (joined) builtTavernMsgs.push({ role: role, content: joined });
+                  if (joined) builtTavernMsgs.push({ role: role, content: joined, _stSlot: "charDescription" });
                   return;
                 }
 
@@ -74838,7 +74975,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     if (ev) parts.push(ev);
                   }
                   const joined = parts.join("\n\n").trim();
-                  if (joined) builtTavernMsgs.push({ role: role, content: joined });
+                  if (joined) builtTavernMsgs.push({ role: role, content: joined, _stSlot: "charPersonality" });
                   return;
                 }
 
@@ -74854,7 +74991,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     if (ev) parts.push(ev);
                   }
                   const joined = parts.join("\n\n").trim();
-                  if (joined) builtTavernMsgs.push({ role: role, content: joined });
+                  if (joined) builtTavernMsgs.push({ role: role, content: joined, _stSlot: "worldInfoBefore" });
                   return;
                 }
 
@@ -74876,7 +75013,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     if (ev) parts.push(ev);
                   }
                   const joined = parts.join("\n\n").trim();
-                  if (joined) builtTavernMsgs.push({ role: role, content: joined });
+                  if (joined) builtTavernMsgs.push({ role: role, content: joined, _stSlot: "worldInfoAfter" });
                   return;
                 }
 
@@ -74894,7 +75031,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     if (ev) parts.push(ev);
                   }
                   const joined = parts.join("\n\n").trim();
-                  if (joined) builtTavernMsgs.push({ role: role, content: joined });
+                  if (joined) builtTavernMsgs.push({ role: role, content: joined, _stSlot: "scenario" });
                   return;
                 }
 
@@ -74902,19 +75039,21 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   const extraTxt = stripOldMarkerTag(item.content, "");
                   if (extraTxt) {
                     const ev = evalTavernText(extraTxt);
-                    if (ev) builtTavernMsgs.push({ role: role, content: ev });
+                    if (ev) builtTavernMsgs.push({ role: role, content: ev, _stSlot: "dialogueExamples" });
                   }
                   return;
                 }
 
                 const resolvedEntry = evalTavernText(String(item.content || ""));
                 if (resolvedEntry) {
-                  builtTavernMsgs.push({ role: role, content: resolvedEntry });
-                  if (id === "main") {
-                    mainInsertIndex = builtTavernMsgs.length;
-                  }
+                  builtTavernMsgs.push({ role: role, content: resolvedEntry, _stSlot: id || "" });
                 }
               });
+
+              // Keep any synthetic user prompts (e.g. urge/hell mode) inside chatHistory BEFORE @D0 and preset post-history/prefill
+              if (syntheticUserExtras.length > 0) {
+                historyWithDepth.push(...syntheticUserExtras);
+              }
 
               const anchorHistLen = historyWithDepth.length;
               if (collectedDepthEntries.length > 0) {
@@ -74947,13 +75086,69 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 });
               }
 
+              const findFirstSlotIdx = (slots) => {
+                for (let bi = 0; bi < builtTavernMsgs.length; bi++) {
+                  if (slots.includes(builtTavernMsgs[bi]?._stSlot)) return bi;
+                }
+                return -1;
+              };
+              const findPostHistoryBoundaryIdx = () => {
+                const histIdx = builtTavernMsgs.findIndex((m) => m && m.__isTavernChatHistorySlot);
+                if (histIdx >= 0) return histIdx;
+                const jbIdx = findFirstSlotIdx(["jailbreak"]);
+                if (jbIdx >= 0) return jbIdx;
+                let tailBoundary = builtTavernMsgs.length;
+                while (tailBoundary > 0 && builtTavernMsgs[tailBoundary - 1]?.role === "assistant") {
+                  tailBoundary--;
+                }
+                return tailBoundary;
+              };
+
+              // 1. SillyTavern Default.json alignment: if preset omitted worldInfoBefore/worldInfoAfter, place bound WorldBook right before personaDescription/charDescription (or before chatHistory)
+              if (!consumedTavernKeys.has("worldBook") && mashuMap.worldBook && String(mashuMap.worldBook).trim()) {
+                consumedTavernKeys.add("worldBook");
+                const wbMsg = { role: "system", content: String(mashuMap.worldBook).trim(), _stSlot: "worldInfoBefore" };
+                const charAnchorIdx = findFirstSlotIdx(["personaDescription", "charDescription", "charPersonality", "scenario"]);
+                const insertWbAt = charAnchorIdx >= 0 ? charAnchorIdx : findPostHistoryBoundaryIdx();
+                builtTavernMsgs.splice(insertWbAt, 0, wbMsg);
+              }
+
+              // 2. If preset omitted personaDescription / charDescription / scenario, restore them in SillyTavern order right before worldInfoAfter / dialogueExamples / chatHistory
+              const missingCoreContextParts = [];
+              if (!consumedTavernKeys.has("myPersona") || !consumedTavernKeys.has("peerPersona")) {
+                const pParts = [];
+                if (!consumedTavernKeys.has("myPersona") && mashuMap.myPersona && String(mashuMap.myPersona).trim()) {
+                  consumedTavernKeys.add("myPersona");
+                  pParts.push(String(mashuMap.myPersona).trim());
+                }
+                if (!consumedTavernKeys.has("peerPersona") && mashuMap.peerPersona && String(mashuMap.peerPersona).trim()) {
+                  consumedTavernKeys.add("peerPersona");
+                  pParts.push(String(mashuMap.peerPersona).trim());
+                }
+                if (pParts.length > 0) missingCoreContextParts.push(pParts.join("\n\n"));
+              }
+              if (!consumedTavernKeys.has("aiPersona") && mashuMap.aiPersona && String(mashuMap.aiPersona).trim()) {
+                consumedTavernKeys.add("aiPersona");
+                missingCoreContextParts.push(String(mashuMap.aiPersona).trim());
+              }
+              ["context", "announcement", "affection"].forEach((k) => {
+                if (!consumedTavernKeys.has(k) && mashuMap[k] && String(mashuMap[k]).trim()) {
+                  consumedTavernKeys.add(k);
+                  missingCoreContextParts.push(String(mashuMap[k]).trim());
+                }
+              });
+              if (missingCoreContextParts.length > 0) {
+                const afterDefsIdx = findFirstSlotIdx(["worldInfoAfter", "dialogueExamples"]);
+                const insertCoreAt = afterDefsIdx >= 0 ? afterDefsIdx : findPostHistoryBoundaryIdx();
+                builtTavernMsgs.splice(insertCoreAt, 0, {
+                  role: "system",
+                  content: missingCoreContextParts.join("\n\n").trim(),
+                  _stSlot: "scenario",
+                });
+              }
+
+              // 3. Place built-in chat output format, commands, and unconsumed story/module mechanics strictly BEFORE chatHistory (never breaking preset opening framing or post-history jailbreak/prefill)
               const runtimeMechanicsParts = [
-                !consumedTavernKeys.has("keeper") ? mashuMap.keeper : "",
-                !consumedTavernKeys.has("format") ? mashuMap.format : "",
-                !consumedTavernKeys.has("command") ? mashuMap.command : "",
-                !consumedTavernKeys.has("whisperRule") ? mashuMap.whisperRule : "",
-                !consumedTavernKeys.has("statusRule") ? mashuMap.statusRule : "",
-                !consumedTavernKeys.has("dice") ? mashuMap.dice : "",
                 !consumedTavernKeys.has("moduleChapters") ? mashuMap.moduleChapters : "",
                 !consumedTavernKeys.has("map") ? mashuMap.map : "",
                 !consumedTavernKeys.has("inventory") ? mashuMap.inventory : "",
@@ -74962,58 +75157,74 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 !consumedTavernKeys.has("summary") ? mashuMap.summary : "",
                 !consumedTavernKeys.has("linkedMemory") ? mashuMap.linkedMemory : "",
                 typeof window.getTavernGamePromptBlock === "function" ? window.getTavernGamePromptBlock(chat) : "",
+                !consumedTavernKeys.has("keeper") ? mashuMap.keeper : "",
+                !consumedTavernKeys.has("format") ? mashuMap.format : "",
+                !consumedTavernKeys.has("command") ? mashuMap.command : "",
+                !consumedTavernKeys.has("whisperRule") ? mashuMap.whisperRule : "",
+                !consumedTavernKeys.has("statusRule") ? mashuMap.statusRule : "",
+                !consumedTavernKeys.has("dice") ? mashuMap.dice : "",
                 ...syntheticSystemExtras,
               ].filter((s) => s && String(s).trim());
 
               if (runtimeMechanicsParts.length > 0) {
-                const mechMsg = { role: "system", content: runtimeMechanicsParts.join("\n\n").trim() };
-                if (mainInsertIndex >= 0) {
-                  builtTavernMsgs.splice(mainInsertIndex, 0, mechMsg);
-                } else if (firstMarkerIndex >= 0) {
-                  builtTavernMsgs.splice(firstMarkerIndex, 0, mechMsg);
-                } else if (chatHistoryInserted && chatHistoryPlaceholderIdx >= 0) {
-                  builtTavernMsgs.splice(chatHistoryPlaceholderIdx, 0, mechMsg);
-                } else {
-                  builtTavernMsgs.unshift(mechMsg);
-                }
+                const mechMsg = { role: "system", content: runtimeMechanicsParts.join("\n\n").trim(), _stSlot: "runtimeMechanics" };
+                const insertMechAt = findPostHistoryBoundaryIdx();
+                builtTavernMsgs.splice(insertMechAt, 0, mechMsg);
               }
 
               const expandedTavernMsgs = [];
               let slotReplaced = false;
-              builtTavernMsgs.forEach((mItem) => {
+              const fallbackHistBoundary = findPostHistoryBoundaryIdx();
+              builtTavernMsgs.forEach((mItem, idx) => {
                 if (!mItem) return;
                 if (mItem.__isTavernChatHistorySlot) {
                   expandedTavernMsgs.push(...historyWithDepth);
                   slotReplaced = true;
                 } else {
-                  expandedTavernMsgs.push(mItem);
+                  if (!slotReplaced && idx === fallbackHistBoundary && !builtTavernMsgs.some((x) => x && x.__isTavernChatHistorySlot)) {
+                    expandedTavernMsgs.push(...historyWithDepth);
+                    slotReplaced = true;
+                  }
+                  expandedTavernMsgs.push({ role: mItem.role, content: mItem.content });
                 }
               });
               if (!slotReplaced) {
                 expandedTavernMsgs.push(...historyWithDepth);
               }
-              if (syntheticUserExtras.length > 0) {
-                expandedTavernMsgs.push(...syntheticUserExtras);
-              }
 
-              // Mirror SillyTavern openai.js squash_system_messages setting instead of always force-merging
+              // Mirror SillyTavern openai.js squash_system_messages setting and drop empty messages so strict relays never reject with HTTP 400
               const shouldSquashSystem = Boolean(activeTcPresetForTurn?.tavernRawPreset?.squash_system_messages);
               const squashedTavernMsgs = [];
               expandedTavernMsgs.forEach((mItem) => {
                 if (!mItem) return;
-                if (mItem.role === "system") {
+                const roleNorm = mItem.role === "user" || mItem.role === "assistant" ? mItem.role : "system";
+                if (roleNorm === "system") {
                   const textStr = typeof mItem.content === "string" ? mItem.content.trim() : "";
                   if (!textStr) return;
                   const prev = squashedTavernMsgs[squashedTavernMsgs.length - 1];
                   if (shouldSquashSystem && prev && prev.role === "system" && typeof prev.content === "string") {
-                    prev.content = prev.content + "\n" + textStr;
+                    prev.content = prev.content + "\n\n" + textStr;
                   } else {
                     squashedTavernMsgs.push({ role: "system", content: textStr });
                   }
+                } else if (Array.isArray(mItem.content)) {
+                  if (mItem.content.length === 0) return;
+                  squashedTavernMsgs.push({ role: roleNorm, content: mItem.content });
                 } else {
-                  squashedTavernMsgs.push(mItem);
+                  const textStr = typeof mItem.content === "string" ? mItem.content : String(mItem.content || "");
+                  if (!textStr.trim()) return;
+                  squashedTavernMsgs.push({ role: roleNorm, content: textStr });
                 }
               });
+
+              // Guarantee at least one user turn exists (placed before any trailing assistant prefill) so OpenAI/Claude/DeepSeek/Gemini relays never return 400 on an empty chat
+              if (!squashedTavernMsgs.some((m) => m && m.role === "user")) {
+                let insertUserAt = squashedTavernMsgs.length;
+                while (insertUserAt > 0 && squashedTavernMsgs[insertUserAt - 1]?.role === "assistant") {
+                  insertUserAt--;
+                }
+                squashedTavernMsgs.splice(insertUserAt, 0, { role: "user", content: "继续当前场景" });
+              }
 
               openAiMessages = squashedTavernMsgs;
 
@@ -75026,8 +75237,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               const tavernGeminiSys = leadingSysParts.join("\n\n");
               let tavernGeminiRest = openAiMessages.slice(firstNonSysIdx);
               if (tavernGeminiRest.length === 0 && openAiMessages.length > 0) {
-                const lastFallback = openAiMessages[openAiMessages.length - 1];
-                tavernGeminiRest = [{ role: "user", content: lastFallback.content }];
+                tavernGeminiRest = [{ role: "user", content: "继续当前场景" }];
               }
               systemPrompt = tavernGeminiSys;
               geminiConfig = toGeminiRequestData(
@@ -81065,6 +81275,12 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
         function enterSelectionMode(initialMsgTimestamp) {
           if (isSelectionMode) return;
           isSelectionMode = true;
+          const extraBtn = document.getElementById("selection-extra-story-btn");
+          if (extraBtn) {
+            const curChat = state && state.chats ? state.chats[state.activeChatId] : null;
+            const isPeerGrpNow = Boolean(curChat && typeof window.isPeerGroupChat === "function" && window.isPeerGroupChat(curChat));
+            extraBtn.style.display = isPeerGrpNow ? "none" : "";
+          }
           document
             .getElementById("chat-interface-screen")
             .classList.add("selection-mode");
@@ -118050,6 +118266,380 @@ ${specificRules}`;
           }
         }
 
+        function escapeExtraStoryHtml(str) {
+          return String(str || "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+        }
+
+        function cleanExtraStoryText(rawStr) {
+          if (!rawStr || typeof rawStr !== "string") return "";
+          let text = rawStr;
+          text = text.replace(/<(?:thinking|thought|inner_thought)[\s\S]*?<\/(?:thinking|thought|inner_thought)>/gi, "");
+          text = text.replace(/\[计数[:：][^\]]*\]/g, "");
+          text = text.replace(/\[(?:当前)?伏笔状态[｜|][^\]]*\]/g, "");
+          if (/<[a-z][\s\S]*>/i.test(text)) {
+            text = text
+              .replace(/<br\s*\/?>/gi, "\n")
+              .replace(/<\/(?:p|div|li|h[1-6]|blockquote)>/gi, "\n")
+              .replace(/<[^>]+>/g, "");
+          }
+          text = text.replace(/\r\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+          return text;
+        }
+
+        function isExtraStoryImageUrl(str) {
+          if (!str || typeof str !== "string") return false;
+          const s = str.trim();
+          if (!s) return false;
+          if (s.startsWith("vault://") || s.startsWith("__vault_ref__:") || s.startsWith("data:image/") || s.startsWith("blob:")) return true;
+          if (/^https?:\/\/(127\.0\.0\.1|localhost):8765\//i.test(s)) return true;
+          if (typeof STICKER_REGEX !== "undefined" && STICKER_REGEX.test(s)) return true;
+          if (/^https?:\/\/\S+\.(?:png|jpe?g|gif|webp|bmp|avif)(?:\?\S*)?$/i.test(s)) return true;
+          return false;
+        }
+
+        function extractExtraStoryBlocksFromMessage(msg, chat) {
+          const blocks = [];
+          if (!msg || typeof msg !== "object") return blocks;
+          const seenUrls = new Set();
+          const pushImage = (url) => {
+            if (!url || typeof url !== "string") return;
+            let trimmed = url.trim();
+            if (!trimmed) return;
+            if (trimmed.startsWith("blob:") && window.blobUrlToVaultRefMap && window.blobUrlToVaultRefMap.has(trimmed)) {
+              trimmed = window.blobUrlToVaultRefMap.get(trimmed);
+            }
+            if (!trimmed || seenUrls.has(trimmed)) return;
+            seenUrls.add(trimmed);
+            blocks.push({ kind: "image", url: trimmed });
+          };
+          const pushText = (rawText) => {
+            const cleaned = cleanExtraStoryText(rawText);
+            if (!cleaned) return;
+            blocks.push({ kind: "text", text: cleaned });
+          };
+
+          const rawContent = msg.optimizedContent !== undefined && msg.optimizedContent !== null && String(msg.optimizedContent).trim()
+            ? msg.optimizedContent
+            : msg.content;
+
+          if (Array.isArray(rawContent)) {
+            for (let i = 0; i < rawContent.length; i++) {
+              const part = rawContent[i];
+              if (!part) continue;
+              if (typeof part === "string") {
+                if (isExtraStoryImageUrl(part)) {
+                  pushImage(part);
+                } else {
+                  pushText(part);
+                }
+              } else if (part.type === "image_url" && part.image_url && part.image_url.url) {
+                pushImage(part.image_url.url);
+              } else if (part.type === "text" && typeof part.text === "string") {
+                pushText(part.text);
+              }
+            }
+          } else if (typeof rawContent === "string") {
+            const trimmedContent = rawContent.trim();
+            const stickerMatch = trimmedContent.match(/^\[sticker:\s*(.+?)\s*\]$/i);
+            if (stickerMatch) {
+              const stickerName = stickerMatch[1].trim();
+              const allStickers = [
+                ...(state.userStickers || []),
+                ...(state.charStickers || []),
+                ...((chat && chat.settings && chat.settings.stickerLibrary) || []),
+              ];
+              const foundSticker = allStickers.find((s) => s && s.name === stickerName);
+              if (foundSticker && foundSticker.url) {
+                pushImage(foundSticker.url);
+              } else {
+                pushText(trimmedContent);
+              }
+            } else if (isExtraStoryImageUrl(trimmedContent)) {
+              pushImage(trimmedContent);
+            } else if (
+              msg.type !== "naiimag" &&
+              msg.type !== "realimag" &&
+              msg.type !== "ai_image" &&
+              msg.type !== "image"
+            ) {
+              pushText(trimmedContent);
+            } else if (trimmedContent && !trimmedContent.startsWith("http") && !trimmedContent.startsWith("data:") && !trimmedContent.startsWith("vault://") && !trimmedContent.startsWith("__vault_ref__:")) {
+              if (msg.type !== "naiimag") {
+                pushText(trimmedContent);
+              }
+            }
+          }
+
+          if (Array.isArray(msg.imageUrls) && msg.imageUrls.length > 0) {
+            msg.imageUrls.forEach((u) => pushImage(u));
+          }
+          if (typeof msg.imageUrl === "string" && msg.imageUrl.trim()) {
+            pushImage(msg.imageUrl);
+          }
+
+          return blocks;
+        }
+
+        async function saveSelectedMessagesToExtraStory() {
+          if (!selectedMessages || selectedMessages.size === 0) return;
+          const chat = state.chats[state.activeChatId];
+          if (!chat) return;
+          if (typeof window.isPeerGroupChat === "function" && window.isPeerGroupChat(chat)) return;
+
+          const selectedSet = new Set([...selectedMessages].map((t) => String(t)));
+          const orderedMsgs = (chat.history || []).filter(
+            (m) => m && m.timestamp !== undefined && m.timestamp !== null && selectedSet.has(String(m.timestamp))
+          );
+
+          if (orderedMsgs.length === 0) {
+            await showCustomAlert("提示", "未找到选中的消息");
+            exitSelectionMode();
+            return;
+          }
+
+          const titleInput = await showCustomPrompt("加入番外", "请输入番外标题", "");
+          if (titleInput === null) return;
+          const cleanTitle = String(titleInput || "").trim();
+          if (!cleanTitle) {
+            await showCustomAlert("提示", "请输入番外标题");
+            return;
+          }
+
+          const storyItems = [];
+          for (let i = 0; i < orderedMsgs.length; i++) {
+            const msgBlocks = extractExtraStoryBlocksFromMessage(orderedMsgs[i], chat);
+            for (let b = 0; b < msgBlocks.length; b++) {
+              storyItems.push(msgBlocks[b]);
+            }
+          }
+
+          if (storyItems.length === 0) {
+            await showCustomAlert("提示", "选中的消息中没有可保存的文字或图片");
+            return;
+          }
+
+          const record = {
+            type: "extra_story",
+            chatId: state.activeChatId,
+            title: cleanTitle,
+            timestamp: Date.now(),
+            originalTimestamp: orderedMsgs[0].timestamp || Date.now(),
+            items: storyItems,
+          };
+
+          await db.favorites.add(record);
+          exitSelectionMode();
+          await showCustomAlert("保存成功", "已加入番外");
+        }
+        window.saveSelectedMessagesToExtraStory = saveSelectedMessagesToExtraStory;
+
+        async function renderExtraStoriesList() {
+          const listEl = document.getElementById("extra-story-list");
+          if (!listEl) return;
+          listEl.innerHTML = "";
+          if (!state.activeChatId) return;
+
+          const allExtra = await db.favorites
+            .where("type")
+            .equals("extra_story")
+            .toArray();
+          const chatExtras = allExtra
+            .filter((item) => item && String(item.chatId) === String(state.activeChatId))
+            .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+
+          if (chatExtras.length === 0) {
+            listEl.innerHTML = '<div class="extra-story-empty">暂无番外，长按消息多选后可加入番外</div>';
+            return;
+          }
+
+          const frag = document.createDocumentFragment();
+          chatExtras.forEach((story) => {
+            const dateStr = new Date(story.timestamp || Date.now()).toLocaleString();
+            const itemsArr = Array.isArray(story.items) ? story.items : [];
+            const imgCount = itemsArr.filter((it) => it && it.kind === "image").length;
+            const textCount = itemsArr.filter((it) => it && it.kind === "text").length;
+            const metaText = imgCount > 0
+              ? `${dateStr} · ${textCount}段文字 · ${imgCount}张配图`
+              : `${dateStr} · ${textCount}段文字`;
+
+            const row = document.createElement("div");
+            row.className = "branch-item extra-story-row";
+            row.innerHTML = `
+              <div class="extra-story-icon-box" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                  <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+                </svg>
+              </div>
+              <div class="branch-info extra-story-info">
+                <div class="branch-name extra-story-name">${escapeExtraStoryHtml(story.title || "未命名番外")}</div>
+                <div class="branch-meta">${escapeExtraStoryHtml(metaText)}</div>
+              </div>
+              <div class="branch-actions extra-story-actions">
+                <button type="button" class="branch-action-btn extra-story-rename-btn" data-id="${story.id}">改名</button>
+                <button type="button" class="branch-action-btn extra-story-delete-btn" data-id="${story.id}">删除</button>
+              </div>
+            `;
+
+            row.addEventListener("click", (e) => {
+              if (e.target && e.target.closest(".extra-story-actions")) return;
+              openExtraStoryReader(story.id);
+            });
+            const renameBtn = row.querySelector(".extra-story-rename-btn");
+            if (renameBtn) {
+              renameBtn.addEventListener("click", (e) => {
+                e.stopPropagation();
+                renameExtraStory(story.id);
+              });
+            }
+            const delBtn = row.querySelector(".extra-story-delete-btn");
+            if (delBtn) {
+              delBtn.addEventListener("click", (e) => {
+                e.stopPropagation();
+                deleteExtraStory(story.id);
+              });
+            }
+            frag.appendChild(row);
+          });
+          listEl.appendChild(frag);
+        }
+
+        async function openExtraStoriesModal() {
+          if (!state.activeChatId) return;
+          const branchModal = document.getElementById("branching-modal");
+          if (branchModal) branchModal.classList.remove("visible");
+          await renderExtraStoriesList();
+          const modal = document.getElementById("extra-story-list-modal");
+          if (modal) modal.classList.add("visible");
+        }
+        window.openExtraStoriesModal = openExtraStoriesModal;
+
+        function getExtraStoryReaderFontSize() {
+          const saved = parseInt(localStorage.getItem("extra_story_reader_font_size") || "16", 10);
+          if (Number.isNaN(saved)) return 16;
+          return Math.max(13, Math.min(22, saved));
+        }
+
+        function applyExtraStoryReaderFontSize(sizePx) {
+          const clamped = Math.max(13, Math.min(22, sizePx));
+          try {
+            localStorage.setItem("extra_story_reader_font_size", String(clamped));
+          } catch (_) {}
+          const bodyEl = document.getElementById("extra-story-reader-body");
+          if (bodyEl) {
+            bodyEl.style.fontSize = clamped + "px";
+          }
+        }
+
+        function adjustExtraStoryReaderFontSize(delta) {
+          const next = getExtraStoryReaderFontSize() + delta;
+          applyExtraStoryReaderFontSize(next);
+        }
+
+        async function openExtraStoryReader(storyId) {
+          const story = await db.favorites.get(Number(storyId));
+          if (!story || story.type !== "extra_story") return;
+          const titleEl = document.getElementById("extra-story-reader-title");
+          const bodyEl = document.getElementById("extra-story-reader-body");
+          const modal = document.getElementById("extra-story-reader-modal");
+          if (!bodyEl || !modal) return;
+
+          if (titleEl) {
+            titleEl.textContent = story.title || "番外";
+          }
+          bodyEl.innerHTML = "";
+          applyExtraStoryReaderFontSize(getExtraStoryReaderFontSize());
+
+          const frag = document.createDocumentFragment();
+          const headerTitle = document.createElement("h2");
+          headerTitle.className = "extra-reader-chapter-title";
+          headerTitle.textContent = story.title || "番外";
+          frag.appendChild(headerTitle);
+
+          const itemsArr = Array.isArray(story.items) ? story.items : [];
+          itemsArr.forEach((item) => {
+            if (!item) return;
+            if (item.kind === "text" && item.text) {
+              const paras = String(item.text).split(/\n+/);
+              paras.forEach((line) => {
+                const trimmedLine = line.trim();
+                if (!trimmedLine) return;
+                const p = document.createElement("p");
+                p.className = "extra-reader-para";
+                p.textContent = trimmedLine;
+                frag.appendChild(p);
+              });
+            } else if (item.kind === "image" && item.url) {
+              const wrap = document.createElement("div");
+              wrap.className = "extra-reader-img-wrap";
+              const img = document.createElement("img");
+              img.className = "extra-reader-img";
+              img.src = item.url;
+              img.loading = "lazy";
+              img.decoding = "async";
+              img.alt = "";
+              img.addEventListener("click", () => {
+                const previewBox = document.getElementById("extra-story-img-preview");
+                const previewImg = document.getElementById("extra-story-img-preview-el");
+                if (previewBox && previewImg) {
+                  previewImg.src = img.currentSrc || img.src;
+                  previewBox.classList.add("visible");
+                }
+              });
+              wrap.appendChild(img);
+              frag.appendChild(wrap);
+            }
+          });
+
+          bodyEl.appendChild(frag);
+          bodyEl.scrollTop = 0;
+          if (typeof window.hydrateDomVaultImages === "function") {
+            window.hydrateDomVaultImages(bodyEl);
+          }
+          modal.classList.add("visible");
+        }
+        window.openExtraStoryReader = openExtraStoryReader;
+
+        function closeExtraStoryReader() {
+          const modal = document.getElementById("extra-story-reader-modal");
+          const bodyEl = document.getElementById("extra-story-reader-body");
+          const previewBox = document.getElementById("extra-story-img-preview");
+          const previewImg = document.getElementById("extra-story-img-preview-el");
+          if (previewBox) previewBox.classList.remove("visible");
+          if (previewImg) previewImg.removeAttribute("src");
+          if (modal) modal.classList.remove("visible");
+          if (bodyEl) bodyEl.innerHTML = "";
+        }
+        window.closeExtraStoryReader = closeExtraStoryReader;
+
+        async function renameExtraStory(storyId) {
+          const story = await db.favorites.get(Number(storyId));
+          if (!story || story.type !== "extra_story") return;
+          const nextTitle = await showCustomPrompt("修改标题", "请输入新的番外标题", story.title || "");
+          if (nextTitle === null) return;
+          const clean = String(nextTitle || "").trim();
+          if (!clean) return;
+          story.title = clean;
+          await db.favorites.put(story);
+          await renderExtraStoriesList();
+        }
+
+        async function deleteExtraStory(storyId) {
+          const confirmed = await showCustomConfirm(
+            "删除番外",
+            "确定要删除这篇番外吗？删除后无法恢复。",
+            { confirmButtonClass: "btn-danger" }
+          );
+          if (!confirmed) return;
+          await db.favorites.delete(Number(storyId));
+          await renderExtraStoriesList();
+        }
+
         /**
          * 删除存档
          */
@@ -130091,7 +130681,11 @@ ${specificRules}`;
               const chatScreenNow = document.getElementById("chat-interface-screen");
               if (chatScreenNow) {
                 const bgToApply = chat.settings.background || state.globalSettings.globalChatBackground;
-                chatScreenNow.style.backgroundImage = bgToApply ? `url(${bgToApply})` : "none";
+                if (typeof window.applyChatScreenBackgroundImmediate === "function") {
+                  window.applyChatScreenBackgroundImmediate(chatScreenNow, bgToApply);
+                } else {
+                  chatScreenNow.style.backgroundImage = bgToApply ? `url(${bgToApply})` : "none";
+                }
                 const phoneElNow = document.getElementById("phone-screen");
                 const isDarkNow = Boolean(phoneElNow && phoneElNow.classList.contains("dark-mode"));
                 chatScreenNow.style.backgroundColor = chat.settings.background
@@ -132219,10 +132813,10 @@ ${specificRules}`;
 
               if (favoritesToAdd.length > 0) {
                 await db.favorites.bulkAdd(favoritesToAdd);
-                allFavoriteItems = await db.favorites
+                allFavoriteItems = (await db.favorites
                   .orderBy("timestamp")
                   .reverse()
-                  .toArray(); // 更新全局收藏缓存
+                  .toArray()).filter((item) => item && item.type !== "extra_story"); // 更新全局收藏缓存
                 await showCustomAlert(
                   "收藏成功",
                   `已成功收藏 ${favoritesToAdd.length} 条消息。`,
@@ -132233,6 +132827,11 @@ ${specificRules}`;
 
               exitSelectionMode();
             });
+
+          const selectionExtraStoryBtn = document.getElementById("selection-extra-story-btn");
+          if (selectionExtraStoryBtn) {
+            selectionExtraStoryBtn.addEventListener("click", saveSelectedMessagesToExtraStory);
+          }
 
           // 收藏页面的"编辑"按钮事件 (已修正)
           const favoritesEditBtn =
@@ -137093,6 +137692,38 @@ ${specificRules}`;
                 .getElementById("branching-modal")
                 .classList.remove("visible");
             });
+
+          const openExtraStoriesBtn = document.getElementById("open-extra-stories-btn");
+          if (openExtraStoriesBtn) {
+            openExtraStoriesBtn.addEventListener("click", openExtraStoriesModal);
+          }
+          const closeExtraStoryListBtn = document.getElementById("close-extra-story-list-btn");
+          if (closeExtraStoryListBtn) {
+            closeExtraStoryListBtn.addEventListener("click", () => {
+              const m = document.getElementById("extra-story-list-modal");
+              if (m) m.classList.remove("visible");
+            });
+          }
+          const extraReaderBackBtn = document.getElementById("extra-story-reader-back-btn");
+          if (extraReaderBackBtn) {
+            extraReaderBackBtn.addEventListener("click", closeExtraStoryReader);
+          }
+          const extraFontDecBtn = document.getElementById("extra-story-font-dec-btn");
+          if (extraFontDecBtn) {
+            extraFontDecBtn.addEventListener("click", () => adjustExtraStoryReaderFontSize(-1));
+          }
+          const extraFontIncBtn = document.getElementById("extra-story-font-inc-btn");
+          if (extraFontIncBtn) {
+            extraFontIncBtn.addEventListener("click", () => adjustExtraStoryReaderFontSize(1));
+          }
+          const extraImgPreview = document.getElementById("extra-story-img-preview");
+          if (extraImgPreview) {
+            extraImgPreview.addEventListener("click", () => {
+              extraImgPreview.classList.remove("visible");
+              const imgEl = document.getElementById("extra-story-img-preview-el");
+              if (imgEl) imgEl.removeAttribute("src");
+            });
+          }
 
           // 在 init() 内部添加：
           document
@@ -142393,6 +143024,56 @@ ${specificRules}`;
             return clean.startsWith("font_") || /\.(ttf|otf|woff2?|ttc)$/i.test(clean);
           }
 
+          function getPinnedBackgroundVaultKeysSet() {
+            const pinned = new Set();
+            const addRef = (v) => {
+              if (typeof v !== "string" || !v.startsWith("vault://")) return;
+              const clean = v.slice("vault://".length).trim();
+              if (clean) pinned.add(clean);
+            };
+            try {
+              const st = typeof state !== "undefined" ? state : window.state;
+              if (st && st.globalSettings) {
+                addRef(st.globalSettings.wallpaper);
+                addRef(st.globalSettings.lockscreenWallpaper);
+                addRef(st.globalSettings.globalChatBackground);
+              }
+              if (st && st.chats) {
+                const chatsList = Object.values(st.chats);
+                for (let i = 0; i < chatsList.length; i++) {
+                  const c = chatsList[i];
+                  if (c && c.settings && c.settings.background) {
+                    addRef(c.settings.background);
+                  }
+                }
+              }
+            } catch (_) {}
+            try {
+              const homeEl = document.getElementById("home-screen");
+              if (homeEl) addRef(homeEl.getAttribute("data-vault-bg-ref"));
+              const chatEl = document.getElementById("chat-interface-screen");
+              if (chatEl) addRef(chatEl.getAttribute("data-vault-bg-ref"));
+              const lockEl = document.getElementById("lock-screen");
+              if (lockEl) addRef(lockEl.getAttribute("data-vault-bg-ref"));
+            } catch (_) {}
+            return pinned;
+          }
+
+          function isPinnedBackgroundVaultKey(key, pinnedBgKeysSet = null) {
+            if (!key || typeof key !== "string") return false;
+            const clean = key.startsWith("vault://") ? key.slice("vault://".length) : key;
+            if (!clean) return false;
+            const set = pinnedBgKeysSet || getPinnedBackgroundVaultKeysSet();
+            return set.has(clean);
+          }
+
+          function isPinnedBackgroundBlobUrl(targetUrl, pinnedBgKeysSet = null) {
+            if (!targetUrl) return false;
+            const mappedRef = blobUrlToVaultRefMap.get(targetUrl);
+            if (mappedRef && isPinnedBackgroundVaultKey(mappedRef, pinnedBgKeysSet)) return true;
+            return false;
+          }
+
           function isPinnedFontBlobUrl(targetUrl) {
             if (!targetUrl) return false;
             if (window._pinnedFontBlobUrlsSet && window._pinnedFontBlobUrlsSet.has(targetUrl)) return true;
@@ -142402,9 +143083,10 @@ ${specificRules}`;
             return false;
           }
 
-          function collectMountedDomBlobUrlsSet() {
+          function collectMountedDomBlobUrlsSet(pinnedBgKeysSet = null) {
             const set = new Set();
             try {
+              const pinnedBgs = pinnedBgKeysSet || getPinnedBackgroundVaultKeysSet();
               if (window._pinnedFontBlobUrlsSet) {
                 window._pinnedFontBlobUrlsSet.forEach((u) => {
                   if (u) set.add(u);
@@ -142413,7 +143095,7 @@ ${specificRules}`;
               if (window._appliedCustomFontResolvedUrl) set.add(window._appliedCustomFontResolvedUrl);
               if (window._appliedPreviewFontResolvedUrl) set.add(window._appliedPreviewFontResolvedUrl);
               for (const [k, bUrl] of blobUrlMemoryCache.entries()) {
-                if (bUrl && isFontVaultKey(k)) {
+                if (bUrl && (isFontVaultKey(k) || pinnedBgs.has(k))) {
                   set.add(bUrl);
                 }
               }
@@ -142424,7 +143106,10 @@ ${specificRules}`;
                 if (isHidden) {
                   const canRehydrate = el.hasAttribute("data-vault-ref") || el.hasAttribute("data-vault-bg-ref");
                   const scr = el.closest(".screen");
-                  const isKeepWarmScr = Boolean(scr && (scr.id === "home-screen" || scr.id === "chat-list-screen"));
+                  const isKeepWarmScr = Boolean(
+                    (scr && (scr.id === "home-screen" || scr.id === "chat-list-screen")) ||
+                    el.id === "chat-interface-screen"
+                  );
                   if (canRehydrate && !isKeepWarmScr) continue;
                 }
                 const s = el.getAttribute("src");
@@ -142444,6 +143129,7 @@ ${specificRules}`;
           function isBlobUrlMountedInDom(targetUrl, precomputedSet = null) {
             if (!targetUrl) return false;
             if (isPinnedFontBlobUrl(targetUrl)) return true;
+            if (isPinnedBackgroundBlobUrl(targetUrl)) return true;
             if (precomputedSet) return precomputedSet.has(targetUrl);
             try {
               const activeEls = document.querySelectorAll('img[src^="blob:"], img[data-vault-hydrated-src], [style*="blob:"]');
@@ -142504,9 +143190,15 @@ ${specificRules}`;
           function releaseUnusedBrowserBlobCache() {
             let released = 0;
             try {
-              const mountedSet = collectMountedDomBlobUrlsSet();
+              const pinnedBgKeys = getPinnedBackgroundVaultKeysSet();
+              const mountedSet = collectMountedDomBlobUrlsSet(pinnedBgKeys);
               for (const [k, bUrl] of Array.from(blobUrlMemoryCache.entries())) {
-                if (isFontVaultKey(k) || isPinnedFontBlobUrl(bUrl)) continue;
+                if (
+                  isFontVaultKey(k) ||
+                  isPinnedFontBlobUrl(bUrl) ||
+                  isPinnedBackgroundVaultKey(k, pinnedBgKeys) ||
+                  isPinnedBackgroundBlobUrl(bUrl, pinnedBgKeys)
+                ) continue;
                 if (!bUrl || !mountedSet.has(bUrl)) {
                   deleteBlobCacheKeyAccounting(k);
                   if (bUrl) {
@@ -142572,10 +143264,17 @@ ${specificRules}`;
             const overBudget = blobUrlMemoryCache.size > MAX_BLOB_CACHE_ITEMS || totalCachedBlobBytes > MAX_BLOB_CACHE_BYTES;
             if (overBudget && nowTs - _lastBlobCachePruneTime > 1500) {
               _lastBlobCachePruneTime = nowTs;
-              const mountedSet = collectMountedDomBlobUrlsSet();
+              const pinnedBgKeys = getPinnedBackgroundVaultKeysSet();
+              const mountedSet = collectMountedDomBlobUrlsSet(pinnedBgKeys);
               for (const [oldestKey, oldUrl] of Array.from(blobUrlMemoryCache.entries())) {
                 if (blobUrlMemoryCache.size <= MAX_BLOB_CACHE_ITEMS && totalCachedBlobBytes <= MAX_BLOB_CACHE_BYTES) break;
-                if (oldestKey === cleanName || isFontVaultKey(oldestKey) || isPinnedFontBlobUrl(oldUrl)) continue;
+                if (
+                  oldestKey === cleanName ||
+                  isFontVaultKey(oldestKey) ||
+                  isPinnedFontBlobUrl(oldUrl) ||
+                  isPinnedBackgroundVaultKey(oldestKey, pinnedBgKeys) ||
+                  isPinnedBackgroundBlobUrl(oldUrl, pinnedBgKeys)
+                ) continue;
                 const createdTs = blobUrlCreatedAtMap.get(oldestKey) || 0;
                 if (nowTs - createdTs < 10000 && totalCachedBlobBytes <= MAX_BLOB_CACHE_BYTES * 1.4) continue;
                 if (!oldUrl || !mountedSet.has(oldUrl)) {
@@ -142603,7 +143302,7 @@ ${specificRules}`;
           window.evictVaultBlobCacheByRef = function (vaultRef) {
             if (!vaultRef || typeof vaultRef !== "string") return false;
             const cleanName = vaultRef.startsWith("vault://") ? vaultRef.slice("vault://".length) : vaultRef;
-            if (isFontVaultKey(cleanName)) return false;
+            if (isFontVaultKey(cleanName) || isPinnedBackgroundVaultKey(cleanName)) return false;
             if (!blobUrlMemoryCache.has(cleanName)) return false;
             const bUrl = blobUrlMemoryCache.get(cleanName);
             if (bUrl && isBlobUrlMountedInDom(bUrl)) return false;
