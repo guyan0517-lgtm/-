@@ -1079,6 +1079,9 @@
       let extractedText = '';
       const extractedImages = [];
 
+      if (!global.mammoth && typeof window !== 'undefined' && typeof window.__ephoneLoadExternalLib === 'function') {
+        try { await window.__ephoneLoadExternalLib('mammoth'); } catch (_) {}
+      }
       if (global.mammoth && typeof global.mammoth.extractRawText === 'function') {
         try {
           const result = await global.mammoth.extractRawText({ arrayBuffer: arrayBuffer });
@@ -1088,6 +1091,9 @@
         }
       }
 
+      if (!global.JSZip && typeof window !== 'undefined' && typeof window.__ephoneLoadExternalLib === 'function') {
+        try { await window.__ephoneLoadExternalLib('jszip'); } catch (_) {}
+      }
       if (global.JSZip) {
         try {
           const zip = await global.JSZip.loadAsync(arrayBuffer);
@@ -1324,6 +1330,9 @@
     },
 
     async parsePdfFile(file) {
+      if (typeof window !== 'undefined' && !window.pdfjsLib && !global.pdfjsLib && typeof window.__ephoneLoadExternalLib === 'function') {
+        await window.__ephoneLoadExternalLib('pdfjs');
+      }
       const pdfjs = (typeof window !== 'undefined' && window.pdfjsLib) || global.pdfjsLib || (typeof pdfjsLib !== 'undefined' ? pdfjsLib : null);
       if (!pdfjs) {
         throw new Error('PDF解析组件未就绪，请刷新重试');
@@ -10058,11 +10067,17 @@ ${chap.content}
 
       if (ext === 'docx' || ext === 'doc') {
         const arrayBuffer = await file.arrayBuffer();
+        if (!global.mammoth && typeof window !== 'undefined' && typeof window.__ephoneLoadExternalLib === 'function') {
+          try { await window.__ephoneLoadExternalLib('mammoth'); } catch (_) {}
+        }
         if (global.mammoth && typeof global.mammoth.extractRawText === 'function') {
           try {
             const res = await global.mammoth.extractRawText({ arrayBuffer });
             if (res && res.value && res.value.trim()) return res.value;
           } catch (e) {}
+        }
+        if (!global.JSZip && typeof window !== 'undefined' && typeof window.__ephoneLoadExternalLib === 'function') {
+          try { await window.__ephoneLoadExternalLib('jszip'); } catch (_) {}
         }
         if (global.JSZip) {
           try {
@@ -10091,6 +10106,9 @@ ${chap.content}
       }
 
       if (ext === 'pdf') {
+        if (!global.pdfjsLib && typeof window !== 'undefined' && typeof window.__ephoneLoadExternalLib === 'function') {
+          try { await window.__ephoneLoadExternalLib('pdfjs'); } catch (_) {}
+        }
         if (global.pdfjsLib) {
           try {
             const arrayBuffer = await file.arrayBuffer();
@@ -10253,6 +10271,9 @@ ${chap.content}
                 const rawBuf = await item.file.arrayBuffer();
                 let bytes = new Uint8Array(rawBuf);
 
+                if (typeof window !== 'undefined' && !window.PDFDecrypt && !global.PDFDecrypt && typeof window.__ephoneLoadExternalLib === 'function') {
+                  try { await window.__ephoneLoadExternalLib('pdfdecrypt'); } catch (_) {}
+                }
                 const decryptLib = (typeof window !== 'undefined' && window.PDFDecrypt) || global.PDFDecrypt || null;
                 if (decryptLib && typeof decryptLib.isEncrypted === 'function') {
                   try {
@@ -10360,6 +10381,9 @@ ${chap.content}
             downloadFileName = `${baseName}.pdf`;
           }
         } else if (targetFormat === 'docx') {
+          if (typeof window !== 'undefined' && !window.docx && !global.docx && typeof window.__ephoneLoadExternalLib === 'function') {
+            await window.__ephoneLoadExternalLib('docx');
+          }
           const docxLib = (typeof window !== 'undefined' && window.docx) || global.docx || (typeof docx !== 'undefined' ? docx : null);
           if (docxLib && typeof docxLib.Document === 'function') {
             const allParagraphs = [];
@@ -10462,6 +10486,9 @@ ${chap.content}
     },
 
     async embedPdfPagesWithPdfJs(mergedPdfDoc, file, statusBox, fileIdx, totalFiles) {
+      if (typeof window !== 'undefined' && !window.pdfjsLib && !global.pdfjsLib && typeof window.__ephoneLoadExternalLib === 'function') {
+        try { await window.__ephoneLoadExternalLib('pdfjs'); } catch (_) {}
+      }
       const pdfjs = (typeof window !== 'undefined' && window.pdfjsLib) || global.pdfjsLib || (typeof pdfjsLib !== 'undefined' ? pdfjsLib : null);
       if (!pdfjs || !mergedPdfDoc) return;
       try {
@@ -11358,6 +11385,9 @@ ${chaptersDigest}
       const modName = specificName || this.activeDetailModule?.name || this.currentParsedData?.moduleName || '模组';
       const targetModuleId = specificModuleId || this.activeDetailModule?.id || chaptersToExport[0]?.moduleId || null;
 
+      if (!global.JSZip && typeof window !== 'undefined' && typeof window.__ephoneLoadExternalLib === 'function') {
+        try { await window.__ephoneLoadExternalLib('jszip'); } catch (_) {}
+      }
       if (!global.JSZip) {
         this.exportModuleFallbackTxt(chaptersToExport, modName);
         return;
@@ -11482,6 +11512,9 @@ ${chaptersDigest}
         let cluePointersList = [];
         let hoRolesList = [];
 
+        if (fileName.endsWith('.zip') && !global.JSZip && typeof window !== 'undefined' && typeof window.__ephoneLoadExternalLib === 'function') {
+          await window.__ephoneLoadExternalLib('jszip');
+        }
         if (fileName.endsWith('.zip') && global.JSZip) {
           const zip = await global.JSZip.loadAsync(file);
 

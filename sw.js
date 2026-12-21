@@ -1,6 +1,6 @@
-// Service Worker v42.1 - Push Notifications, Theme UI Image Cache & Version-Safe Hot Update Cache
-const CACHE_NAME = "ephone-tuk-cache-v42.1";
-const CURRENT_SW_VERSION = 42.1;
+// Service Worker v42.2 - Push Notifications, Theme UI Image Cache & Version-Safe Hot Update Cache
+const CACHE_NAME = "ephone-tuk-cache-v42.2";
+const CURRENT_SW_VERSION = 42.2;
 const HOT_UPDATE_CACHE = "ephone-hot-update-bundle-v1";
 const THEME_IMG_CACHE = "ephone-theme-img-cache-v1";
 let verifiedHotCacheState = 0; // 0 = unknown, 1 = valid, -1 = invalidated

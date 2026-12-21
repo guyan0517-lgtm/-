@@ -43,44 +43,130 @@
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    <link rel="stylesheet" href="style.css?ver=42.1" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" media="print" onload="this.media='all'" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" media="print" onload="this.media='all'" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" media="print" onload="this.media='all'" />
+    <noscript>
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Dancing+Script:wght@500;600&family=Long+Cang&family=Ma+Shan+Zheng&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,600&family=ZCOOL+XiaoWei&family=Zhi+Mang+Xing&display=swap" />
+      <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
+      <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+    </noscript>
+    <link rel="stylesheet" href="style.css?ver=42.2" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
-    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
+    <script>
+      (function () {
+        const LIB_REGISTRY = {
+          darkreader: {
+            urls: ["https://cdn.jsdelivr.net/npm/darkreader@4.9.84/darkreader.min.js"],
+            check: () => typeof window.DarkReader !== "undefined",
+          },
+          chart: {
+            urls: ["https://cdn.jsdelivr.net/npm/chart.js"],
+            check: () => typeof window.Chart !== "undefined",
+          },
+          xlsx: {
+            urls: ["https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"],
+            check: () => typeof window.XLSX !== "undefined",
+          },
+          jszip: {
+            urls: ["https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"],
+            check: () => typeof window.JSZip !== "undefined",
+          },
+          mammoth: {
+            urls: ["https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"],
+            check: () => typeof window.mammoth !== "undefined",
+          },
+          pdfjs: {
+            urls: ["https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"],
+            check: () => typeof window.pdfjsLib !== "undefined",
+            onLoad: () => {
+              if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
+                window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+                  "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+              }
+            },
+          },
+          pdflib: {
+            urls: [
+              "/node_modules/pdf-lib/dist/pdf-lib.min.js",
+              "https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js",
+            ],
+            check: () => typeof window.PDFLib !== "undefined",
+          },
+          pdfdecrypt: {
+            urls: ["pdf-decrypt.bundle.js"],
+            check: () => typeof window.PDFDecrypt !== "undefined",
+          },
+          docx: {
+            urls: ["https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"],
+            check: () => typeof window.docx !== "undefined",
+          },
+        };
+        const inflight = Object.create(null);
+        function injectScriptUrl(url) {
+          return new Promise((resolve, reject) => {
+            const s = document.createElement("script");
+            s.src = url;
+            s.async = true;
+            s.onload = () => resolve();
+            s.onerror = () => reject(new Error("外部组件加载失败: " + url));
+            document.head.appendChild(s);
+          });
+        }
+        window.__ephoneLoadExternalLib = function (key) {
+          const entry = LIB_REGISTRY[key];
+          if (!entry) return Promise.reject(new Error("未知的外部组件: " + key));
+          if (entry.check()) {
+            if (typeof entry.onLoad === "function") entry.onLoad();
+            return Promise.resolve();
+          }
+          if (inflight[key]) return inflight[key];
+          const p = (async () => {
+            let lastErr = null;
+            for (let i = 0; i < entry.urls.length; i++) {
+              try {
+                await injectScriptUrl(entry.urls[i]);
+                if (entry.check()) {
+                  if (typeof entry.onLoad === "function") entry.onLoad();
+                  return;
+                }
+              } catch (err) {
+                lastErr = err;
+              }
+            }
+            throw lastErr || new Error("外部组件初始化失败: " + key);
+          })();
+          inflight[key] = p;
+          p.catch(() => {
+            if (inflight[key] === p) delete inflight[key];
+          });
+          return p;
+        };
+      })();
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js" defer></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?ver=42.1" defer></script>
-    <script src="forum.js?ver=42.1" defer></script>
+    <script src="game-hall.js?ver=42.2" defer></script>
+    <script src="forum.js?ver=42.2" defer></script>
     <script src="lovers-space.js" defer></script>
-    <script src="taobao.js?ver=42.1" defer></script>
+    <script src="taobao.js?ver=42.2" defer></script>
     <script src="weibo.js" defer></script>
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
     <script src="studio.js" defer></script>
-    <script src="https://cdn.jsdelivr.net/npm/darkreader@4.9.84/darkreader.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
-    <script src="tukey-accounting.js?ver=42.1" defer></script>
-    <script src="kk-checkin.js?ver=42.1" defer></script>
-    <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
-    <script src="avatar-frames.js"></script>
-    <script src="coc-panel.js"></script>
-    <script src="dice-engine.js?v=23.6"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-    <script src="/node_modules/pdf-lib/dist/pdf-lib.min.js"></script>
-    <script>if (typeof PDFLib === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"><\/script>'); }</script>
-    <script src="pdf-decrypt.bundle.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
-    <script src="module-manager.js?ver=42.1" defer></script>
-    <script src="inventory-manager.js?ver=42.1" defer></script>
-    <script src="combat-engine.js?ver=42.1" defer></script>
-    <script src="peer-manager.js?ver=42.1" defer></script>
+    <script src="tukey-accounting.js?ver=42.2" defer></script>
+    <script src="kk-checkin.js?ver=42.2" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js" defer></script>
+    <script src="avatar-frames.js?ver=42.2" defer></script>
+    <script src="coc-panel.js?ver=42.2" defer></script>
+    <script src="dice-engine.js?v=42.2" defer></script>
+    <script src="module-manager.js?ver=42.2" defer></script>
+    <script src="inventory-manager.js?ver=42.2" defer></script>
+    <script src="combat-engine.js?ver=42.2" defer></script>
+    <script src="peer-manager.js?ver=42.2" defer></script>
 
     <style></style>
 
@@ -2661,7 +2747,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v42.1</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v42.2</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -46417,6 +46503,44 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             }
             results.sort((a, b) => a.start - b.start);
           }
+          const sanitizeFallbackPlainText = (rawStr) => {
+            if (!rawStr || typeof rawStr !== "string") return "";
+            let txt = rawStr.replace(/```(?:json)?/gi, "").replace(/```/g, "").trim();
+            if (!txt) return "";
+            // 若残片本身仍包含类似 JSON 键值对片段（如 {"type":"text","content":"..."} 或 "content": "..."），先尝试抽正文
+            const kvContentMatch = txt.match(/^\s*(?:\{\s*)?(?:"type"\s*:\s*"[^"]*"\s*,\s*)?"(?:content|message|text|reply|reply_content)"\s*:\s*"([\s\S]*?)(?:"\s*(?:,\s*"[a-zA-Z0-9_]+"\s*:[\s\S]*|\}\s*\]?\s*\}?\s*)?)?$/i);
+            if (kvContentMatch && kvContentMatch[1]) {
+              txt = kvContentMatch[1];
+            }
+            // 还原被 JSON 或引号修复逻辑转义的 \n / \r\n / \t / \" / \\，绝不把原始转义符暴露在正文中
+            if (/\\(?:r\\n|n|t|"|\\)/.test(txt)) {
+              txt = txt
+                .replace(/\\r\\n/g, "\n")
+                .replace(/\\n/g, "\n")
+                .replace(/\\t/g, "\t")
+                .replace(/\\"/g, '"')
+                .replace(/\\\\/g, "\\");
+            }
+            // 若残片中间夹杂了断裂的 JSON 对象拼接缝（如 "}, {"type":"text","content":"），直接还原为段落换行
+            txt = txt.replace(
+              /"?\s*\}\s*,?\s*\{\s*(?:"(?:type|name|speaker|sender|role|meaning)"\s*:\s*"[^"]*"\s*,\s*)*"(?:content|message|text|reply|reply_content)"\s*:\s*"/gi,
+              "\n\n"
+            );
+            // 剥离 JSON 结构残留的首尾大括号、中括号、孤立英文双引号与逗号
+            txt = txt
+              .replace(/^\s*(?:\{\s*"?(?:chatResponse|messages|response)"?\s*:\s*\[\s*)?/i, "")
+              .replace(/^\s*[\[\{\],:]+\s*/g, "")
+              .replace(/\s*[\]\},:]+\s*$/g, "")
+              .replace(/^\s*"(?=\s*[\u4e00-\u9fa5\u3040-\u30ff「『（(])/g, "")
+              .replace(/(?<=[。！？…」』）)\.\!\?~～])\s*"\s*$/g, "")
+              .replace(/\n\s*[\{\}\[\],]+\s*\n/g, "\n")
+              .replace(/^\s*[\{\}\[\],]+\s*$/gm, "");
+            txt = cleanLineContinuationBackslashes(txt).trim();
+            if (/^[\[\]\{\},:\s"']+$/.test(txt)) return "";
+            return txt;
+          };
+
+          const rawUnescapedContent = trimmedContent;
           trimmedContent = scanSource;
 
           if (results.length > 0) {
@@ -46450,7 +46574,10 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   if (beforeObj && typeof beforeObj === "object") {
                     finalItems.push(beforeObj);
                   } else if (!isDuplicateOfExtractedResult(cleanBefore)) {
-                    finalItems.push({ type: "text", content: cleanBefore });
+                    const sanitizedBefore = sanitizeFallbackPlainText(cleanBefore);
+                    if (sanitizedBefore && !isJsonWrapperResidue(sanitizedBefore)) {
+                      finalItems.push({ type: "text", content: sanitizedBefore });
+                    }
                   }
                 }
               }
@@ -46465,7 +46592,10 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               if (tailObj && typeof tailObj === "object") {
                 finalItems.push(tailObj);
               } else if (!isDuplicateOfExtractedResult(cleanAfter)) {
-                finalItems.push({ type: "text", content: cleanAfter });
+                const sanitizedAfter = sanitizeFallbackPlainText(cleanAfter);
+                if (sanitizedAfter && !isJsonWrapperResidue(sanitizedAfter)) {
+                  finalItems.push({ type: "text", content: sanitizedAfter });
+                }
               }
             }
             if (preExtractedThinking) {
@@ -46474,12 +46604,12 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             return finalItems;
           }
 
-          // 方案4：最终备用文本消息（严禁把被清理掉的原生思维链原样塞回正文气泡）
+          // 方案4：最终备用文本消息（绝不使用被引号修复转义过的 scanSource，并彻底还原转义符与清除残余大括号）
           const fallbackItems = [];
           if (preExtractedThinking) {
             fallbackItems.push({ type: "thinking", content: preExtractedThinking });
           }
-          const cleanFallback = (trimmedContent || "").trim();
+          const cleanFallback = sanitizeFallbackPlainText(rawUnescapedContent || "");
           if (cleanFallback && !isNativeThinkingPreambleText(cleanFallback)) {
             fallbackItems.push({ type: "text", content: cleanFallback });
           }
@@ -47336,7 +47466,10 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
             // NovelAI始终返回ZIP格式，需要解压
             try {
-              // 检查JSZip是否已加载
+              // 检查JSZip是否已加载（按需加载）
+              if (typeof JSZip === "undefined" && typeof window.__ephoneLoadExternalLib === "function") {
+                await window.__ephoneLoadExternalLib("jszip");
+              }
               if (typeof JSZip === "undefined") {
                 throw new Error("JSZip库未加载，请刷新页面重试");
               }
@@ -61987,31 +62120,17 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           const history = chat.history;
           const totalMessages = history.length;
           currentRenderedCount = 0;
-          const initialMessages = history.slice(-MESSAGE_RENDER_WINDOW);
+          // 首次进入聊天只一次性渲染最新20条消息并保留顶部“加载更早的记录”按钮，彻底消除分批顶部插入导致的画面上下弹动，同时保持首帧零卡顿
+          const initialRenderCount =
+            renderOptions && renderOptions.progressive === true
+              ? Math.min(MESSAGE_RENDER_WINDOW, 20)
+              : MESSAGE_RENDER_WINDOW;
+          const initialMessages = history.slice(-initialRenderCount);
           const chatRenderLookup = buildChatRenderLookup(chat);
-          const progressiveTailCount = 12;
-          const useProgressiveRender = Boolean(
-            renderOptions && renderOptions.progressive === true && initialMessages.length > progressiveTailCount + 2
-          );
-          const olderMessages = useProgressiveRender
-            ? initialMessages.slice(0, initialMessages.length - progressiveTailCount)
-            : [];
-          const tailMessages = useProgressiveRender
-            ? initialMessages.slice(initialMessages.length - progressiveTailCount)
-            : initialMessages;
 
           let lastMessageTimestamp = null;
-          if (useProgressiveRender && olderMessages.length > 0) {
-            for (let oi = olderMessages.length - 1; oi >= 0; oi--) {
-              if (isRenderableChatMessage(olderMessages[oi], chat)) {
-                lastMessageTimestamp = olderMessages[oi].timestamp;
-                break;
-              }
-            }
-          }
-
           const initialFrag = document.createDocumentFragment();
-          if (!useProgressiveRender && totalMessages > initialMessages.length) {
+          if (totalMessages > initialMessages.length) {
             const loadMoreBtn = document.createElement("button");
             loadMoreBtn.id = "load-more-btn";
             loadMoreBtn.textContent = "加载更早的记录";
@@ -62021,7 +62140,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
 
           window._activeChatRenderLookup = chatRenderLookup;
           try {
-            tailMessages.forEach((msg) => {
+            initialMessages.forEach((msg) => {
               if (msg.isHidden) return; // 【新增】跳过隐藏消息
               const messageEl = createMessageElement(msg, chat);
               if (messageEl) {
@@ -62037,7 +62156,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             window._activeChatRenderLookup = null;
           }
 
-          currentRenderedCount = tailMessages.length;
+          currentRenderedCount = initialMessages.length;
           const typingIndicator = document.createElement("div");
           typingIndicator.id = "typing-indicator";
           window.activeGeneratingChats = window.activeGeneratingChats || {};
@@ -62073,7 +62192,6 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           };
           scrollToBottomDirectly();
           requestAnimationFrame(scrollToBottomDirectly);
-          setTimeout(scrollToBottomDirectly, 100);
           renderChatPet();
           if (window.PeerManager && typeof window.PeerManager.applyPeerChatInputUI === "function") {
             window.PeerManager.applyPeerChatInputUI(chat);
@@ -62102,82 +62220,6 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 }
               }, 60);
             }
-          }
-
-          if (useProgressiveRender && olderMessages.length > 0) {
-            // 将视口上方的较早消息拆成小批次异步插入，彻底避免进入聊天时主线程卡死白屏2-4秒
-            let olderEndIdx = olderMessages.length;
-            const CHUNK_SIZE = 6;
-            const renderNextOlderChunk = () => {
-              if (
-                renderSeq !== window._chatRenderSeq ||
-                !state ||
-                String(state.activeChatId) !== String(chat.id) ||
-                !messagesContainer ||
-                !messagesContainer.isConnected
-              ) {
-                return;
-              }
-              const chunkStart = Math.max(0, olderEndIdx - CHUNK_SIZE);
-              const slice = olderMessages.slice(chunkStart, olderEndIdx);
-              let prevValidTs = null;
-              if (chunkStart > 0) {
-                for (let pi = chunkStart - 1; pi >= 0; pi--) {
-                  if (isRenderableChatMessage(olderMessages[pi], chat)) {
-                    prevValidTs = olderMessages[pi].timestamp;
-                    break;
-                  }
-                }
-              }
-              const olderFrag = document.createDocumentFragment();
-              if (chunkStart === 0 && totalMessages > initialMessages.length && !document.getElementById("load-more-btn")) {
-                const loadMoreBtn = document.createElement("button");
-                loadMoreBtn.id = "load-more-btn";
-                loadMoreBtn.textContent = "加载更早的记录";
-                loadMoreBtn.addEventListener("click", loadMoreMessages);
-                olderFrag.appendChild(loadMoreBtn);
-              }
-              let chunkLastTs = prevValidTs;
-              window._activeChatRenderLookup = chatRenderLookup;
-              try {
-                slice.forEach((msg) => {
-                  if (msg.isHidden) return;
-                  const messageEl = createMessageElement(msg, chat);
-                  if (messageEl) {
-                    if (isNewDay(msg.timestamp, chunkLastTs)) {
-                      const dateStampEl = createDateStampElement(msg.timestamp);
-                      olderFrag.appendChild(dateStampEl);
-                    }
-                    olderFrag.appendChild(messageEl);
-                    chunkLastTs = msg.timestamp;
-                  }
-                });
-              } finally {
-                window._activeChatRenderLookup = null;
-              }
-              const prevHeight = messagesContainer.scrollHeight;
-              const prevTop = messagesContainer.scrollTop;
-              const wasNearBottom = prevHeight - prevTop - messagesContainer.clientHeight <= 140;
-              messagesContainer.insertBefore(olderFrag, messagesContainer.firstChild);
-              currentRenderedCount += slice.length;
-              if (wasNearBottom) {
-                messagesContainer.scrollTop = messagesContainer.scrollHeight;
-                if (typeof window.syncChatMessagesBottomAnchor === "function") {
-                  window.syncChatMessagesBottomAnchor(true);
-                }
-              } else {
-                messagesContainer.scrollTop = prevTop + (messagesContainer.scrollHeight - prevHeight);
-              }
-              olderEndIdx = chunkStart;
-              if (olderEndIdx > 0) {
-                requestAnimationFrame(() => setTimeout(renderNextOlderChunk, 16));
-              } else if (typeof window.hydrateDomVaultImages === "function" && messagesContainer.querySelector('img[data-vault-pending], img[src^="vault://"]')) {
-                window.hydrateDomVaultImages(messagesContainer);
-              }
-            };
-            requestAnimationFrame(() => {
-              setTimeout(renderNextOlderChunk, 45);
-            });
           }
         }
 
@@ -72528,20 +72570,35 @@ ${recentHistoryText}
                     lastBrace + 1,
                   );
                 }
-                const fullResponse = JSON.parse(sanitizedContent);
+                let fullResponse;
+                try {
+                  fullResponse = JSON.parse(sanitizedContent);
+                } catch (_offJsonErr) {
+                  if (typeof window.repairMalformedJsonQuotes === "function") {
+                    fullResponse = JSON.parse(window.repairMalformedJsonQuotes(sanitizedContent));
+                  } else {
+                    throw _offJsonErr;
+                  }
+                }
 
                 if (
                   fullResponse.chatResponse &&
                   Array.isArray(fullResponse.chatResponse)
                 ) {
                   messagesArray = fullResponse.chatResponse;
+                } else if (Array.isArray(fullResponse)) {
+                  messagesArray = fullResponse;
                 }
                 if (fullResponse.innerVoice) {
                   innerVoiceData = fullResponse.innerVoice;
                 }
               } catch (e) {
-                console.warn("JSON解析失败，退回纯文本", e);
-                messagesArray = [{ type: "text", content: aiResponseContent }];
+                console.warn("JSON解析失败，走容错解析还原正文", e);
+                if (typeof parseAiResponse === "function") {
+                  messagesArray = parseAiResponse(aiResponseContent);
+                } else {
+                  messagesArray = [{ type: "text", content: aiResponseContent }];
+                }
               }
 
               // 保存心声
@@ -79413,7 +79470,10 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                         if (!imageDataUrl && zipBlob) {
                           // NovelAI始终返回ZIP格式，需要解压
                           try {
-                            // 检查JSZip是否已加载
+                            // 检查JSZip是否已加载（按需加载）
+                            if (typeof JSZip === "undefined" && typeof window.__ephoneLoadExternalLib === "function") {
+                              await window.__ephoneLoadExternalLib("jszip");
+                            }
                             if (typeof JSZip === "undefined") {
                               throw new Error("JSZip库未加载，请刷新页面重试");
                             }
@@ -84817,6 +84877,9 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
             }
 
             if (!imageDataUrl && zipBlob) {
+              if (typeof JSZip === "undefined" && typeof window.__ephoneLoadExternalLib === "function") {
+                await window.__ephoneLoadExternalLib("jszip");
+              }
               if (typeof JSZip === "undefined")
                 throw new Error("JSZip库未加载");
               const zip = await JSZip.loadAsync(zipBlob);
@@ -91735,21 +91798,21 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
           // --- 情况A: 如果是 Word 文档 (.docx) ---
           if (fileName.endsWith(".docx")) {
             const reader = new FileReader();
-            reader.onload = function (e) {
+            reader.onload = async function (e) {
               const arrayBuffer = e.target.result;
-              // 使用 mammoth 提取纯文本
-              mammoth
-                .extractRawText({ arrayBuffer: arrayBuffer })
-                .then(function (result) {
-                  const extractedText = ensureChatPlaceholderRuleInCss(result.value); // 获取提取的文字
-                  editor.value = extractedText; // 填入文本框
-                  applyThemeCss(extractedText); // 立即应用预览
-                  alert(`成功从Word文档读取CSS！`);
-                })
-                .catch(function (err) {
-                  console.error(err);
-                  alert("读取Word文件失败，请确保文件未损坏。");
-                });
+              try {
+                if (typeof mammoth === "undefined" && typeof window.__ephoneLoadExternalLib === "function") {
+                  await window.__ephoneLoadExternalLib("mammoth");
+                }
+                const result = await mammoth.extractRawText({ arrayBuffer: arrayBuffer });
+                const extractedText = ensureChatPlaceholderRuleInCss(result.value); // 获取提取的文字
+                editor.value = extractedText; // 填入文本框
+                applyThemeCss(extractedText); // 立即应用预览
+                alert(`成功从Word文档读取CSS！`);
+              } catch (err) {
+                console.error(err);
+                alert("读取Word文件失败，请确保文件未损坏。");
+              }
             };
             reader.readAsArrayBuffer(file);
             return;
@@ -100518,6 +100581,9 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
               });
               return await finalizeGeneratedImageDataUrl(rawUrl, sourceHint);
             }
+            if (typeof JSZip === "undefined" && typeof window.__ephoneLoadExternalLib === "function") {
+              await window.__ephoneLoadExternalLib("jszip");
+            }
             const zip = await JSZip.loadAsync(arrayBuffer);
             const imageFileName = Object.keys(zip.files).find((fn) => /\.(png|jpg|jpeg|webp)$/i.test(fn));
             if (!imageFileName) throw new Error("ZIP内未找到图片文件");
@@ -104522,6 +104588,9 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
             } else if (fileName.endsWith(".docx") || fileName.endsWith(".doc")) {
               let extractedText = "";
               const arrayBuffer = await file.arrayBuffer();
+              if (!window.mammoth && typeof window.__ephoneLoadExternalLib === "function") {
+                try { await window.__ephoneLoadExternalLib("mammoth"); } catch (_) {}
+              }
               if (window.mammoth && typeof window.mammoth.extractRawText === "function") {
                 try {
                   const result = await window.mammoth.extractRawText({ arrayBuffer: arrayBuffer });
@@ -104529,6 +104598,9 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                 } catch (mErr) {
                   console.warn("Mammoth 解析告警", mErr);
                 }
+              }
+              if (!extractedText.trim() && !window.JSZip && typeof window.__ephoneLoadExternalLib === "function") {
+                try { await window.__ephoneLoadExternalLib("jszip"); } catch (_) {}
               }
               if (!extractedText.trim() && window.JSZip) {
                 try {
@@ -126266,15 +126338,11 @@ ${specificRules}`;
                 msg.quote = currentReplyContext; // 将引用信息附加到消息对象上
               }
 
-              // 立即清空输入框与草稿，防止二次点击与延迟感
+              // 立即清空输入框并优先上屏气泡（0延迟视觉反馈）
               chatInput.value = "";
-              chatInput.style.height = "auto";
-              if (state.activeChatId !== null && state.activeChatId !== undefined) {
-                window.saveChatDraftRealtime(state.activeChatId, "", true);
+              if (chatInput.style.height) {
+                chatInput.style.height = "";
               }
-              chatInput.focus();
-
-              // 立即入库会话并在界面渲染气泡（0延迟视觉反馈）
               chat.history.push(msg);
               if (chat.isGroup && chat.activeLineMode === "solo") {
                 if (typeof window.syncCurrentSoloThreadHistory === "function") {
@@ -126295,14 +126363,23 @@ ${specificRules}`;
               appendMessage(msg, chat);
               cancelReplyMode();
 
+              const activeIdForDraftClear = state.activeChatId;
+              setTimeout(() => {
+                if (activeIdForDraftClear !== null && activeIdForDraftClear !== undefined) {
+                  window.saveChatDraftRealtime(activeIdForDraftClear, "", true);
+                }
+              }, 0);
+              chatInput.focus();
+
               if (typeof window.checkAndSuggestTavernGameFromUserText === "function") {
                 try {
                   await window.checkAndSuggestTavernGameFromUserText(chat, content);
                 } catch (_) {}
               }
 
-              // 延后约420ms落盘数据库，错开发送瞬间与收起输入法键盘动画，彻底避免收键盘卡顿
+              // 延后约420ms落盘数据库，错开发送瞬间与收起输入法键盘动画，并跳过纯文本发送时对几千条旧消息的深层图片遍历
               const chatIdForPersist = state.activeChatId;
+              chat._fastPlainTextSend = !String(content || "").includes("data:image");
               window._pendingSendSaveChat = chat;
               window._pendingSendSaveChatId = chatIdForPersist;
               if (typeof window.flushPendingSendChatSave !== "function") {
@@ -126331,6 +126408,8 @@ ${specificRules}`;
                       }
                     } catch (dbErr) {
                       console.error("保存消息异常:", dbErr);
+                    } finally {
+                      if (targetChat) delete targetChat._fastPlainTextSend;
                     }
                   })();
                 };
@@ -126475,9 +126554,44 @@ ${specificRules}`;
               window.saveChatDraftRealtime(state.activeChatId, chatInput.value, immediate);
             }
           };
+          let _chatInputResizeRaf = null;
+          let _chatInputLastValLen = 0;
+          let _chatInputLastAppliedH = 0;
+          const scheduleChatInputAutoResize = () => {
+            if (_chatInputResizeRaf) return;
+            _chatInputResizeRaf = requestAnimationFrame(() => {
+              _chatInputResizeRaf = null;
+              const val = chatInput.value || "";
+              const valLen = val.length;
+              if (valLen === 0) {
+                if (_chatInputLastAppliedH !== 0 || chatInput.style.height) {
+                  chatInput.style.height = "";
+                  _chatInputLastAppliedH = 0;
+                }
+                _chatInputLastValLen = 0;
+                return;
+              }
+              const isShrinking = valLen < _chatInputLastValLen;
+              _chatInputLastValLen = valLen;
+              if (!isShrinking) {
+                const curScrollH = chatInput.scrollHeight;
+                const curClientH = chatInput.clientHeight;
+                if (curScrollH > curClientH + 1) {
+                  if (curScrollH !== _chatInputLastAppliedH) {
+                    chatInput.style.height = curScrollH + "px";
+                    _chatInputLastAppliedH = curScrollH;
+                  }
+                }
+              } else if (_chatInputLastAppliedH > 0) {
+                chatInput.style.height = "auto";
+                const nextH = chatInput.scrollHeight;
+                chatInput.style.height = nextH + "px";
+                _chatInputLastAppliedH = nextH;
+              }
+            });
+          };
           chatInput.addEventListener("input", () => {
-            chatInput.style.height = "auto";
-            chatInput.style.height = chatInput.scrollHeight + "px";
+            scheduleChatInputAutoResize();
             syncActiveInputDraftNow(false);
           });
           chatInput.addEventListener("compositionend", () => syncActiveInputDraftNow(false));
@@ -136240,19 +136354,20 @@ ${specificRules}`;
             // --- 情况A: Word 文档 ---
             if (fileName.endsWith(".docx")) {
               const reader = new FileReader();
-              reader.onload = function (e) {
-                mammoth
-                  .extractRawText({ arrayBuffer: e.target.result })
-                  .then(function (result) {
-                    customCssInput.value = ensureBubbleCssPlaceholderRule(result.value); // 填入输入框
-                    updateSettingsPreview(); // 刷新预览
-                    alert(
-                      "已从Word提取CSS代码到输入框！(请点击“保存”以存为预设)",
-                    );
-                  })
-                  .catch(function (err) {
-                    alert("读取Word文件失败");
-                  });
+              reader.onload = async function (e) {
+                try {
+                  if (typeof mammoth === "undefined" && typeof window.__ephoneLoadExternalLib === "function") {
+                    await window.__ephoneLoadExternalLib("mammoth");
+                  }
+                  const result = await mammoth.extractRawText({ arrayBuffer: e.target.result });
+                  customCssInput.value = ensureBubbleCssPlaceholderRule(result.value); // 填入输入框
+                  updateSettingsPreview(); // 刷新预览
+                  alert(
+                    "已从Word提取CSS代码到输入框！(请点击“保存”以存为预设)",
+                  );
+                } catch (err) {
+                  alert("读取Word文件失败");
+                }
               };
               reader.readAsArrayBuffer(file);
               return;
@@ -137746,26 +137861,42 @@ ${specificRules}`;
               contrast: 90,
               sepia: 10,
             };
+            const ensureDarkReaderReady = async () => {
+              if (typeof DarkReader === "undefined" && typeof window.__ephoneLoadExternalLib === "function") {
+                await window.__ephoneLoadExternalLib("darkreader");
+              }
+              return typeof DarkReader !== "undefined";
+            };
             const manualPref = localStorage.getItem(storageKey);
             if (manualPref === "true") {
-              DarkReader.enable(darkReaderOptions);
               toggleCheckbox.checked = true;
+              ensureDarkReaderReady().then((ok) => {
+                if (ok && toggleCheckbox.checked) DarkReader.enable(darkReaderOptions);
+              }).catch(() => {});
             } else if (manualPref === "false") {
-              DarkReader.disable();
               toggleCheckbox.checked = false;
             } else {
-              DarkReader.auto(darkReaderOptions);
-              setTimeout(() => {
-                if (toggleCheckbox) toggleCheckbox.checked = DarkReader.isEnabled();
-              }, 100);
+              const prefersDark = Boolean(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+              toggleCheckbox.checked = prefersDark;
+              if (prefersDark) {
+                ensureDarkReaderReady().then((ok) => {
+                  if (ok && localStorage.getItem(storageKey) !== "false") {
+                    DarkReader.auto(darkReaderOptions);
+                    if (toggleCheckbox) toggleCheckbox.checked = DarkReader.isEnabled();
+                  }
+                }).catch(() => {});
+              }
             }
-            toggleCheckbox.addEventListener("change", function () {
+            toggleCheckbox.addEventListener("change", async function () {
               if (this.checked) {
-                DarkReader.enable(darkReaderOptions);
                 localStorage.setItem(storageKey, "true");
+                const ok = await ensureDarkReaderReady();
+                if (ok && this.checked) DarkReader.enable(darkReaderOptions);
               } else {
-                DarkReader.disable();
                 localStorage.setItem(storageKey, "false");
+                if (typeof DarkReader !== "undefined") {
+                  DarkReader.disable();
+                }
               }
             });
           }
@@ -143545,6 +143676,7 @@ ${specificRules}`;
           function dehydrateHiddenDomVaultImages() {
             let dehydrated = 0;
             try {
+              const pinnedBgKeys = getPinnedBackgroundVaultKeysSet();
               const hiddenContainers = document.querySelectorAll(
                 '.screen:not(.active):not(#home-screen):not(#chat-list-screen), #chat-settings-modal:not(.visible), #photo-viewer-modal:not(.visible)'
               );
@@ -143553,6 +143685,10 @@ ${specificRules}`;
                 const imgs = box.querySelectorAll('img[data-vault-ref][src^="blob:"]');
                 for (let i = 0; i < imgs.length; i++) {
                   const img = imgs[i];
+                  const ref = img.getAttribute("data-vault-ref") || "";
+                  if (ref && isPinnedBackgroundVaultKey(ref, pinnedBgKeys)) {
+                    continue;
+                  }
                   img.setAttribute("src", VAULT_TRANSPARENT_PIXEL);
                   img.setAttribute("data-vault-pending", "1");
                   img.removeAttribute("data-vault-hydrated-src");
@@ -143603,12 +143739,91 @@ ${specificRules}`;
                 addRef(st.globalSettings.lockscreenWallpaper);
                 addRef(st.globalSettings.globalChatBackground);
               }
+              if (st && Array.isArray(st.personaPresets)) {
+                for (let pi = 0; pi < st.personaPresets.length; pi++) {
+                  const p = st.personaPresets[pi];
+                  if (p && p.avatar) addRef(p.avatar);
+                }
+              }
+              const extractFirstVaultRefFromMsg = (m) => {
+                if (!m || typeof m !== "object") return "";
+                const directFields = [
+                  m.imageUrl,
+                  m.image,
+                  m.url,
+                  m.stickerUrl,
+                  m.imgUrl,
+                  m.payload && m.payload.imageUrl,
+                  m.payload && m.payload.url,
+                  m.payload && m.payload.image,
+                ];
+                for (let di = 0; di < directFields.length; di++) {
+                  const v = directFields[di];
+                  if (typeof v === "string" && v.startsWith("vault://")) return v;
+                }
+                if (Array.isArray(m.images)) {
+                  for (let ii = m.images.length - 1; ii >= 0; ii--) {
+                    const iv = m.images[ii];
+                    const iu = typeof iv === "string" ? iv : (iv && (iv.url || iv.imageUrl));
+                    if (typeof iu === "string" && iu.startsWith("vault://")) return iu;
+                  }
+                }
+                if (typeof m.content === "string" && m.content.includes("vault://")) {
+                  const cm = m.content.match(/vault:\/\/[^\s"'<>)]+/);
+                  if (cm && cm[0]) return cm[0];
+                } else if (Array.isArray(m.content)) {
+                  for (let ci = 0; ci < m.content.length; ci++) {
+                    const part = m.content[ci];
+                    const u = part && (part.image_url?.url || part.url || part.imageUrl);
+                    if (typeof u === "string" && u.startsWith("vault://")) return u;
+                  }
+                }
+                return "";
+              };
               if (st && st.chats) {
                 const chatsList = Object.values(st.chats);
                 for (let i = 0; i < chatsList.length; i++) {
                   const c = chatsList[i];
-                  if (c && c.settings && c.settings.background) {
+                  if (!c) continue;
+                  if (c.settings) {
                     addRef(c.settings.background);
+                    addRef(c.settings.aiAvatar);
+                    addRef(c.settings.myAvatar);
+                    addRef(c.settings.groupAvatar);
+                    addRef(c.settings.myAvatarFrame);
+                    addRef(c.settings.aiAvatarFrame);
+                  }
+                  if (Array.isArray(c.members)) {
+                    for (let mi = 0; mi < c.members.length; mi++) {
+                      const mem = c.members[mi];
+                      if (!mem) continue;
+                      addRef(mem.avatar);
+                      addRef(mem.avatarFrame);
+                    }
+                  }
+                  if (Array.isArray(c.npcLibrary)) {
+                    for (let ni = 0; ni < c.npcLibrary.length; ni++) {
+                      const npc = c.npcLibrary[ni];
+                      if (npc && npc.avatar) addRef(npc.avatar);
+                    }
+                  }
+                  // 锁定每个单聊与群聊最近消息中的发送者头像，以及最底部最新的一张图片，避免退出重进时变白重下
+                  if (Array.isArray(c.history) && c.history.length > 0) {
+                    const scanFloor = Math.max(0, c.history.length - 40);
+                    let pinnedLatestImg = false;
+                    for (let hi = c.history.length - 1; hi >= scanFloor; hi--) {
+                      const hm = c.history[hi];
+                      if (!hm || hm.isHidden) continue;
+                      if (hm.senderAvatar) addRef(hm.senderAvatar);
+                      if (hm.avatar) addRef(hm.avatar);
+                      if (!pinnedLatestImg) {
+                        const latestImgRef = extractFirstVaultRefFromMsg(hm);
+                        if (latestImgRef) {
+                          addRef(latestImgRef);
+                          pinnedLatestImg = true;
+                        }
+                      }
+                    }
                   }
                 }
               }
@@ -150691,22 +150906,28 @@ ${specificRules}`;
               };
               const origPut = table.put.bind(table);
               table.put = async function (rowObj, ...rest) {
+                const isFastPlainSend = Boolean(table.name === "chats" && rowObj && rowObj._fastPlainTextSend);
+                if (isFastPlainSend) {
+                  delete rowObj._fastPlainTextSend;
+                }
                 try {
                   if (rowObj && typeof rowObj === "object") {
                     trimRedundantGroupMainLine(rowObj);
-                    if (!_suspendVaultAutoOffload) {
-                      const cfg = loadVaultConfig();
-                      if (cfg.auto) {
-                        const counter = { count: 0, savedBytes: 0 };
-                        await offloadObjectImagesDeep(rowObj, cfg, counter);
-                        if (counter.count > 0) {
-                          setTimeout(hydrateDomVaultImages, 50);
+                    if (!isFastPlainSend) {
+                      if (!_suspendVaultAutoOffload) {
+                        const cfg = loadVaultConfig();
+                        if (cfg.auto) {
+                          const counter = { count: 0, savedBytes: 0 };
+                          await offloadObjectImagesDeep(rowObj, cfg, counter);
+                          if (counter.count > 0) {
+                            setTimeout(hydrateDomVaultImages, 50);
+                          }
+                        } else {
+                          restoreVaultRefsInObjectDeep(rowObj);
                         }
                       } else {
                         restoreVaultRefsInObjectDeep(rowObj);
                       }
-                    } else {
-                      restoreVaultRefsInObjectDeep(rowObj);
                     }
                   }
                 } catch (_) {}
@@ -152533,6 +152754,10 @@ ${specificRules}`;
                 const m = mutations[i];
                 const target = m.target;
                 if (!target || target.nodeType !== 1) continue;
+                const tid = target.id;
+                if (tid === "chat-input" || tid === "typing-indicator" || tid === "twintail-console-panel" || tid === "twintail-floating-fab") {
+                  continue;
+                }
                 if (target.closest && (target.closest("#twintail-console-panel") || target.closest("#twintail-floating-fab"))) {
                   continue;
                 }

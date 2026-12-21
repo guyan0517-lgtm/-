@@ -748,7 +748,10 @@ async function exportTukeyReportToExcel() {
       备注: rec.remarks || "",
     }));
 
-    // 3. 使用SheetJS创建工作簿和工作表
+    // 3. 使用SheetJS创建工作簿和工作表（按需加载）
+    if (typeof XLSX === "undefined" && typeof window.__ephoneLoadExternalLib === "function") {
+      await window.__ephoneLoadExternalLib("xlsx");
+    }
     const worksheet = XLSX.utils.json_to_sheet(dataForSheet);
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, "账单明细");
@@ -1965,6 +1968,10 @@ async function renderMonthlySummaryView(year, month, accountId) {
         </div>
     `;
 
+  if (typeof Chart === "undefined" && typeof window.__ephoneLoadExternalLib === "function") {
+    await window.__ephoneLoadExternalLib("chart");
+  }
+
   // 2. 渲染饼图
   createCategoryPieChart(expenseByCategory);
 
@@ -2594,12 +2601,16 @@ function createExpenditureLineChart(data, daysInMonth) {
       await this.refreshSandboxLog();
       this.renderDebugTraceLog();
       this.ensureAutoDirectWsConnection();
+      this.startBackgroundWatcher();
     },
 
     closeScreen() {
       this.saveAllSettings(false).catch(() => {});
       if (typeof window.showScreen === "function") {
         window.showScreen("home-screen");
+      }
+      if (!this.needsBackgroundWatcher()) {
+        this.stopBackgroundWatcher();
       }
     },
 
@@ -2611,8 +2622,10 @@ function createExpenditureLineChart(data, daysInMonth) {
       await this.syncFromServer(true);
       await this.refreshSandboxLog();
       this.renderDebugTraceLog();
-      this.startBackgroundWatcher();
-      this.ensureBackgroundKeepAlive();
+      if (this.needsBackgroundWatcher()) {
+        this.startBackgroundWatcher();
+        this.ensureBackgroundKeepAlive();
+      }
       this.ensureAutoDirectWsConnection();
       const onWakeUp = () => {
         if (!this.isGlobalPaused()) {
@@ -8455,11 +8468,39 @@ ${sharedGroupMemoryText ? `【共享的群聊记忆总结与近期群内动态�
       return false;
     },
 
+    needsBackgroundWatcher() {
+      const qqScreen = document.getElementById("qqbot-screen");
+      const tukScreen = document.getElementById("tukey-accounting-screen");
+      const isScreenOpen = Boolean(
+        (qqScreen && qqScreen.classList.contains("active")) ||
+        (tukScreen && tukScreen.classList.contains("active"))
+      );
+      if (isScreenOpen) return true;
+      if (this.isGlobalPaused()) return false;
+      return Boolean(this.directWsConnected || this.hasAnyActiveQqbotRule());
+    },
+
+    stopBackgroundWatcher() {
+      if (this.pollTimer) {
+        clearInterval(this.pollTimer);
+        this.pollTimer = null;
+      }
+      if (this.bgWorker) {
+        try { this.bgWorker.terminate(); } catch (_) {}
+        this.bgWorker = null;
+      }
+    },
+
     onBackgroundHeartbeatTick() {
       const now = Date.now();
       if (now - (this.bgLastTickAt || 0) < 700) return;
       this.bgLastTickAt = now;
       this.bgTickCount = (this.bgTickCount || 0) + 1;
+
+      if (!this.needsBackgroundWatcher()) {
+        this.stopBackgroundWatcher();
+        return;
+      }
 
       const isPaused = this.isGlobalPaused();
       if (!isPaused) {
@@ -8477,10 +8518,15 @@ ${sharedGroupMemoryText ? `【共享的群聊记忆总结与近期群内动态�
     },
 
     startBackgroundWatcher() {
-      if (this.pollTimer) clearInterval(this.pollTimer);
-      this.pollTimer = setInterval(() => {
-        this.onBackgroundHeartbeatTick();
-      }, 1000);
+      if (!this.needsBackgroundWatcher()) {
+        this.stopBackgroundWatcher();
+        return;
+      }
+      if (!this.pollTimer) {
+        this.pollTimer = setInterval(() => {
+          this.onBackgroundHeartbeatTick();
+        }, 1000);
+      }
 
       if (!this.bgWorker && typeof Worker !== "undefined" && typeof Blob !== "undefined") {
         try {
@@ -8494,6 +8540,9 @@ ${sharedGroupMemoryText ? `【共享的群聊记忆总结与近期群内动态�
           this.bgWorker.onmessage = () => {
             this.onBackgroundHeartbeatTick();
           };
+          setTimeout(() => {
+            try { URL.revokeObjectURL(workerUrl); } catch (_) {}
+          }, 5000);
         } catch (_) {}
       }
     },

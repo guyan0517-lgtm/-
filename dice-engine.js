@@ -3400,6 +3400,12 @@ function renderCommandsTab(container) {
     try {
       if (fileName.endsWith(".docx")) {
         const arrayBuffer = await file.arrayBuffer();
+        if (!window.mammoth && typeof window.__ephoneLoadExternalLib === "function") {
+          try { await window.__ephoneLoadExternalLib("mammoth"); } catch (_) {}
+        }
+        if (!window.mammoth && !window.JSZip && typeof window.__ephoneLoadExternalLib === "function") {
+          try { await window.__ephoneLoadExternalLib("jszip"); } catch (_) {}
+        }
         if (window.mammoth && typeof window.mammoth.extractRawText === "function") {
           const mRes = await window.mammoth.extractRawText({ arrayBuffer });
           textContent = mRes.value || "";
@@ -4185,6 +4191,9 @@ async function extractWeatherFileText(file) {
 
   if (lowerName.endsWith(".docx") || isZipHeader) {
     let extractedText = "";
+    if (!window.JSZip && typeof window.__ephoneLoadExternalLib === "function") {
+      try { await window.__ephoneLoadExternalLib("jszip"); } catch (_) {}
+    }
     if (window.JSZip) {
       try {
         const zip = await window.JSZip.loadAsync(arrayBuf);
@@ -4234,6 +4243,9 @@ async function extractWeatherFileText(file) {
         console.warn("JSZip 解析 docx 提示:", zipErr);
       }
     }
+    if (!extractedText && !window.mammoth && typeof window.__ephoneLoadExternalLib === "function") {
+      try { await window.__ephoneLoadExternalLib("mammoth"); } catch (_) {}
+    }
     if (!extractedText && window.mammoth && typeof window.mammoth.extractRawText === "function") {
       try {
         const mRes = await window.mammoth.extractRawText({ arrayBuffer: arrayBuf });
@@ -4250,6 +4262,9 @@ async function extractWeatherFileText(file) {
     }
   }
 
+  if (lowerName.endsWith(".pdf") && !window.pdfjsLib && typeof window.__ephoneLoadExternalLib === "function") {
+    try { await window.__ephoneLoadExternalLib("pdfjs"); } catch (_) {}
+  }
   if (lowerName.endsWith(".pdf") && window.pdfjsLib) {
     try {
       const pdf = await window.pdfjsLib.getDocument({ data: arrayBuf }).promise;

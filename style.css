@@ -155,6 +155,11 @@ button, input, select, textarea, .moe-btn, .moe-btn-mini, .moe-btn-secondary, .d
   visibility: visible;
   z-index: 1;
 }
+.screen:not(.active):not(#home-screen):not(#chat-list-screen):not(#chat-interface-screen) {
+  display: none !important;
+  content-visibility: hidden;
+  pointer-events: none;
+}
 .header {
   position: relative;
   z-index: 15;

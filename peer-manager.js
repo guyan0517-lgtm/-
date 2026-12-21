@@ -356,10 +356,20 @@
 
     saveOutboxQueue: function (list) {
       const myCode = this.getOrCreateMyPeerCode();
+      const trimmed = (list || []).slice(-120);
       try {
-        const trimmed = (list || []).slice(-120);
         localStorage.setItem("tukey_peer_outbox_" + myCode, JSON.stringify(trimmed));
       } catch (e) {}
+      if (trimmed.length > 0) {
+        if (!this.outboxTimer) {
+          this.outboxTimer = setInterval(() => {
+            this.retryOutboxPackets();
+          }, 5000);
+        }
+      } else if (this.outboxTimer) {
+        clearInterval(this.outboxTimer);
+        this.outboxTimer = null;
+      }
     },
 
     publishRetainedMailboxForTarget: function (targetCode, specificClient) {
@@ -497,7 +507,13 @@
 
     retryOutboxPackets: function (specificTargetCode) {
       const list = this.getOutboxQueue();
-      if (list.length === 0) return;
+      if (list.length === 0) {
+        if (this.outboxTimer) {
+          clearInterval(this.outboxTimer);
+          this.outboxTimer = null;
+        }
+        return;
+      }
       const now = Date.now();
       let changed = false;
       const remaining = [];
@@ -1280,7 +1296,7 @@
       this.connectMqttBroker();
       this.connectWebSocket();
 
-      if (!this.outboxTimer) {
+      if (!this.outboxTimer && this.getOutboxQueue().length > 0) {
         this.outboxTimer = setInterval(() => {
           this.retryOutboxPackets();
         }, 5000);
@@ -1607,8 +1623,18 @@
     },
 
     syncAllPeerPresenceUI: function () {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       if (!window.state || !window.state.chats) return;
-      for (const chat of Object.values(window.state.chats)) {
+      const allChats = Object.values(window.state.chats);
+      let hasPeerChat = false;
+      for (let i = 0; i < allChats.length; i++) {
+        if (allChats[i] && !allChats[i].isGroup && allChats[i].roleType === "peer") {
+          hasPeerChat = true;
+          break;
+        }
+      }
+      if (!hasPeerChat) return;
+      for (const chat of allChats) {
         const cCode = this.getChatPeerCode(chat);
         if (!chat || chat.isGroup || chat.roleType !== "peer" || !cCode) continue;
         if (!chat.peerCode) chat.peerCode = cCode;
