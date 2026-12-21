@@ -51,7 +51,7 @@
       <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
       <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
     </noscript>
-    <link rel="stylesheet" href="style.css?ver=42.2" />
+    <link rel="stylesheet" href="style.css?ver=42.3" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script>
@@ -149,24 +149,24 @@
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js" defer></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?ver=42.2" defer></script>
-    <script src="forum.js?ver=42.2" defer></script>
+    <script src="game-hall.js?ver=42.3" defer></script>
+    <script src="forum.js?ver=42.3" defer></script>
     <script src="lovers-space.js" defer></script>
-    <script src="taobao.js?ver=42.2" defer></script>
+    <script src="taobao.js?ver=42.3" defer></script>
     <script src="weibo.js" defer></script>
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
     <script src="studio.js" defer></script>
-    <script src="tukey-accounting.js?ver=42.2" defer></script>
-    <script src="kk-checkin.js?ver=42.2" defer></script>
+    <script src="tukey-accounting.js?ver=42.3" defer></script>
+    <script src="kk-checkin.js?ver=42.3" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js" defer></script>
-    <script src="avatar-frames.js?ver=42.2" defer></script>
-    <script src="coc-panel.js?ver=42.2" defer></script>
-    <script src="dice-engine.js?v=42.2" defer></script>
-    <script src="module-manager.js?ver=42.2" defer></script>
-    <script src="inventory-manager.js?ver=42.2" defer></script>
-    <script src="combat-engine.js?ver=42.2" defer></script>
-    <script src="peer-manager.js?ver=42.2" defer></script>
+    <script src="avatar-frames.js?ver=42.3" defer></script>
+    <script src="coc-panel.js?ver=42.3" defer></script>
+    <script src="dice-engine.js?v=42.3" defer></script>
+    <script src="module-manager.js?ver=42.3" defer></script>
+    <script src="inventory-manager.js?ver=42.3" defer></script>
+    <script src="combat-engine.js?ver=42.3" defer></script>
+    <script src="peer-manager.js?ver=42.3" defer></script>
 
     <style></style>
 
@@ -2747,7 +2747,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v42.2</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v42.3</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -46810,7 +46810,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           }
         }
 
-        function saveNovelAISettings(onlyMainApiFields = false) {
+        function saveNovelAISettings(onlyMainApiFields = false, skipDbPut = false) {
           // 保存API Key和模型等基础配置
           const switchEl = document.getElementById("novelai-switch");
           const pixelSwitchEl = document.getElementById("item-pixel-style-switch");
@@ -46887,7 +46887,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           }
           if (window.state && window.state.apiConfig) {
             window.state.apiConfig.novelaiConfig = settings;
-            if (window.db && window.db.apiConfig) {
+            if (!skipDbPut && window.db && window.db.apiConfig) {
               window.db.apiConfig.put(window.state.apiConfig).catch(() => {});
             }
           }
@@ -48955,16 +48955,31 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                       : memoryPanelState)
                   : (existingRemote && existingRemote.panelState ? existingRemote.panelState : loadPanelState());
 
-                if (Array.isArray(outBookmarks) && outBookmarks.length > 0) {
+                const listHasRawDataImage = (arr) => {
+                  if (!Array.isArray(arr) || arr.length === 0) return false;
+                  for (let i = 0; i < arr.length; i++) {
+                    const it = arr[i];
+                    if (!it || typeof it !== "object") continue;
+                    if (typeof it.image === "string" && it.image.startsWith("data:image/")) return true;
+                    if (typeof it.coverImage === "string" && it.coverImage.startsWith("data:image/")) return true;
+                    if (Array.isArray(it.images)) {
+                      for (let j = 0; j < it.images.length; j++) {
+                        if (typeof it.images[j] === "string" && it.images[j].startsWith("data:image/")) return true;
+                      }
+                    }
+                  }
+                  return false;
+                };
+                if (listHasRawDataImage(outBookmarks)) {
                   await offloadBookmarkListImagesToTermux(outBookmarks, fastOffload);
                 }
-                if (Array.isArray(outLexicon) && outLexicon.length > 0) {
+                if (listHasRawDataImage(outLexicon)) {
                   await offloadBookmarkListImagesToTermux(outLexicon, fastOffload);
                 }
-                if (Array.isArray(outFolders) && outFolders.length > 0) {
+                if (listHasRawDataImage(outFolders)) {
                   await offloadFolderListCoversToTermux(outFolders, fastOffload);
                 }
-                if (outPanelState && Array.isArray(outPanelState.watermarkGallery) && outPanelState.watermarkGallery.length > 0) {
+                if (outPanelState && listHasRawDataImage(outPanelState.watermarkGallery)) {
                   await offloadBookmarkListImagesToTermux(outPanelState.watermarkGallery, fastOffload);
                 }
                 if (outPanelState && typeof outPanelState.watermarkPreviewBg === "string" && outPanelState.watermarkPreviewBg.startsWith("data:image/")) {
@@ -49030,7 +49045,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             _naiTermuxPersistDebounceTimer = setTimeout(() => {
               _naiTermuxPersistDebounceTimer = null;
               enqueuePersistTask(false);
-            }, 180);
+            }, 1200);
             return _termuxNaiWriteQueue;
           }
 
@@ -49262,17 +49277,6 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             norm.updatedAt = Date.now();
             memoryPresetsStore = norm;
             writeKeyToNaiIDB("presets", clonePresetsStore(memoryPresetsStore));
-            if (window.state && window.state.globalSettings && typeof window.state.globalSettings === "object") {
-              window.state.globalSettings.naiPresetsStore = clonePresetsStore(memoryPresetsStore);
-            }
-            if (window.db && window.db.globalSettings && typeof window.db.globalSettings.get === "function") {
-              window.db.globalSettings.get("main").then((gs) => {
-                if (gs && typeof gs === "object") {
-                  gs.naiPresetsStore = clonePresetsStore(memoryPresetsStore);
-                  window.db.globalSettings.put(gs).catch(() => {});
-                }
-              }).catch(() => {});
-            }
             persistNaiStoreToTermux(false);
           }
 
@@ -50389,15 +50393,19 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               e.stopPropagation();
               sel.value = itemValue;
               triggerTxt.textContent = itemValue ? itemValue : defaultLabel;
+              const wrapEl = itemBtn.closest(".mod-nai-preset-dropdown");
+              if (wrapEl) {
+                wrapEl.querySelectorAll(".mod-nai-preset-item.is-selected").forEach((el) => el.classList.remove("is-selected"));
+              }
+              itemBtn.classList.add("is-selected");
               closeAllPresetDropdowns(null);
-              syncPresetCustomDropdown(sel);
               sel.dispatchEvent(new Event("change", { bubbles: true }));
             });
 
             return itemBtn;
           }
 
-          function syncPresetCustomDropdown(sel, explicitCategory) {
+          function syncPresetCustomDropdown(sel, explicitCategory, preloadedStore) {
             if (!sel || !sel.parentNode) return;
             if (!presetDropdownOutsideBound) {
               presetDropdownOutsideBound = true;
@@ -50457,7 +50465,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             triggerTxt.textContent = curVal ? curVal : defaultPlaceholder;
             menuEl.innerHTML = "";
 
-            const store = loadPresetsStore();
+            const store = preloadedStore || loadPresetsStore();
             const list = Array.isArray(store[cat]) ? store[cat] : [];
             const configuredGroups = (store.groups && Array.isArray(store.groups[cat])) ? store.groups[cat] : [];
 
@@ -50547,8 +50555,11 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             }
           }
 
-          function renderSettingsPresetDrawers() {
-            const store = loadPresetsStore();
+          const GROUP_MOVE_UP_SVG = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>';
+          const GROUP_MOVE_DOWN_SVG = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>';
+
+          function updateSettingsDrawerCountsOnly(preloadedStore) {
+            const store = preloadedStore || loadPresetsStore();
             const categories = ["artist", "positive", "negative", "character"];
             const lexListCount = loadLocalBookmarksForCategory("lexicon").length;
             const lexCountEl = document.getElementById("mod-nai-drawer-count-lexicon");
@@ -50568,6 +50579,12 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               const countEl = document.getElementById(`mod-nai-drawer-count-${cat}`);
               if (countEl) countEl.textContent = String(list.length);
             });
+          }
+
+          function renderSettingsPresetDrawers(onlyCat = null) {
+            const store = loadPresetsStore();
+            const categories = ["artist", "positive", "negative", "character"];
+            updateSettingsDrawerCountsOnly(store);
             const settingsModalEl = document.getElementById("mod-nai-settings-modal");
             if (!settingsModalEl || settingsModalEl.style.display === "none" || !settingsModalEl.style.display) {
               return;
@@ -50578,7 +50595,10 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               negative: "defaultNegativeGroup",
               character: "defaultCharacterGroup"
             };
-            categories.forEach((cat) => {
+            const targetCategories = onlyCat
+              ? categories.filter((c) => c === onlyCat)
+              : categories;
+            targetCategories.forEach((cat) => {
               const list = Array.isArray(store[cat]) ? store[cat] : [];
               const groups = (store.groups && Array.isArray(store.groups[cat])) ? store.groups[cat] : [];
               const countEl = document.getElementById(`mod-nai-drawer-count-${cat}`);
@@ -50620,13 +50640,54 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               listContainer.innerHTML = "";
 
               if (groups.length > 0) {
-                const tagsBar = document.createElement("div");
-                tagsBar.style.cssText = "display:flex;flex-wrap:wrap;gap:5px;padding-bottom:4px;border-bottom:1px dashed var(--border-color);";
-                groups.forEach((gName) => {
-                  const chip = document.createElement("div");
-                  chip.style.cssText = "display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:6px;font-size:11px;background:var(--background-color);border:1px solid var(--border-color);color:var(--text-primary);";
+                const groupListWrap = document.createElement("div");
+                groupListWrap.className = "mod-nai-drawer-group-list";
+                groups.forEach((gName, idx) => {
+                  const gRow = document.createElement("div");
+                  gRow.className = "mod-nai-drawer-group-row";
                   const txt = document.createElement("span");
+                  txt.className = "mod-nai-drawer-group-name";
                   txt.textContent = gName;
+                  const actions = document.createElement("div");
+                  actions.className = "mod-nai-drawer-group-actions";
+
+                  const moveGroup = (dir) => {
+                    const curStore = loadPresetsStore();
+                    if (!curStore.groups || !Array.isArray(curStore.groups[cat])) return;
+                    const arr = curStore.groups[cat];
+                    const curIdx = arr.indexOf(gName);
+                    const nextIdx = curIdx + dir;
+                    if (curIdx < 0 || nextIdx < 0 || nextIdx >= arr.length) return;
+                    const tmp = arr[curIdx];
+                    arr[curIdx] = arr[nextIdx];
+                    arr[nextIdx] = tmp;
+                    savePresetsStore(curStore);
+                    renderSettingsPresetDrawers(cat);
+                    renderPresetSelectOptions(true);
+                  };
+
+                  const upBtn = document.createElement("button");
+                  upBtn.type = "button";
+                  upBtn.className = "mod-nai-drawer-group-move-btn";
+                  upBtn.title = "上移分组";
+                  upBtn.disabled = idx === 0;
+                  upBtn.innerHTML = GROUP_MOVE_UP_SVG;
+                  upBtn.addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    moveGroup(-1);
+                  });
+
+                  const downBtn = document.createElement("button");
+                  downBtn.type = "button";
+                  downBtn.className = "mod-nai-drawer-group-move-btn";
+                  downBtn.title = "下移分组";
+                  downBtn.disabled = idx === groups.length - 1;
+                  downBtn.innerHTML = GROUP_MOVE_DOWN_SVG;
+                  downBtn.addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    moveGroup(1);
+                  });
+
                   const delBtn = document.createElement("button");
                   delBtn.type = "button";
                   delBtn.className = "mod-nai-drawer-group-del-btn";
@@ -50650,14 +50711,18 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                       curSt[stKey] = "";
                       savePanelState(curSt);
                     }
-                    renderSettingsPresetDrawers();
-                    renderPresetSelectOptions();
+                    renderSettingsPresetDrawers(cat);
+                    renderPresetSelectOptions(true);
                   });
-                  chip.appendChild(txt);
-                  chip.appendChild(delBtn);
-                  tagsBar.appendChild(chip);
+
+                  actions.appendChild(upBtn);
+                  actions.appendChild(downBtn);
+                  actions.appendChild(delBtn);
+                  gRow.appendChild(txt);
+                  gRow.appendChild(actions);
+                  groupListWrap.appendChild(gRow);
                 });
-                listContainer.appendChild(tagsBar);
+                listContainer.appendChild(groupListWrap);
               }
 
               if (list.length === 0) {
@@ -50725,8 +50790,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     savePanelState(st);
                     if (cat === "character") renderCharStageList();
                   }
-                  renderPresetSelectOptions();
-                  renderSettingsPresetDrawers();
+                  renderPresetSelectOptions(true);
+                  renderSettingsPresetDrawers(cat);
                   if (typeof window.showDownloadToast === "function") {
                     window.showDownloadToast("已改名为: " + newName, "success");
                   }
@@ -50758,7 +50823,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   if (targetPreset) {
                     targetPreset.group = chosenGroup;
                     savePresetsStore(curStore);
-                    renderPresetSelectOptions();
+                    renderPresetSelectOptions(true);
                   }
                 });
 
@@ -50770,11 +50835,13 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               });
             });
 
-            renderLexiconGroupingUI(
-              document.getElementById("mod-nai-drawer-list-lexicon"),
-              document.getElementById("mod-nai-drawer-count-lexicon"),
-              null
-            );
+            if (!onlyCat || onlyCat === "lexicon") {
+              renderLexiconGroupingUI(
+                document.getElementById("mod-nai-drawer-list-lexicon"),
+                document.getElementById("mod-nai-drawer-count-lexicon"),
+                null
+              );
+            }
           }
 
           function renderLexiconGroupingUI(listContainer, countEl, externalTagsContainer) {
@@ -50815,18 +50882,17 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             const buildTagsInto = (targetBar, isFolderPage) => {
               if (!targetBar) return;
               targetBar.innerHTML = "";
-              folders.forEach((fObj) => {
+              targetBar.classList.add("mod-nai-drawer-group-list");
+              folders.forEach((fObj, fIdx) => {
                 if (!fObj || !fObj.name) return;
                 const gName = fObj.name;
                 const isSelectedTarget = isFolderPage && colEditingFolderOriginalName === gName;
                 const chip = document.createElement("div");
-                chip.style.cssText =
-                  "display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:6px;font-size:11px;background:" +
-                  (isSelectedTarget ? "var(--secondary-bg)" : "var(--background-color)") +
-                  ";border:1px solid " +
-                  (isSelectedTarget ? "var(--text-primary)" : "var(--border-color)") +
-                  ";color:var(--text-primary);cursor:pointer;";
+                chip.className = "mod-nai-drawer-group-row" + (isSelectedTarget ? " is-selected" : "");
+                if (isFolderPage) chip.style.cursor = "pointer";
+
                 const txt = document.createElement("span");
+                txt.className = "mod-nai-drawer-group-name";
                 txt.textContent = gName;
                 chip.appendChild(txt);
 
@@ -50836,12 +50902,61 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   });
                 }
 
+                const actions = document.createElement("div");
+                actions.className = "mod-nai-drawer-group-actions";
+
+                const moveFolderBy = (delta) => {
+                  const curFolders = loadLexiconFolders().slice();
+                  const curIdx = curFolders.findIndex((x) => x && x.name === gName);
+                  const targetIdx = curIdx + delta;
+                  if (curIdx < 0 || targetIdx < 0 || targetIdx >= curFolders.length) return;
+                  const tmp = curFolders[curIdx];
+                  curFolders[curIdx] = curFolders[targetIdx];
+                  curFolders[targetIdx] = tmp;
+                  saveLexiconFolders(curFolders);
+                  renderSettingsPresetDrawers("lexicon");
+                  if (colActiveSubView === "folder_edit") {
+                    renderLexiconGroupingUI(
+                      document.getElementById("mod-nai-folder-edit-items-list"),
+                      null,
+                      document.getElementById("mod-nai-folder-tags-bar")
+                    );
+                  }
+                  renderCollectionGrid();
+                };
+
+                const upBtn = document.createElement("button");
+                upBtn.type = "button";
+                upBtn.className = "mod-nai-drawer-group-move-btn";
+                upBtn.title = "上移";
+                upBtn.setAttribute("aria-label", "上移");
+                upBtn.disabled = fIdx === 0;
+                upBtn.innerHTML = GROUP_MOVE_UP_SVG;
+                upBtn.addEventListener("click", (e) => {
+                  e.stopPropagation();
+                  moveFolderBy(-1);
+                });
+                actions.appendChild(upBtn);
+
+                const downBtn = document.createElement("button");
+                downBtn.type = "button";
+                downBtn.className = "mod-nai-drawer-group-move-btn";
+                downBtn.title = "下移";
+                downBtn.setAttribute("aria-label", "下移");
+                downBtn.disabled = fIdx === folders.length - 1;
+                downBtn.innerHTML = GROUP_MOVE_DOWN_SVG;
+                downBtn.addEventListener("click", (e) => {
+                  e.stopPropagation();
+                  moveFolderBy(1);
+                });
+                actions.appendChild(downBtn);
+
                 if (gName !== DEFAULT_LEXICON_FOLDER_NAME) {
                   const renBtn = document.createElement("button");
                   renBtn.type = "button";
                   renBtn.className = "mod-nai-drawer-group-del-btn";
                   renBtn.title = "修改分组名称";
-                  renBtn.style.cssText = "width:auto;padding:0 2px;font-size:10px;";
+                  renBtn.style.cssText = "width:auto;padding:0 3px;font-size:10px;";
                   renBtn.textContent = "改名";
                   renBtn.addEventListener("click", async (e) => {
                     e.stopPropagation();
@@ -50876,18 +50991,18 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     }
                     saveLexiconFolders(curFolders);
                     saveLocalBookmarks(curLex, "lexicon");
-                    renderSettingsPresetDrawers();
+                    renderSettingsPresetDrawers("lexicon");
                     if (colActiveSubView === "folder_edit") {
                       openLexiconFolderEditView(newName);
                     }
                     renderCollectionGrid();
                   });
-                  chip.appendChild(renBtn);
+                  actions.appendChild(renBtn);
 
                   const delBtn = document.createElement("button");
                   delBtn.type = "button";
                   delBtn.className = "mod-nai-drawer-group-del-btn";
-                  delBtn.title = "删除此分组";
+                  delBtn.title = "删除";
                   delBtn.innerHTML = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
                   delBtn.addEventListener("click", (e) => {
                     e.stopPropagation();
@@ -50910,14 +51025,15 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     }
                     saveLexiconFolders(curFolders);
                     saveLocalBookmarks(curLex, "lexicon");
-                    renderSettingsPresetDrawers();
+                    renderSettingsPresetDrawers("lexicon");
                     if (colActiveSubView === "folder_edit") {
                       openLexiconFolderEditView(fallbackFolder);
                     }
                     renderCollectionGrid();
                   });
-                  chip.appendChild(delBtn);
+                  actions.appendChild(delBtn);
                 }
+                chip.appendChild(actions);
                 targetBar.appendChild(chip);
               });
             };
@@ -50926,7 +51042,6 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               buildTagsInto(externalTagsContainer, true);
             } else if (folders.length > 0) {
               const tagsBar = document.createElement("div");
-              tagsBar.style.cssText = "display:flex;flex-wrap:wrap;gap:5px;padding-bottom:4px;border-bottom:1px dashed var(--border-color);";
               buildTagsInto(tagsBar, false);
               listContainer.appendChild(tagsBar);
             }
@@ -51014,7 +51129,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             });
           }
 
-          function renderPresetSelectOptions() {
+          function renderPresetSelectOptions(skipSettingsDrawers = false) {
             const store = loadPresetsStore();
             const st = loadPanelState();
 
@@ -51036,7 +51151,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 sel.appendChild(opt);
               });
               sel.value = matchedSelected;
-              syncPresetCustomDropdown(sel, category);
+              syncPresetCustomDropdown(sel, category, store);
             };
 
             fillSelect("mod-nai-artist-preset-select", "artist", store.artist, st.artistPresetSelected, "预设");
@@ -51045,7 +51160,12 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             fillSelect("mod-nai-pos2-preset-select", "positive", store.positive, st.pos2PresetSelected, "预设");
             fillSelect("mod-nai-neg-preset-select", "negative", store.negative, st.negPresetSelected, "预设");
             fillSelect("mod-nai-char-preset-select", "character", store.character, st.charPresetSelected, "人设");
-            renderSettingsPresetDrawers();
+            if (!skipSettingsDrawers) {
+              const settingsModalEl = document.getElementById("mod-nai-settings-modal");
+              if (settingsModalEl && settingsModalEl.style.display && settingsModalEl.style.display !== "none") {
+                renderSettingsPresetDrawers();
+              }
+            }
           }
 
           async function handleOverwritePreset(category, inputId, selectId, stateKey, btnEl) {
@@ -51904,7 +52024,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 });
                 const scrollBody = settingsModal.querySelector(".mod-nai-modal-scroll-body");
                 if (scrollBody) scrollBody.scrollTop = 0;
-                renderSettingsPresetDrawers();
+                updateSettingsDrawerCountsOnly();
                 settingsModal.style.display = "flex";
               });
             }
@@ -51925,8 +52045,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                   const body = Array.from(drawer.children).find((el) => el.classList && el.classList.contains("mod-nai-preset-drawer-body"));
                   const willOpen = !drawer.classList.contains("is-open");
                   const drawerCat = drawer.getAttribute("data-preset-cat");
-                  if (willOpen && drawerCat !== "params") {
-                    renderSettingsPresetDrawers();
+                  if (willOpen && drawerCat && drawerCat !== "params") {
+                    renderSettingsPresetDrawers(drawerCat);
                   }
                   drawer.classList.toggle("is-open", willOpen);
                   if (body) body.style.display = willOpen ? "flex" : "none";
@@ -51947,8 +52067,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                     savePresetsStore(curStore);
                   }
                   if (grpInp) grpInp.value = "";
-                  renderSettingsPresetDrawers();
-                  renderPresetSelectOptions();
+                  renderSettingsPresetDrawers(cat);
+                  renderPresetSelectOptions(true);
                   if (typeof window.showDownloadToast === "function") {
                     window.showDownloadToast("已建分组: " + gName, "success");
                   }
@@ -51986,7 +52106,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 }
                 saveLexiconFolders(curFolders);
                 if (lexDrawerGrpInp) lexDrawerGrpInp.value = "";
-                renderSettingsPresetDrawers();
+                renderSettingsPresetDrawers("lexicon");
                 renderCollectionGrid();
                 if (typeof window.showDownloadToast === "function") {
                   window.showDownloadToast("已建分组: " + gName, "success");
@@ -65092,15 +65212,12 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               });
             }
 
-            // 剥离 Markdown 代码块包裹（如 ```html ... ```）
+            // 剥离 Markdown 代码块包裹（保留代码块外的前后补充正文，防止结尾正文丢失）
             if (/```(?:html)?[\s\S]*?```/i.test(rawContentText)) {
-              const codeBlockMatch = rawContentText.match(/```(?:html)?\s*([\s\S]*?)\s*```/i);
-              if (codeBlockMatch && codeBlockMatch[1]) {
-                const innerCode = codeBlockMatch[1].trim();
-                if (/^<[\s\S]*>\s*$/i.test(innerCode)) {
-                  rawContentText = innerCode;
-                }
-              }
+              rawContentText = rawContentText.replace(/```(?:html)?\s*([\s\S]*?)\s*```/gi, (fullMatch, innerCode) => {
+                const trimmedInner = String(innerCode || "").trim();
+                return /^<[\s\S]*>\s*$/i.test(trimmedInner) ? trimmedInner : fullMatch;
+              }).trim();
             }
 
             if (typeof window.stripAiForeshadowingTags === "function" && typeof rawContentText === "string" && rawContentText) {
@@ -65165,12 +65282,8 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               `).join("");
             }
 
-            // 判断是否是独立卡片（如外层自带背景的结构化卡片），如果不是独立卡片，保持正常气泡背景
+            // 判断是否是独立卡片（最终是否加 is-html-card 在内容安全挂载到 .content 后按实际顶层节点二次确认，防止 HTML 后补充正文时把正文变透明）
             const isFullHtmlCard = msg.type === "clue_html" || msg.isHtmlCard === true || (/^<(?:div|section|table|article|main|svg)\b[\s\S]*<\/(?:div|section|table|article|main|svg)>\s*$/i.test(formattedText.trim()) && (formattedText.includes("class=") || formattedText.includes("style=")));
-
-            if (isFullHtmlCard) {
-              bubble.classList.add("is-html-card");
-            }
 
             if (typeof formattedText === "string") {
               formattedText = formattedText.replace(/\r\n/g, "\n").replace(/\r/g, "\n").replace(/\\n/g, "\n").trim();
@@ -65294,13 +65407,13 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             }
           }
 
-          // 2. 拼接最终的气泡内容（.content 内部严禁换行缩进，防止 pre-wrap 撑出上下巨幅留白）
+          // 2. 先挂载空 .content 再单独注入正文，防止 AI HTML 内多余的 </div> 提前闭合 .content 把末尾补充正文挤到透明父层
           if (thinkingHtml) {
             bubble.innerHTML = `
 			        ${avatarHtml}
 			        <div class="bubble-body-column" style="display: flex; flex-direction: column; align-items: flex-start; max-width: 100%; min-width: 0;">
 			            ${thinkingHtml}
-			            <div class="content">${quoteHtml}${compactContentHtml}</div>
+			            <div class="content"></div>
 			            ${musicLineHtml}
 			        </div>
 			    `;
@@ -65308,10 +65421,81 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             bubble.innerHTML = `
 			        ${avatarHtml}
 			        <div class="bubble-body-column" style="display: flex; flex-direction: column; align-items: flex-start; max-width: 100%; min-width: 0;">
-			            <div class="content">${quoteHtml}${compactContentHtml}</div>
+			            <div class="content"></div>
 			            ${musicLineHtml}
 			        </div>
 			    `;
+          }
+          const contentContainerEl = bubble.querySelector(".content");
+          if (contentContainerEl) {
+            contentContainerEl.innerHTML = `${quoteHtml}${compactContentHtml}`;
+            if (!msg.isPlayerHidden) {
+              if (msg.type === "clue_html") {
+                bubble.classList.add("is-html-card");
+              } else if (
+                !bubble.classList.contains("has-image") &&
+                !bubble.classList.contains("is-realimag") &&
+                !bubble.classList.contains("is-sticker") &&
+                !bubble.classList.contains("is-card-like")
+              ) {
+                let hasStyledCardRoot = false;
+                let hasTrailingOrLooseText = false;
+                const cardContainerTags = {
+                  DIV: true,
+                  SECTION: true,
+                  TABLE: true,
+                  ARTICLE: true,
+                  MAIN: true,
+                  SVG: true,
+                  DETAILS: true,
+                };
+                const nodes = contentContainerEl.childNodes;
+                for (let ni = 0; ni < nodes.length; ni++) {
+                  const nd = nodes[ni];
+                  if (nd.nodeType === 3) {
+                    if ((nd.nodeValue || "").trim().length > 0) {
+                      hasTrailingOrLooseText = true;
+                      break;
+                    }
+                  } else if (nd.nodeType === 1) {
+                    const tagName = nd.tagName ? nd.tagName.toUpperCase() : "";
+                    if (
+                      tagName === "STYLE" ||
+                      tagName === "SCRIPT" ||
+                      tagName === "LINK" ||
+                      tagName === "META" ||
+                      nd.classList.contains("quoted-message") ||
+                      nd.classList.contains("chat-module-img-slot") ||
+                      nd.classList.contains("chat-music-inline-track")
+                    ) {
+                      continue;
+                    }
+                    const clsAttr = (nd.getAttribute("class") || "").trim();
+                    const styAttr = (nd.getAttribute("style") || "").trim();
+                    const hasSurfaceStyle = Boolean(
+                      clsAttr ||
+                      tagName === "TABLE" ||
+                      tagName === "SVG" ||
+                      (styAttr && (
+                        /background|border|box-shadow|backdrop-filter/i.test(styAttr) ||
+                        (typeof nd.querySelector === "function" && nd.querySelector('[style*="background"], [style*="border"], [class]'))
+                      ))
+                    );
+                    if (cardContainerTags[tagName] && hasSurfaceStyle) {
+                      hasStyledCardRoot = true;
+                    } else {
+                      hasTrailingOrLooseText = true;
+                      break;
+                    }
+                  }
+                }
+                if (hasStyledCardRoot && !hasTrailingOrLooseText) {
+                  bubble.classList.add("is-html-card");
+                } else {
+                  bubble.classList.remove("is-html-card");
+                }
+              }
+            }
           }
 
           // --- 将完整的“气泡”和“时间戳”放入容器 ---
@@ -85646,9 +85830,13 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
             ...newMsgData, // 用新解析出的数据覆盖 type, content, payload 等
           }));
 
+          const oldAfterTimestamps = chat.history
+            .slice(messageIndex + 1)
+            .map((m) => String(m.timestamp));
+
           chat.history.splice(messageIndex, 1, ...messagesToInsert);
 
-          // 后续的时间戳重新分配和UI刷新逻辑：仅在发生冲突时順延，保留后续气泡原有独立时间戳
+          // 后续的时间戳重新分配和UI刷新逻辑：仅在发生冲突时顺延，保留后续气泡原有独立时间戳
           let minNextTimestamp = Number(timestamp) || Date.now();
           for (let i = messageIndex; i < chat.history.length; i++) {
             const curTs = Number(chat.history[i].timestamp) || 0;
@@ -85668,15 +85856,65 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
             chat.mainLineHistory = [];
           }
 
-          await db.chats.put(chat);
+          // 立即关闭编辑弹窗并原地替换受影响的气泡节点，避免整屏重建与阻塞等待
+          const editorModalEl = document.getElementById("message-editor-modal");
+          if (editorModalEl) editorModalEl.classList.remove("visible");
+
+          const messagesContainerEl = document.getElementById("chat-messages");
+          const existingWrapperEl = messagesContainerEl
+            ? messagesContainerEl.querySelector(`.message-wrapper[data-timestamp="${String(timestamp).replace(/"/g, '\\"')}"]`)
+            : null;
+          if (existingWrapperEl && typeof createMessageElement === "function") {
+            const afterStartIdx = messageIndex + messagesToInsert.length;
+            for (let k = oldAfterTimestamps.length - 1; k >= 0; k--) {
+              const oldTs = oldAfterTimestamps[k];
+              const newMsgObj = chat.history[afterStartIdx + k];
+              if (!newMsgObj) continue;
+              const newTs = String(newMsgObj.timestamp);
+              if (oldTs !== newTs) {
+                const shiftedEl = messagesContainerEl.querySelector(
+                  `.message-wrapper[data-timestamp="${oldTs.replace(/"/g, '\\"')}"]`
+                );
+                if (shiftedEl) shiftedEl.dataset.timestamp = newTs;
+              }
+            }
+            const frag = document.createDocumentFragment();
+            for (let mi = 0; mi < messagesToInsert.length; mi++) {
+              const builtEl = createMessageElement(messagesToInsert[mi], chat);
+              if (builtEl) frag.appendChild(builtEl);
+            }
+            existingWrapperEl.replaceWith(frag);
+            if (typeof hydrateDomVaultImages === "function") {
+              requestAnimationFrame(() => {
+                try { hydrateDomVaultImages(); } catch (_) {}
+              });
+            }
+          } else {
+            renderChatInterface(state.activeChatId);
+          }
+
+          const hasRawInlineMedia = messagesToInsert.some((m) => {
+            if (!m || typeof m !== "object") return false;
+            const fields = [m.content, m.imageUrl, m.url, m.image, m.audioUrl];
+            return fields.some((v) => typeof v === "string" && (v.includes("data:image/") || v.includes("data:audio/") || v.includes("blob:")));
+          });
+          if (!hasRawInlineMedia) {
+            chat._fastPlainTextSend = true;
+          }
           if ((chat.isPeerGroup || chat.roleType === "peer") && window.PeerManager && typeof window.PeerManager.broadcastMessageEdit === "function") {
             window.PeerManager.broadcastMessageEdit(chat, timestamp, messagesToInsert);
           }
-          document
-            .getElementById("message-editor-modal")
-            .classList.remove("visible");
-          renderChatInterface(state.activeChatId);
-          await showCustomAlert("成功", "消息已更新！");
+
+          if (typeof showDownloadToast === "function") {
+            showDownloadToast("消息已更新", "success");
+          }
+
+          db.chats.put(chat).catch((err) => {
+            console.error("保存编辑后的消息失败:", err);
+            if (typeof showCustomAlert === "function") {
+              showCustomAlert("保存失败", "消息写入本地数据库失败：" + (err && err.message ? err.message : String(err)));
+            }
+          });
         }
 
         /**
@@ -91415,7 +91653,7 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
               pinBox.id = "ephone-theme-img-pin-box";
               pinBox.setAttribute("aria-hidden", "true");
               pinBox.style.cssText =
-                "position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.001;pointer-events:none;overflow:hidden;z-index:-1;";
+                "position:fixed;left:0;top:0;width:8px;height:8px;opacity:0.01;pointer-events:none;overflow:hidden;z-index:-1;";
               document.body.appendChild(pinBox);
             }
             for (let i = 0; i < merged.length; i++) {
@@ -91424,7 +91662,7 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                 const img = document.createElement("img");
                 img.decoding = "async";
                 img.loading = "eager";
-                img.style.cssText = "width:1px;height:1px;display:block;";
+                img.style.cssText = "width:8px;height:8px;display:block;";
                 img.src = u;
                 if (typeof img.decode === "function") {
                   img.decode().catch(() => {});
@@ -91434,10 +91672,11 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
               }
             }
 
+            window.__ephoneLatestThemeImgUrls = merged;
             const sendToSw = (sw) => {
               if (sw && typeof sw.postMessage === "function") {
                 try {
-                  sw.postMessage({ type: "CACHE_THEME_IMAGE_URLS", urls: merged });
+                  sw.postMessage({ type: "CACHE_THEME_IMAGE_URLS", urls: window.__ephoneLatestThemeImgUrls || merged });
                 } catch (_) {}
               }
             };
@@ -91448,6 +91687,12 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                 navigator.serviceWorker.ready.then((reg) => {
                   sendToSw((reg && reg.active) || navigator.serviceWorker.controller);
                 }).catch(() => {});
+              }
+              if (!window.__ephoneThemeSwCtrlBound) {
+                window.__ephoneThemeSwCtrlBound = true;
+                navigator.serviceWorker.addEventListener("controllerchange", () => {
+                  sendToSw(navigator.serviceWorker.controller);
+                });
               }
             }
           } catch (_) {}
@@ -127130,7 +127375,10 @@ ${specificRules}`;
                 state.apiConfig.mapLocationCustomScale = parseFloat(mapCustomScaleEl.value) || 2.0;
               }
               if (typeof renderChatMiniMap === "function") {
-                try { renderChatMiniMap(); } catch (_) {}
+                const miniMapWrapNow = document.getElementById("chat-mini-map-container");
+                if (miniMapWrapNow && miniMapWrapNow.offsetParent !== null) {
+                  try { renderChatMiniMap(); } catch (_) {}
+                }
               }
 
               // 保存定时导出设置
@@ -127150,7 +127398,6 @@ ${specificRules}`;
 
               // 如果开启了自动备份，立即重启定时器
               handleAutoBackupTimer();
-              await db.apiConfig.put(state.apiConfig);
               const sysNotifSwitchEl = document.getElementById("system-notification-switch");
               if (
                 sysNotifSwitchEl &&
@@ -127188,6 +127435,7 @@ ${specificRules}`;
 
                 if (!userConfirmed) {
                   backgroundSwitch.checked = false; // 用户取消，把开关拨回去
+                  await db.apiConfig.put(state.apiConfig);
                   return; // 阻止后续逻辑
                 }
               }
@@ -127199,7 +127447,6 @@ ${specificRules}`;
                 parseFloat(
                   document.getElementById("block-cooldown-input").value,
                 ) || 1;
-              await db.globalSettings.put(state.globalSettings);
 
               // 动态启动或停止模拟器
               stopBackgroundSimulation();
@@ -127238,9 +127485,13 @@ ${specificRules}`;
                 );
               }
               if (typeof saveNovelAISettings === "function") {
-                try { saveNovelAISettings(true); } catch (_) {}
+                try { saveNovelAISettings(true, true); } catch (_) {}
               }
-              await db.apiConfig.put(state.apiConfig);
+              state.globalSettings._fastNoImageScan = true;
+              await Promise.all([
+                db.apiConfig.put(state.apiConfig),
+                db.globalSettings.put(state.globalSettings),
+              ]);
               alert("API设置已保存!");
             });
 
@@ -130761,6 +131012,10 @@ ${specificRules}`;
                 aiAvatarFrame: (chat.settings && chat.settings.aiAvatarFrame) || "",
                 myAvatarFrame: (chat.settings && chat.settings.myAvatarFrame) || "",
                 myNickname: (chat.settings && chat.settings.myNickname) || "",
+                customCss: (chat.settings && chat.settings.customCss) || "",
+                theme: (chat.settings && chat.settings.theme) || "default",
+                fontSize: (chat.settings && chat.settings.fontSize) || 13,
+                background: (chat.settings && chat.settings.background) || "",
                 streakEnabled: Boolean(chat.settings && chat.settings.streak && chat.settings.streak.enabled),
                 streakDays: chat.settings && chat.settings.streak ? chat.settings.streak.currentDays : 0,
                 streakLit: (chat.settings && chat.settings.streak && chat.settings.streak.litIconUrl) || "",
@@ -131304,11 +131559,13 @@ ${specificRules}`;
                 state.chats[String(chat.id)] = chat;
               }
 
-              applyScopedCss(
-                chat.settings.customCss,
-                "#chat-messages",
-                "custom-bubble-style",
-              );
+              if (prevVisualSnap.customCss !== (chat.settings.customCss || "")) {
+                applyScopedCss(
+                  chat.settings.customCss,
+                  "#chat-messages",
+                  "custom-bubble-style",
+                );
+              }
 
               if (chat.isGroup) {
                 if (chat.activeLineMode === "solo" && typeof window.ensureSoloLineConfig === "function") {
@@ -131346,32 +131603,40 @@ ${specificRules}`;
                   localStorage.setItem("ephone_mashu_user_persona_backup_v1", JSON.stringify(backupObj));
                 } catch (_) {}
               }
-              // 立即关闭聊天设置弹窗并原地刷新头部、主题、字体与背景，避免无条件重建所有消息气泡造成卡顿
+              // 立即关闭聊天设置弹窗并仅对实际发生变化的视觉属性做原地刷新
               chatSettingsModal.classList.remove("visible");
 
               const messagesContainerNow = document.getElementById("chat-messages");
               if (messagesContainerNow) {
-                messagesContainerNow.dataset.theme = chat.settings.theme || "default";
-                messagesContainerNow.style.setProperty(
-                  "--chat-font-size",
-                  `${chat.settings.fontSize || 13}px`,
-                );
-              }
-              const chatScreenNow = document.getElementById("chat-interface-screen");
-              if (chatScreenNow) {
-                const bgToApply = chat.settings.background || state.globalSettings.globalChatBackground;
-                if (typeof window.applyChatScreenBackgroundImmediate === "function") {
-                  window.applyChatScreenBackgroundImmediate(chatScreenNow, bgToApply);
-                } else {
-                  chatScreenNow.style.backgroundImage = bgToApply ? `url(${bgToApply})` : "none";
+                const nextThemeVal = chat.settings.theme || "default";
+                if (prevVisualSnap.theme !== nextThemeVal) {
+                  messagesContainerNow.dataset.theme = nextThemeVal;
                 }
-                const phoneElNow = document.getElementById("phone-screen");
-                const isDarkNow = Boolean(phoneElNow && phoneElNow.classList.contains("dark-mode"));
-                chatScreenNow.style.backgroundColor = chat.settings.background
-                  ? "transparent"
-                  : isDarkNow
-                    ? "#24262e"
-                    : "#f0f2f5";
+                const nextFontSizeVal = chat.settings.fontSize || 13;
+                if (prevVisualSnap.fontSize !== nextFontSizeVal) {
+                  messagesContainerNow.style.setProperty(
+                    "--chat-font-size",
+                    `${nextFontSizeVal}px`,
+                  );
+                }
+              }
+              if (prevVisualSnap.background !== (chat.settings.background || "")) {
+                const chatScreenNow = document.getElementById("chat-interface-screen");
+                if (chatScreenNow) {
+                  const bgToApply = chat.settings.background || state.globalSettings.globalChatBackground;
+                  if (typeof window.applyChatScreenBackgroundImmediate === "function") {
+                    window.applyChatScreenBackgroundImmediate(chatScreenNow, bgToApply);
+                  } else {
+                    chatScreenNow.style.backgroundImage = bgToApply ? `url(${bgToApply})` : "none";
+                  }
+                  const phoneElNow = document.getElementById("phone-screen");
+                  const isDarkNow = Boolean(phoneElNow && phoneElNow.classList.contains("dark-mode"));
+                  chatScreenNow.style.backgroundColor = chat.settings.background
+                    ? "transparent"
+                    : isDarkNow
+                      ? "#24262e"
+                      : "#f0f2f5";
+                }
               }
               const headerTitleNow = document.getElementById("chat-header-title");
               if (headerTitleNow && !headerTitleNow.classList.contains("typing-status")) {
@@ -131380,7 +131645,9 @@ ${specificRules}`;
                   : (!chat.isGroup && chat.settings && chat.settings.remarkName
                     ? chat.settings.remarkName
                     : chat.name);
-                headerTitleNow.textContent = nextDisplayName;
+                if (headerTitleNow.textContent !== nextDisplayName) {
+                  headerTitleNow.textContent = nextDisplayName;
+                }
               }
               if (chat.isGroup && typeof window.updateSoloLineBannerUI === "function") {
                 window.updateSoloLineBannerUI(chat);
@@ -131408,7 +131675,13 @@ ${specificRules}`;
 
               requestAnimationFrame(() => {
                 setTimeout(() => {
-                  db.chats.put(chat).catch(() => {});
+                  chat._fastSettingsOnlySave = true;
+                  db.chats.put(chat).catch((err) => {
+                    console.error("保存聊天设置失败:", err);
+                    if (typeof showCustomAlert === "function") {
+                      showCustomAlert("保存失败", "聊天设置写入本地数据库失败：" + (err && err.message ? err.message : String(err)));
+                    }
+                  });
                   if (needBubbleRebuild && state.activeChatId === targetSavedChatId) {
                     renderChatInterface(targetSavedChatId);
                   }
@@ -150910,11 +151183,37 @@ ${specificRules}`;
                 if (isFastPlainSend) {
                   delete rowObj._fastPlainTextSend;
                 }
+                const isFastNoImageScan = Boolean(rowObj && rowObj._fastNoImageScan);
+                if (isFastNoImageScan) {
+                  delete rowObj._fastNoImageScan;
+                }
+                const isFastSettingsOnly = Boolean(table.name === "chats" && rowObj && rowObj._fastSettingsOnlySave);
+                if (isFastSettingsOnly) {
+                  delete rowObj._fastSettingsOnlySave;
+                }
                 try {
                   if (rowObj && typeof rowObj === "object") {
                     trimRedundantGroupMainLine(rowObj);
-                    if (!isFastPlainSend) {
-                      if (!_suspendVaultAutoOffload) {
+                    if (!isFastPlainSend && !isFastNoImageScan) {
+                      if (isFastSettingsOnly) {
+                        if (!_suspendVaultAutoOffload) {
+                          const cfg = loadVaultConfig();
+                          if (cfg.auto) {
+                            const counter = { count: 0, savedBytes: 0 };
+                            if (rowObj.settings) await offloadObjectImagesDeep(rowObj.settings, cfg, counter);
+                            if (rowObj.members) await offloadObjectImagesDeep(rowObj.members, cfg, counter);
+                            if (counter.count > 0) {
+                              setTimeout(hydrateDomVaultImages, 50);
+                            }
+                          } else {
+                            if (rowObj.settings) restoreVaultRefsInObjectDeep(rowObj.settings);
+                            if (rowObj.members) restoreVaultRefsInObjectDeep(rowObj.members);
+                          }
+                        } else {
+                          if (rowObj.settings) restoreVaultRefsInObjectDeep(rowObj.settings);
+                          if (rowObj.members) restoreVaultRefsInObjectDeep(rowObj.members);
+                        }
+                      } else if (!_suspendVaultAutoOffload) {
                         const cfg = loadVaultConfig();
                         if (cfg.auto) {
                           const counter = { count: 0, savedBytes: 0 };

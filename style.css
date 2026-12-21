@@ -40289,17 +40289,78 @@ select,
 #mod-nai-settings-modal .mod-nai-group-chip-del,
 #module-nai-panel .mod-nai-group-chip-del,
 #mod-nai-settings-modal .mod-nai-drawer-group-del-btn,
-#module-nai-panel .mod-nai-drawer-group-del-btn {
+#module-nai-panel .mod-nai-drawer-group-del-btn,
+#mod-nai-settings-modal .mod-nai-drawer-group-move-btn,
+#module-nai-panel .mod-nai-drawer-group-move-btn {
   border: none;
   background: transparent;
   color: var(--nai-muted, var(--text-secondary));
   padding: 0;
-  width: 14px;
-  height: 14px;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+
+#mod-nai-settings-modal .mod-nai-drawer-group-move-btn:disabled,
+#module-nai-panel .mod-nai-drawer-group-move-btn:disabled {
+  opacity: 0.28;
+  cursor: default;
+  pointer-events: none;
+}
+
+#mod-nai-settings-modal .mod-nai-drawer-group-list,
+#module-nai-panel .mod-nai-drawer-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 6px;
+  margin-bottom: 2px;
+  border-bottom: 1px dashed var(--border-color);
+  flex-shrink: 0;
+}
+
+#mod-nai-settings-modal .mod-nai-drawer-group-row,
+#module-nai-panel .mod-nai-drawer-group-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 7px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  background: var(--background-color);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+#mod-nai-settings-modal .mod-nai-drawer-group-row.is-selected,
+#module-nai-panel .mod-nai-drawer-group-row.is-selected {
+  background: var(--secondary-bg);
+  border-color: var(--text-primary);
+}
+
+#mod-nai-settings-modal .mod-nai-drawer-group-name,
+#module-nai-panel .mod-nai-drawer-group-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#mod-nai-settings-modal .mod-nai-drawer-group-actions,
+#module-nai-panel .mod-nai-drawer-group-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
   flex-shrink: 0;
 }
 
