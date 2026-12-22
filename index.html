@@ -51,7 +51,7 @@
       <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
       <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
     </noscript>
-    <link rel="stylesheet" href="style.css?ver=42.3" />
+    <link rel="stylesheet" href="style.css?ver=42.4" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script>
@@ -149,24 +149,24 @@
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js" defer></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?ver=42.3" defer></script>
-    <script src="forum.js?ver=42.3" defer></script>
+    <script src="game-hall.js?ver=42.4" defer></script>
+    <script src="forum.js?ver=42.4" defer></script>
     <script src="lovers-space.js" defer></script>
-    <script src="taobao.js?ver=42.3" defer></script>
+    <script src="taobao.js?ver=42.4" defer></script>
     <script src="weibo.js" defer></script>
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
     <script src="studio.js" defer></script>
-    <script src="tukey-accounting.js?ver=42.3" defer></script>
-    <script src="kk-checkin.js?ver=42.3" defer></script>
+    <script src="tukey-accounting.js?ver=42.4" defer></script>
+    <script src="kk-checkin.js?ver=42.4" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js" defer></script>
-    <script src="avatar-frames.js?ver=42.3" defer></script>
-    <script src="coc-panel.js?ver=42.3" defer></script>
-    <script src="dice-engine.js?v=42.3" defer></script>
-    <script src="module-manager.js?ver=42.3" defer></script>
-    <script src="inventory-manager.js?ver=42.3" defer></script>
-    <script src="combat-engine.js?ver=42.3" defer></script>
-    <script src="peer-manager.js?ver=42.3" defer></script>
+    <script src="avatar-frames.js?ver=42.4" defer></script>
+    <script src="coc-panel.js?ver=42.4" defer></script>
+    <script src="dice-engine.js?v=42.4" defer></script>
+    <script src="module-manager.js?ver=42.4" defer></script>
+    <script src="inventory-manager.js?ver=42.4" defer></script>
+    <script src="combat-engine.js?ver=42.4" defer></script>
+    <script src="peer-manager.js?ver=42.4" defer></script>
 
     <style></style>
 
@@ -2747,7 +2747,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v42.3</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v42.4</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -61855,8 +61855,11 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           };
           if (immediateDb) {
             flushDraftsToLs();
-          } else if (!_draftLsFlushTimer) {
-            _draftLsFlushTimer = setTimeout(flushDraftsToLs, 200);
+          } else {
+            if (_draftLsFlushTimer) {
+              clearTimeout(_draftLsFlushTimer);
+            }
+            _draftLsFlushTimer = setTimeout(flushDraftsToLs, 1200);
           }
         };
 
@@ -66066,10 +66069,10 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             }
             currentRenderedCount++;
 
-            if (wasNearBottom) {
+            const MAX_LIVE_CHAT_DOM = 100;
+            const TARGET_LIVE_CHAT_DOM = 80;
+            if (wasNearBottom && currentRenderedCount > MAX_LIVE_CHAT_DOM) {
               const renderedMsgs = messagesContainer.querySelectorAll(".message-wrapper:not(.date-stamp-wrapper)");
-              const MAX_LIVE_CHAT_DOM = 100;
-              const TARGET_LIVE_CHAT_DOM = 80;
               if (renderedMsgs.length > MAX_LIVE_CHAT_DOM) {
                 const trimCount = renderedMsgs.length - TARGET_LIVE_CHAT_DOM;
                 for (let ti = 0; ti < trimCount; ti++) {
@@ -66127,6 +66130,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               await window.PeerManager.openPeerModal();
             }
             return;
+          }
+          if (String(state.activeChatId) !== String(chatId) && typeof window.flushPendingSendChatSave === "function") {
+            window.flushPendingSendChatSave();
           }
           const oldInput = document.getElementById("chat-input");
           if (oldInput && state.activeChatId !== null && state.activeChatId !== undefined) {
@@ -72216,6 +72222,9 @@ ${recentHistoryText}
         }
 
         async function triggerAiResponse(targetChatId) {
+          if (typeof window.flushPendingSendChatSave === "function") {
+            window.flushPendingSendChatSave();
+          }
           if (typeof ensureBackgroundKeepAlive === "function") {
             ensureBackgroundKeepAlive(null, true);
           }
@@ -91653,7 +91662,7 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
               pinBox.id = "ephone-theme-img-pin-box";
               pinBox.setAttribute("aria-hidden", "true");
               pinBox.style.cssText =
-                "position:fixed;left:0;top:0;width:8px;height:8px;opacity:0.01;pointer-events:none;overflow:hidden;z-index:-1;";
+                "position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.002;pointer-events:none;overflow:hidden;z-index:-1;contain:strict;";
               document.body.appendChild(pinBox);
             }
             for (let i = 0; i < merged.length; i++) {
@@ -91662,7 +91671,7 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                 const img = document.createElement("img");
                 img.decoding = "async";
                 img.loading = "eager";
-                img.style.cssText = "width:8px;height:8px;display:block;";
+                img.style.cssText = "width:2px;height:2px;display:block;";
                 img.src = u;
                 if (typeof img.decode === "function") {
                   img.decode().catch(() => {});
@@ -122305,24 +122314,23 @@ ${specificRules}`;
                   if (tag === "INPUT" || tag === "TEXTAREA") {
                     const s = typeof el.selectionStart === "number" ? el.selectionStart : 0;
                     const e = typeof el.selectionEnd === "number" ? el.selectionEnd : 0;
-                    if (e > s) {
-                      const val = String(el.value || "");
-                      const sliced = val.slice(s, e);
-                      if (sliced.length > 0) {
-                        el.__capLastNonEmptySelStart = s;
-                        el.__capLastNonEmptySelEnd = e;
-                        el.__capLastNonEmptySelText = sliced;
-                        el.__capLastNonEmptySelTs = Date.now();
-                        lastNonEmptySelectionInfo = {
-                          el,
-                          start: s,
-                          end: e,
-                          text: sliced,
-                          ts: Date.now()
-                        };
-                        return;
-                      }
+                    if (e <= s) return;
+                    const val = String(el.value || "");
+                    const sliced = val.slice(s, e);
+                    if (sliced.length > 0) {
+                      el.__capLastNonEmptySelStart = s;
+                      el.__capLastNonEmptySelEnd = e;
+                      el.__capLastNonEmptySelText = sliced;
+                      el.__capLastNonEmptySelTs = Date.now();
+                      lastNonEmptySelectionInfo = {
+                        el,
+                        start: s,
+                        end: e,
+                        text: sliced,
+                        ts: Date.now()
+                      };
                     }
+                    return;
                   }
                 }
                 const sel = window.getSelection ? window.getSelection() : null;
@@ -126484,6 +126492,7 @@ ${specificRules}`;
                 }
               }
 
+              if (content.charCodeAt(0) === 123 && content.charCodeAt(content.length - 1) === 125) {
               try {
                 const command = JSON.parse(content);
                 // 检查：这是否是一个让角色发微博的指令？
@@ -126545,6 +126554,7 @@ ${specificRules}`;
                 }
               } catch (e) {
                 // 如果解析JSON失败，说明它不是指令，只是普通文本，就让代码继续往下走
+              }
               }
 
               // 1. 如果是群聊，并且你被禁言了
@@ -126609,24 +126619,20 @@ ${specificRules}`;
               cancelReplyMode();
 
               const activeIdForDraftClear = state.activeChatId;
-              setTimeout(() => {
-                if (activeIdForDraftClear !== null && activeIdForDraftClear !== undefined) {
-                  window.saveChatDraftRealtime(activeIdForDraftClear, "", true);
-                }
-              }, 0);
-              chatInput.focus();
-
-              if (typeof window.checkAndSuggestTavernGameFromUserText === "function") {
-                try {
-                  await window.checkAndSuggestTavernGameFromUserText(chat, content);
-                } catch (_) {}
+              if (activeIdForDraftClear !== null && activeIdForDraftClear !== undefined) {
+                window.saveChatDraftRealtime(activeIdForDraftClear, "", false);
+              }
+              if (document.activeElement !== chatInput) {
+                chatInput.focus();
               }
 
-              // 延后约420ms落盘数据库，错开发送瞬间与收起输入法键盘动画，并跳过纯文本发送时对几千条旧消息的深层图片遍历
+              if (typeof window.checkAndSuggestTavernGameFromUserText === "function") {
+                Promise.resolve(window.checkAndSuggestTavernGameFromUserText(chat, content)).catch(() => {});
+              }
+
+              // 延后落盘数据库，错开发送与连续打字过程，避免 Structured Clone 阻塞主线程
               const chatIdForPersist = state.activeChatId;
               chat._fastPlainTextSend = !String(content || "").includes("data:image");
-              window._pendingSendSaveChat = chat;
-              window._pendingSendSaveChatId = chatIdForPersist;
               if (typeof window.flushPendingSendChatSave !== "function") {
                 window.flushPendingSendChatSave = function () {
                   if (window._pendingSendSaveTimer) {
@@ -126659,17 +126665,19 @@ ${specificRules}`;
                   })();
                 };
               }
+              if (window._pendingSendSaveChat && window._pendingSendSaveChat !== chat) {
+                window.flushPendingSendChatSave();
+              }
+              window._pendingSendSaveChat = chat;
+              window._pendingSendSaveChatId = chatIdForPersist;
               if (window._pendingSendSaveTimer) {
                 clearTimeout(window._pendingSendSaveTimer);
               }
               window._pendingSendSaveTimer = setTimeout(() => {
                 window.flushPendingSendChatSave();
-              }, 420);
+              }, 1800);
 
               window._chatListNeedsRender = true;
-              if (typeof updateGlobalChatUnreadBadge === "function") {
-                updateGlobalChatUnreadBadge();
-              }
 
               if (chat.roleType === "peer") {
                 if (window.PeerManager && typeof window.PeerManager.sendDirectPeerMessage === "function") {
@@ -126802,6 +126810,7 @@ ${specificRules}`;
           let _chatInputResizeRaf = null;
           let _chatInputLastValLen = 0;
           let _chatInputLastAppliedH = 0;
+          let _chatInputBaseH = 0;
           const scheduleChatInputAutoResize = () => {
             if (_chatInputResizeRaf) return;
             _chatInputResizeRaf = requestAnimationFrame(() => {
@@ -126816,11 +126825,18 @@ ${specificRules}`;
                 _chatInputLastValLen = 0;
                 return;
               }
+              if (_chatInputLastAppliedH === 0 && valLen <= 12 && val.indexOf("\n") === -1) {
+                _chatInputLastValLen = valLen;
+                return;
+              }
               const isShrinking = valLen < _chatInputLastValLen;
               _chatInputLastValLen = valLen;
               if (!isShrinking) {
-                const curScrollH = chatInput.scrollHeight;
                 const curClientH = chatInput.clientHeight;
+                if (_chatInputBaseH <= 0 && _chatInputLastAppliedH === 0 && curClientH > 0) {
+                  _chatInputBaseH = curClientH;
+                }
+                const curScrollH = chatInput.scrollHeight;
                 if (curScrollH > curClientH + 1) {
                   if (curScrollH !== _chatInputLastAppliedH) {
                     chatInput.style.height = curScrollH + "px";
@@ -126830,12 +126846,27 @@ ${specificRules}`;
               } else if (_chatInputLastAppliedH > 0) {
                 chatInput.style.height = "auto";
                 const nextH = chatInput.scrollHeight;
-                chatInput.style.height = nextH + "px";
-                _chatInputLastAppliedH = nextH;
+                const baseThreshold = (_chatInputBaseH || 44) + 2;
+                if (nextH <= baseThreshold) {
+                  chatInput.style.height = "";
+                  _chatInputLastAppliedH = 0;
+                } else {
+                  chatInput.style.height = nextH + "px";
+                  _chatInputLastAppliedH = nextH;
+                }
               }
             });
           };
           chatInput.addEventListener("input", () => {
+            window._lastChatInputTs = Date.now();
+            if (window._pendingSendSaveChat && window._pendingSendSaveTimer) {
+              clearTimeout(window._pendingSendSaveTimer);
+              window._pendingSendSaveTimer = setTimeout(() => {
+                if (typeof window.flushPendingSendChatSave === "function") {
+                  window.flushPendingSendChatSave();
+                }
+              }, 1800);
+            }
             scheduleChatInputAutoResize();
             syncActiveInputDraftNow(false);
           });
@@ -126843,7 +126874,10 @@ ${specificRules}`;
           chatInput.addEventListener("change", () => syncActiveInputDraftNow(true));
           chatInput.addEventListener("blur", () => syncActiveInputDraftNow(true));
           document.addEventListener("visibilitychange", () => {
-            if (document.visibilityState === "hidden") syncActiveInputDraftNow(true);
+            if (document.visibilityState === "hidden") {
+              syncActiveInputDraftNow(true);
+              if (typeof window.flushPendingSendChatSave === "function") window.flushPendingSendChatSave();
+            }
           });
           window.addEventListener("pagehide", () => {
             syncActiveInputDraftNow(true);
@@ -127028,9 +127062,6 @@ ${specificRules}`;
               chatInput.addEventListener("focus", onBeforeKeyboardTransition, { passive: true });
               chatInput.addEventListener("blur", () => {
                 armKeyboardTransitionLock(480);
-              }, { passive: true });
-              chatInput.addEventListener("input", () => {
-                scheduleBottomAnchorSync();
               }, { passive: true });
             }
 
@@ -151550,55 +151581,76 @@ ${specificRules}`;
             }, 1200);
           }
 
-          function unmarkSingleRecordDeletedInTermuxIndex(tableName, rawId) {
-            try {
-              if (!tableName || rawId === undefined || rawId === null) return;
-              const sId = String(rawId);
-              if (tableName === "chats") {
-                try {
-                  const delRaw = localStorage.getItem("ephone_deleted_chat_ids_v1");
-                  if (delRaw) {
-                    const delArr = JSON.parse(delRaw);
-                    if (Array.isArray(delArr)) {
-                      const next = delArr.filter((x) => String(x) !== sId);
-                      localStorage.setItem("ephone_deleted_chat_ids_v1", JSON.stringify(next));
-                    }
-                  }
-                } catch (_) {}
-              }
+          let _deletedChatIdSetCache = null;
+          let _deletedRecKeySetCache = null;
+
+          function ensureDeletedSetsLoaded() {
+            if (!_deletedChatIdSetCache) {
+              _deletedChatIdSetCache = new Set();
               try {
-                const recKey = `${tableName}::${sId}`;
-                const delRecRaw = localStorage.getItem("ephone_deleted_records_v1");
-                if (delRecRaw) {
-                  const delRecArr = JSON.parse(delRecRaw);
-                  if (Array.isArray(delRecArr) && delRecArr.includes(recKey)) {
-                    const nextRecs = delRecArr.filter((x) => String(x) !== recKey);
-                    localStorage.setItem("ephone_deleted_records_v1", JSON.stringify(nextRecs));
+                const delRaw = localStorage.getItem("ephone_deleted_chat_ids_v1");
+                if (delRaw) {
+                  const delArr = JSON.parse(delRaw);
+                  if (Array.isArray(delArr)) {
+                    for (let i = 0; i < delArr.length; i++) _deletedChatIdSetCache.add(String(delArr[i]));
                   }
                 }
               } catch (_) {}
+            }
+            if (!_deletedRecKeySetCache) {
+              _deletedRecKeySetCache = new Set();
+              try {
+                const delRecRaw = localStorage.getItem("ephone_deleted_records_v1");
+                if (delRecRaw) {
+                  const delRecArr = JSON.parse(delRecRaw);
+                  if (Array.isArray(delRecArr)) {
+                    for (let i = 0; i < delRecArr.length; i++) _deletedRecKeySetCache.add(String(delRecArr[i]));
+                  }
+                }
+              } catch (_) {}
+            }
+          }
+
+          function unmarkSingleRecordDeletedInTermuxIndex(tableName, rawId) {
+            try {
+              if (!tableName || rawId === undefined || rawId === null) return;
+              ensureDeletedSetsLoaded();
+              const sId = String(rawId);
+              if (tableName === "chats" && _deletedChatIdSetCache.has(sId)) {
+                _deletedChatIdSetCache.delete(sId);
+                try {
+                  localStorage.setItem("ephone_deleted_chat_ids_v1", JSON.stringify(Array.from(_deletedChatIdSetCache)));
+                } catch (_) {}
+              }
+              const recKey = `${tableName}::${sId}`;
+              if (_deletedRecKeySetCache.has(recKey)) {
+                _deletedRecKeySetCache.delete(recKey);
+                try {
+                  localStorage.setItem("ephone_deleted_records_v1", JSON.stringify(Array.from(_deletedRecKeySetCache)));
+                } catch (_) {}
+              }
             } catch (_) {}
           }
 
           function markSingleRecordDeletedInTermuxIndex(tableName, rawId) {
             try {
               if (!tableName || rawId === undefined || rawId === null) return;
+              ensureDeletedSetsLoaded();
               const sId = String(rawId);
               if (tableName === "chats") {
+                _deletedChatIdSetCache.add(sId);
                 try {
-                  const delRaw = localStorage.getItem("ephone_deleted_chat_ids_v1");
-                  const delArr = delRaw ? JSON.parse(delRaw) : [];
-                  const delSet = new Set(Array.isArray(delArr) ? delArr.map((x) => String(x)) : []);
-                  delSet.add(sId);
-                  localStorage.setItem("ephone_deleted_chat_ids_v1", JSON.stringify(Array.from(delSet).slice(-800)));
+                  const arr = Array.from(_deletedChatIdSetCache).slice(-800);
+                  _deletedChatIdSetCache = new Set(arr);
+                  localStorage.setItem("ephone_deleted_chat_ids_v1", JSON.stringify(arr));
                 } catch (_) {}
               }
+              const recKey = `${tableName}::${sId}`;
+              _deletedRecKeySetCache.add(recKey);
               try {
-                const delRecRaw = localStorage.getItem("ephone_deleted_records_v1");
-                const delRecArr = delRecRaw ? JSON.parse(delRecRaw) : [];
-                const delRecSet = new Set(Array.isArray(delRecArr) ? delRecArr.map((x) => String(x)) : []);
-                delRecSet.add(`${tableName}::${sId}`);
-                localStorage.setItem("ephone_deleted_records_v1", JSON.stringify(Array.from(delRecSet).slice(-1500)));
+                const recArr = Array.from(_deletedRecKeySetCache).slice(-1500);
+                _deletedRecKeySetCache = new Set(recArr);
+                localStorage.setItem("ephone_deleted_records_v1", JSON.stringify(recArr));
               } catch (_) {}
 
               const safeId = sId.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80) || "record";
@@ -151807,8 +151859,10 @@ ${specificRules}`;
               chatDataWithoutHistory[k] = chatObj[k];
             }
             let chatMetaSig = "";
+            let chatDataJsonValid = false;
             try {
               chatMetaSig = JSON.stringify(chatDataWithoutHistory);
+              chatDataJsonValid = true;
             } catch (_) {
               chatMetaSig = String(Date.now());
             }
@@ -151821,18 +151875,20 @@ ${specificRules}`;
               return;
             }
 
-            const metaPayload = {
-              updatedAt: Date.now(),
-              chatData: chatDataWithoutHistory,
-              messageOrder: currentOrder,
-              messageSigs: currentSigs,
-              vaultRefsInHistory: Array.from(folderState.vaultRefsSet || []),
-            };
+            const metaBodyStr = chatDataJsonValid
+              ? `{"updatedAt":${Date.now()},"chatData":${chatMetaSig},"messageOrder":${JSON.stringify(currentOrder)},"messageSigs":${JSON.stringify(currentSigs)},"vaultRefsInHistory":${JSON.stringify(Array.from(folderState.vaultRefsSet || []))}}`
+              : JSON.stringify({
+                  updatedAt: Date.now(),
+                  chatData: chatDataWithoutHistory,
+                  messageOrder: currentOrder,
+                  messageSigs: currentSigs,
+                  vaultRefsInHistory: Array.from(folderState.vaultRefsSet || []),
+                });
 
             const metaPutRes = await fetch(`${baseUrl}/${chatFolder}/meta.json`, {
               method: "PUT",
               headers: { "Content-Type": "application/json; charset=utf-8" },
-              body: JSON.stringify(metaPayload),
+              body: metaBodyStr,
             });
 
             if (metaPutRes && metaPutRes.ok) {
@@ -151853,6 +151909,7 @@ ${specificRules}`;
 
           const _incrementalChatInFlight = new Set();
           const _incrementalChatPending = new Map();
+          const _incrementalChatDeferStart = new Map();
 
           function syncSingleRecordToTermuxIncrementally(tableName, rowObj) {
             try {
@@ -151867,11 +151924,21 @@ ${specificRules}`;
               if (_incrementalRecordTimers.has(mapKey)) {
                 clearTimeout(_incrementalRecordTimers.get(mapKey));
               }
-              const debounceMs = tableName === "chats" ? 2200 : 800;
+              const debounceMs = tableName === "chats" ? 3000 : 800;
               const timer = setTimeout(async () => {
                 _incrementalRecordTimers.delete(mapKey);
                 if (!cachedTermuxOk) return;
                 if (tableName === "chats") {
+                  const nowTs = Date.now();
+                  if (nowTs - (window._lastChatInputTs || 0) < 2200) {
+                    const firstDef = _incrementalChatDeferStart.get(mapKey) || nowTs;
+                    if (nowTs - firstDef < 10000) {
+                      _incrementalChatDeferStart.set(mapKey, firstDef);
+                      syncSingleRecordToTermuxIncrementally(tableName, rowObj);
+                      return;
+                    }
+                  }
+                  _incrementalChatDeferStart.delete(mapKey);
                   if (_incrementalChatInFlight.has(mapKey)) {
                     _incrementalChatPending.set(mapKey, rowObj);
                     return;

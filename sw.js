@@ -1,18 +1,39 @@
-// Service Worker v42.3 - Push Notifications, Theme UI Image Cache & Version-Safe Hot Update Cache
-const CACHE_NAME = "ephone-tuk-cache-v42.3";
-const CURRENT_SW_VERSION = 42.3;
+// Service Worker v42.4 - Push Notifications, Theme UI Image Cache & Version-Safe Hot Update Cache
+const CACHE_NAME = "ephone-tuk-cache-v42.4";
+const CURRENT_SW_VERSION = 42.4;
 const HOT_UPDATE_CACHE = "ephone-hot-update-bundle-v1";
 const THEME_IMG_CACHE = "ephone-theme-img-cache-v1";
 let verifiedHotCacheState = 0; // 0 = unknown, 1 = valid, -1 = invalidated
 const cachedThemeImageUrls = new Set();
+let themeImgHydrated = false;
+let themeImgCachePromise = null;
+let themeImgHydratePromise = null;
+
+function getThemeImgCache() {
+  if (!themeImgCachePromise) {
+    themeImgCachePromise = caches.open(THEME_IMG_CACHE).catch(err => {
+      themeImgCachePromise = null;
+      throw err;
+    });
+  }
+  return themeImgCachePromise;
+}
 
 function hydrateThemeImgUrlSetFromCache() {
-  if (typeof caches === "undefined") return Promise.resolve();
-  return caches.open(THEME_IMG_CACHE).then(cache => cache.keys()).then(reqs => {
+  if (typeof caches === "undefined") {
+    themeImgHydrated = true;
+    return Promise.resolve();
+  }
+  if (themeImgHydratePromise) return themeImgHydratePromise;
+  themeImgHydratePromise = getThemeImgCache().then(cache => cache.keys()).then(reqs => {
     for (let i = 0; i < reqs.length; i++) {
       if (reqs[i] && reqs[i].url) cachedThemeImageUrls.add(reqs[i].url);
     }
-  }).catch(() => {});
+    themeImgHydrated = true;
+  }).catch(() => {
+    themeImgHydrated = true;
+  });
+  return themeImgHydratePromise;
 }
 
 function extractHtmlVersion(htmlText) {
@@ -73,25 +94,38 @@ if (typeof window === "undefined" && typeof self !== "undefined" && typeof self.
       return;
     }
     if (urlObj.origin !== self.location.origin) {
-      const isLikelyImageReq =
-        cachedThemeImageUrls.has(req.url) ||
-        req.destination === "image" ||
-        /\.(?:png|jpe?g|webp|gif|avif|svg)(?:[?#]|$)/i.test(urlObj.pathname);
-      if (isLikelyImageReq) {
+      const inThemeSet = cachedThemeImageUrls.has(req.url);
+      if (inThemeSet) {
         event.respondWith(
-          caches.open(THEME_IMG_CACHE).then(async cache => {
+          getThemeImgCache().then(async cache => {
             const hit = await cache.match(req.url);
-            if (hit) {
-              cachedThemeImageUrls.add(req.url);
-              return hit;
-            }
+            if (hit) return hit;
             const netRes = await fetch(req);
-            if (cachedThemeImageUrls.has(req.url) && netRes && (netRes.ok || netRes.type === "opaque")) {
+            if (netRes && (netRes.ok || netRes.type === "opaque")) {
               try { cache.put(req.url, netRes.clone()); } catch (_) {}
             }
             return netRes;
           }).catch(() => fetch(req))
         );
+        return;
+      }
+      if (!themeImgHydrated) {
+        const isLikelyImageReq =
+          req.destination === "image" ||
+          /\.(?:png|jpe?g|webp|gif|avif|svg)(?:[?#]|$)/i.test(urlObj.pathname);
+        if (isLikelyImageReq) {
+          event.respondWith(
+            hydrateThemeImgUrlSetFromCache().then(async () => {
+              if (!cachedThemeImageUrls.has(req.url)) {
+                return fetch(req);
+              }
+              const cache = await getThemeImgCache();
+              const hit = await cache.match(req.url);
+              if (hit) return hit;
+              return fetch(req);
+            }).catch(() => fetch(req))
+          );
+        }
       }
       return;
     }
