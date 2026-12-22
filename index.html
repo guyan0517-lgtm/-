@@ -51,7 +51,7 @@
       <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
       <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
     </noscript>
-    <link rel="stylesheet" href="style.css?ver=43.2" />
+    <link rel="stylesheet" href="style.css?ver=43.3" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script>
@@ -149,24 +149,24 @@
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js" defer></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?ver=43.2" defer></script>
-    <script src="forum.js?ver=43.2" defer></script>
+    <script src="game-hall.js?ver=43.3" defer></script>
+    <script src="forum.js?ver=43.3" defer></script>
     <script src="lovers-space.js" defer></script>
-    <script src="taobao.js?ver=43.2" defer></script>
+    <script src="taobao.js?ver=43.3" defer></script>
     <script src="weibo.js" defer></script>
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
     <script src="studio.js" defer></script>
-    <script src="tukey-accounting.js?ver=43.2" defer></script>
-    <script src="kk-checkin.js?ver=43.2" defer></script>
+    <script src="tukey-accounting.js?ver=43.3" defer></script>
+    <script src="kk-checkin.js?ver=43.3" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js" defer></script>
-    <script src="avatar-frames.js?ver=43.2" defer></script>
-    <script src="coc-panel.js?ver=43.2" defer></script>
-    <script src="dice-engine.js?v=43.2" defer></script>
-    <script src="module-manager.js?ver=43.2" defer></script>
-    <script src="inventory-manager.js?ver=43.2" defer></script>
-    <script src="combat-engine.js?ver=43.2" defer></script>
-    <script src="peer-manager.js?ver=43.2" defer></script>
+    <script src="avatar-frames.js?ver=43.3" defer></script>
+    <script src="coc-panel.js?ver=43.3" defer></script>
+    <script src="dice-engine.js?v=43.3" defer></script>
+    <script src="module-manager.js?ver=43.3" defer></script>
+    <script src="inventory-manager.js?ver=43.3" defer></script>
+    <script src="combat-engine.js?ver=43.3" defer></script>
+    <script src="peer-manager.js?ver=43.3" defer></script>
 
     <style></style>
 
@@ -2747,7 +2747,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v43.2</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v43.3</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -146927,6 +146927,9 @@ ${specificRules}`;
             if (dataUrl.startsWith("data:image/webp") || dataUrl.startsWith("data:image/gif") || dataUrl.length < 18000) {
               return dataUrl;
             }
+            if ((dataUrl.startsWith("data:image/jpeg") || dataUrl.startsWith("data:image/jpg")) && dataUrl.length < 1100000) {
+              return dataUrl;
+            }
             try {
               return await new Promise((resolve) => {
                 const img = new Image();
@@ -146943,13 +146946,35 @@ ${specificRules}`;
                     canvas.height = targetH;
                     const ctx = canvas.getContext("2d");
                     ctx.drawImage(img, 0, 0, origW, origH, 0, 0, targetW, targetH);
-                    const webpOut = canvas.toDataURL("image/webp", 0.85);
-                    canvas.width = 0;
-                    canvas.height = 0;
-                    if (webpOut && webpOut.startsWith("data:image/webp") && webpOut.length < dataUrl.length) {
-                      resolve(webpOut);
+                    if (typeof canvas.toBlob === "function") {
+                      canvas.toBlob((blob) => {
+                        canvas.width = 0;
+                        canvas.height = 0;
+                        if (!blob) {
+                          resolve(dataUrl);
+                          return;
+                        }
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          const webpOut = typeof reader.result === "string" ? reader.result : "";
+                          if (webpOut && webpOut.startsWith("data:image/webp") && webpOut.length < dataUrl.length) {
+                            resolve(webpOut);
+                          } else {
+                            resolve(dataUrl);
+                          }
+                        };
+                        reader.onerror = () => resolve(dataUrl);
+                        reader.readAsDataURL(blob);
+                      }, "image/webp", 0.85);
                     } else {
-                      resolve(dataUrl);
+                      const webpOut = canvas.toDataURL("image/webp", 0.85);
+                      canvas.width = 0;
+                      canvas.height = 0;
+                      if (webpOut && webpOut.startsWith("data:image/webp") && webpOut.length < dataUrl.length) {
+                        resolve(webpOut);
+                      } else {
+                        resolve(dataUrl);
+                      }
                     }
                   } catch (_) {
                     resolve(dataUrl);
