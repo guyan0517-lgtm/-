@@ -1432,7 +1432,9 @@ code, pre {
         if (typeof window.__ephoneAppLocalWriteText === 'function') {
           try {
             wrotePrimary = Boolean(await window.__ephoneAppLocalWriteText('tavern_store.json', serialized));
-          } catch (_) {}
+          } catch (localErr) {
+            console.error('本地存储写入酒馆数据失败:', localErr);
+          }
         }
         if (!wrotePrimary) {
           await idbSet(TAVERN_STORE_KEY, serialized);
@@ -1442,6 +1444,9 @@ code, pre {
       _tavernFullSaveDeferredOnHidden = false;
     } catch (err) {
       console.error('保存酒馆状态失败:', err);
+      try {
+        showTavernToast('酒馆保存失败: ' + (err && err.message ? err.message : '存储空间不足或写入受阻'));
+      } catch (_) {}
     } finally {
       _tavernStoreSaving = false;
       if (_tavernStorePending) {
@@ -2142,17 +2147,19 @@ code, pre {
         const useInternal = isTavernInternalStorageEnabled();
         let termuxReachableForChats = false;
 
-        const fetchTermuxStoreText = () => withTavernTimeout((async () => {
+        const fetchTermuxStoreText = (fastFallback = false) => withTavernTimeout((async () => {
           const termuxUrls = Array.from(new Set([
             baseUrl + '/tavern_store.json',
             'http://127.0.0.1:8765/tavern_store.json'
           ]));
+          const connTimeoutMs = fastFallback ? 800 : 1500;
+          const bodyTimeoutMs = fastFallback ? 2500 : 8000;
           for (const tUrl of termuxUrls) {
             let connTimerId = null;
             let bodyTimerId = null;
             try {
               const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-              connTimerId = ctrl ? setTimeout(() => ctrl.abort(), 1500) : null;
+              connTimerId = ctrl ? setTimeout(() => ctrl.abort(), connTimeoutMs) : null;
               const res = await rawFetch(tUrl, {
                 method: 'GET',
                 cache: 'no-store',
@@ -2164,7 +2171,7 @@ code, pre {
               }
               if (res && res.ok) {
                 termuxReachableForChats = true;
-                bodyTimerId = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null;
+                bodyTimerId = ctrl ? setTimeout(() => ctrl.abort(), bodyTimeoutMs) : null;
                 const text = await res.text();
                 if (bodyTimerId) {
                   clearTimeout(bodyTimerId);
@@ -2181,7 +2188,7 @@ code, pre {
             }
           }
           return null;
-        })(), 8500, null);
+        })(), fastFallback ? 2200 : 8500, null);
 
         const fetchAppLocalStoreText = () => withTavernTimeout((async () => {
           if (typeof window.__ephoneAppLocalReadText !== 'function') return null;
@@ -2191,7 +2198,7 @@ code, pre {
           } catch (_) {
             return null;
           }
-        })(), 8000, null);
+        })(), 5000, null);
 
         let primaryStoreWasStarterOnly = false;
         if (useInternal) {
@@ -2202,14 +2209,14 @@ code, pre {
             appLocalTxt = null;
           }
           if (!bestCandidate || isDefaultStarterOnlyState(bestCandidate)) {
-            let termuxTxt = await fetchTermuxStoreText();
+            let termuxTxt = await fetchTermuxStoreText(true);
             if (termuxTxt) {
               addCandidate(termuxTxt);
               termuxTxt = null;
             }
           }
         } else {
-          let termuxTxt = await fetchTermuxStoreText();
+          let termuxTxt = await fetchTermuxStoreText(false);
           if (termuxTxt) {
             addCandidate(termuxTxt);
             if (isDefaultStarterOnlyState(bestCandidate)) primaryStoreWasStarterOnly = true;
@@ -2287,16 +2294,18 @@ code, pre {
             } catch (_) {}
             return false;
           };
-          const termuxBackupUrls = Array.from(new Set([
-            baseUrl + '/backup.json',
-            'http://127.0.0.1:8765/backup.json'
-          ]));
+          const termuxBackupUrls = (!useInternal || termuxReachableForChats)
+            ? Array.from(new Set([
+                baseUrl + '/backup.json',
+                'http://127.0.0.1:8765/backup.json'
+              ]))
+            : [];
           for (const bUrl of termuxBackupUrls) {
             if (bestCandidate && !isDefaultStarterOnlyState(bestCandidate)) break;
             try {
               const bkTxt = await withTavernTimeout((async () => {
                 const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-                const tid = ctrl ? setTimeout(() => ctrl.abort(), 2500) : null;
+                const tid = ctrl ? setTimeout(() => ctrl.abort(), 1800) : null;
                 try {
                   const res = await rawFetch(bUrl, { method: 'GET', cache: 'no-store', signal: ctrl ? ctrl.signal : undefined });
                   if (tid) clearTimeout(tid);
@@ -2305,7 +2314,7 @@ code, pre {
                   if (tid) clearTimeout(tid);
                 }
                 return null;
-              })(), 6000, null);
+              })(), 4500, null);
               if (bkTxt) tryExtractFromBackupText(bkTxt);
             } catch (_) {}
           }
@@ -2600,7 +2609,7 @@ code, pre {
       tavernState.plugins = [];
     } else {
       tavernState.plugins = tavernState.plugins
-        .filter(pl => pl && pl.id !== 'plugin_d100_rng' && pl.id !== 'plugin_builtin_d100' && pl.builtInType !== 'd100_pool' && pl.id !== 'plugin_twintail_v543')
+        .filter(pl => pl && pl.id !== 'plugin_d100_rng' && pl.id !== 'plugin_builtin_d100' && pl.builtInType !== 'd100_pool')
         .map(pl => {
           if (isHostAppHtmlFallback(pl.uiHtml)) pl.uiHtml = '';
           if (pl.htmlTemplates && typeof pl.htmlTemplates === 'object') {
@@ -2614,19 +2623,6 @@ code, pre {
           }
           return pl;
         });
-    }
-    if (!tavernState.extensionSettings?._uninstalledBaiBaiBook && !tavernState.plugins.some(pl => isBaiBaiBookPlugin(pl))) {
-      tavernState.plugins.push({
-        id: 'plugin_baibai_book',
-        name: '柏宝书',
-        enabled: true,
-        code: '',
-        uiHtml: '',
-        htmlTemplates: {},
-        repoBaseUrl: 'https://raw.githubusercontent.com/baibai-git/ST-BaiBai-Book/main',
-        jsEntryPath: 'dist/index.js',
-        description: '柏宝书，SillyTavern总结和记忆管理插件'
-      });
     }
     ensureCoreCompatibilityPluginsRegistered();
 
@@ -6161,6 +6157,7 @@ code, pre {
       selectCharacterById: async (idx) => {
         const target = (tavernState.cards || [])[Number(idx)];
         if (target) {
+          stopAllTavernAudioAndMedia({ hardReset: true });
           tavernState.activeCardId = target.id;
           await saveTavernStore();
           renderTavernShell();
@@ -6172,6 +6169,7 @@ code, pre {
         const archives = (tavernState.chatArchivesByCardId && tavernState.chatArchivesByCardId[activeC.id]) || [];
         const found = archives.find(a => a && a.chatId === targetChatId);
         if (found) {
+          stopAllTavernAudioAndMedia({ hardReset: true });
           tavernState.chatsByCardId[activeC.id] = found;
           await saveTavernStore();
           renderTavernShell();
@@ -9015,13 +9013,15 @@ code, pre {
         } catch (_) {}
         return false;
       }
-      // Pause any other currently playing audio instances only if the new audioEl actually has a valid media source
+      // Pause audio from OTHER floors/iframes or replace another looping BGM, without killing same-card BGM when a short SFX plays
       const hasValidSrc = Boolean((audioEl.src && String(audioEl.src).trim()) || (audioEl.currentSrc && String(audioEl.currentSrc).trim()));
       if (hasValidSrc) {
         window.__tavernActiveAudioSet.forEach(other => {
           if (other && other !== audioEl && other.id !== 'strong-keep-alive-player' && other.id !== 'keep-alive-audio' && !other._isKeepAliveAudio) {
             try {
-              if (!other.paused) {
+              const fromDifferentDoc = other.ownerDocument && audioEl.ownerDocument && other.ownerDocument !== audioEl.ownerDocument;
+              const bothLoopingBgm = Boolean(audioEl.loop && other.loop);
+              if ((fromDifferentDoc || bothLoopingBgm) && !other.paused) {
                 other.pause();
               }
             } catch (_) {}
@@ -9033,6 +9033,21 @@ code, pre {
 
     if (!window._tavernHostAudioHooked && typeof HTMLMediaElement !== 'undefined') {
       window._tavernHostAudioHooked = true;
+      if (!window.__tavernActiveAudioContextSet) {
+        window.__tavernActiveAudioContextSet = new Set();
+      }
+      const origCreateElement = document.createElement.bind(document);
+      document.createElement = function (tagName, options) {
+        const el = origCreateElement(tagName, options);
+        try {
+          if (typeof tagName === 'string' && /^(?:audio|video)$/i.test(tagName) && isTavernActive()) {
+            el._createdWhileTavernActive = true;
+            if (!window.__tavernActiveAudioSet) window.__tavernActiveAudioSet = new Set();
+            window.__tavernActiveAudioSet.add(el);
+          }
+        } catch (_) {}
+        return el;
+      };
       const origMediaPlay = HTMLMediaElement.prototype.play;
       HTMLMediaElement.prototype.play = function (...args) {
         try {
@@ -9040,7 +9055,7 @@ code, pre {
             return origMediaPlay.apply(this, args);
           }
           const inTavernDom = Boolean(
-            (this.closest && (this.closest('#game-hall-screen') || this.closest('[id^="gourmet-fixed-"]') || this.closest('#adv-codex-panel') || this.closest('#bbi-app-host'))) ||
+            (this.closest && (this.closest('#game-hall-screen') || this.closest('[id^="gourmet-fixed-"]') || this.closest('[id^="th-fixed-"]') || this.closest('#adv-codex-panel') || this.closest('#bbi-app-host'))) ||
             this._createdWhileTavernActive
           );
           if (inTavernDom) {
@@ -9067,6 +9082,23 @@ code, pre {
         WrappedAudio._tavernWrapped = true;
         window.Audio = WrappedAudio;
       }
+      ['AudioContext', 'webkitAudioContext'].forEach(ctxName => {
+        const OrigCtx = window[ctxName];
+        if (typeof OrigCtx === 'function' && !OrigCtx._tavernWrapped) {
+          const WrappedCtx = function (...a) {
+            const ctx = new OrigCtx(...a);
+            try {
+              if (isTavernActive()) {
+                window.__tavernActiveAudioContextSet.add(ctx);
+              }
+            } catch (_) {}
+            return ctx;
+          };
+          WrappedCtx.prototype = OrigCtx.prototype;
+          WrappedCtx._tavernWrapped = true;
+          window[ctxName] = WrappedCtx;
+        }
+      });
     }
 
     window.TavernHelper = {
@@ -10163,6 +10195,56 @@ code, pre {
     });
   }
 
+  async function fetchGithubRawWithMirrors(owner, repo, branch, filePath, opts = {}) {
+    const cleanPath = String(filePath || '').replace(/^\/+/, '');
+    const encPath = cleanPath.split('/').map(seg => encodeURIComponent(seg)).join('/');
+    const timeoutMs = Number(opts.timeoutMs) || 8500;
+    const asArrayBuffer = Boolean(opts.asArrayBuffer);
+    const urls = [];
+    if (!isTavernApkOrStaticEnv()) {
+      urls.push(`/api/raw-gh/${owner}/${repo}/${branch}/${encPath}`);
+    }
+    urls.push(
+      `https://testingcf.jsdelivr.net/gh/${owner}/${repo}@${branch}/${encPath}`,
+      `https://fastly.jsdelivr.net/gh/${owner}/${repo}@${branch}/${encPath}`,
+      `https://cdn.jsdelivr.net/gh/${owner}/${repo}@${branch}/${encPath}`,
+      `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${encPath}`
+    );
+    const rawFetch = window.__ephoneOrigWindowFetch || window.fetch.bind(window);
+    for (const url of urls) {
+      let tid = null;
+      try {
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        tid = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+        const res = await rawFetch(url, {
+          cache: opts.noStore ? 'no-store' : 'default',
+          signal: ctrl ? ctrl.signal : undefined
+        });
+        if (tid) { clearTimeout(tid); tid = null; }
+        if (!res || !res.ok) continue;
+        if (asArrayBuffer) {
+          const buf = await res.arrayBuffer();
+          if (!buf || buf.byteLength === 0) continue;
+          if (opts.rejectHtml) {
+            const headBytes = new Uint8Array(buf, 0, Math.min(buf.byteLength, 64));
+            let headStr = '';
+            for (let i = 0; i < headBytes.length; i++) headStr += String.fromCharCode(headBytes[i]);
+            if (/^\s*(?:<!doctype\s+html|<html\b)/i.test(headStr)) continue;
+          }
+          return buf;
+        }
+        const txt = await res.text();
+        if (!txt) continue;
+        if (opts.allowHtml !== true && isHostAppHtmlFallback(txt)) continue;
+        if (opts.rejectHtml && /^\s*(?:<!doctype\s+html|<html\b)/i.test(txt)) continue;
+        return txt;
+      } catch (_) {
+        if (tid) { clearTimeout(tid); tid = null; }
+      }
+    }
+    return asArrayBuffer ? null : '';
+  }
+
   function ensureCoreCompatibilityPluginsRegistered() {
     if (!Array.isArray(tavernState.plugins)) {
       tavernState.plugins = [];
@@ -10170,7 +10252,8 @@ code, pre {
     if (!tavernState.extensionSettings || typeof tavernState.extensionSettings !== 'object') {
       tavernState.extensionSettings = {};
     }
-    if (!tavernState.extensionSettings._uninstalledJsSlashRunner && !tavernState.plugins.some(pl => isJsSlashRunnerPlugin(pl))) {
+    const ext = tavernState.extensionSettings;
+    if (!ext._uninstalledJsSlashRunner && !tavernState.plugins.some(pl => isJsSlashRunnerPlugin(pl))) {
       tavernState.plugins.unshift({
         id: 'plugin_js_slash_runner',
         name: '酒馆助手 JS-Slash-Runner',
@@ -10181,7 +10264,7 @@ code, pre {
         description: '酒馆助手脚本管理、角色内嵌面板、自定义按钮与变量工作台'
       });
     }
-    if (!tavernState.extensionSettings._uninstalledStPromptTemplate && !tavernState.plugins.some(pl => isStPromptTemplatePlugin(pl))) {
+    if (!ext._uninstalledStPromptTemplate && !tavernState.plugins.some(pl => isStPromptTemplatePlugin(pl))) {
       const insertIdx = tavernState.plugins.findIndex(pl => isJsSlashRunnerPlugin(pl));
       const stptPlugin = {
         id: 'plugin_st_prompt_template',
@@ -10197,6 +10280,84 @@ code, pre {
       } else {
         tavernState.plugins.unshift(stptPlugin);
       }
+    }
+    if (!ext._uninstalledBaiBaiBook && !tavernState.plugins.some(pl => isBaiBaiBookPlugin(pl))) {
+      tavernState.plugins.push({
+        id: 'plugin_baibai_book',
+        name: '柏宝书',
+        enabled: true,
+        code: '',
+        uiHtml: '',
+        htmlTemplates: {},
+        repoBaseUrl: 'https://raw.githubusercontent.com/baibai-git/ST-BaiBai-Book/main',
+        jsEntryPath: 'dist/index.js',
+        description: '柏宝书总结与记忆管理插件'
+      });
+    }
+    if (!ext._uninstalledBaiBaiImage && !tavernState.plugins.some(pl => isBaiBaiImagePlugin(pl))) {
+      tavernState.plugins.push({
+        id: 'plugin_baibai_image',
+        name: '柏宝绘',
+        enabled: true,
+        code: '',
+        uiHtml: '',
+        htmlTemplates: {},
+        repoBaseUrl: 'https://raw.githubusercontent.com/baibai-git/ST-BaiBai-Image/main',
+        jsEntryPath: 'dist/index.js',
+        description: '柏宝绘生图与插画管理插件'
+      });
+    }
+    if (!ext._uninstalledTwintailPlugin && !tavernState.plugins.some(pl => isTwintailPlugin(pl))) {
+      tavernState.plugins.push({
+        id: 'plugin_twintail_v543',
+        name: '双马尾',
+        enabled: isTwintailMasterEnabled(),
+        code: '',
+        uiHtml: '',
+        htmlTemplates: {},
+        repoBaseUrl: 'https://raw.githubusercontent.com/notfound-410/Twintail-Plugin/main',
+        jsEntryPath: '%E5%8F%8C%E9%A9%AC%E5%B0%BE%E6%8F%92%E4%BB%B6.json',
+        description: '双马尾辅助工具与扩展面板'
+      });
+    }
+    if (!ext._uninstalledBookExcerpt && !tavernState.plugins.some(pl => isBookExcerptPlugin(pl))) {
+      tavernState.plugins.push({
+        id: 'plugin_book_excerpt',
+        name: '书摘',
+        enabled: true,
+        code: '',
+        uiHtml: '',
+        htmlTemplates: {},
+        repoBaseUrl: 'https://raw.githubusercontent.com/Mshiyuan/book-excerpt/main',
+        jsEntryPath: 'index.js',
+        description: '对话划线高亮与书摘收藏插件'
+      });
+    }
+    if (!ext._uninstalledBurntChickenWings && !tavernState.plugins.some(pl => isBurntChickenWingsPlugin(pl))) {
+      tavernState.plugins.push({
+        id: 'plugin_burnt_chicken_wings',
+        name: '焦香鸡翅',
+        enabled: true,
+        code: '',
+        uiHtml: '',
+        htmlTemplates: {},
+        repoBaseUrl: 'https://raw.githubusercontent.com/Xiaxiii/Burnt-chicken-wings/main',
+        jsEntryPath: 'index.js',
+        description: '焦香鸡翅预设工坊与条目管理插件'
+      });
+    }
+    if (!ext._uninstalledThemeMgr && !tavernState.plugins.some(pl => isThemeMgrPlugin(pl))) {
+      tavernState.plugins.push({
+        id: 'plugin_theme_mgr',
+        name: '美化管理',
+        enabled: true,
+        code: '',
+        uiHtml: '',
+        htmlTemplates: {},
+        repoBaseUrl: 'https://raw.githubusercontent.com/wenshui012/theme-mgr/main',
+        jsEntryPath: 'index.js',
+        description: '主题外观与界面美化管理插件'
+      });
     }
   }
 
@@ -12625,6 +12786,28 @@ code, pre {
     }
     if (isBurntChickenWingsPlugin(plugin)) {
       plugin.uiHtml = '';
+      plugin.repoBaseUrl = 'https://raw.githubusercontent.com/Xiaxiii/Burnt-chicken-wings/main';
+      plugin.jsEntryPath = 'index.js';
+      if ((!plugin.code || !String(plugin.code).includes('presetAtelier')) && !window._burntChickenUpgradeInFlight) {
+        window._burntChickenUpgradeInFlight = true;
+        Promise.all([
+          fetchGithubRawWithMirrors('Xiaxiii', 'Burnt-chicken-wings', 'main', 'index.js', { noStore: true }),
+          fetchGithubRawWithMirrors('Xiaxiii', 'Burnt-chicken-wings', 'main', 'style.css', { noStore: true })
+        ])
+          .then(async ([jsTxt, cssTxt]) => {
+            if (jsTxt && jsTxt.length > 200) {
+              const cssPrefix = cssTxt
+                ? `try{const s=document.createElement('style');s.textContent=${JSON.stringify(cssTxt)};document.head.appendChild(s);}catch(_){}\n`
+                : '';
+              plugin.code = cssPrefix + jsTxt;
+              await saveTavernStore();
+              executeUserPluginScript(plugin, { forceRerun: true });
+            }
+          })
+          .catch(() => {})
+          .finally(() => { window._burntChickenUpgradeInFlight = false; });
+        return;
+      }
       if (window.__presetAtelier && document.getElementById('pa-root') && document.getElementById('pa-menu-entry') && !execOpts.forceRerun) {
         return;
       }
@@ -12640,8 +12823,7 @@ code, pre {
       plugin.jsEntryPath = 'index.js';
       if ((!plugin.code || !String(plugin.code).includes('scanForStatusBarFrames')) && !window._bookExcerptUpgradeInFlight) {
         window._bookExcerptUpgradeInFlight = true;
-        fetch('https://raw.githubusercontent.com/Mshiyuan/book-excerpt/main/index.js')
-          .then(r => (r.ok ? r.text() : ''))
+        fetchGithubRawWithMirrors('Mshiyuan', 'book-excerpt', 'main', 'index.js', { noStore: true })
           .then(async jsTxt => {
             if (jsTxt && jsTxt.includes('scanForStatusBarFrames')) {
               plugin.code = jsTxt;
@@ -12663,8 +12845,7 @@ code, pre {
       plugin.jsEntryPath = 'index.js';
       if ((!plugin.code || !String(plugin.code).includes('tm-ext-entry')) && !window._themeMgrUpgradeInFlight) {
         window._themeMgrUpgradeInFlight = true;
-        fetch('https://raw.githubusercontent.com/wenshui012/theme-mgr/main/index.js')
-          .then(r => (r.ok ? r.text() : ''))
+        fetchGithubRawWithMirrors('wenshui012', 'theme-mgr', 'main', 'index.js', { noStore: true })
           .then(async jsTxt => {
             if (jsTxt && jsTxt.includes('tm-ext-entry')) {
               plugin.code = jsTxt;
@@ -12700,8 +12881,8 @@ code, pre {
       if ((!plugin.code || !String(plugin.code).includes('bbi-app-host') || !String(plugin.code).includes('/api/images/upload')) && !baiBaiUpgradeInFlight) {
         baiBaiUpgradeInFlight = true;
         Promise.all([
-          fetch('https://raw.githubusercontent.com/baibai-git/ST-BaiBai-Image/main/dist/index.js', { cache: 'no-store' }).then(r => (r.ok ? r.text() : '')),
-          fetch('https://raw.githubusercontent.com/baibai-git/ST-BaiBai-Image/main/dist/index.css', { cache: 'no-store' }).then(r => (r.ok ? r.text() : ''))
+          fetchGithubRawWithMirrors('baibai-git', 'ST-BaiBai-Image', 'main', 'dist/index.js', { noStore: true }),
+          fetchGithubRawWithMirrors('baibai-git', 'ST-BaiBai-Image', 'main', 'dist/index.css', { noStore: true })
         ])
           .then(async ([jsTxt, cssTxt]) => {
             if (cssTxt) cachedBaiBaiShadowCss = cssTxt;
@@ -12728,8 +12909,8 @@ code, pre {
       if ((!plugin.code || !String(plugin.code).includes('bbs-app-host')) && !baiBaiBookUpgradeInFlight) {
         baiBaiBookUpgradeInFlight = true;
         Promise.all([
-          fetch('https://raw.githubusercontent.com/baibai-git/ST-BaiBai-Book/main/dist/index.js').then(r => (r.ok ? r.text() : '')),
-          fetch('https://raw.githubusercontent.com/baibai-git/ST-BaiBai-Book/main/dist/index.css').then(r => (r.ok ? r.text() : ''))
+          fetchGithubRawWithMirrors('baibai-git', 'ST-BaiBai-Book', 'main', 'dist/index.js', { noStore: true }),
+          fetchGithubRawWithMirrors('baibai-git', 'ST-BaiBai-Book', 'main', 'dist/index.css', { noStore: true })
         ])
           .then(async ([jsTxt, cssTxt]) => {
             if (cssTxt) cachedBaiBaiBookShadowCss = cssTxt;
@@ -15681,7 +15862,64 @@ function buildFallbackCodeFromItem(drinkObj) {
     return '';
   }
 
+  let _tavernViewportResizeBound = false;
+  function ensureTavernViewportResizeBroadcaster() {
+    if (_tavernViewportResizeBound) return;
+    _tavernViewportResizeBound = true;
+    let resizeRaf = 0;
+    const broadcastViewport = () => {
+      if (resizeRaf) return;
+      resizeRaf = requestAnimationFrame(() => {
+        resizeRaf = 0;
+        const vh = window.innerHeight || document.documentElement.clientHeight || 720;
+        const frames = document.querySelectorAll('iframe.tavern-html-sandbox-frame');
+        for (let i = 0; i < frames.length; i++) {
+          try {
+            frames[i].contentWindow?.postMessage({ type: 'TH_UPDATE_VIEWPORT_HEIGHT', height: vh }, '*');
+          } catch (_) {}
+        }
+      });
+    };
+    window.addEventListener('resize', broadcastViewport, { passive: true });
+    window.addEventListener('orientationchange', broadcastViewport, { passive: true });
+  }
+
+  // 1:1 from N0VI028/JS-Slash-Runner src/panel/render/iframe.ts replaceVhInContent
+  function replaceVhInIframeContent(content) {
+    if (!content || !/\d\s*[dlsv]?vh\b/i.test(content)) return content;
+    const toViewportExpr = (numStr) => {
+      const n = parseFloat(numStr);
+      if (!Number.isFinite(n)) return numStr + 'vh';
+      if (n === 100) return 'var(--TH-viewport-height)';
+      return `calc(var(--TH-viewport-height) * ${(n / 100).toFixed(4).replace(/\.?0+$/, '')})`;
+    };
+    let out = String(content);
+    out = out.replace(
+      /(min-height|max-height|height)\s*:\s*([^;}"'\n]*?\b\d+(?:\.\d+)?[dlsv]?vh\b[^;}"'\n]*)/gi,
+      (full, prop, val) => {
+        const replacedVal = val.replace(/(\d+(?:\.\d+)?)[dlsv]?vh\b/gi, (_, num) => toViewportExpr(num));
+        return `${prop}: ${replacedVal}`;
+      }
+    );
+    out = out.replace(
+      /(\.style\.(?:minHeight|maxHeight|height)\s*=\s*['"])([^'"]*?\b\d+(?:\.\d+)?[dlsv]?vh\b[^'"]*?)(['"])/gi,
+      (full, pre, val, post) => {
+        const replacedVal = val.replace(/(\d+(?:\.\d+)?)[dlsv]?vh\b/gi, (_, num) => toViewportExpr(num));
+        return pre + replacedVal + post;
+      }
+    );
+    out = out.replace(
+      /(setProperty\(\s*['"](?:min-height|max-height|height)['"]\s*,\s*['"])([^'"]*?\b\d+(?:\.\d+)?[dlsv]?vh\b[^'"]*?)(['"]\s*\))/gi,
+      (full, pre, val, post) => {
+        const replacedVal = val.replace(/(\d+(?:\.\d+)?)[dlsv]?vh\b/gi, (_, num) => toViewportExpr(num));
+        return pre + replacedVal + post;
+      }
+    );
+    return out;
+  }
+
   function buildSandboxIframeHtml(rawHtmlDoc, options = {}) {
+    ensureTavernViewportResizeBroadcaster();
     const isFullModal = Boolean(options && options.isModal);
     const isLastFloor = options && options.isLastFloor !== undefined ? Boolean(options.isLastFloor) : true;
     const allowAudioInFrame = isFullModal || isLastFloor;
@@ -15700,7 +15938,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     }
     let useTermuxDirect = false;
     try {
-      useTermuxDirect = localStorage.getItem('ephone_termux_card_assets_ready') === '1' && !isApkOrStatic;
+      useTermuxDirect = localStorage.getItem('ephone_termux_card_assets_ready') === '1';
     } catch (_) {}
     let cleaned = sourceDoc
       .replace(/<link[^>]+fonts\.(?:googleapis|gstatic)\.com[^>]*>/gi, '')
@@ -15711,7 +15949,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         (_, owner, repo, branch) => useTermuxDirect
           ? ('http://127.0.0.1:8765/card-assets/' + owner + '/' + repo + '/')
           : (isApkOrStatic
-              ? ('https://cdn.jsdelivr.net/gh/' + owner + '/' + repo + '@' + branch + '/')
+              ? ('https://testingcf.jsdelivr.net/gh/' + owner + '/' + repo + '@' + branch + '/')
               : ((hostOrigin ? hostOrigin : '') + '/api/raw-gh/' + owner + '/' + repo + '/' + branch + '/'))
       )
       .replace(
@@ -15719,7 +15957,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         (_, owner, repo, branch) => useTermuxDirect
           ? ('http://127.0.0.1:8765/card-assets/' + owner + '/' + repo + '/')
           : (isApkOrStatic
-              ? ('https://cdn.jsdelivr.net/gh/' + owner + '/' + repo + '@' + branch + '/')
+              ? ('https://testingcf.jsdelivr.net/gh/' + owner + '/' + repo + '@' + branch + '/')
               : ((hostOrigin ? hostOrigin : '') + '/api/raw-gh/' + owner + '/' + repo + '/' + branch + '/'))
       )
       .replace(
@@ -15733,9 +15971,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     }
 
     if (!isFullModal) {
-      cleaned = cleaned
-        .replace(/min-height\s*:\s*100d?vh/gi, 'min-height:640px')
-        .replace(/height\s*:\s*100d?vh/gi, 'min-height:640px;height:auto');
+      cleaned = replaceVhInIframeContent(cleaned);
     }
 
     if (shouldAdaptDarkHtml) {
@@ -15752,6 +15988,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         padding: 0;
         width: 100%;
         max-width: 100%;
+        ${isFullModal ? '' : 'height: auto !important; min-height: 0 !important;'}
         overflow-x: hidden !important;
         overflow-y: ${isFullModal ? 'auto' : 'hidden'} !important;
         box-sizing: border-box;
@@ -15814,9 +16051,9 @@ function buildFallbackCodeFromItem(drinkObj) {
         padding: 18px 16px 24px 16px !important;
       }
       #outerContainer, .gourmet-outer-container {
-        overflow: hidden !important;
         overflow-x: hidden !important;
-        overflow-y: hidden !important;
+        overflow-y: visible !important;
+        height: auto !important;
         padding-bottom: 10px !important;
         box-sizing: border-box !important;
         max-width: 100% !important;
@@ -15858,6 +16095,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     return origDocAddEvent.call(document, type, listener, options);
   };
   var allowFrameAudio = ${allowAudioInFrame ? 'true' : 'false'};
+  var lastFrameGestureAt = 0;
   try {
     if (typeof HTMLMediaElement !== 'undefined') {
       var origPlay = HTMLMediaElement.prototype.play;
@@ -15866,12 +16104,17 @@ function buildFallbackCodeFromItem(drinkObj) {
           var parentActive = window.parent && typeof window.parent.__isTavernScreenActive === 'function'
             ? window.parent.__isTavernScreenActive()
             : true;
-          if (!parentActive || !allowFrameAudio) {
+          var userTriggered = Boolean(
+            (navigator.userActivation && navigator.userActivation.isActive) ||
+            (Date.now() - lastFrameGestureAt < 3500)
+          );
+          var effectiveAllow = Boolean(parentActive && (allowFrameAudio || userTriggered));
+          if (!effectiveAllow) {
             this.pause();
             return Promise.resolve();
           }
           if (window.parent && typeof window.parent.__registerTavernAudioInstance === 'function') {
-            var ok = window.parent.__registerTavernAudioInstance(this, allowFrameAudio);
+            var ok = window.parent.__registerTavernAudioInstance(this, true);
             if (!ok) {
               this.pause();
               return Promise.resolve();
@@ -15888,7 +16131,6 @@ function buildFallbackCodeFromItem(drinkObj) {
         try {
           if (!allowFrameAudio) {
             a.autoplay = false;
-            a.muted = true;
           }
           if (window.parent && window.parent.__tavernActiveAudioSet) {
             window.parent.__tavernActiveAudioSet.add(a);
@@ -15899,8 +16141,36 @@ function buildFallbackCodeFromItem(drinkObj) {
       WrappedIframeAudio.prototype = OrigIframeAudio.prototype;
       window.Audio = WrappedIframeAudio;
     }
+    var origFrameCreateEl = document.createElement.bind(document);
+    document.createElement = function(tagName, opts) {
+      var el = origFrameCreateEl(tagName, opts);
+      try {
+        if (typeof tagName === 'string' && /^(?:audio|video)$/i.test(tagName) && window.parent && window.parent.__tavernActiveAudioSet) {
+          window.parent.__tavernActiveAudioSet.add(el);
+        }
+      } catch (e) {}
+      return el;
+    };
+    ['AudioContext', 'webkitAudioContext'].forEach(function(ctxName) {
+      var OrigFrameCtx = window[ctxName];
+      if (typeof OrigFrameCtx === 'function') {
+        var WrappedFrameCtx = function() {
+          var ctx = new (Function.prototype.bind.apply(OrigFrameCtx, [null].concat(Array.prototype.slice.call(arguments))))();
+          try {
+            if (window.parent) {
+              if (!window.parent.__tavernActiveAudioContextSet) window.parent.__tavernActiveAudioContextSet = new Set();
+              window.parent.__tavernActiveAudioContextSet.add(ctx);
+            }
+          } catch (e) {}
+          return ctx;
+        };
+        WrappedFrameCtx.prototype = OrigFrameCtx.prototype;
+        window[ctxName] = WrappedFrameCtx;
+      }
+    });
   } catch (e) {}
   function notifyParentGesture() {
+    lastFrameGestureAt = Date.now();
     try {
       if (window.parent && typeof window.parent.ensureBackgroundKeepAlive === 'function') {
         window.parent.ensureBackgroundKeepAlive(null, true);
@@ -15941,66 +16211,86 @@ function buildFallbackCodeFromItem(drinkObj) {
     try {
       var t = e && e.target;
       if (!t || t.tagName !== 'IMG') return;
-      var fbStage = t.getAttribute('data-gh-cdn-fallback') || '0';
-      if (fbStage === '3') return;
       var s = t.getAttribute('src') || '';
+      if (!s) return;
       var pOrig = (window.parent && window.parent.location && window.parent.location.origin && window.parent.location.origin !== 'null') ? window.parent.location.origin : '';
       var isApkEnv = Boolean(window.parent && (window.parent.Capacitor || window.parent.EPhoneNativeBridge || (window.parent.location && window.parent.location.hostname && window.parent.location.hostname.toLowerCase().indexOf('.github.io') !== -1)));
-      if (s.indexOf('http://127.0.0.1:8765/card-assets/') === 0) {
-        var termuxRel = s.slice('http://127.0.0.1:8765/card-assets/'.length).split('?')[0];
-        var tParts = termuxRel.split('/');
-        if (tParts.length >= 3) {
-          var tOwner = tParts[0];
-          var tRepo = tParts[1];
-          var tPath = tParts.slice(2).join('/');
-          if (fbStage === '0' && tPath.toLowerCase().slice(-4) === '.png') {
-            t.setAttribute('data-gh-cdn-fallback', '1');
-            t.src = 'http://127.0.0.1:8765/card-assets/' + tOwner + '/' + tRepo + '/' + tPath.slice(0, -4) + '.webp';
-            return;
-          }
-          t.setAttribute('data-gh-cdn-fallback', '2');
-          t.src = isApkEnv
-            ? ('https://cdn.jsdelivr.net/gh/' + tOwner + '/' + tRepo + '@main/' + tPath)
-            : (pOrig + '/api/raw-gh/' + tOwner + '/' + tRepo + '/main/' + tPath);
+      var hasTermuxAssets = false;
+      try { hasTermuxAssets = localStorage.getItem('ephone_termux_card_assets_ready') === '1'; } catch (_) {}
+
+      function parseGhMeta(urlStr) {
+        if (!urlStr) return null;
+        var cleanU = urlStr.split('?')[0].split('#')[0];
+        if (cleanU.indexOf('http://127.0.0.1:8765/card-assets/') === 0) {
+          var rel = cleanU.slice('http://127.0.0.1:8765/card-assets/'.length);
+          var tp = rel.split('/');
+          if (tp.length >= 3) return { owner: tp[0], repo: tp[1], branch: 'main', filePath: tp.slice(2).join('/') };
+        }
+        var jsdM = cleanU.match(/^https?:\\/\\/(?:cdn|fastly|testingcf)\\.jsdelivr\\.net\\/gh\\/([^/]+)\\/([^/@]+)@([^/]+)\\/(.+)$/i);
+        if (jsdM) return { owner: jsdM[1], repo: jsdM[2], branch: jsdM[3], filePath: jsdM[4] };
+        var rawIdx = cleanU.indexOf('/api/raw-gh/');
+        if (rawIdx !== -1) {
+          var rp = cleanU.slice(rawIdx + 12).split('/');
+          var rbIdx = (rp[2] === 'refs' && rp[3] === 'heads') ? 4 : 2;
+          if (rp.length > rbIdx + 1) return { owner: rp[0], repo: rp[1], branch: rp[rbIdx], filePath: rp.slice(rbIdx + 1).join('/') };
+        }
+        var rawGhM = cleanU.match(/^https?:\\/\\/raw\\.githubusercontent\\.com\\/([^/]+)\\/([^/]+)\\/(?:refs\\/heads\\/)?([^/]+)\\/(.+)$/i);
+        if (rawGhM) return { owner: rawGhM[1], repo: rawGhM[2], branch: rawGhM[3], filePath: rawGhM[4] };
+        var ghBlobM = cleanU.match(/^https?:\\/\\/github\\.com\\/([^/]+)\\/([^/]+)\\/(?:blob|raw)\\/(?:refs\\/heads\\/)?([^/]+)\\/(.+)$/i);
+        if (ghBlobM) return { owner: ghBlobM[1], repo: ghBlobM[2], branch: ghBlobM[3], filePath: ghBlobM[4] };
+        return null;
+      }
+
+      var metaJson = t.getAttribute('data-gh-fb-meta');
+      var meta = null;
+      if (metaJson) {
+        try { meta = JSON.parse(metaJson); } catch (_) {}
+      }
+      if (!meta) {
+        meta = parseGhMeta(s);
+        if (!meta) {
+          var subAttr = t.getAttribute('data-raw-gh-sub') || '';
+          if (subAttr) meta = parseGhMeta('https://raw.githubusercontent.com/' + subAttr);
+        }
+        if (meta) {
+          try { t.setAttribute('data-gh-fb-meta', JSON.stringify(meta)); } catch (_) {}
+        }
+      }
+      if (!meta || !meta.owner || !meta.repo || !meta.filePath) return;
+
+      var candidates = [];
+      var fp = meta.filePath;
+      var webpFp = fp.toLowerCase().slice(-4) === '.png' ? (fp.slice(0, -4) + '.webp') : '';
+      if (hasTermuxAssets) {
+        candidates.push('http://127.0.0.1:8765/card-assets/' + meta.owner + '/' + meta.repo + '/' + fp);
+        if (webpFp) candidates.push('http://127.0.0.1:8765/card-assets/' + meta.owner + '/' + meta.repo + '/' + webpFp);
+      }
+      if (!isApkEnv && pOrig) {
+        candidates.push(pOrig + '/api/raw-gh/' + meta.owner + '/' + meta.repo + '/' + meta.branch + '/' + fp);
+        if (webpFp) candidates.push(pOrig + '/api/raw-gh/' + meta.owner + '/' + meta.repo + '/' + meta.branch + '/' + webpFp);
+      }
+      candidates.push(
+        'https://testingcf.jsdelivr.net/gh/' + meta.owner + '/' + meta.repo + '@' + meta.branch + '/' + fp,
+        'https://fastly.jsdelivr.net/gh/' + meta.owner + '/' + meta.repo + '@' + meta.branch + '/' + fp,
+        'https://cdn.jsdelivr.net/gh/' + meta.owner + '/' + meta.repo + '@' + meta.branch + '/' + fp,
+        'https://raw.githubusercontent.com/' + meta.owner + '/' + meta.repo + '/' + meta.branch + '/' + fp
+      );
+      if (webpFp) {
+        candidates.push(
+          'https://testingcf.jsdelivr.net/gh/' + meta.owner + '/' + meta.repo + '@' + meta.branch + '/' + webpFp,
+          'https://fastly.jsdelivr.net/gh/' + meta.owner + '/' + meta.repo + '@' + meta.branch + '/' + webpFp
+        );
+      }
+      var triedStr = t.getAttribute('data-gh-fb-tried') || '';
+      var triedList = triedStr ? triedStr.split('|') : [];
+      if (triedList.indexOf(s) === -1) triedList.push(s);
+      for (var ci = 0; ci < candidates.length; ci++) {
+        var cand = candidates[ci];
+        if (cand && triedList.indexOf(cand) === -1) {
+          triedList.push(cand);
+          t.setAttribute('data-gh-fb-tried', triedList.join('|'));
+          t.src = cand;
           return;
-        }
-      }
-      var sub = t.getAttribute('data-raw-gh-sub') || '';
-      if (!sub) {
-        if (s.indexOf('/api/raw-gh/') !== -1) {
-          sub = s.split('/api/raw-gh/')[1] || '';
-        } else if (s.indexOf('cdn.jsdelivr.net/gh/') !== -1) {
-          var jsdPart = s.split('cdn.jsdelivr.net/gh/')[1] || '';
-          sub = jsdPart.replace('@', '/');
-        } else if (s.indexOf('raw.githubusercontent.com/') !== -1) {
-          sub = s.split('raw.githubusercontent.com/')[1] || '';
-        }
-      }
-      if (sub) {
-        var cleanSub = sub.split('?')[0].split('#')[0];
-        var parts = cleanSub.split('/');
-        if (parts.length >= 4) {
-          var owner = parts[0];
-          var repo = parts[1];
-          var branchIdx = (parts[2] === 'refs' && parts[3] === 'heads') ? 4 : 2;
-          if (parts.length > branchIdx + 1) {
-            var branch = parts[branchIdx];
-            var filePath = parts.slice(branchIdx + 1).join('/');
-            var hasTermuxAssets = false;
-            try { hasTermuxAssets = localStorage.getItem('ephone_termux_card_assets_ready') === '1' && !isApkEnv; } catch (_) {}
-            if (fbStage === '0' && hasTermuxAssets) {
-              t.setAttribute('data-gh-cdn-fallback', '1');
-              t.src = 'http://127.0.0.1:8765/card-assets/' + owner + '/' + repo + '/' + filePath;
-            } else if (fbStage === '0' || fbStage === '1') {
-              t.setAttribute('data-gh-cdn-fallback', '2');
-              var webpOrOrig = (filePath.toLowerCase().indexOf('ingredient/') === 0 && filePath.toLowerCase().slice(-4) === '.png') ? (filePath.slice(0, -4) + '.webp') : filePath;
-              t.src = isApkEnv
-                ? ('https://cdn.jsdelivr.net/gh/' + owner + '/' + repo + '@' + branch + '/' + webpOrOrig)
-                : (pOrig + '/api/raw-gh/' + owner + '/' + repo + '/' + branch + '/' + webpOrOrig + '?retry=1');
-            } else {
-              t.setAttribute('data-gh-cdn-fallback', '3');
-            }
-          }
         }
       }
     } catch (err) {}
@@ -16018,25 +16308,34 @@ function buildFallbackCodeFromItem(drinkObj) {
       }
       var isApkEnv = Boolean(window.parent && (window.parent.Capacitor || window.parent.EPhoneNativeBridge || (window.parent.location && window.parent.location.hostname && window.parent.location.hostname.toLowerCase().indexOf('.github.io') !== -1)));
       var pOrig = (window.parent && window.parent.location && window.parent.location.origin && window.parent.location.origin !== 'null') ? window.parent.location.origin : '';
+      var hasTermuxDirect = false;
+      try { hasTermuxDirect = localStorage.getItem('ephone_termux_card_assets_ready') === '1'; } catch (_) {}
       function convertGhUrl(uStr) {
         if (!uStr) return uStr;
         var low = uStr.toLowerCase();
         if (low.indexOf('https://raw.githubusercontent.com/') === 0 || low.indexOf('http://raw.githubusercontent.com/') === 0) {
           var subPath = uStr.slice(uStr.indexOf('raw.githubusercontent.com/') + 26);
-          if (isApkEnv) {
-            var spParts = subPath.split('/');
-            var bIdx = (spParts[2] === 'refs' && spParts[3] === 'heads') ? 4 : 2;
-            if (spParts.length > bIdx + 1) {
-              return 'https://cdn.jsdelivr.net/gh/' + spParts[0] + '/' + spParts[1] + '@' + spParts[bIdx] + '/' + spParts.slice(bIdx + 1).join('/');
+          var spParts = subPath.split('/');
+          var bIdx = (spParts[2] === 'refs' && spParts[3] === 'heads') ? 4 : 2;
+          if (spParts.length > bIdx + 1) {
+            if (hasTermuxDirect) {
+              return 'http://127.0.0.1:8765/card-assets/' + spParts[0] + '/' + spParts[1] + '/' + spParts.slice(bIdx + 1).join('/');
             }
-          } else {
+            if (isApkEnv) {
+              return 'https://testingcf.jsdelivr.net/gh/' + spParts[0] + '/' + spParts[1] + '@' + spParts[bIdx] + '/' + spParts.slice(bIdx + 1).join('/');
+            }
+          }
+          if (!isApkEnv) {
             return pOrig + '/api/raw-gh/' + subPath;
           }
         }
-        var ghMatch = uStr.match(/^https?:\/\/github\.com\/([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)\/(?:blob|raw)\/(?:refs\/heads\/)?([a-zA-Z0-9_.-]+)\/(.+)$/i);
+        var ghMatch = uStr.match(/^https?:\\/\\/github\\.com\\/([a-zA-Z0-9_.-]+)\\/([a-zA-Z0-9_.-]+)\\/(?:blob|raw)\\/(?:refs\\/heads\\/)?([a-zA-Z0-9_.-]+)\\/(.+)$/i);
         if (ghMatch) {
+          if (hasTermuxDirect) {
+            return 'http://127.0.0.1:8765/card-assets/' + ghMatch[1] + '/' + ghMatch[2] + '/' + ghMatch[4];
+          }
           if (isApkEnv) {
-            return 'https://cdn.jsdelivr.net/gh/' + ghMatch[1] + '/' + ghMatch[2] + '@' + ghMatch[3] + '/' + ghMatch[4];
+            return 'https://testingcf.jsdelivr.net/gh/' + ghMatch[1] + '/' + ghMatch[2] + '@' + ghMatch[3] + '/' + ghMatch[4];
           }
           return pOrig + '/api/raw-gh/' + ghMatch[1] + '/' + ghMatch[2] + '/' + ghMatch[3] + '/' + ghMatch[4];
         }
@@ -16071,7 +16370,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         var stAttr = bEl.getAttribute('style') || '';
         if (!stAttr) continue;
         if (stAttr.indexOf('vault://') !== -1 && typeof window.parent.resolveVaultRefToUrl === 'function') {
-          var vMatch = stAttr.match(/vault:\/\/media\/[a-zA-Z0-9_.-]+/);
+          var vMatch = stAttr.match(/vault:\\/\\/media\\/[a-zA-Z0-9_.-]+/);
           if (vMatch && bEl.getAttribute('data-vault-bg-resolving') !== vMatch[0]) {
             bEl.setAttribute('data-vault-bg-resolving', vMatch[0]);
             (function(targetEl, vRef) {
@@ -16091,7 +16390,7 @@ function buildFallbackCodeFromItem(drinkObj) {
           bEl.style.backgroundImage = 'url("' + cUrl.replace(/"/g, '%22') + '")';
         }
         if (stAttr.indexOf('raw.githubusercontent.com/') !== -1 || stAttr.indexOf('github.com/') !== -1) {
-          var nextSt = stAttr.replace(/https?:\/\/(?:raw\.githubusercontent\.com|github\.com)\/[^'")\s]+/gi, function(mUrl) {
+          var nextSt = stAttr.replace(/https?:\\/\\/(?:raw\\.githubusercontent\\.com|github\\.com)\\/[^'")\\s]+/gi, function(mUrl) {
             return convertGhUrl(mUrl);
           });
           if (nextSt !== stAttr) bEl.setAttribute('style', nextSt);
@@ -16304,6 +16603,30 @@ function buildFallbackCodeFromItem(drinkObj) {
       } catch (e) {}
     }
   } catch (e) {}
+  // 1:1 JS-Slash-Runner predefine.js + adjust_viewport.js + adjust_iframe_height.js
+  window.__VUE_PROD_DEVTOOLS__ = true;
+  window.__VUE_OPTIONS_API__ = true;
+  window.__VUE_PROD_HYDRATION_MISMATCH_DETAILS__ = false;
+  var cachedFrameElement = null;
+  try { cachedFrameElement = window.frameElement; } catch (_) {}
+  window.__TH_IFRAME_ID = (cachedFrameElement && cachedFrameElement.id) || window.name || '';
+  function updateViewportHeightVar(vhInput) {
+    try {
+      var vh = Number(vhInput) || (window.parent && window.parent.innerHeight) || window.innerHeight || 720;
+      if (vh > 100) {
+        document.documentElement.style.setProperty('--TH-viewport-height', vh + 'px');
+      }
+    } catch (_) {}
+  }
+  updateViewportHeightVar();
+  window.addEventListener('message', function(ev) {
+    try {
+      if (ev && ev.data && ev.data.type === 'TH_UPDATE_VIEWPORT_HEIGHT') {
+        updateViewportHeightVar(ev.data.height);
+        scheduleSyncFrameHeight();
+      }
+    } catch (_) {}
+  });
   var lastAppliedH = 0;
   var isModalFrame = ${isFullModal ? 'true' : 'false'};
   function syncFrameHeight() {
@@ -16314,67 +16637,15 @@ function buildFallbackCodeFromItem(drinkObj) {
     syncAvatarCssVars();
     if (isModalFrame) return;
     try {
-      var frame = window.frameElement;
+      var frame = cachedFrameElement || window.frameElement;
       if (!frame) return;
+      cachedFrameElement = frame;
       var b = document.body;
       var d = document.documentElement;
       if (!b || !d) return;
-      var contentH = 0;
-      var bRect = b.getBoundingClientRect();
       var scaleContainer = document.querySelector('.scale-container');
-      var outerC = document.getElementById('outerContainer');
-      var rootCard = document.getElementById('statusRoot') || outerC || document.getElementById('app-root') || document.querySelector('.gourmet-main-frame');
-      if (scaleContainer && (document.getElementById('sim-scaler') || document.querySelector('.outer-container'))) {
-        var availW = d.clientWidth || window.innerWidth || frame.clientWidth || 360;
-        if (availW > 40) {
-          contentH = Math.round(Math.min(availW, 736) * (1312 / 736)) + 8;
-        }
-      } else if (rootCard) {
-        var rcRect = rootCard.getBoundingClientRect();
-        var ocBottom = outerC ? outerC.getBoundingClientRect().bottom : rcRect.bottom;
-        contentH = Math.ceil(Math.max(rcRect.bottom, ocBottom) - bRect.top) + 10;
-      } else {
-        var children = b.children;
-        if (children && children.length > 0) {
-          var maxBottom = 0;
-          var hasVisibleChild = false;
-          var hasScriptChild = false;
-          for (var i = 0; i < children.length; i++) {
-            var ch = children[i];
-            if (ch.tagName === 'SCRIPT') { hasScriptChild = true; continue; }
-            if (ch.tagName === 'STYLE') continue;
-            var cs = window.getComputedStyle(ch);
-            if (cs.display === 'none' || cs.visibility === 'hidden') continue;
-            var r = ch.getBoundingClientRect();
-            if (r.height > 0 || r.width > 0) hasVisibleChild = true;
-            var bot = (r.bottom - bRect.top) + (parseFloat(cs.marginBottom) || 0);
-            if (bot > maxBottom) maxBottom = bot;
-          }
-          if (!hasVisibleChild && maxBottom <= 12 && !(b.innerText || '').trim()) {
-            if (hasScriptChild) return;
-            frame.style.height = '0px';
-            frame.style.minHeight = '0px';
-            frame.style.margin = '0px';
-            return;
-          }
-          contentH = Math.ceil(maxBottom) + 6;
-        }
-      }
-      if (contentH < 24) {
-        contentH = Math.max(b.scrollHeight || 0, b.offsetHeight || 0);
-      }
-      var overlays = b.querySelectorAll('.modal, .popup, .overlay, .dialog, [style*="fixed"], [style*="absolute"]');
-      for (var oi = 0; oi < overlays.length; oi++) {
-        var ov = overlays[oi];
-        var ovCs = window.getComputedStyle(ov);
-        if (ovCs.display === 'none' || ovCs.visibility === 'hidden' || parseFloat(ovCs.opacity) === 0) continue;
-        var ovRect = ov.getBoundingClientRect();
-        if (ovRect.height > 20 && ovRect.width > 20) {
-          var ovBot = Math.ceil(ovRect.bottom - bRect.top) + 12;
-          if (ovBot > contentH && ovBot < 2400) contentH = ovBot;
-        }
-      }
       var availFrameW = frame.clientWidth || d.clientWidth || window.innerWidth || 0;
+      var currentScale = 1;
       if (!scaleContainer && availFrameW > 120) {
         var prevZoom = parseFloat(b.getAttribute('data-auto-scale') || '1') || 1;
         var naturalW = Math.max(b.scrollWidth || 0, d.scrollWidth || 0);
@@ -16394,12 +16665,78 @@ function buildFallbackCodeFromItem(drinkObj) {
             b.style.transform = 'scale(' + scaleStr + ')';
             b.setAttribute('data-auto-scale', scaleStr);
           }
-          contentH = Math.ceil(contentH * (scaleRatio / prevZoom)) + 4;
+          currentScale = scaleRatio;
         } else if (prevZoom < 0.999 && naturalW <= availFrameW + 2) {
           b.style.width = '100%';
           b.style.maxWidth = '100%';
           b.style.transform = '';
           b.removeAttribute('data-auto-scale');
+          currentScale = 1;
+        } else {
+          currentScale = prevZoom;
+        }
+      }
+      var contentH = 0;
+      var bRect = b.getBoundingClientRect();
+      var outerC = document.getElementById('outerContainer') || document.querySelector('.gourmet-outer-container');
+      var rootCard = document.getElementById('statusRoot') || outerC || document.getElementById('app-root') || document.querySelector('.gourmet-main-frame');
+      if (scaleContainer && (document.getElementById('sim-scaler') || document.querySelector('.outer-container'))) {
+        var availW = d.clientWidth || window.innerWidth || frame.clientWidth || 360;
+        if (availW > 40) {
+          contentH = Math.round(Math.min(availW, 736) * (1312 / 736)) + 8;
+        }
+      } else {
+        var hasVisibleChild = false;
+        var hasScriptChild = false;
+        var maxChildBot = 0;
+        var children = b.children;
+        if (children && children.length > 0) {
+          for (var i = 0; i < children.length; i++) {
+            var ch = children[i];
+            if (ch.tagName === 'SCRIPT') { hasScriptChild = true; continue; }
+            if (ch.tagName === 'STYLE') continue;
+            var cs = window.getComputedStyle(ch);
+            if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+            var r = ch.getBoundingClientRect();
+            if (r.height > 0 || r.width > 0) hasVisibleChild = true;
+            var bot = (r.bottom - bRect.top) + (parseFloat(cs.marginBottom) || 0);
+            if (cs.overflowY !== 'auto' && cs.overflowY !== 'scroll' && ch.scrollHeight > 0) {
+              var scBot = (r.top - bRect.top) + Math.ceil(ch.scrollHeight * currentScale) + (parseFloat(cs.marginBottom) || 0);
+              if (scBot > bot) bot = scBot;
+            }
+            if (bot > maxChildBot) maxChildBot = bot;
+          }
+        }
+        if (!hasVisibleChild && maxChildBot <= 12 && !(b.innerText || '').trim()) {
+          if (hasScriptChild) return;
+          frame.style.height = '0px';
+          frame.style.minHeight = '0px';
+          frame.style.margin = '0px';
+          return;
+        }
+        contentH = Math.ceil(maxChildBot) + 8;
+        if (rootCard) {
+          var rcRect = rootCard.getBoundingClientRect();
+          var rcCs = window.getComputedStyle(rootCard);
+          var rcBot = Math.ceil(rcRect.bottom - bRect.top) + 10;
+          if (rcCs.overflowY !== 'auto' && rcCs.overflowY !== 'scroll' && rootCard.scrollHeight > 0) {
+            var rcScrollBot = Math.ceil((rcRect.top - bRect.top) + rootCard.scrollHeight * currentScale) + 10;
+            if (rcScrollBot > rcBot) rcBot = rcScrollBot;
+          }
+          if (rcBot > contentH) contentH = rcBot;
+        }
+        var bodyScrollH = Math.ceil(Math.max(b.scrollHeight || 0, b.offsetHeight || 0) * currentScale);
+        if (bodyScrollH > contentH) contentH = bodyScrollH;
+      }
+      var overlays = b.querySelectorAll('.modal, .popup, .overlay, .dialog, [style*="fixed"], [style*="absolute"]');
+      for (var oi = 0; oi < overlays.length; oi++) {
+        var ov = overlays[oi];
+        var ovCs = window.getComputedStyle(ov);
+        if (ovCs.display === 'none' || ovCs.visibility === 'hidden' || parseFloat(ovCs.opacity) === 0) continue;
+        var ovRect = ov.getBoundingClientRect();
+        if (ovRect.height > 20 && ovRect.width > 20) {
+          var ovBot = Math.ceil(ovRect.bottom - bRect.top) + 12;
+          if (ovBot > contentH && ovBot < 3600) contentH = ovBot;
         }
       }
       var maxAllowed = 25000;
@@ -16419,6 +16756,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       }
     } catch (e) {}
   }
+  window.adjustIframeHeight = syncFrameHeight;
   var syncFramePending = false;
   function scheduleSyncFrameHeight() {
     if (syncFramePending) return;
@@ -16428,25 +16766,40 @@ function buildFallbackCodeFromItem(drinkObj) {
       syncFrameHeight();
     });
   }
+  document.addEventListener('load', function(e) {
+    var tag = e && e.target && e.target.tagName;
+    if (tag === 'IMG' || tag === 'SVG' || tag === 'VIDEO' || tag === 'IFRAME') {
+      scheduleSyncFrameHeight();
+    }
+  }, true);
   window.addEventListener('DOMContentLoaded', function() {
     if (window.$ && !window.$._tavernWrapped) {
       window.$ = wrapJQueryInstance(window.$);
       window.jQuery = window.$;
     }
+    updateViewportHeightVar();
     syncFrameHeight();
-    setTimeout(syncFrameHeight, 80);
-    setTimeout(syncFrameHeight, 260);
+    setTimeout(syncFrameHeight, 50);
+    setTimeout(syncFrameHeight, 180);
+    setTimeout(syncFrameHeight, 450);
+    setTimeout(syncFrameHeight, 1000);
+    setTimeout(syncFrameHeight, 2200);
     try {
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(function() { scheduleSyncFrameHeight(); });
+      }
       if (typeof ResizeObserver !== 'undefined') {
         var ro = new ResizeObserver(function() { scheduleSyncFrameHeight(); });
-        var sr = document.getElementById('statusRoot') || document.getElementById('outerContainer') || document.querySelector('.scale-container');
-        if (sr) ro.observe(sr);
+        if (document.body) ro.observe(document.body);
+        if (document.documentElement) ro.observe(document.documentElement);
+        var sr = document.getElementById('statusRoot') || document.getElementById('outerContainer') || document.querySelector('.gourmet-main-frame') || document.querySelector('.scale-container');
+        if (sr && sr !== document.body) ro.observe(sr);
       }
       if (typeof MutationObserver !== 'undefined' && document.body) {
         var mo = new MutationObserver(function() {
           scheduleSyncFrameHeight();
         });
-        mo.observe(document.body, { attributes: true, childList: true, subtree: true, attributeFilter: ['class', 'open'] });
+        mo.observe(document.body, { attributes: true, childList: true, subtree: true, characterData: true, attributeFilter: ['class', 'open', 'style', 'hidden', 'aria-hidden'] });
       }
     } catch (e) {}
   });
@@ -16455,10 +16808,13 @@ function buildFallbackCodeFromItem(drinkObj) {
       window.$ = wrapJQueryInstance(window.$);
       window.jQuery = window.$;
     }
+    updateViewportHeightVar();
     syncFrameHeight();
+    setTimeout(syncFrameHeight, 200);
     try {
-      if (window.frameElement) {
-        window.frameElement.dispatchEvent(new Event('load'));
+      var fe = cachedFrameElement || window.frameElement;
+      if (fe) {
+        fe.dispatchEvent(new Event('load'));
       }
     } catch (e) {}
   });
@@ -16729,12 +17085,14 @@ function buildFallbackCodeFromItem(drinkObj) {
     }
 
     const floorIdxOpt = (options && typeof options.floorIdx === 'number') ? options.floorIdx : -1;
-    const frameKey = (tavernState.activeCardId || 'card') + '_' + floorIdxOpt;
+    const blockIdxOpt = (options && typeof options.blockIdx === 'number') ? options.blockIdx : 0;
+    const frameKey = (tavernState.activeCardId || 'card') + '_' + floorIdxOpt + '_' + blockIdxOpt;
+    const iframeDomId = 'TH-message--' + floorIdxOpt + '--' + blockIdxOpt;
     const cachedH = (window.__tavernIframeHeightCache && floorIdxOpt >= 0 && window.__tavernIframeHeightCache[frameKey])
       ? Number(window.__tavernIframeHeightCache[frameKey])
-      : 120;
+      : 240;
 
-    return `<iframe class="tavern-html-sandbox-frame" data-frame-key="${escapeHtmlSimple(frameKey)}" scrolling="no" frameborder="0" style="width:100%;height:${cachedH}px;min-height:0px;border:none;display:block;background:transparent;overflow:hidden;margin:4px 0;border-radius:12px;" srcdoc="${escapedSrcDoc}"></iframe>`;
+    return `<iframe id="${escapeHtmlSimple(iframeDomId)}" name="${escapeHtmlSimple(iframeDomId)}" class="tavern-html-sandbox-frame" data-frame-key="${escapeHtmlSimple(frameKey)}" scrolling="no" frameborder="0" style="width:100%;height:${Math.max(120, cachedH)}px;min-height:0px;border:none;display:block;background:transparent;overflow:hidden;margin:4px 0;border-radius:12px;" srcdoc="${escapedSrcDoc}"></iframe>`;
   }
 
   function renderTavernMessageHtml(rawText, options = {}) {
@@ -16789,9 +17147,11 @@ function buildFallbackCodeFromItem(drinkObj) {
     const maxHeavyIframeDepth = cfgRenderDepth > 0 ? cfgRenderDepth : 2;
     const forceExpandedForFloor = Boolean(uiRuntime._forceExpandFloorIframe && uiRuntime._forceExpandFloorIframe[floorIdx]);
     const allowHeavyIframe = Boolean(isLastFloor || currentDepth < maxHeavyIframeDepth || forceExpandedForFloor);
+    let floorIframeSeq = 0;
     const buildSmartIframeOrPlaceholder = (rawHtml) => {
+      const blockIdx = floorIframeSeq++;
       if (allowHeavyIframe) {
-        return buildSandboxIframeHtml(rawHtml, { isLastFloor, floorIdx, deferSrcdoc: false });
+        return buildSandboxIframeHtml(rawHtml, { isLastFloor, floorIdx, blockIdx, deferSrcdoc: false });
       }
       return `<div class="tavern-collapsed-html-card" data-action="expand-floor-html" data-mesid="${floorIdx}" style="margin:8px 0;padding:10px 14px;border-radius:10px;background:rgba(125,125,125,0.12);border:1px solid rgba(125,125,125,0.28);color:inherit;font-size:12px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;user-select:none;"><span>已折叠历史楼层状态栏与前端面板以加速渲染</span><span style="opacity:0.85;font-weight:600;">点击展开 #${floorIdx}</span></div>`;
     };
@@ -17439,6 +17799,20 @@ function buildFallbackCodeFromItem(drinkObj) {
           padding: 2px 4px 4px 4px !important;
           overflow-x: auto !important;
           box-sizing: border-box !important;
+        }
+        #tavern-stage-root #qr--bar:empty {
+          display: none !important;
+          padding: 0 !important;
+        }
+        #tavern-stage-root #qr--bar > .qr--buttons {
+          display: flex !important;
+          flex-direction: row !important;
+          align-items: center !important;
+          gap: 6px !important;
+          flex-shrink: 0 !important;
+        }
+        #tavern-stage-root #qr--bar > .qr--buttons:empty {
+          display: none !important;
         }
       `);
     }
@@ -21532,9 +21906,18 @@ function buildFallbackCodeFromItem(drinkObj) {
         opacity: 1;
         transform: translateX(-50%) translateY(0);
       }
-      /* Strictly forbid any plugin or helper script buttons in #qr--bar: only Quick Replies [data-action="run-qr"] are allowed */
-      #tavern-stage-root #qr--bar > :not([data-action="run-qr"]) {
+      #tavern-stage-root #qr--bar > .qr--buttons {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+      #tavern-stage-root #qr--bar > .qr--buttons:empty {
         display: none !important;
+      }
+      #tavern-stage-root #qr--bar:not(:has(button, .qr--button, .menu_button, [role="button"])) {
+        display: none !important;
+        padding: 0 !important;
       }
     `;
     document.head.appendChild(style);
@@ -21556,8 +21939,10 @@ function buildFallbackCodeFromItem(drinkObj) {
   ];
 
   let pendingTavernHeavyRenderTimer = null;
+  let tavernPluginStartupRunToken = 0;
 
   function runTavernPluginsAsync() {
+    const runToken = ++tavernPluginStartupRunToken;
     const activeCard = getActiveCard();
     if (activeCard) {
       try {
@@ -21571,13 +21956,23 @@ function buildFallbackCodeFromItem(drinkObj) {
         console.error('ensureCardEmbeddedScriptsLoaded error:', err);
       }
     }
-    const enabledPlugins = (tavernState.plugins || []).filter(p => p && p.enabled && !p.builtInType && (p.code || isBaiBaiPlugin(p) || isTwintailPlugin(p)));
-    enabledPlugins.forEach((p) => {
-      try {
-        executeUserPluginScript(p);
-      } catch (err) {
-        console.error('executeUserPluginScript error:', err);
-      }
+    const enabledPlugins = (tavernState.plugins || []).filter(p => p && p.enabled && !p.builtInType && (
+      p.code ||
+      isBaiBaiPlugin(p) ||
+      isTwintailPlugin(p) ||
+      isBookExcerptPlugin(p) ||
+      isThemeMgrPlugin(p) ||
+      isBurntChickenWingsPlugin(p)
+    ));
+    enabledPlugins.forEach((p, idx) => {
+      setTimeout(() => {
+        if (runToken !== tavernPluginStartupRunToken || !isTavernActive()) return;
+        try {
+          executeUserPluginScript(p);
+        } catch (err) {
+          console.error('executeUserPluginScript error:', err);
+        }
+      }, 20 + idx * 70);
     });
     try {
       const sess = getActiveChatSession();
@@ -21705,6 +22100,10 @@ function buildFallbackCodeFromItem(drinkObj) {
     try {
       prevExtMenuNodes = Array.from(document.querySelectorAll('#tavern-wand-plugins-submenu > :not(.tavern-popup-item), #extensionsMenu > :not(.tavern-popup-item):not(style):not(#tavern-wand-plugins-submenu)'));
     } catch (_) {}
+    let prevQrPluginNodes = [];
+    try {
+      prevQrPluginNodes = Array.from(document.querySelectorAll('#qr--bar > :not(.tavern-builtin-qr-group):not([data-action="run-qr"])'));
+    } catch (_) {}
     try { syncCardScopedFloatingWidgets(activeCardForShell); } catch (_) {}
     const canPreserveFloatingWidgets = Boolean(
       activeCardForShell &&
@@ -21794,9 +22193,7 @@ function buildFallbackCodeFromItem(drinkObj) {
           <div id="form_sheld">
             <form id="send_form" onsubmit="return false;">
               <div id="qr--bar">
-                ${qrs.map(q => `
-                  <button type="button" class="qr--button" data-action="run-qr" data-qr-id="${q.id}">${escapeHtmlSimple(stripUiEmojis(q.label))}</button>
-                `).join('')}
+                <div class="qr--buttons tavern-builtin-qr-group">${qrs.map(q => `<button type="button" class="qr--button" data-action="run-qr" data-qr-id="${q.id}">${escapeHtmlSimple(stripUiEmojis(q.label))}</button>`).join('')}</div>
               </div>
               <div id="tavern-chat-attach-preview">${attachPreviewHtml}</div>
               <div id="nonQRFormItems">
@@ -21858,6 +22255,14 @@ function buildFallbackCodeFromItem(drinkObj) {
       prevFloatingWidgetNodes.forEach(node => {
         if (node && (!node.id || !document.getElementById(node.id))) {
           newStageRoot.appendChild(node);
+        }
+      });
+    }
+    const newQrBar = document.getElementById('qr--bar');
+    if (newQrBar && prevQrPluginNodes.length > 0) {
+      prevQrPluginNodes.forEach(node => {
+        if (node && (!node.id || !newQrBar.querySelector('#' + node.id))) {
+          newQrBar.appendChild(node);
         }
       });
     }
@@ -21957,7 +22362,13 @@ function buildFallbackCodeFromItem(drinkObj) {
     const qrBar = document.getElementById('qr--bar');
     if (!qrBar) return;
     const qrs = (tavernState.quickReplies || []).filter(q => q && q.enabled);
-    qrBar.innerHTML = qrs.map(q => `
+    let builtinGroup = qrBar.querySelector('.tavern-builtin-qr-group');
+    if (!builtinGroup) {
+      builtinGroup = document.createElement('div');
+      builtinGroup.className = 'qr--buttons tavern-builtin-qr-group';
+      qrBar.insertBefore(builtinGroup, qrBar.firstChild);
+    }
+    builtinGroup.innerHTML = qrs.map(q => `
       <button type="button" class="qr--button" data-action="run-qr" data-qr-id="${q.id}">${escapeHtmlSimple(stripUiEmojis(q.label))}</button>
     `).join('');
   }
@@ -29019,6 +29430,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         const pid = actionEl.getAttribute('data-plugin-id');
         const targetP = (tavernState.plugins || []).find(x => x.id === pid);
         if (isBaiBaiImagePlugin(targetP)) {
+          if (tavernState.extensionSettings) tavernState.extensionSettings._uninstalledBaiBaiImage = true;
           document.getElementById('bbi-app-host')?.remove();
           document.getElementById('bbi-menu-item')?.closest('.extension_container')?.remove();
           document.getElementById('bbi-topbar-button')?.remove();
@@ -29031,17 +29443,25 @@ function buildFallbackCodeFromItem(drinkObj) {
           document.getElementById('bbs-qr-button')?.remove();
         }
         if (isBurntChickenWingsPlugin(targetP)) {
+          if (tavernState.extensionSettings) tavernState.extensionSettings._uninstalledBurntChickenWings = true;
           try { window.__presetAtelier?.destroy?.(); } catch (_) {}
           document.getElementById('pa-root')?.remove();
           document.getElementById('pa-ball')?.remove();
           document.getElementById('pa-menu-entry')?.remove();
           document.getElementById('pa-settings')?.remove();
         }
+        if (isBookExcerptPlugin(targetP)) {
+          if (tavernState.extensionSettings) tavernState.extensionSettings._uninstalledBookExcerpt = true;
+          document.getElementById('be-menu-entry')?.remove();
+          document.getElementById('be-style')?.remove();
+          document.querySelectorAll('.be-panel, .be-toolbar, .be-modal').forEach(el => el.remove());
+        }
         if (isTwintailPlugin(targetP)) {
           if (tavernState.extensionSettings) tavernState.extensionSettings._uninstalledTwintailPlugin = true;
           disposeTwintailPluginRuntime();
         }
         if (isThemeMgrPlugin(targetP)) {
+          if (tavernState.extensionSettings) tavernState.extensionSettings._uninstalledThemeMgr = true;
           document.getElementById('tm-ext-entry')?.remove();
           document.getElementById('tm-fab-main')?.remove();
           document.querySelectorAll('.tm-overlay, .tm-sheet-overlay, .tm-lightbox').forEach(el => el.remove());
@@ -29136,17 +29556,38 @@ function buildFallbackCodeFromItem(drinkObj) {
         const btnEl = actionEl;
         const origHtml = btnEl ? btnEl.innerHTML : '';
         if (btnEl) btnEl.disabled = true;
-        showTavernToast('正在拉取卡片图片至本地目录...');
+        showTavernToast('正在扫描并拉取卡片图片至本地目录...');
         try {
           const reposMap = new Map();
           reposMap.set('trrtty/milktea', { owner: 'trrtty', repo: 'milktea', branch: 'main' });
-          if (activeCard) {
-            const rawCardStr = JSON.stringify(activeCard);
-            const ghMatches = rawCardStr.matchAll(/raw\.githubusercontent\.com\/([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)\/(?:refs\/heads\/)?([a-zA-Z0-9_.-]+)\//g);
-            for (const m of ghMatches) {
-              reposMap.set(m[1] + '/' + m[2], { owner: m[1], repo: m[2], branch: m[3] || 'main' });
+          const scanTextForRepos = (rawStr) => {
+            if (!rawStr) return;
+            const patterns = [
+              /raw\.githubusercontent\.com\/([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)\/(?:refs\/heads\/)?([a-zA-Z0-9_.-]+)\//g,
+              /github\.com\/([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)\/(?:blob|raw)\/(?:refs\/heads\/)?([a-zA-Z0-9_.-]+)\//g,
+              /(?:cdn|fastly|testingcf)\.jsdelivr\.net\/gh\/([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)@([a-zA-Z0-9_.-]+)\//g
+            ];
+            for (const rx of patterns) {
+              for (const m of rawStr.matchAll(rx)) {
+                if (m[1] && m[2]) {
+                  reposMap.set(m[1] + '/' + m[2], { owner: m[1], repo: m[2], branch: m[3] || 'main' });
+                }
+              }
             }
+          };
+          if (activeCard) {
+            scanTextForRepos(JSON.stringify(activeCard));
           }
+          const activeSessScan = getActiveChatSession();
+          if (activeSessScan && Array.isArray(activeSessScan.messages)) {
+            scanTextForRepos(JSON.stringify(activeSessScan.messages.slice(-12)));
+          }
+          (tavernState.worldBooks || []).forEach(wb => {
+            if (wb && (wb.enabled || (activeCard && activeCard.worldBookId === wb.id))) {
+              scanTextForRepos(JSON.stringify(wb));
+            }
+          });
+
           let data = null;
           const isApkOrStatic = isTavernApkOrStaticEnv();
           if (!isApkOrStatic) {
@@ -29159,33 +29600,61 @@ function buildFallbackCodeFromItem(drinkObj) {
               data = await resp.json().catch(() => null);
             }
           }
-          if (!data || !Array.isArray(data.files)) {
+          if (!data || !Array.isArray(data.files) || data.files.length === 0) {
             const discoveredFiles = [];
+            const seenKey = new Set();
+            const assetExtRe = /\.(png|jpe?g|webp|gif|svg|mp3|wav|ogg|html|json|css|js)$/i;
             for (const rMeta of Array.from(reposMap.values())) {
-              try {
-                const treeRes = await fetch(`https://data.jsdelivr.com/v1/package/gh/${rMeta.owner}/${rMeta.repo}@${rMeta.branch}/flat`).catch(() => null);
-                if (treeRes && treeRes.ok) {
-                  const treeJson = await treeRes.json().catch(() => null);
-                  if (treeJson && Array.isArray(treeJson.files)) {
-                    for (const fObj of treeJson.files) {
-                      const fPath = String((fObj && fObj.name) || '').replace(/^\/+/, '');
-                      if (fPath && /\.(png|jpe?g|webp|gif|svg|mp3|wav|ogg|html|json|css|js)$/i.test(fPath)) {
-                        discoveredFiles.push({
-                          owner: rMeta.owner,
-                          repo: rMeta.repo,
-                          branch: rMeta.branch,
-                          path: fPath
-                        });
+              const branchesToTry = Array.from(new Set([rMeta.branch || 'main', 'main', 'master']));
+              let foundForRepo = false;
+              for (const br of branchesToTry) {
+                try {
+                  const treeRes = await fetch(`https://data.jsdelivr.com/v1/package/gh/${rMeta.owner}/${rMeta.repo}@${br}/flat`).catch(() => null);
+                  if (treeRes && treeRes.ok) {
+                    const treeJson = await treeRes.json().catch(() => null);
+                    if (treeJson && Array.isArray(treeJson.files) && treeJson.files.length > 0) {
+                      for (const fObj of treeJson.files) {
+                        const fPath = String((fObj && fObj.name) || '').replace(/^\/+/, '');
+                        const fk = `${rMeta.owner}/${rMeta.repo}/${fPath}`;
+                        if (fPath && assetExtRe.test(fPath) && !seenKey.has(fk)) {
+                          seenKey.add(fk);
+                          discoveredFiles.push({ owner: rMeta.owner, repo: rMeta.repo, branch: br, path: fPath });
+                        }
                       }
+                      foundForRepo = true;
+                      break;
                     }
                   }
+                } catch (_) {}
+              }
+              if (!foundForRepo) {
+                for (const br of branchesToTry) {
+                  try {
+                    const ghRes = await fetch(`https://api.github.com/repos/${rMeta.owner}/${rMeta.repo}/git/trees/${br}?recursive=1`).catch(() => null);
+                    if (ghRes && ghRes.ok) {
+                      const ghJson = await ghRes.json().catch(() => null);
+                      if (ghJson && Array.isArray(ghJson.tree)) {
+                        for (const node of ghJson.tree) {
+                          if (!node || node.type !== 'blob' || !node.path) continue;
+                          const fPath = String(node.path).replace(/^\/+/, '');
+                          const fk = `${rMeta.owner}/${rMeta.repo}/${fPath}`;
+                          if (fPath && assetExtRe.test(fPath) && !seenKey.has(fk)) {
+                            seenKey.add(fk);
+                            discoveredFiles.push({ owner: rMeta.owner, repo: rMeta.repo, branch: br, path: fPath });
+                          }
+                        }
+                        break;
+                      }
+                    }
+                  } catch (_) {}
                 }
-              } catch (_) {}
+              }
             }
             data = { ok: true, files: discoveredFiles, totalLocal: discoveredFiles.length };
           }
 
           let termuxSavedCount = 0;
+          let termuxFailedCount = 0;
           let termuxOnline = false;
           try {
             const pingRes = await fetch('http://127.0.0.1:8765/ping', { method: 'GET' }).catch(() => null);
@@ -29201,10 +29670,18 @@ function buildFallbackCodeFromItem(drinkObj) {
                 const mfArr = await mfRes.json().catch(() => []);
                 if (Array.isArray(mfArr)) existingSet = new Set(mfArr);
               }
+              const flushManifest = async () => {
+                await fetch('http://127.0.0.1:8765/card-assets/_manifest.json', {
+                  method: 'PUT',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify(Array.from(existingSet))
+                }).catch(() => null);
+              };
               const queue = [...data.files];
               const total = queue.length;
               let done = 0;
-              const workers = Array.from({ length: 6 }, async () => {
+              let newlySavedSinceFlush = 0;
+              const workers = Array.from({ length: 4 }, async () => {
                 while (queue.length > 0) {
                   const item = queue.shift();
                   if (!item || !item.path) continue;
@@ -29217,46 +29694,63 @@ function buildFallbackCodeFromItem(drinkObj) {
                     termuxSavedCount++;
                     continue;
                   }
-                  const encPath = item.path.split('/').map(encodeURIComponent).join('/');
-                  const rawFetchUrl = isApkOrStatic
-                    ? `https://cdn.jsdelivr.net/gh/${item.owner}/${item.repo}@${item.branch}/${encPath}`
-                    : `/api/raw-gh/${item.owner}/${item.repo}/${item.branch}/${encPath}`;
-                  const rawRes = await fetch(rawFetchUrl).catch(() => null);
-                  if (rawRes && rawRes.ok) {
-                    const buf = await rawRes.arrayBuffer();
-                    if (buf && buf.byteLength > 0) {
-                      const encStore = storeRel.split('/').map(encodeURIComponent).join('/');
-                      const putRes = await fetch(`http://127.0.0.1:8765/card-assets/${encStore}`, {
-                        method: 'PUT',
-                        body: buf
-                      }).catch(() => null);
+                  const isBinaryAsset = /\.(png|jpe?g|webp|gif|mp3|wav|ogg)$/i.test(item.path);
+                  let buf = await fetchGithubRawWithMirrors(item.owner, item.repo, item.branch || 'main', item.path, {
+                    asArrayBuffer: true,
+                    rejectHtml: isBinaryAsset,
+                    timeoutMs: 12000
+                  });
+                  if (!buf) {
+                    buf = await fetchGithubRawWithMirrors(item.owner, item.repo, item.branch || 'main', item.path, {
+                      asArrayBuffer: true,
+                      rejectHtml: isBinaryAsset,
+                      timeoutMs: 15000,
+                      noStore: true
+                    });
+                  }
+                  let itemOk = false;
+                  if (buf && buf.byteLength > 0) {
+                    const encStore = storeRel.split('/').map(encodeURIComponent).join('/');
+                    const putRes = await fetch(`http://127.0.0.1:8765/card-assets/${encStore}`, {
+                      method: 'PUT',
+                      body: buf
+                    }).catch(() => null);
+                    if (putRes && putRes.ok) {
+                      existingSet.add(storeRel);
+                      itemOk = true;
                       if (pngAliasRel) {
                         const encAlias = pngAliasRel.split('/').map(encodeURIComponent).join('/');
-                        await fetch(`http://127.0.0.1:8765/card-assets/${encAlias}`, {
+                        const aliasRes = await fetch(`http://127.0.0.1:8765/card-assets/${encAlias}`, {
                           method: 'PUT',
                           body: buf
                         }).catch(() => null);
-                        existingSet.add(pngAliasRel);
-                      }
-                      if (putRes && putRes.ok) {
-                        existingSet.add(storeRel);
-                        termuxSavedCount++;
+                        if (aliasRes && aliasRes.ok) {
+                          existingSet.add(pngAliasRel);
+                        }
                       }
                     }
                   }
+                  if (itemOk) {
+                    termuxSavedCount++;
+                    newlySavedSinceFlush++;
+                  } else {
+                    termuxFailedCount++;
+                  }
                   done++;
-                  if (btnEl && done % 15 === 0) {
+                  if (newlySavedSinceFlush >= 25) {
+                    newlySavedSinceFlush = 0;
+                    await flushManifest();
+                  }
+                  if (btnEl && (done % 10 === 0 || done === total)) {
                     btnEl.textContent = `拉取 ${done}/${total}`;
                   }
                 }
               });
               await Promise.all(workers);
-              await fetch('http://127.0.0.1:8765/card-assets/_manifest.json', {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(Array.from(existingSet))
-              }).catch(() => null);
-              localStorage.setItem('ephone_termux_card_assets_ready', '1');
+              await flushManifest();
+              if (termuxSavedCount > 0) {
+                localStorage.setItem('ephone_termux_card_assets_ready', '1');
+              }
             } catch (_) {}
           }
 
@@ -29265,8 +29759,12 @@ function buildFallbackCodeFromItem(drinkObj) {
             setTimeout(() => {
               try { renderTavernChatFloors(true); } catch (_) {}
             }, 150);
-            if (termuxOnline && termuxSavedCount > 0) {
-              showTavernToast('已同步 ' + termuxSavedCount + ' 个文件至手机本地目录');
+            if (termuxOnline && (termuxSavedCount > 0 || termuxFailedCount > 0)) {
+              if (termuxFailedCount > 0) {
+                showTavernToast('已同步 ' + termuxSavedCount + ' 个文件，失败 ' + termuxFailedCount + ' 个，可再次点击补全');
+              } else {
+                showTavernToast('已完整同步全部 ' + termuxSavedCount + ' 个资源文件至本地目录');
+              }
             } else {
               showTavernToast('本地已就绪 ' + (data.totalLocal || 0) + ' 个卡片资源文件');
             }
@@ -29324,6 +29822,7 @@ function buildFallbackCodeFromItem(drinkObj) {
           regexScripts: [],
           helperScripts: []
         };
+        stopAllTavernAudioAndMedia({ hardReset: true });
         tavernState.cards.unshift(newCard);
         tavernState.activeCardId = newCard.id;
         syncWorldBooksAndPresetOnCardSwitch(newCard, { silent: true });
@@ -29335,6 +29834,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       if (action === 'switch-active-card') {
         const cid = actionEl.getAttribute('data-card-id');
         if (cid) {
+          stopAllTavernAudioAndMedia({ hardReset: true });
           if (uiRuntime.isGenerating && uiRuntime.abortController) {
             try { uiRuntime.abortController.abort(); } catch (_) {}
             syncTavernGeneratingUiState(false);
@@ -29396,6 +29896,7 @@ function buildFallbackCodeFromItem(drinkObj) {
           delete tavernState.chatArchivesByCardId[cid];
         }
         if (tavernState.activeCardId === cid) {
+          stopAllTavernAudioAndMedia({ hardReset: true });
           tavernState.activeCardId = tavernState.cards[0].id;
           syncWorldBooksAndPresetOnCardSwitch(getActiveCard(), { silent: true });
         }
@@ -29553,6 +30054,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         const archives = (tavernState.chatArchivesByCardId && tavernState.chatArchivesByCardId[card.id]) || [];
         const target = archives.find(a => a.chatId === chatId);
         if (target) {
+          stopAllTavernAudioAndMedia({ hardReset: true });
           tavernState.chatsByCardId[card.id] = target;
           uiRuntime.openDrawerKey = null;
           await saveTavernStore();
@@ -30063,31 +30565,39 @@ function buildFallbackCodeFromItem(drinkObj) {
       showTavernToast('正在从链接获取插件...');
       let cleanUrl = String(rawUrl || '').trim().replace(/\/+$/, '').replace(/\.git$/i, '');
       cleanUrl = cleanUrl.replace(/github\.com\/wenshui012\/thetheme-mgr/i, 'github.com/wenshui012/theme-mgr');
-      const ghRepoMatch = cleanUrl.match(/^https?:\/\/github\.com\/([^/]+)\/([^/]+)$/i);
+      const ghRepoMatch = cleanUrl.match(/^https?:\/\/github\.com\/([^/]+)\/([^/]+)(?:\/tree\/([^/]+))?$/i);
       if (ghRepoMatch) {
         const owner = ghRepoMatch[1];
         let repo = ghRepoMatch[2];
+        const explicitBranch = ghRepoMatch[3] || '';
         if (/^thetheme-mgr$/i.test(repo)) repo = 'theme-mgr';
-        if (/^JS-Slash-Runner$/i.test(repo) || /^TavernHelper$/i.test(repo)) {
-          if (tavernState.extensionSettings) delete tavernState.extensionSettings._uninstalledJsSlashRunner;
+        if (tavernState.extensionSettings) {
+          if (/^JS-Slash-Runner$/i.test(repo) || /^TavernHelper$/i.test(repo)) delete tavernState.extensionSettings._uninstalledJsSlashRunner;
+          if (/^ST-Prompt-Template$/i.test(repo)) delete tavernState.extensionSettings._uninstalledStPromptTemplate;
+          if (/^ST-BaiBai-Book$/i.test(repo)) delete tavernState.extensionSettings._uninstalledBaiBaiBook;
+          if (/^ST-BaiBai-Image$/i.test(repo)) delete tavernState.extensionSettings._uninstalledBaiBaiImage;
+          if (/^book-excerpt$/i.test(repo)) delete tavernState.extensionSettings._uninstalledBookExcerpt;
+          if (/^Burnt-chicken-wings$/i.test(repo)) delete tavernState.extensionSettings._uninstalledBurntChickenWings;
+          if (/^theme-mgr$/i.test(repo)) delete tavernState.extensionSettings._uninstalledThemeMgr;
+          if (/^Twintail-Plugin$/i.test(repo)) delete tavernState.extensionSettings._uninstalledTwintailPlugin;
         }
-        if (/^ST-Prompt-Template$/i.test(repo)) {
-          if (tavernState.extensionSettings) delete tavernState.extensionSettings._uninstalledStPromptTemplate;
-        }
-        let branch = 'main';
+        let branch = explicitBranch || 'main';
         let manifest = null;
         const repoCandidates = [repo];
         if (/^the.+/i.test(repo) && !repoCandidates.includes(repo.replace(/^the/i, ''))) {
           repoCandidates.push(repo.replace(/^the/i, ''));
         }
+        const branchCandidates = Array.from(new Set([explicitBranch, 'main', 'master'].filter(Boolean)));
         for (const tryRepo of repoCandidates) {
-          for (const tryBranch of ['main', 'master']) {
-            const mRes = await fetch(`https://raw.githubusercontent.com/${owner}/${tryRepo}/${tryBranch}/manifest.json`);
-            if (mRes.ok) {
-              repo = tryRepo;
-              branch = tryBranch;
-              manifest = await mRes.json();
-              break;
+          for (const tryBranch of branchCandidates) {
+            const mTxt = await fetchGithubRawWithMirrors(owner, tryRepo, tryBranch, 'manifest.json', { noStore: true });
+            if (mTxt && mTxt.trim().startsWith('{')) {
+              try {
+                manifest = JSON.parse(mTxt);
+                repo = tryRepo;
+                branch = tryBranch;
+                break;
+              } catch (_) {}
             }
           }
           if (manifest) break;
@@ -30096,19 +30606,24 @@ function buildFallbackCodeFromItem(drinkObj) {
         const rawCssFile = (manifest && manifest.css) ? manifest.css : 'style.css';
         const jsFile = String(rawJsFile).split('?')[0].replace(/^\/+/, '');
         const cssFile = String(rawCssFile).split('?')[0].replace(/^\/+/, '');
-        let jsCode = '';
-        let cssCode = '';
-        const jsRes = await fetch(`https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${jsFile}`);
-        if (jsRes.ok) jsCode = await jsRes.text();
-        if (!jsCode) {
-          throw new Error('无法从该GitHub仓库获取插件脚本，请确认仓库地址是否正确: ' + owner + '/' + repo);
+        let jsCode = await fetchGithubRawWithMirrors(owner, repo, branch, jsFile, { noStore: true });
+        if (!jsCode && !manifest) {
+          for (const fallbackBranch of branchCandidates) {
+            if (fallbackBranch === branch) continue;
+            jsCode = await fetchGithubRawWithMirrors(owner, repo, fallbackBranch, jsFile, { noStore: true });
+            if (jsCode) {
+              branch = fallbackBranch;
+              break;
+            }
+          }
         }
-        const cssRes = await fetch(`https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${cssFile}`);
-        if (cssRes.ok) cssCode = await cssRes.text();
+        if (!jsCode) {
+          throw new Error('无法从该GitHub仓库获取插件脚本，请确认仓库地址或网络线路: ' + owner + '/' + repo);
+        }
+        const cssCode = await fetchGithubRawWithMirrors(owner, repo, branch, cssFile, { noStore: true });
 
         const repoBaseUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${branch}`;
         const entryDir = jsFile.includes('/') ? jsFile.slice(0, jsFile.lastIndexOf('/') + 1) : '';
-        // Resolve relative local module imports (e.g. import { x } from './utils.js') for multi-file ST extensions
         const relImportRegex = /(?:^|(?<=[;\n\r\}]))\s*import\s+(?:[\s\S]*?\s+from\s+)?['"](\.[^'"]+\.js)['"]\s*;?/gm;
         const relMatches = Array.from(jsCode.matchAll(relImportRegex));
         if (relMatches.length > 0) {
@@ -30120,12 +30635,9 @@ function buildFallbackCodeFromItem(drinkObj) {
             if (!fullModPath || seenRelPaths.has(fullModPath)) continue;
             seenRelPaths.add(fullModPath);
             try {
-              const modRes = await fetch(`${repoBaseUrl}/${fullModPath}`);
-              if (modRes.ok) {
-                const modTxt = await modRes.text();
-                if (modTxt && !isHostAppHtmlFallback(modTxt)) {
-                  fetchedModules.push(`/* Submodule: ${fullModPath} */\n` + modTxt);
-                }
+              const modTxt = await fetchGithubRawWithMirrors(owner, repo, branch, fullModPath, { noStore: true });
+              if (modTxt && !isHostAppHtmlFallback(modTxt)) {
+                fetchedModules.push(`/* Submodule: ${fullModPath} */\n` + modTxt);
               }
             } catch (_) {}
           }
@@ -30138,9 +30650,9 @@ function buildFallbackCodeFromItem(drinkObj) {
         const htmlTemplates = {};
         for (const tryHtml of ['settings.html', 'index.html', 'template.html', 'window.html', 'popup.html']) {
           try {
-            const hRes = await fetch(`${repoBaseUrl}/${tryHtml}`);
-            if (hRes.ok) {
-              htmlTemplates[tryHtml] = await hRes.text();
+            const hTxt = await fetchGithubRawWithMirrors(owner, repo, branch, tryHtml, { allowHtml: true, noStore: true, timeoutMs: 4500 });
+            if (hTxt && !isHostAppHtmlFallback(hTxt)) {
+              htmlTemplates[tryHtml] = hTxt;
             }
           } catch (_) {}
         }
@@ -30150,8 +30662,8 @@ function buildFallbackCodeFromItem(drinkObj) {
             const fName = rm[1].split('/').pop();
             if (fName && !htmlTemplates[fName]) {
               try {
-                const hRes = await fetch(`${repoBaseUrl}/${rm[1].replace(/^\/+/, '')}`);
-                if (hRes.ok) htmlTemplates[fName] = await hRes.text();
+                const hTxt = await fetchGithubRawWithMirrors(owner, repo, branch, rm[1].replace(/^\/+/, ''), { allowHtml: true, noStore: true, timeoutMs: 4500 });
+                if (hTxt && !isHostAppHtmlFallback(hTxt)) htmlTemplates[fName] = hTxt;
               } catch (_) {}
             }
           }
@@ -30180,23 +30692,30 @@ function buildFallbackCodeFromItem(drinkObj) {
           tavernState.plugins.push(plugin);
         }
         if (plugin.code) executeUserPluginScript(plugin, { forceRerun: true });
-        await saveTavernStore();
+        await saveTavernStore(true);
         refreshOpenDrawerOnly();
         showTavernToast('成功安装GitHub酒馆插件: ' + plugin.name);
         return;
       }
 
       const fetchUrl = convertGitHubUrlToRaw(cleanUrl);
-      const res = await fetch(fetchUrl);
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const text = await res.text();
+      let text = '';
+      const rawGhFileMatch = fetchUrl.match(/^https?:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/(?:refs\/heads\/)?([^/]+)\/(.+)$/i);
+      if (rawGhFileMatch) {
+        text = await fetchGithubRawWithMirrors(rawGhFileMatch[1], rawGhFileMatch[2], rawGhFileMatch[3], rawGhFileMatch[4], { noStore: true });
+      }
+      if (!text) {
+        const res = await fetch(fetchUrl);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        text = await res.text();
+      }
       if (fetchUrl.toLowerCase().endsWith('.json')) {
         const raw = JSON.parse(text);
         if (raw.findRegex || Array.isArray(raw.regex_scripts) || (Array.isArray(raw) && raw[0]?.findRegex)) {
           const list = Array.isArray(raw) ? raw : (Array.isArray(raw.regex_scripts) ? raw.regex_scripts : [raw]);
           const normalized = normalizeRegexList(list, 'global');
           tavernState.globalRegexScripts.unshift(...normalized);
-          await saveTavernStore();
+          await saveTavernStore(true);
           refreshOpenDrawerOnly();
           renderTavernChatFloors(false);
           showTavernToast('检测到正则JSON，已自动导入 ' + normalized.length + ' 条正则');
@@ -30231,7 +30750,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         tavernState.plugins.push(plugin);
         executeUserPluginScript(plugin);
       }
-      await saveTavernStore();
+      await saveTavernStore(true);
       refreshOpenDrawerOnly();
       showTavernToast('成功从链接安装酒馆插件');
     } catch (err) {
@@ -30241,6 +30760,10 @@ function buildFallbackCodeFromItem(drinkObj) {
   }
 
   async function handleBatchImportCards(files) {
+    if (inflightTavernLoadPromise) {
+      try { await withTavernTimeout(inflightTavernLoadPromise, 2500, null); } catch (_) {}
+    }
+    hasLoadedTavernStoreOnce = true;
     let importedCards = 0;
     let totalBooks = 0;
     let totalRegex = 0;
@@ -30279,8 +30802,9 @@ function buildFallbackCodeFromItem(drinkObj) {
     }
 
     if (importedCards > 0) {
+      stopAllTavernAudioAndMedia({ hardReset: true });
       uiRuntime.openDrawerKey = null;
-      await saveTavernStore();
+      await saveTavernStore(true);
       renderTavernShell();
       showTavernToast(`成功导入${importedCards}张角色卡 已默认启用${totalBooks}本世界书 ${totalRegex}条正则 ${totalGreetings}个开场白${totalScripts > 0 ? ' ' + totalScripts + '个互动面板' : ''}`);
     }
@@ -30645,17 +31169,50 @@ function buildFallbackCodeFromItem(drinkObj) {
   // ============================================================================
   // 14. Initialize Tavern App & Hook Desktop Entry
   // ============================================================================
-  function stopAllTavernAudioAndMedia() {
+  function stopAllTavernAudioAndMedia(opts = {}) {
+    const hardReset = Boolean(opts && opts.hardReset);
     try {
       if (window.__tavernActiveAudioSet) {
+        const toDelete = [];
         window.__tavernActiveAudioSet.forEach(a => {
           try {
             if (a && typeof a.pause === 'function' && a.id !== 'strong-keep-alive-player' && a.id !== 'keep-alive-audio' && !a._isKeepAliveAudio) {
               a.pause();
-              a.currentTime = 0;
+              try { a.currentTime = 0; } catch (_) {}
+              if (hardReset) {
+                a.autoplay = false;
+                a.loop = false;
+                if (!a.isConnected) {
+                  try { a.src = ''; } catch (_) {}
+                  toDelete.push(a);
+                }
+              }
             }
-          } catch (_) {}
+          } catch (_) {
+            toDelete.push(a);
+          }
         });
+        toDelete.forEach(a => window.__tavernActiveAudioSet.delete(a));
+      }
+      if (window.__tavernActiveAudioContextSet) {
+        const ctxToDelete = [];
+        window.__tavernActiveAudioContextSet.forEach(ctx => {
+          try {
+            if (!ctx || ctx.state === 'closed') {
+              ctxToDelete.push(ctx);
+              return;
+            }
+            if (hardReset && typeof ctx.close === 'function') {
+              ctx.close().catch(() => {});
+              ctxToDelete.push(ctx);
+            } else if (typeof ctx.suspend === 'function') {
+              ctx.suspend().catch(() => {});
+            }
+          } catch (_) {
+            ctxToDelete.push(ctx);
+          }
+        });
+        ctxToDelete.forEach(ctx => window.__tavernActiveAudioContextSet.delete(ctx));
       }
       const screenEl = document.getElementById('game-hall-screen');
       if (screenEl) {
@@ -30663,6 +31220,7 @@ function buildFallbackCodeFromItem(drinkObj) {
           try {
             m.pause();
             m.currentTime = 0;
+            if (hardReset) m.autoplay = false;
           } catch (_) {}
         });
         screenEl.querySelectorAll('iframe.tavern-html-sandbox-frame').forEach(frame => {
@@ -30673,14 +31231,16 @@ function buildFallbackCodeFromItem(drinkObj) {
                 try {
                   m.pause();
                   m.currentTime = 0;
+                  if (hardReset) m.autoplay = false;
                 } catch (_) {}
               });
             }
           } catch (_) {}
         });
       }
-      document.querySelectorAll('[id^="gourmet-fixed-"] audio, [id^="gourmet-fixed-"] video, #adv-codex-panel audio, #adv-codex-panel video').forEach(m => {
+      document.querySelectorAll('[id^="gourmet-fixed-"] audio, [id^="gourmet-fixed-"] video, [id^="th-fixed-"] audio, [id^="th-fixed-"] video, #adv-codex-panel audio, #adv-codex-panel video, body > audio').forEach(m => {
         try {
+          if (m.id === 'strong-keep-alive-player' || m.id === 'keep-alive-audio' || m._isKeepAliveAudio) return;
           m.pause();
           m.currentTime = 0;
         } catch (_) {}
@@ -30706,6 +31266,10 @@ function buildFallbackCodeFromItem(drinkObj) {
       if (bbiHost) {
         bbiHost.style.display = isTavernVisible ? '' : 'none';
       }
+      const bbsHost = document.getElementById('bbs-app-host');
+      if (bbsHost) {
+        bbsHost.style.display = isTavernVisible ? '' : 'none';
+      }
       const paBall = document.getElementById('pa-ball');
       if (paBall && !isTavernVisible) {
         paBall.setAttribute('hidden', 'hidden');
@@ -30721,7 +31285,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         screenEl.style.display = '';
         screenEl.style.visibility = '';
         screenEl.style.opacity = '';
-        stopAllTavernAudioAndMedia();
+        stopAllTavernAudioAndMedia({ hardReset: false });
         return;
       }
       if (isOpeningTavernViaDirectCall) {
@@ -30771,11 +31335,13 @@ function buildFallbackCodeFromItem(drinkObj) {
     uiRuntime.activePluginModalId = null;
     uiRuntime.showOptionsPopup = false;
     uiRuntime.showExtensionsPopup = false;
-    stopAllTavernAudioAndMedia();
+    stopAllTavernAudioAndMedia({ hardReset: false });
     const themeStyle = document.getElementById('tavern-custom-theme-style');
     if (themeStyle) themeStyle.textContent = '';
     const bbiHost = document.getElementById('bbi-app-host');
     if (bbiHost) bbiHost.style.display = 'none';
+    const bbsHost = document.getElementById('bbs-app-host');
+    if (bbsHost) bbsHost.style.display = 'none';
     const paRoot = document.getElementById('pa-root');
     if (paRoot) paRoot.setAttribute('hidden', 'hidden');
     const paBall = document.getElementById('pa-ball');

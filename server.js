@@ -246,7 +246,7 @@ async function getOrFetchRepoTreeIndex(owner, repo, branch = 'main') {
           const stem = p.replace(/\.png$/i, '').toLowerCase();
           if (webpStemSet.has(stem)) return false;
         }
-        if (!p.includes('/') && p !== 'index.html' && p !== '超话.png') {
+        if (!p.includes('/') && !/\.(png|jpe?g|webp|gif|svg|mp3|wav|ogg|html|json|css|js)$/i.test(p)) {
           return false;
         }
         return true;
