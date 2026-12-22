@@ -51,7 +51,7 @@
       <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
       <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
     </noscript>
-    <link rel="stylesheet" href="style.css?ver=42.4" />
+    <link rel="stylesheet" href="style.css?ver=42.5" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script>
@@ -149,24 +149,24 @@
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js" defer></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?ver=42.4" defer></script>
-    <script src="forum.js?ver=42.4" defer></script>
+    <script src="game-hall.js?ver=42.5" defer></script>
+    <script src="forum.js?ver=42.5" defer></script>
     <script src="lovers-space.js" defer></script>
-    <script src="taobao.js?ver=42.4" defer></script>
+    <script src="taobao.js?ver=42.5" defer></script>
     <script src="weibo.js" defer></script>
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
     <script src="studio.js" defer></script>
-    <script src="tukey-accounting.js?ver=42.4" defer></script>
-    <script src="kk-checkin.js?ver=42.4" defer></script>
+    <script src="tukey-accounting.js?ver=42.5" defer></script>
+    <script src="kk-checkin.js?ver=42.5" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js" defer></script>
-    <script src="avatar-frames.js?ver=42.4" defer></script>
-    <script src="coc-panel.js?ver=42.4" defer></script>
-    <script src="dice-engine.js?v=42.4" defer></script>
-    <script src="module-manager.js?ver=42.4" defer></script>
-    <script src="inventory-manager.js?ver=42.4" defer></script>
-    <script src="combat-engine.js?ver=42.4" defer></script>
-    <script src="peer-manager.js?ver=42.4" defer></script>
+    <script src="avatar-frames.js?ver=42.5" defer></script>
+    <script src="coc-panel.js?ver=42.5" defer></script>
+    <script src="dice-engine.js?v=42.5" defer></script>
+    <script src="module-manager.js?ver=42.5" defer></script>
+    <script src="inventory-manager.js?ver=42.5" defer></script>
+    <script src="combat-engine.js?ver=42.5" defer></script>
+    <script src="peer-manager.js?ver=42.5" defer></script>
 
     <style></style>
 
@@ -2747,7 +2747,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v42.4</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v42.5</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -28151,6 +28151,421 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             moduleConfigs: "&chatId, activeModuleId, switchMode",
             moduleRawFiles: "&id, fileName, fileType, wordCount, uploadedAt"
           });
+          // v65: QQ式独立消息明细表，按条独立读写聊天消息，彻底告别每次发消息整份打包覆盖几千条历史
+          db.version(65).stores({
+            chatMessages: "&key, chatId, seq, [chatId+seq], timestamp"
+          });
+
+          (function installSplitChatMessagesLayer(dbInst) {
+            if (!dbInst || !dbInst.chats || !dbInst.chatMessages || dbInst._splitChatMsgsInstalled) return;
+            dbInst._splitChatMsgsInstalled = true;
+
+            const chatsTbl = dbInst.chats;
+            const msgsTbl = dbInst.chatMessages;
+            const rawChatsPut = chatsTbl.put.bind(chatsTbl);
+            const rawChatsAdd = chatsTbl.add.bind(chatsTbl);
+            const rawChatsBulkPut = chatsTbl.bulkPut.bind(chatsTbl);
+            const rawChatsBulkAdd = chatsTbl.bulkAdd.bind(chatsTbl);
+            const rawChatsGet = chatsTbl.get.bind(chatsTbl);
+            const rawChatsBulkGet = chatsTbl.bulkGet.bind(chatsTbl);
+            const rawChatsToArray = chatsTbl.toArray.bind(chatsTbl);
+            const rawChatsDelete = chatsTbl.delete.bind(chatsTbl);
+            const rawChatsClear = chatsTbl.clear.bind(chatsTbl);
+            const rawChatsUpdate = chatsTbl.update.bind(chatsTbl);
+            const rawTransaction = dbInst.transaction.bind(dbInst);
+
+            const _splitSyncMap = new Map();
+            const _chatWriteQueues = new Map();
+
+            const fnv1a32 = (str) => {
+              let h = 2166136261;
+              for (let i = 0; i < str.length; i++) {
+                h ^= str.charCodeAt(i);
+                h = Math.imul(h, 16777619);
+              }
+              return (h >>> 0).toString(36);
+            };
+
+            const computeMsgSig = (m) => {
+              if (!m || typeof m !== "object") return "null";
+              let contentHash = "0";
+              if (typeof m.content === "string") {
+                contentHash = m.content.length + ":" + fnv1a32(m.content);
+              } else if (m.content !== undefined && m.content !== null) {
+                try {
+                  const s = JSON.stringify(m.content);
+                  contentHash = s.length + ":" + fnv1a32(s);
+                } catch (_) {
+                  contentHash = "obj";
+                }
+              }
+              const htmlHash = typeof m.htmlContent === "string" ? (m.htmlContent.length + ":" + fnv1a32(m.htmlContent)) : "";
+              const transHash = typeof m.translation === "string" ? fnv1a32(m.translation) : "";
+              const thinkHash = typeof m.thinking === "string" ? fnv1a32(m.thinking) : (typeof m.thoughts === "string" ? fnv1a32(m.thoughts) : "");
+              const swLen = Array.isArray(m.swipes) ? m.swipes.length : 0;
+              const swIdx = m.activeSwipeIndex !== undefined ? m.activeSwipeIndex : "";
+              const qTs = m.quote && m.quote.timestamp ? m.quote.timestamp : "";
+              const rLen = Array.isArray(m.reactions) ? m.reactions.length : 0;
+              return `${m.timestamp || 0}|${m.role || ""}|${m.type || ""}|${contentHash}|${htmlHash}|${transHash}|${thinkHash}|${m.url || ""}|${m.imageUrl || ""}|${m.audioUrl || ""}|${m.senderName || ""}|${m.isHidden ? 1 : 0}|${m.isExecuted ? 1 : 0}|${m.editedAt || 0}|${swLen}:${swIdx}|${qTs}|${rLen}|${Object.keys(m).length}`;
+            };
+
+            const buildSplitStateFromHistory = (historyArr) => {
+              const len = historyArr.length;
+              const msgSigs = new Array(len);
+              for (let i = 0; i < len; i++) {
+                msgSigs[i] = computeMsgSig(historyArr[i]);
+              }
+              return {
+                migrated: true,
+                len,
+                firstSig: len > 0 ? msgSigs[0] : "",
+                tailSig: len > 0 ? msgSigs[len - 1] : "",
+                msgSigs,
+              };
+            };
+
+            const buildMetaRow = (rowObj, historyArr) => {
+              const metaRow = Object.assign({}, rowObj);
+              delete metaRow._splitSkipHistoryCheck;
+              delete metaRow._fastPlainTextSend;
+              delete metaRow._fastNoImageScan;
+              delete metaRow._fastSettingsOnlySave;
+              metaRow.history = [];
+              metaRow._splitHistory = true;
+              metaRow._historyCount = historyArr.length;
+              metaRow._lastMessagePreview = historyArr.length > 0 ? historyArr[historyArr.length - 1] : null;
+              return metaRow;
+            };
+
+            const isInDexieTx = () => Boolean(typeof Dexie !== "undefined" && Dexie.currentTransaction);
+
+            const enqueueChatWrite = (cidStr, taskFn) => {
+              if (isInDexieTx()) {
+                return taskFn();
+              }
+              const prev = _chatWriteQueues.get(cidStr) || Promise.resolve();
+              const next = prev.then(taskFn, taskFn);
+              _chatWriteQueues.set(cidStr, next);
+              next.finally(() => {
+                if (_chatWriteQueues.get(cidStr) === next) {
+                  _chatWriteQueues.delete(cidStr);
+                }
+              });
+              return next;
+            };
+
+            const persistChatHistorySplit = async (rowObj, writeMetaFn) => {
+              if (!rowObj || typeof rowObj !== "object" || rowObj.id === undefined || rowObj.id === null) {
+                return writeMetaFn(rowObj);
+              }
+              const cidStr = String(rowObj.id);
+              const skipHistoryCheck = Boolean(rowObj._splitSkipHistoryCheck);
+              if (skipHistoryCheck) {
+                delete rowObj._splitSkipHistoryCheck;
+              }
+              return enqueueChatWrite(cidStr, async () => {
+                const historyArr = Array.isArray(rowObj.history) ? rowObj.history : [];
+                const len = historyArr.length;
+                const st = _splitSyncMap.get(cidStr);
+
+                if (skipHistoryCheck && st && st.migrated) {
+                  const metaRow = buildMetaRow(rowObj, historyArr);
+                  return writeMetaFn(metaRow);
+                }
+
+                if (st && st.migrated) {
+                  const canFastAppend =
+                    st.len > 0 &&
+                    len > st.len &&
+                    computeMsgSig(historyArr[0]) === st.firstSig &&
+                    computeMsgSig(historyArr[st.len - 1]) === st.tailSig;
+
+                  if (canFastAppend) {
+                    const addedCount = len - st.len;
+                    if (addedCount === 1) {
+                      const seq = st.len;
+                      const m = historyArr[seq] === undefined ? null : historyArr[seq];
+                      const sig = computeMsgSig(m);
+                      await msgsTbl.put({
+                        key: `${cidStr}::${seq}`,
+                        chatId: cidStr,
+                        seq,
+                        timestamp: Number(m && m.timestamp) || 0,
+                        msg: m,
+                      });
+                      st.msgSigs.push(sig);
+                      st.len = len;
+                      st.tailSig = sig;
+                    } else {
+                      const batch = [];
+                      for (let i = st.len; i < len; i++) {
+                        const m = historyArr[i] === undefined ? null : historyArr[i];
+                        const sig = computeMsgSig(m);
+                        batch.push({
+                          key: `${cidStr}::${i}`,
+                          chatId: cidStr,
+                          seq: i,
+                          timestamp: Number(m && m.timestamp) || 0,
+                          msg: m,
+                        });
+                        st.msgSigs.push(sig);
+                      }
+                      await msgsTbl.bulkPut(batch);
+                      st.len = len;
+                      st.tailSig = st.msgSigs[len - 1] || "";
+                    }
+                    const metaRow = buildMetaRow(rowObj, historyArr);
+                    return writeMetaFn(metaRow);
+                  }
+
+                  const changedRows = [];
+                  const nextSigs = new Array(len);
+                  for (let i = 0; i < len; i++) {
+                    const m = historyArr[i] === undefined ? null : historyArr[i];
+                    const sig = computeMsgSig(m);
+                    nextSigs[i] = sig;
+                    if (i >= st.len || st.msgSigs[i] !== sig) {
+                      changedRows.push({
+                        key: `${cidStr}::${i}`,
+                        chatId: cidStr,
+                        seq: i,
+                        timestamp: Number(m && m.timestamp) || 0,
+                        msg: m,
+                      });
+                    }
+                  }
+                  if (changedRows.length === 1) {
+                    await msgsTbl.put(changedRows[0]);
+                  } else if (changedRows.length > 1) {
+                    const inTx = isInDexieTx();
+                    const CHUNK = 300;
+                    for (let c = 0; c < changedRows.length; c += CHUNK) {
+                      await msgsTbl.bulkPut(changedRows.slice(c, c + CHUNK));
+                      if (!inTx && c + CHUNK < changedRows.length) {
+                        await new Promise((r) => setTimeout(r, 0));
+                      }
+                    }
+                  }
+                  if (len < st.len) {
+                    const delKeys = [];
+                    for (let k = len; k < st.len; k++) {
+                      delKeys.push(`${cidStr}::${k}`);
+                    }
+                    if (delKeys.length > 0) {
+                      await msgsTbl.bulkDelete(delKeys);
+                    }
+                  }
+                  _splitSyncMap.set(cidStr, {
+                    migrated: true,
+                    len,
+                    firstSig: len > 0 ? nextSigs[0] : "",
+                    tailSig: len > 0 ? nextSigs[len - 1] : "",
+                    msgSigs: nextSigs,
+                  });
+                  const metaRow = buildMetaRow(rowObj, historyArr);
+                  return writeMetaFn(metaRow);
+                }
+
+                // 首次从旧大对象迁移到独立消息表：先安全写完所有单条消息，再剥离主表 history，全程防断电丢数据
+                const nextSigs = new Array(len);
+                const allRows = new Array(len);
+                for (let i = 0; i < len; i++) {
+                  const m = historyArr[i] === undefined ? null : historyArr[i];
+                  nextSigs[i] = computeMsgSig(m);
+                  allRows[i] = {
+                    key: `${cidStr}::${i}`,
+                    chatId: cidStr,
+                    seq: i,
+                    timestamp: Number(m && m.timestamp) || 0,
+                    msg: m,
+                  };
+                }
+                const inTx = isInDexieTx();
+                if (len > 0) {
+                  const CHUNK = 300;
+                  for (let c = 0; c < len; c += CHUNK) {
+                    await msgsTbl.bulkPut(allRows.slice(c, c + CHUNK));
+                    if (!inTx && c + CHUNK < len) {
+                      await new Promise((r) => setTimeout(r, 0));
+                    }
+                  }
+                }
+                try {
+                  const staleRows = await msgsTbl.where("chatId").equals(cidStr).and((r) => r.seq >= len).primaryKeys();
+                  if (staleRows && staleRows.length > 0) {
+                    await msgsTbl.bulkDelete(staleRows);
+                  }
+                } catch (_) {}
+                const metaRow = buildMetaRow(rowObj, historyArr);
+                const res = await writeMetaFn(metaRow);
+                _splitSyncMap.set(cidStr, {
+                  migrated: true,
+                  len,
+                  firstSig: len > 0 ? nextSigs[0] : "",
+                  tailSig: len > 0 ? nextSigs[len - 1] : "",
+                  msgSigs: nextSigs,
+                });
+                return res;
+              });
+            };
+
+            const hydrateSingleRow = async (row) => {
+              if (!row || typeof row !== "object") return row;
+              if (row._splitHistory === true && row.id !== undefined && row.id !== null) {
+                const cidStr = String(row.id);
+                const msgRows = await msgsTbl.where("chatId").equals(cidStr).sortBy("seq");
+                if (msgRows.length > 0 || !Array.isArray(row.history) || row.history.length === 0) {
+                  row.history = msgRows.map((r) => r.msg);
+                }
+                _splitSyncMap.set(cidStr, buildSplitStateFromHistory(row.history));
+              }
+              return row;
+            };
+
+            chatsTbl.put = async function (rowObj, ...rest) {
+              return persistChatHistorySplit(rowObj, (metaRow) => rawChatsPut(metaRow, ...rest));
+            };
+
+            chatsTbl.add = async function (rowObj, ...rest) {
+              return persistChatHistorySplit(rowObj, (metaRow) => rawChatsAdd(metaRow, ...rest));
+            };
+
+            chatsTbl.bulkPut = async function (rows, ...rest) {
+              if (!Array.isArray(rows) || rows.length === 0) {
+                return rawChatsBulkPut(rows, ...rest);
+              }
+              const metaRows = [];
+              for (let i = 0; i < rows.length; i++) {
+                const r = rows[i];
+                if (!r || typeof r !== "object" || r.id === undefined || r.id === null) {
+                  metaRows.push(r);
+                  continue;
+                }
+                await persistChatHistorySplit(r, (metaRow) => {
+                  metaRows.push(metaRow);
+                  return Promise.resolve();
+                });
+              }
+              return rawChatsBulkPut(metaRows, ...rest);
+            };
+
+            chatsTbl.bulkAdd = async function (rows, ...rest) {
+              if (!Array.isArray(rows) || rows.length === 0) {
+                return rawChatsBulkAdd(rows, ...rest);
+              }
+              const metaRows = [];
+              for (let i = 0; i < rows.length; i++) {
+                const r = rows[i];
+                if (!r || typeof r !== "object" || r.id === undefined || r.id === null) {
+                  metaRows.push(r);
+                  continue;
+                }
+                await persistChatHistorySplit(r, (metaRow) => {
+                  metaRows.push(metaRow);
+                  return Promise.resolve();
+                });
+              }
+              return rawChatsBulkAdd(metaRows, ...rest);
+            };
+
+            chatsTbl.get = async function (key, ...rest) {
+              const row = await rawChatsGet(key, ...rest);
+              return hydrateSingleRow(row);
+            };
+
+            chatsTbl.bulkGet = async function (keys, ...rest) {
+              const rows = await rawChatsBulkGet(keys, ...rest);
+              if (!Array.isArray(rows)) return rows;
+              for (let i = 0; i < rows.length; i++) {
+                if (rows[i] && rows[i]._splitHistory === true) {
+                  await hydrateSingleRow(rows[i]);
+                }
+              }
+              return rows;
+            };
+
+            chatsTbl.toArray = async function (...rest) {
+              const rows = await rawChatsToArray(...rest);
+              if (!Array.isArray(rows) || rows.length === 0) return rows;
+              const splitRows = rows.filter((r) => r && r._splitHistory === true && r.id !== undefined && r.id !== null);
+              if (splitRows.length === 0) return rows;
+              const allMsgRows = await msgsTbl.orderBy("[chatId+seq]").toArray();
+              const grouped = new Map();
+              for (let i = 0; i < allMsgRows.length; i++) {
+                const mr = allMsgRows[i];
+                if (!mr) continue;
+                const cidStr = String(mr.chatId);
+                let arr = grouped.get(cidStr);
+                if (!arr) {
+                  arr = [];
+                  grouped.set(cidStr, arr);
+                }
+                arr.push(mr.msg);
+              }
+              for (let i = 0; i < splitRows.length; i++) {
+                const row = splitRows[i];
+                const cidStr = String(row.id);
+                const list = grouped.get(cidStr) || [];
+                if (list.length > 0 || !Array.isArray(row.history) || row.history.length === 0) {
+                  row.history = list;
+                }
+                _splitSyncMap.set(cidStr, buildSplitStateFromHistory(row.history));
+              }
+              return rows;
+            };
+
+            chatsTbl.delete = async function (key, ...rest) {
+              const res = await rawChatsDelete(key, ...rest);
+              if (key !== undefined && key !== null) {
+                const cidStr = String(key);
+                _splitSyncMap.delete(cidStr);
+                try {
+                  await msgsTbl.where("chatId").equals(cidStr).delete();
+                } catch (_) {}
+              }
+              return res;
+            };
+
+            chatsTbl.clear = async function (...rest) {
+              const res = await rawChatsClear(...rest);
+              _splitSyncMap.clear();
+              try {
+                await msgsTbl.clear();
+              } catch (_) {}
+              return res;
+            };
+
+            chatsTbl.update = async function (key, changes, ...rest) {
+              if (changes && typeof changes === "object" && Array.isArray(changes.history)) {
+                const existing = await chatsTbl.get(key);
+                if (existing) {
+                  Object.assign(existing, changes);
+                  await chatsTbl.put(existing);
+                  return 1;
+                }
+              }
+              return rawChatsUpdate(key, changes, ...rest);
+            };
+
+            // 自动为包含 chats 的事务补齐 chatMessages，确保所有导入/清空/迁移事务零报错
+            dbInst.transaction = function (...args) {
+              if (args.length >= 3) {
+                const tablesArg = args[1];
+                if (Array.isArray(tablesArg)) {
+                  const hasChats = tablesArg.some((t) => t === "chats" || t === chatsTbl || (t && t.name === "chats"));
+                  const hasMsgs = tablesArg.some((t) => t === "chatMessages" || t === msgsTbl || (t && t.name === "chatMessages"));
+                  if (hasChats && !hasMsgs) {
+                    const useName = typeof tablesArg[0] === "string";
+                    args[1] = [...tablesArg, useName ? "chatMessages" : msgsTbl];
+                  }
+                } else if (tablesArg === "chats" || tablesArg === chatsTbl) {
+                  args[1] = [tablesArg, typeof tablesArg === "string" ? "chatMessages" : msgsTbl];
+                }
+              }
+              return rawTransaction(...args);
+            };
+          })(db);
+
           // 到这里加下面三行
           window.db = db;
           window.initDatabase = initDatabase;
@@ -42744,7 +43159,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           let wroteExtra = false;
           if (db && Array.isArray(db.tables)) {
             for (const table of db.tables) {
-              if (!table || !table.name || handledTableNames.has(table.name)) continue;
+              if (!table || !table.name || table.name === "chatMessages" || handledTableNames.has(table.name)) continue;
               handledTableNames.add(table.name);
               let rows = [];
               try {
@@ -43124,6 +43539,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           }
           backupData.extraDbTables = {};
           for (const table of db.tables) {
+            if (!table || table.name === "chatMessages") continue;
             if (!(table.name in backupData)) {
               try {
                 backupData.extraDbTables[table.name] = await table.toArray();
@@ -43685,6 +44101,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               const extraTablesObj = data.extraDbTables || data.tables || {};
               for (const table of db.tables) {
                 const tName = table.name;
+                if (tName === "chatMessages") continue;
                 if (arrayTables.includes(tName) || objectTables.includes(tName)) {
                   if (!data[tName] && Array.isArray(extraTablesObj[tName])) {
                     try {
@@ -120515,7 +120932,7 @@ ${specificRules}`;
               configs: {},
               localStorageSnapshot: {},
             };
-            const skipInCore = new Set(["chats", ...singleObjects, ...moduleTableNames]);
+            const skipInCore = new Set(["chats", "chatMessages", ...singleObjects, ...moduleTableNames]);
             for (const table of db.tables) {
               if (!table || !table.name || skipInCore.has(table.name)) continue;
               try {
@@ -126675,7 +127092,7 @@ ${specificRules}`;
               }
               window._pendingSendSaveTimer = setTimeout(() => {
                 window.flushPendingSendChatSave();
-              }, 1800);
+              }, 350);
 
               window._chatListNeedsRender = true;
 
@@ -126865,7 +127282,7 @@ ${specificRules}`;
                 if (typeof window.flushPendingSendChatSave === "function") {
                   window.flushPendingSendChatSave();
                 }
-              }, 1800);
+              }, 350);
             }
             scheduleChatInputAutoResize();
             syncActiveInputDraftNow(false);
@@ -147171,6 +147588,7 @@ ${specificRules}`;
             }
             if (typeof db !== "undefined" && db.tables) {
               for (const table of db.tables) {
+                if (!table || !table.name || table.name === "chatMessages") continue;
                 try {
                   snapshot.tables[table.name] = await table.toArray();
                 } catch (_) {}
@@ -147197,6 +147615,7 @@ ${specificRules}`;
             }
             if (snapshot.tables && typeof db !== "undefined" && db.tables) {
               for (const table of db.tables) {
+                if (!table || !table.name || table.name === "chatMessages") continue;
                 if (Array.isArray(snapshot.tables[table.name])) {
                   await table.clear();
                   if (snapshot.tables[table.name].length > 0) {
@@ -147252,7 +147671,7 @@ ${specificRules}`;
             } catch (_) {}
             if (typeof db !== "undefined" && db.tables) {
               for (const table of db.tables) {
-                if (!table || !table.name) continue;
+                if (!table || !table.name || table.name === "chatMessages") continue;
                 let rows = [];
                 try {
                   rows = await table.toArray();
@@ -151170,7 +151589,7 @@ ${specificRules}`;
             if (typeof db === "undefined" || !Array.isArray(db.tables) || db._allTablesVaultHooked) return;
             db._allTablesVaultHooked = true;
             for (const table of db.tables) {
-              if (!table || table.name === "apiConfig" || table._vaultHooked) continue;
+              if (!table || table.name === "apiConfig" || table.name === "chatMessages" || table._vaultHooked) continue;
               table._vaultHooked = true;
               const trimRedundantGroupMainLine = (obj) => {
                 if (!obj || typeof obj !== "object") return;
@@ -151261,6 +151680,9 @@ ${specificRules}`;
                     }
                   }
                 } catch (_) {}
+                if (isFastSettingsOnly && rowObj && typeof rowObj === "object") {
+                  rowObj._splitSkipHistoryCheck = true;
+                }
                 const res = await origPut(rowObj, ...rest);
                 if (!_suspendVaultAutoOffload && rowObj && typeof rowObj === "object") {
                   syncSingleRecordToTermuxIncrementally(table.name, rowObj);
@@ -152006,7 +152428,8 @@ ${specificRules}`;
               if (nowTs - _lastCoreStoreSavedAt < 180000) return;
               const isBusyGen = Boolean(
                 (window.activeGeneratingChats && Object.keys(window.activeGeneratingChats).length > 0) ||
-                (window.activeGeneratingKeeperDraw && Object.keys(window.activeGeneratingKeeperDraw).length > 0)
+                (window.activeGeneratingKeeperDraw && Object.keys(window.activeGeneratingKeeperDraw).length > 0) ||
+                (nowTs - (window._lastChatInputTs || 0) < 10000)
               );
               if (isBusyGen) {
                 scheduleAutoTermuxBackupSave(false);
