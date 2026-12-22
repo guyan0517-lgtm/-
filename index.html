@@ -51,7 +51,7 @@
       <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
       <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
     </noscript>
-    <link rel="stylesheet" href="style.css?ver=42.5" />
+    <link rel="stylesheet" href="style.css?ver=42.7" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script>
@@ -149,24 +149,24 @@
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js" defer></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?ver=42.5" defer></script>
-    <script src="forum.js?ver=42.5" defer></script>
+    <script src="game-hall.js?ver=42.7" defer></script>
+    <script src="forum.js?ver=42.7" defer></script>
     <script src="lovers-space.js" defer></script>
-    <script src="taobao.js?ver=42.5" defer></script>
+    <script src="taobao.js?ver=42.7" defer></script>
     <script src="weibo.js" defer></script>
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
     <script src="studio.js" defer></script>
-    <script src="tukey-accounting.js?ver=42.5" defer></script>
-    <script src="kk-checkin.js?ver=42.5" defer></script>
+    <script src="tukey-accounting.js?ver=42.7" defer></script>
+    <script src="kk-checkin.js?ver=42.7" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js" defer></script>
-    <script src="avatar-frames.js?ver=42.5" defer></script>
-    <script src="coc-panel.js?ver=42.5" defer></script>
-    <script src="dice-engine.js?v=42.5" defer></script>
-    <script src="module-manager.js?ver=42.5" defer></script>
-    <script src="inventory-manager.js?ver=42.5" defer></script>
-    <script src="combat-engine.js?ver=42.5" defer></script>
-    <script src="peer-manager.js?ver=42.5" defer></script>
+    <script src="avatar-frames.js?ver=42.7" defer></script>
+    <script src="coc-panel.js?ver=42.7" defer></script>
+    <script src="dice-engine.js?v=42.7" defer></script>
+    <script src="module-manager.js?ver=42.7" defer></script>
+    <script src="inventory-manager.js?ver=42.7" defer></script>
+    <script src="combat-engine.js?ver=42.7" defer></script>
+    <script src="peer-manager.js?ver=42.7" defer></script>
 
     <style></style>
 
@@ -2747,7 +2747,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v42.5</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v42.7</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -28246,11 +28246,12 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               const prev = _chatWriteQueues.get(cidStr) || Promise.resolve();
               const next = prev.then(taskFn, taskFn);
               _chatWriteQueues.set(cidStr, next);
-              next.finally(() => {
+              const cleanupQueue = () => {
                 if (_chatWriteQueues.get(cidStr) === next) {
                   _chatWriteQueues.delete(cidStr);
                 }
-              });
+              };
+              next.then(cleanupQueue, cleanupQueue);
               return next;
             };
 
@@ -28275,13 +28276,14 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
 
                 if (st && st.migrated) {
                   const canFastAppend =
-                    st.len > 0 &&
                     len > st.len &&
-                    computeMsgSig(historyArr[0]) === st.firstSig &&
-                    computeMsgSig(historyArr[st.len - 1]) === st.tailSig;
+                    (st.len === 0 ||
+                      (computeMsgSig(historyArr[0]) === st.firstSig &&
+                        computeMsgSig(historyArr[st.len - 1]) === st.tailSig));
 
                   if (canFastAppend) {
                     const addedCount = len - st.len;
+                    const addedSigs = [];
                     if (addedCount === 1) {
                       const seq = st.len;
                       const m = historyArr[seq] === undefined ? null : historyArr[seq];
@@ -28293,9 +28295,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                         timestamp: Number(m && m.timestamp) || 0,
                         msg: m,
                       });
-                      st.msgSigs.push(sig);
-                      st.len = len;
-                      st.tailSig = sig;
+                      addedSigs.push(sig);
                     } else {
                       const batch = [];
                       for (let i = st.len; i < len; i++) {
@@ -28308,14 +28308,19 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                           timestamp: Number(m && m.timestamp) || 0,
                           msg: m,
                         });
-                        st.msgSigs.push(sig);
+                        addedSigs.push(sig);
                       }
                       await msgsTbl.bulkPut(batch);
-                      st.len = len;
-                      st.tailSig = st.msgSigs[len - 1] || "";
                     }
                     const metaRow = buildMetaRow(rowObj, historyArr);
-                    return writeMetaFn(metaRow);
+                    const metaRes = await writeMetaFn(metaRow);
+                    for (let k = 0; k < addedSigs.length; k++) {
+                      st.msgSigs.push(addedSigs[k]);
+                    }
+                    st.len = len;
+                    st.firstSig = len > 0 ? st.msgSigs[0] : "";
+                    st.tailSig = len > 0 ? st.msgSigs[len - 1] : "";
+                    return metaRes;
                   }
 
                   const changedRows = [];
@@ -28355,6 +28360,8 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                       await msgsTbl.bulkDelete(delKeys);
                     }
                   }
+                  const metaRow = buildMetaRow(rowObj, historyArr);
+                  const metaRes = await writeMetaFn(metaRow);
                   _splitSyncMap.set(cidStr, {
                     migrated: true,
                     len,
@@ -28362,11 +28369,13 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                     tailSig: len > 0 ? nextSigs[len - 1] : "",
                     msgSigs: nextSigs,
                   });
-                  const metaRow = buildMetaRow(rowObj, historyArr);
-                  return writeMetaFn(metaRow);
+                  return metaRes;
                 }
 
-                // 首次从旧大对象迁移到独立消息表：先安全写完所有单条消息，再剥离主表 history，全程防断电丢数据
+                // 首次从旧大对象迁移到独立消息表：先安全写完所有单条消息，再剥离主表 history，全程防断电与空数组误覆盖丢数据
+                if (rowObj._splitHistory === true && len === 0 && (Number(rowObj._historyCount) || 0) > 0) {
+                  throw new Error(`检测到会话 ${cidStr} 尚未完成消息读取，已阻止空白覆盖以保护原聊天记录`);
+                }
                 const nextSigs = new Array(len);
                 const allRows = new Array(len);
                 for (let i = 0; i < len; i++) {
@@ -28390,12 +28399,10 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                     }
                   }
                 }
-                try {
-                  const staleRows = await msgsTbl.where("chatId").equals(cidStr).and((r) => r.seq >= len).primaryKeys();
-                  if (staleRows && staleRows.length > 0) {
-                    await msgsTbl.bulkDelete(staleRows);
-                  }
-                } catch (_) {}
+                const staleRows = await msgsTbl.where("chatId").equals(cidStr).and((r) => (Number(r.seq) || 0) >= len).primaryKeys();
+                if (staleRows && staleRows.length > 0) {
+                  await msgsTbl.bulkDelete(staleRows);
+                }
                 const metaRow = buildMetaRow(rowObj, historyArr);
                 const res = await writeMetaFn(metaRow);
                 _splitSyncMap.set(cidStr, {
@@ -28413,7 +28420,18 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               if (!row || typeof row !== "object") return row;
               if (row._splitHistory === true && row.id !== undefined && row.id !== null) {
                 const cidStr = String(row.id);
-                const msgRows = await msgsTbl.where("chatId").equals(cidStr).sortBy("seq");
+                const msgRows = await msgsTbl.where("chatId").equals(cidStr).toArray();
+                msgRows.sort((a, b) => (Number(a && a.seq) || 0) - (Number(b && b.seq) || 0));
+                if (msgRows.length === 0 && (Number(row._historyCount) || 0) > 0) {
+                  console.error(`[SplitDB] 会话 ${cidStr} 记录显示应有 ${row._historyCount} 条消息，但明细表未读取到记录`);
+                  if (Array.isArray(row.history) && row.history.length > 0) {
+                    _splitSyncMap.set(cidStr, buildSplitStateFromHistory(row.history));
+                  } else {
+                    row.history = [];
+                    _splitSyncMap.delete(cidStr);
+                  }
+                  return row;
+                }
                 if (msgRows.length > 0 || !Array.isArray(row.history) || row.history.length === 0) {
                   row.history = msgRows.map((r) => r.msg);
                 }
@@ -28489,7 +28507,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               if (!Array.isArray(rows) || rows.length === 0) return rows;
               const splitRows = rows.filter((r) => r && r._splitHistory === true && r.id !== undefined && r.id !== null);
               if (splitRows.length === 0) return rows;
-              const allMsgRows = await msgsTbl.orderBy("[chatId+seq]").toArray();
+              const allMsgRows = await msgsTbl.toArray();
               const grouped = new Map();
               for (let i = 0; i < allMsgRows.length; i++) {
                 const mr = allMsgRows[i];
@@ -28500,12 +28518,24 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
                   arr = [];
                   grouped.set(cidStr, arr);
                 }
-                arr.push(mr.msg);
+                arr.push(mr);
               }
               for (let i = 0; i < splitRows.length; i++) {
                 const row = splitRows[i];
                 const cidStr = String(row.id);
-                const list = grouped.get(cidStr) || [];
+                const msgObjs = grouped.get(cidStr) || [];
+                msgObjs.sort((a, b) => (Number(a && a.seq) || 0) - (Number(b && b.seq) || 0));
+                const list = msgObjs.map((r) => r.msg);
+                if (list.length === 0 && (Number(row._historyCount) || 0) > 0) {
+                  console.error(`[SplitDB] 会话 ${cidStr} 记录显示应有 ${row._historyCount} 条消息，但明细表未读取到记录`);
+                  if (Array.isArray(row.history) && row.history.length > 0) {
+                    _splitSyncMap.set(cidStr, buildSplitStateFromHistory(row.history));
+                  } else {
+                    row.history = [];
+                    _splitSyncMap.delete(cidStr);
+                  }
+                  continue;
+                }
                 if (list.length > 0 || !Array.isArray(row.history) || row.history.length === 0) {
                   row.history = list;
                 }
@@ -28518,10 +28548,26 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               const res = await rawChatsDelete(key, ...rest);
               if (key !== undefined && key !== null) {
                 const cidStr = String(key);
-                _splitSyncMap.delete(cidStr);
+                let hasSameIdSurvivor = false;
                 try {
+                  const strRow = await rawChatsGet(cidStr);
+                  if (strRow) {
+                    hasSameIdSurvivor = true;
+                  } else if (/^\d+$/.test(cidStr)) {
+                    const numKey = Number(cidStr);
+                    if (String(numKey) === cidStr) {
+                      const numRow = await rawChatsGet(numKey);
+                      if (numRow) hasSameIdSurvivor = true;
+                    }
+                  }
+                } catch (chkErr) {
+                  console.error(`[SplitDB] 删除会话 ${cidStr} 前检查同编号记录失败:`, chkErr);
+                  hasSameIdSurvivor = true;
+                }
+                if (!hasSameIdSurvivor) {
+                  _splitSyncMap.delete(cidStr);
                   await msgsTbl.where("chatId").equals(cidStr).delete();
-                } catch (_) {}
+                }
               }
               return res;
             };
@@ -28529,9 +28575,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             chatsTbl.clear = async function (...rest) {
               const res = await rawChatsClear(...rest);
               _splitSyncMap.clear();
-              try {
-                await msgsTbl.clear();
-              } catch (_) {}
+              await msgsTbl.clear();
               return res;
             };
 
@@ -44411,7 +44455,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 }
               }
               if (typeof window.scheduleAutoTermuxBackupSave === "function") {
-                window.scheduleAutoTermuxBackupSave(true);
+                await window.scheduleAutoTermuxBackupSave(true);
               }
               if (typeof loadNovelAISettings === "function") {
                 loadNovelAISettings();
@@ -61659,7 +61703,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             if (prevReadTimer) clearTimeout(prevReadTimer);
             const nextReadTimer = setTimeout(() => {
               window._markReadDbPersistTimers.delete(chatIdKey);
-              dbInstance.chats.put(targetChat).catch(() => {});
+              dbInstance.chats.put(targetChat).catch((err) => {
+                console.error("保存已读状态失败:", err);
+              });
               if (typeof targetChat.id === "number") {
                 const strKey = String(targetChat.id);
                 dbInstance.chats.get(strKey).then((dup) => {
@@ -125702,6 +125748,9 @@ ${specificRules}`;
                 }
                 const currentChat = state.chats[state.activeChatId] || state.chats[String(state.activeChatId)];
                 if (currentChat) {
+                  if (typeof window.flushPendingTermuxChatSyncNow === "function") {
+                    window.flushPendingTermuxChatSyncNow(currentChat);
+                  }
                   if (typeof markChatAsReadNow === "function") {
                     markChatAsReadNow(currentChat, state.activeChatId);
                   } else {
@@ -125709,7 +125758,9 @@ ${specificRules}`;
                     currentChat.updatedAt = Date.now();
                     const dbInstance = typeof db !== 'undefined' ? db : (window.database || null);
                     if (dbInstance && dbInstance.chats) {
-                      dbInstance.chats.put(currentChat).catch(() => {});
+                      dbInstance.chats.put(currentChat).catch((err) => {
+                        console.error("返回列表保存会话失败:", err);
+                      });
                     }
                   }
                 }
@@ -127047,7 +127098,7 @@ ${specificRules}`;
                 Promise.resolve(window.checkAndSuggestTavernGameFromUserText(chat, content)).catch(() => {});
               }
 
-              // 延后落盘数据库，错开发送与连续打字过程，避免 Structured Clone 阻塞主线程
+              // 独立消息明细表已支持单条增量落盘，发送后立即异步写入数据库，不再延时等待以免退出丢消息
               const chatIdForPersist = state.activeChatId;
               chat._fastPlainTextSend = !String(content || "").includes("data:image");
               if (typeof window.flushPendingSendChatSave !== "function") {
@@ -127060,8 +127111,8 @@ ${specificRules}`;
                   const targetId = window._pendingSendSaveChatId;
                   window._pendingSendSaveChat = null;
                   window._pendingSendSaveChatId = null;
-                  if (!targetChat) return;
-                  (async () => {
+                  if (!targetChat) return Promise.resolve();
+                  const saveTask = (async () => {
                     try {
                       if (targetId !== null && targetId !== undefined) {
                         await incrementMessageCount(targetId, true);
@@ -127076,10 +127127,14 @@ ${specificRules}`;
                       }
                     } catch (dbErr) {
                       console.error("保存消息异常:", dbErr);
+                      if (typeof showCustomAlert === "function") {
+                        showCustomAlert("保存失败", "新消息写入本地数据库失败：" + (dbErr && dbErr.message ? dbErr.message : String(dbErr)));
+                      }
                     } finally {
                       if (targetChat) delete targetChat._fastPlainTextSend;
                     }
                   })();
+                  return saveTask;
                 };
               }
               if (window._pendingSendSaveChat && window._pendingSendSaveChat !== chat) {
@@ -127087,12 +127142,7 @@ ${specificRules}`;
               }
               window._pendingSendSaveChat = chat;
               window._pendingSendSaveChatId = chatIdForPersist;
-              if (window._pendingSendSaveTimer) {
-                clearTimeout(window._pendingSendSaveTimer);
-              }
-              window._pendingSendSaveTimer = setTimeout(() => {
-                window.flushPendingSendChatSave();
-              }, 350);
+              window.flushPendingSendChatSave();
 
               window._chatListNeedsRender = true;
 
@@ -127276,14 +127326,6 @@ ${specificRules}`;
           };
           chatInput.addEventListener("input", () => {
             window._lastChatInputTs = Date.now();
-            if (window._pendingSendSaveChat && window._pendingSendSaveTimer) {
-              clearTimeout(window._pendingSendSaveTimer);
-              window._pendingSendSaveTimer = setTimeout(() => {
-                if (typeof window.flushPendingSendChatSave === "function") {
-                  window.flushPendingSendChatSave();
-                }
-              }, 350);
-            }
             scheduleChatInputAutoResize();
             syncActiveInputDraftNow(false);
           });
@@ -127294,15 +127336,18 @@ ${specificRules}`;
             if (document.visibilityState === "hidden") {
               syncActiveInputDraftNow(true);
               if (typeof window.flushPendingSendChatSave === "function") window.flushPendingSendChatSave();
+              if (typeof window.flushPendingTermuxChatSyncNow === "function") window.flushPendingTermuxChatSyncNow();
             }
           });
           window.addEventListener("pagehide", () => {
             syncActiveInputDraftNow(true);
             if (typeof window.flushPendingSendChatSave === "function") window.flushPendingSendChatSave();
+            if (typeof window.flushPendingTermuxChatSyncNow === "function") window.flushPendingTermuxChatSyncNow();
           });
           window.addEventListener("beforeunload", () => {
             syncActiveInputDraftNow(true);
             if (typeof window.flushPendingSendChatSave === "function") window.flushPendingSendChatSave();
+            if (typeof window.flushPendingTermuxChatSyncNow === "function") window.flushPendingTermuxChatSyncNow();
           });
 
           (function setupChatMessagesBottomAnchor() {
@@ -151746,8 +151791,13 @@ ${specificRules}`;
                     }
                   } catch (_) {}
                   const res = await origBulkAdd(rows, ...rest);
-                  if (!_suspendVaultAutoOffload) {
-                    scheduleAutoTermuxBackupSave(false);
+                  if (!_suspendVaultAutoOffload && Array.isArray(rows)) {
+                    for (let ri = 0; ri < rows.length; ri++) {
+                      const r = rows[ri];
+                      if (r && typeof r === "object") {
+                        syncSingleRecordToTermuxIncrementally(table.name, r);
+                      }
+                    }
                   }
                   return res;
                 };
@@ -151783,8 +151833,13 @@ ${specificRules}`;
                     }
                   } catch (_) {}
                   const res = await origBulkPut(rows, ...rest);
-                  if (!_suspendVaultAutoOffload) {
-                    scheduleAutoTermuxBackupSave(false);
+                  if (!_suspendVaultAutoOffload && Array.isArray(rows)) {
+                    for (let ri = 0; ri < rows.length; ri++) {
+                      const r = rows[ri];
+                      if (r && typeof r === "object") {
+                        syncSingleRecordToTermuxIncrementally(table.name, r);
+                      }
+                    }
                   }
                   return res;
                 };
@@ -152084,7 +152139,6 @@ ${specificRules}`;
                   window.__ephoneAppLocalWriteText(`chats/${safeId}/meta.json`, JSON.stringify({ _deleted: true, updatedAt: Date.now() })).catch(() => {});
                 }
               }
-              scheduleAutoTermuxBackupSave(false);
               const cfg = loadVaultConfig();
               if (!cfg || !cfg.auto || !cachedTermuxOk) return;
               const baseUrl = String(cfg.url || "http://127.0.0.1:8765").replace(/\/+$/, "");
@@ -152403,6 +152457,49 @@ ${specificRules}`;
             } catch (_) {}
           }
 
+          window.flushPendingTermuxChatSyncNow = function (chatObj) {
+            try {
+              const cfg = loadVaultConfig();
+              if (!cfg || !cfg.auto || !cachedTermuxOk) return;
+              const targetChat =
+                chatObj ||
+                (typeof state !== "undefined" && state.chats && state.activeChatId !== null && state.activeChatId !== undefined
+                  ? state.chats[state.activeChatId] || state.chats[String(state.activeChatId)]
+                  : null);
+              if (!targetChat || typeof targetChat !== "object" || targetChat.id === undefined || targetChat.id === null) return;
+              const rawId = targetChat.id;
+              const safeId = String(rawId).replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80) || "record";
+              const fileName = `chats_${safeId}.json`;
+              const mapKey = `chats::${safeId}`;
+              if (!_incrementalRecordTimers.has(mapKey) && !_incrementalChatPending.has(mapKey)) return;
+              if (_incrementalRecordTimers.has(mapKey)) {
+                clearTimeout(_incrementalRecordTimers.get(mapKey));
+                _incrementalRecordTimers.delete(mapKey);
+              }
+              _incrementalChatDeferStart.delete(mapKey);
+              if (_incrementalChatInFlight.has(mapKey)) {
+                _incrementalChatPending.set(mapKey, targetChat);
+                return;
+              }
+              _incrementalChatInFlight.add(mapKey);
+              const baseUrl = String(cfg.url || "http://127.0.0.1:8765").replace(/\/+$/, "");
+              syncChatToTermuxFolderIncrementally(baseUrl, safeId, rawId, fileName, targetChat)
+                .catch((err) => {
+                  console.error("退出时同步会话到 Termux 失败:", err);
+                })
+                .finally(() => {
+                  _incrementalChatInFlight.delete(mapKey);
+                  if (_incrementalChatPending.has(mapKey)) {
+                    const nextRow = _incrementalChatPending.get(mapKey);
+                    _incrementalChatPending.delete(mapKey);
+                    syncSingleRecordToTermuxIncrementally("chats", nextRow);
+                  }
+                });
+            } catch (err) {
+              console.error("退出时触发 Termux 会话同步失败:", err);
+            }
+          };
+
           // 仅在 APP 端启用总表兜底落盘机制，与增量同步错开并增加冷却与防并发，避免频繁全表 JSON.stringify 撑爆内存
           let _ephoneCoreStoreDebounceTimer = null;
           let _ephoneCoreStoreSaving = false;
@@ -152418,23 +152515,10 @@ ${specificRules}`;
           }
 
           async function performEphoneCoreStoreSaveNow(force = false) {
-            if (!isNativeAppForCoreStore()) return;
+            if (!force || !isNativeAppForCoreStore()) return;
             if (_ephoneCoreStoreSaving) {
               _ephoneCoreStorePending = true;
               return;
-            }
-            if (!force) {
-              const nowTs = Date.now();
-              if (nowTs - _lastCoreStoreSavedAt < 180000) return;
-              const isBusyGen = Boolean(
-                (window.activeGeneratingChats && Object.keys(window.activeGeneratingChats).length > 0) ||
-                (window.activeGeneratingKeeperDraw && Object.keys(window.activeGeneratingKeeperDraw).length > 0) ||
-                (nowTs - (window._lastChatInputTs || 0) < 10000)
-              );
-              if (isBusyGen) {
-                scheduleAutoTermuxBackupSave(false);
-                return;
-              }
             }
             if (typeof db === "undefined" || !db.chats) return;
             _ephoneCoreStoreSaving = true;
@@ -152510,13 +152594,11 @@ ${specificRules}`;
             } catch (_) {
             } finally {
               _ephoneCoreStoreSaving = false;
-              if (_ephoneCoreStorePending) {
-                _ephoneCoreStorePending = false;
-                scheduleAutoTermuxBackupSave(false);
-              }
+              _ephoneCoreStorePending = false;
             }
           }
 
+          // 已移除日常自动14张表全量打包兜底；日常增删改全部走单条消息/单条记录增量同步，仅在手动导入整份备份时显式执行一次
           function scheduleAutoTermuxBackupSave(immediate = false) {
             if (!isNativeAppForCoreStore()) return;
             if (_ephoneCoreStoreDebounceTimer) {
@@ -152524,26 +152606,10 @@ ${specificRules}`;
               _ephoneCoreStoreDebounceTimer = null;
             }
             if (immediate) {
-              performEphoneCoreStoreSaveNow(true);
-              return;
+              return performEphoneCoreStoreSaveNow(true);
             }
-            _ephoneCoreStoreDebounceTimer = setTimeout(() => {
-              _ephoneCoreStoreDebounceTimer = null;
-              performEphoneCoreStoreSaveNow(false);
-            }, 45000);
           }
           window.scheduleAutoTermuxBackupSave = scheduleAutoTermuxBackupSave;
-
-          // 切后台时严禁全表导出14张表做JSON.stringify，防止后台瞬时内存暴涨被安卓系统强杀导致切回软件时重新刷新
-          if (typeof document !== "undefined" && !window._ephoneCoreStoreVisHooked && isNativeAppForCoreStore()) {
-            window._ephoneCoreStoreVisHooked = true;
-            document.addEventListener("visibilitychange", () => {
-              if (document.visibilityState === "hidden" && _ephoneCoreStoreDebounceTimer) {
-                clearTimeout(_ephoneCoreStoreDebounceTimer);
-                _ephoneCoreStoreDebounceTimer = null;
-              }
-            });
-          }
 
           window.getGlmTranslateConfig = function () {
             const urlEl = document.getElementById("glm-translate-url");
