@@ -1514,7 +1514,7 @@ code, pre {
       if (!useInternal && window.__ephoneOrigWindowFetch) {
         try {
           const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-          const tId = ctrl ? setTimeout(() => ctrl.abort(), 2500) : null;
+          const tId = ctrl ? setTimeout(() => ctrl.abort(), 12000) : null;
           const res = await window.__ephoneOrigWindowFetch(baseUrl + '/tavern_store.json', {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json; charset=utf-8' },
@@ -1592,7 +1592,11 @@ code, pre {
       savePendingImmediateTimer = null;
     }
     if (immediate) {
-      return await performTavernStoreSaveNow();
+      savePendingImmediateTimer = setTimeout(() => {
+        savePendingImmediateTimer = null;
+        performTavernStoreSaveNow();
+      }, 80);
+      return;
     }
     saveTimer = setTimeout(() => {
       saveTimer = null;
@@ -1602,9 +1606,15 @@ code, pre {
   const saveTavernState = saveTavernStore;
 
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden' && saveTimer) {
-      clearTimeout(saveTimer);
-      saveTimer = null;
+    if (document.visibilityState === 'hidden' && (saveTimer || savePendingImmediateTimer)) {
+      if (saveTimer) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+      }
+      if (savePendingImmediateTimer) {
+        clearTimeout(savePendingImmediateTimer);
+        savePendingImmediateTimer = null;
+      }
       _tavernFullSaveDeferredOnHidden = true;
       if (!_tavernStoreSaving) {
         saveActiveTavernCardLightweightOnly();
@@ -4704,7 +4714,7 @@ code, pre {
                     const newScript = ownerDoc.createElement('script');
                     Array.from(oldScript.attributes).forEach(attr => {
                       if (attr.name.toLowerCase() === 'src' && /cdn\.tailwindcss\.com/i.test(attr.value)) {
-                        newScript.setAttribute('src', hostOrigin + '/public/vendor/tailwindcss.js');
+                        newScript.setAttribute('src', hostOrigin + '/vendor/tailwindcss.js');
                       } else {
                         newScript.setAttribute(attr.name, attr.value);
                       }
@@ -16252,10 +16262,10 @@ function buildFallbackCodeFromItem(drinkObj) {
     };
     let out = String(content);
     out = out.replace(
-      /(min-height|max-height|height)\s*:\s*([^;}"'\n]*?\b\d+(?:\.\d+)?[dlsv]?vh\b[^;}"'\n]*)/gi,
-      (full, prop, val) => {
+      /(^|[;\s{"'])(min-height|max-height|height)\s*:\s*([^;}"'\n]*?\b\d+(?:\.\d+)?[dlsv]?vh\b[^;}"'\n]*)/gi,
+      (full, lead, prop, val) => {
         const replacedVal = val.replace(/(\d+(?:\.\d+)?)[dlsv]?vh\b/gi, (_, num) => toViewportExpr(num));
-        return `${prop}: ${replacedVal}`;
+        return `${lead}${prop}: ${replacedVal}`;
       }
     );
     out = out.replace(
@@ -16335,7 +16345,7 @@ function buildFallbackCodeFromItem(drinkObj) {
           --app-font-family: ${stack};
           font-family: ${stack} !important;
         }
-        body *:not(.fa):not(.fas):not(.far):not(.fab):not(.fa-solid):not(.fa-regular):not(.fa-brands):not([class*="fa-"]):not(.material-icons):not(code):not(pre):not(svg):not(svg *) {
+        body *:not(.fa):not(.fas):not(.far):not(.fab):not(.fa-solid):not(.fa-regular):not(.fa-brands):not([class*="fa-"]):not(.material-icons):not(.iconfont):not([class*="icon-"]):not(.bi):not([class*="ri-"]):not(.badge-sticker-emoji):not(.emoji):not(code):not(pre):not(svg):not(svg *) {
           font-family: ${stack} !important;
         }` : ''}
       `;
@@ -16494,26 +16504,39 @@ function buildFallbackCodeFromItem(drinkObj) {
     }
 
     ensureTavernCustomFontSyncObserver();
-    const sandboxClampCss = `${customFontInject.linkTag}${customFontInject.fontCss && customFontInject.fontCss.trim() ? `<style id="tavern-custom-font-override">${customFontInject.fontCss}</style>` : ''}<style>
+    const needsFontAwesomeInFrame = (
+      /\bfa(?:s|r|b|-solid|-regular|-brands|-)/i.test(cleaned) &&
+      !/font-awesome|fontawesome/i.test(cleaned)
+    );
+    const fontAwesomePreloadTag = needsFontAwesomeInFrame
+      ? '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">'
+      : '';
+    const sandboxBaseHeadCss = `${fontAwesomePreloadTag}<style id="tavern-iframe-base-reset">
       *, *::before, *::after {
         box-sizing: border-box;
-        -webkit-tap-highlight-color: transparent !important;
       }
       html, body {
         margin: 0;
         padding: 0;
         width: 100%;
+        box-sizing: border-box;
+        ${shouldAdaptDarkHtml ? 'color: #e5e2dc;' : ''}
+      }
+      ${shouldAdaptDarkHtml ? 'input, select, textarea { color: #e5e2dc; }' : ''}
+    </style>`;
+    const sandboxClampCss = `${customFontInject.linkTag}${customFontInject.fontCss && customFontInject.fontCss.trim() ? `<style id="tavern-custom-font-override">${customFontInject.fontCss}</style>` : ''}<style>
+      *, *::before, *::after {
+        -webkit-tap-highlight-color: transparent !important;
+      }
+      html, body {
         ${isFullModal ? '' : 'height: auto !important; min-height: 0 !important;'}
         overflow-x: hidden !important;
         overflow-y: ${isFullModal ? 'auto' : 'hidden'} !important;
-        box-sizing: border-box;
         -webkit-user-select: none !important;
         user-select: none !important;
         -webkit-touch-callout: none !important;
         -webkit-tap-highlight-color: transparent !important;
-        ${shouldAdaptDarkHtml ? 'color: #e5e2dc;' : ''}
       }
-      ${shouldAdaptDarkHtml ? 'input, select, textarea { color: #e5e2dc; }' : ''}
       body *, * {
         -webkit-touch-callout: none !important;
         -webkit-tap-highlight-color: transparent !important;
@@ -17027,9 +17050,12 @@ function buildFallbackCodeFromItem(drinkObj) {
         if (s === '#send_textarea' || s === '#send_but' || s === '#send_form' || s.indexOf('swipe_right') !== -1 || s.indexOf('swipe_left') !== -1) {
           return makeHostSelectorProxy(s);
         }
-        if (s.indexOf('#options') !== -1 || s.indexOf('#extensions') !== -1 || s.indexOf('#chat') !== -1 || s.indexOf('.mes') !== -1) {
+        if (/^(?:#(?:options|extensionsMenu|extensions_settings|extensions_settings2|chat|sheld|send_form|top-bar)\b|\.mes(?:$|[\s.#\[:>+~]))/.test(s)) {
           try {
-            if (window.parent && window.parent.$) return window.parent.$(sel);
+            var localHits = document.querySelectorAll(s);
+            if ((!localHits || localHits.length === 0) && window.parent && window.parent.$) {
+              return window.parent.$(sel);
+            }
           } catch (e) {}
         }
       }
@@ -17145,6 +17171,11 @@ function buildFallbackCodeFromItem(drinkObj) {
   var cachedFrameElement = null;
   try { cachedFrameElement = window.frameElement; } catch (_) {}
   window.__TH_IFRAME_ID = (cachedFrameElement && cachedFrameElement.id) || window.name || '';
+  try {
+    if (window.__TH_IFRAME_ID && window.parent && typeof window.parent.eventEmit === 'function') {
+      window.parent.eventEmit('message_iframe_render_started', window.__TH_IFRAME_ID);
+    }
+  } catch (_) {}
   function updateViewportHeightVar(vhInput) {
     try {
       var vh = Number(vhInput) || (window.parent && window.parent.innerHeight) || window.innerHeight || 720;
@@ -17395,6 +17426,9 @@ function buildFallbackCodeFromItem(drinkObj) {
       if (fe) {
         fe.dispatchEvent(new Event('load'));
       }
+      if (window.__TH_IFRAME_ID && window.parent && typeof window.parent.eventEmit === 'function') {
+        window.parent.eventEmit('message_iframe_render_ended', window.__TH_IFRAME_ID);
+      }
     } catch (e) {}
   });
   var isParentBookExcerptActive = function() {
@@ -17640,19 +17674,20 @@ function buildFallbackCodeFromItem(drinkObj) {
 <\/script>`;
 
     const referrerMeta = '<meta name="referrer" content="no-referrer">';
-    const headInjection = referrerMeta + sandboxClampCss + bridgeScript;
+    const headStartInjection = referrerMeta + sandboxBaseHeadCss + bridgeScript;
+    const headFullInjection = headStartInjection + sandboxClampCss;
 
     if (/<head[^>]*>/i.test(cleaned)) {
-      cleaned = cleaned.replace(/<head([^>]*)>/i, (_, attrs) => '<head' + attrs + '>' + referrerMeta + bridgeScript);
+      cleaned = cleaned.replace(/<head([^>]*)>/i, (_, attrs) => '<head' + attrs + '>' + headStartInjection);
       if (/<\/head>/i.test(cleaned)) {
         cleaned = cleaned.replace(/<\/head>/i, () => sandboxClampCss + '</head>');
       } else {
         cleaned = cleaned.replace(/<head([^>]*)>/i, (_, attrs) => '<head' + attrs + '>' + sandboxClampCss);
       }
     } else if (/<html[^>]*>/i.test(cleaned)) {
-      cleaned = cleaned.replace(/<html([^>]*)>/i, (_, attrs) => '<html' + attrs + '><head>' + headInjection + '</head>');
+      cleaned = cleaned.replace(/<html([^>]*)>/i, (_, attrs) => '<html' + attrs + '><head>' + headFullInjection + '</head>');
     } else {
-      cleaned = '<!DOCTYPE html><html><head><meta charset="utf-8">' + headInjection + '</head><body style="margin:0;padding:0;background:transparent;">' + cleaned + '</body></html>';
+      cleaned = '<!DOCTYPE html><html><head><meta charset="utf-8">' + headFullInjection + '</head><body style="margin:0;padding:0;background:transparent;">' + cleaned + '</body></html>';
     }
 
     const escapedSrcDoc = cleaned
@@ -17805,9 +17840,11 @@ function buildFallbackCodeFromItem(drinkObj) {
       protectedBlocks.push(buildSmartIframeOrPlaceholder(match));
       return '\n' + token + '\n';
     });
-    // Extract unfenced self-contained interactive widget (<style>...<div>...<script>...</script>) so inline scripts & styles stay isolated and intact
+    // Extract unfenced self-contained interactive widget (<style>...<div>...<script>...</script>) while preventing greedy bridging across story prose
     working = working.replace(/<style\b[^>]*>[\s\S]*?<\/style>\s*<(?:div|section|main|article|table|form)\b[\s\S]*?<script\b[^>]*>[\s\S]*?<\/script>/gi, match => {
       if (match.length < 180) return match;
+      if (match.includes('___TAVERN_PROTECTED_BLOCK_')) return match;
+      if (/<\/(?:div|section|main|article|table|form)>\s*\r?\n\s*\r?\n[^<\s]/i.test(match)) return match;
       const token = '___TAVERN_PROTECTED_BLOCK_' + protectedBlocks.length + '___';
       protectedBlocks.push(buildSmartIframeOrPlaceholder(match));
       return '\n' + token + '\n';
@@ -17825,12 +17862,14 @@ function buildFallbackCodeFromItem(drinkObj) {
       const floorScopePrefix = typeof floorIndex === 'number' && floorIndex >= 0
         ? `#tavern-stage-root #chat .mes[mesid="${floorIndex}"] .mes_text`
         : `#tavern-stage-root #chat .mes .mes_text`;
-      const scopedCss = String(cssBody || '').replace(/(^|\}|\{)\s*([^@{}][^{}]*?)\s*\{/g, (fullRule, lead, selGroup) => {
+      const commentFreeCss = String(cssBody || '').replace(/\/\*[\s\S]*?\*\//g, '');
+      const scopedCss = commentFreeCss.replace(/(^|\}|\{)\s*([^@{}][^{}]*?)\s*\{/g, (fullRule, lead, selGroup) => {
         if (/^\s*@(?:keyframes|-webkit-keyframes|font-face|media|supports)\b/i.test(selGroup)) return fullRule;
         const safeSelectors = selGroup.split(',').map(s => {
           const trimmedSel = s.trim();
           if (!trimmedSel || /^(?:from|to|\d+%)$/i.test(trimmedSel)) return trimmedSel;
           const cleanedSel = trimmedSel
+            .replace(/:root\b/gi, '')
             .replace(/\b(?:html|body|#tavern-stage-root|#sheld|#chat)\b/gi, '')
             .replace(/(?:^|\s+)\.mes(?:_block|_text|AvatarWrapper)?\b/g, '')
             .trim();
@@ -17874,6 +17913,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     });
 
     working = working.replace(/<[a-zA-Z!/](?:[^>"']|"[^"]*"|'[^']*')*>/g, tag => holdHtmlChunk(tag));
+    const realHtmlTagHoldCount = tagHolders.length;
 
     working = working
       .replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+|data:image\/[^\s)]+|vault:\/\/[^\s)]+)\)/g, (_, altTxt, rawUrl) => {
@@ -17885,22 +17925,39 @@ function buildFallbackCodeFromItem(drinkObj) {
       .replace(/==([^=\n]+)==/g, (_, inner) => holdHtmlChunk('<mark style="background:rgba(255,215,100,0.38);color:inherit;padding:0 3px;border-radius:4px;">') + inner + holdHtmlChunk('</mark>'))
       .replace(/\*\*([^*]+)\*\*/g, (_, inner) => holdHtmlChunk('<strong>') + inner + holdHtmlChunk('</strong>'))
       .replace(/\*([^*\n]+)\*/g, (_, inner) => holdHtmlChunk('<em>') + inner + holdHtmlChunk('</em>'))
-      .replace(/＊([^＊\n]+)＊/g, (_, inner) => holdHtmlChunk('<em>') + inner + holdHtmlChunk('</em>'))
-      .replace(/（([^）\n]+)）/g, (_, inner) => holdHtmlChunk('<em>') + '（' + inner + '）' + holdHtmlChunk('</em>'));
+      .replace(/＊([^＊\n]+)＊/g, (_, inner) => holdHtmlChunk('<em>') + inner + holdHtmlChunk('</em>'));
 
-    // 6. Wrap dialogue quotes in <q> if enabled (safe because all HTML tags, attributes, and <details>/<pre> blocks are held in tagHolders)
-    if (!tavernState.formatting || tavernState.formatting.wrapQuotesInQ !== false) {
-      working = working
-        .replace(/“([^”\n]+)”/g, '<q>“$1”</q>')
-        .replace(/「([^」\n]+)」/g, '<q>「$1”</q>'.replace('”', '」'))
-        .replace(/『([^』\n]+)』/g, '<q>『$1』</q>')
-        .replace(/"([^"\n]+)"/g, (full, inner) => {
-          if (/^\s*(?:op|path|value|from|delta|index|replace|add|remove|insert|move)\s*$/i.test(inner) || /^\//.test(inner)) {
-            return full;
-          }
-          return `<q>“${inner}”</q>`;
-        });
-    }
+    // 6. Apply narrative parenthetical italic & dialogue <q> wrapping ONLY on plain prose lines (allow markdown bold/italic, skip lines with real inline HTML UI tags)
+    const shouldWrapQuotesInQ = !tavernState.formatting || tavernState.formatting.wrapQuotesInQ !== false;
+    const lineHasRealInlineHtml = (segLine) => {
+      if (segLine.includes('___TAVERN_PROTECTED_BLOCK_')) return true;
+      const holdMatches = segLine.match(/___TAVERN_TAG_HOLD_(\d+)___/g);
+      if (!holdMatches) return false;
+      for (let hi = 0; hi < holdMatches.length; hi++) {
+        const idxNum = Number(holdMatches[hi].replace(/\D+/g, ''));
+        if (idxNum < realHtmlTagHoldCount) return true;
+      }
+      return false;
+    };
+    working = working.split('\n').map(segLine => {
+      if (lineHasRealInlineHtml(segLine)) {
+        return segLine;
+      }
+      let outLine = segLine.replace(/（([^）\n]+)）/g, (_, inner) => holdHtmlChunk('<em>') + '（' + inner + '）' + holdHtmlChunk('</em>'));
+      if (shouldWrapQuotesInQ) {
+        outLine = outLine
+          .replace(/“([^”\n]+)”/g, '<q>“$1”</q>')
+          .replace(/「([^」\n]+)」/g, '<q>「$1」</q>')
+          .replace(/『([^』\n]+)』/g, '<q>『$1』</q>')
+          .replace(/"([^"\n]+)"/g, (full, inner) => {
+            if (/^\s*(?:op|path|value|from|delta|index|replace|add|remove|insert|move)\s*$/i.test(inner) || /^\//.test(inner)) {
+              return full;
+            }
+            return `<q>“${inner}”</q>`;
+          });
+      }
+      return outLine;
+    }).join('\n');
 
     if (tavernState.formatting && tavernState.formatting.collapseNewlines) {
       working = working.replace(/(?:\r?\n[ \t]*){3,}/g, '\n\n');
@@ -20054,7 +20111,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     const lastMsg = messages[messages.length - 1];
     if (!lastMsg || lastMsg.role !== 'assistant' || !lastMsg.content) return false;
     const txt = String(lastMsg.content).trim();
-    if (/<(?:think|thinking|thought|reasoning|cot|antThinking)\b[^>]*>(?![\s\S]*<\/(?:think|thinking|thought|reasoning|cot|antThinking)>)/i.test(txt)) return true;
+    if (/<(?:think|thinking|thought|reasoning|cot|antThinking|story-record)\b[^>]*>(?![\s\S]*<\/(?:think|thinking|thought|reasoning|cot|antThinking|story-record)>)/i.test(txt)) return true;
     const pairs = getActiveReasoningTagPairs();
     for (const pair of pairs) {
       const startTag = String(pair?.start || '').trim();
@@ -23961,7 +24018,10 @@ function buildFallbackCodeFromItem(drinkObj) {
       inlineExtracted = extractReasoningAndCleanReply(currentRawText, { hasPrefill: false, isLiveStream: false }) || inlineExtracted;
     } catch (_) {}
     const effectiveReasoning = (rawSavedReasoning && String(rawSavedReasoning).trim()) ? String(rawSavedReasoning).trim() : (inlineExtracted.reasoning || '');
-    const effectiveCleanText = inlineExtracted.cleanReply || (!uiRuntime.isGenerating ? currentRawText : '');
+    const isThinkingOnlyMessage = Boolean(effectiveReasoning && !String(inlineExtracted.cleanReply || '').trim());
+    const effectiveCleanText = isThinkingOnlyMessage
+      ? ''
+      : (inlineExtracted.cleanReply || (!uiRuntime.isGenerating ? currentRawText : ''));
 
     const isWaitingFirstToken = uiRuntime.isGenerating && isLast && !isUser && !effectiveCleanText.trim();
     const isEditPass = Boolean(m._justEdited);
@@ -23970,7 +24030,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     if (!isEditingThis) {
       if (isWaitingFirstToken) {
         renderedHtml = `<div class="tavern-typing-indicator" title="AI正在思考生成中"><span></span><span></span><span></span></div>`;
-      } else {
+      } else if (!isThinkingOnlyMessage) {
         try {
           renderedHtml = renderTavernMessageHtml(effectiveCleanText, {
             isUser,
@@ -23986,7 +24046,7 @@ function buildFallbackCodeFromItem(drinkObj) {
           renderedHtml = `<p>${escapeHtmlSimple(effectiveCleanText || currentRawText || '').replace(/\n/g, '<br/>')}</p>`;
         }
         if (!renderedHtml || !String(renderedHtml).trim()) {
-          const fallbackRaw = String(effectiveCleanText || currentRawText || (!isUser && idx === 0 && card && card.first_mes ? card.first_mes : '') || '').trim();
+          const fallbackRaw = String(effectiveCleanText || (!isUser && idx === 0 && card && card.first_mes ? card.first_mes : '') || '').trim();
           if (fallbackRaw) {
             renderedHtml = `<p>${escapeHtmlSimple(fallbackRaw).replace(/\n/g, '<br/>')}</p>`;
           }
@@ -26656,8 +26716,8 @@ function buildFallbackCodeFromItem(drinkObj) {
       }
     }
 
-    // 3. Check unclosed style/script or hidden metadata blocks at the tail of the stream
-    const blockTags = ['style', 'script', 'bbs_items', 'bbs_vars', 'bbi_image'];
+    // 3. Check unclosed style/script, reasoning, or hidden metadata blocks at the tail of the stream
+    const blockTags = ['style', 'script', 'think', 'thinking', 'thought', 'reasoning', 'cot', 'antThinking', 'story-record', 'bbs_items', 'bbs_vars', 'bbi_image'];
     for (const tag of blockTags) {
       const openRx = new RegExp('<' + tag + '\\b[^>]*>', 'gi');
       let match;
@@ -26878,6 +26938,7 @@ function buildFallbackCodeFromItem(drinkObj) {
           card
         });
         patchStreamingMesTextDom(textEl, finalHtml);
+        floorEl.setAttribute('data-floor-sig', computeFloorRenderSignature(msg, mesIndex, sess.messages.length, card));
       }
     }
     const timerEl = floorEl.querySelector('.mes_timer');
