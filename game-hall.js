@@ -247,7 +247,8 @@ code, pre {
       enableItalicColor: true,
       enableThemeCustomCss: true,
       enableTavernKeepAlive: false,
-      enableQuickReplyBar: false
+      enableQuickReplyBar: false,
+      cardGridCols: 3
     },
     apiConfig: {
       useExternalPhoneApi: true,
@@ -21063,6 +21064,8 @@ function buildFallbackCodeFromItem(drinkObj) {
     debugConsoleClearedChatId: '',
     showPresetBindPanel: false,
     showCardGreetingsPanel: false,
+    showCardGridPanel: false,
+    cardGridSearch: '',
     wbFilterOpeningsOnly: false,
     showWbEntryAdvanced: false,
     showRxEditorAdvanced: false,
@@ -22278,6 +22281,156 @@ function buildFallbackCodeFromItem(drinkObj) {
         gap: 6px;
         width: 100%;
         box-sizing: border-box;
+      }
+      .tavern-card-grid-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        width: 100%;
+        user-select: none;
+      }
+      .tavern-card-grid-toggle {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex: 1;
+        min-width: 0;
+        cursor: pointer;
+        padding: 2px 0;
+      }
+      .tavern-card-grid-count {
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--text-secondary);
+        flex-shrink: 0;
+      }
+      .tavern-card-grid-header-right {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+      .tavern-card-grid-chevron {
+        width: 26px;
+        height: 26px;
+        border-radius: 8px;
+        border: 1px solid var(--border-color);
+        background: var(--secondary-bg);
+        color: var(--text-secondary);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        flex-shrink: 0;
+        padding: 0;
+        transition: transform 0.18s ease;
+      }
+      .tavern-card-grid-chevron.is-open svg {
+        transform: rotate(180deg);
+      }
+      .tavern-card-grid-chevron svg {
+        transition: transform 0.18s ease;
+      }
+      .tavern-card-grid-search-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin: 8px 0;
+      }
+      .tavern-card-grid-box {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+        max-height: 448px;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        padding: 8px;
+        border-radius: 12px;
+        background: var(--background-color);
+        border: 1px solid var(--border-color);
+        box-sizing: border-box;
+      }
+      .tavern-card-grid-box.cols-4 {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 6px;
+        max-height: 388px;
+        padding: 6px;
+      }
+      .tavern-card-grid-item {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        border-radius: 10px;
+        overflow: hidden;
+        cursor: pointer;
+        background: var(--card-bg);
+        border: 1.5px solid var(--border-color);
+        box-sizing: border-box;
+        transition: transform 0.12s ease, border-color 0.15s ease;
+      }
+      .tavern-card-grid-item:active {
+        transform: scale(0.97);
+      }
+      .tavern-card-grid-item.is-active {
+        border-color: var(--accent-color);
+        background: var(--secondary-bg);
+      }
+      .tavern-card-grid-avatar-wrap {
+        position: relative;
+        width: 100%;
+        aspect-ratio: 1 / 1;
+        overflow: hidden;
+        background: var(--background-color);
+        flex-shrink: 0;
+      }
+      .tavern-card-grid-avatar-wrap img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: center 20%;
+        display: block;
+      }
+      .tavern-card-grid-active-badge {
+        position: absolute;
+        top: 4px;
+        right: 4px;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--accent-color);
+        color: var(--card-bg);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+      }
+      .tavern-card-grid-name {
+        padding: 5px 4px;
+        font-size: 11px;
+        line-height: 1.3;
+        font-weight: 600;
+        color: var(--text-primary);
+        text-align: center;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        width: 100%;
+        box-sizing: border-box;
+      }
+      .tavern-card-grid-box.cols-4 .tavern-card-grid-name {
+        font-size: 10px;
+        padding: 4px 3px;
+      }
+      .tavern-card-grid-item.is-active .tavern-card-grid-name {
+        color: var(--accent-color);
+      }
+      .tavern-card-grid-empty {
+        grid-column: 1 / -1;
+        text-align: center;
+        padding: 18px 8px;
+        font-size: 12px;
+        color: var(--text-secondary);
       }
       .tavern-field-group {
         display: flex;
@@ -26179,6 +26332,59 @@ function buildFallbackCodeFromItem(drinkObj) {
           `).join('')}
         </div>
       </div>
+
+      ${(() => {
+        const gridOpen = Boolean(uiRuntime.showCardGridPanel);
+        const gridCols = Number(tavernState.uiSettings?.cardGridCols) === 4 ? 4 : 3;
+        const searchQ = String(uiRuntime.cardGridSearch || '').trim().toLowerCase();
+        let matchedCount = 0;
+        const tilesHtml = gridOpen ? cards.map(c => {
+          const lowerName = String(c.name || '').toLowerCase();
+          const isMatched = !searchQ || lowerName.includes(searchQ);
+          if (isMatched) matchedCount++;
+          const isCurrent = c.id === activeCard.id;
+          const safeUrl = resolveSafeAvatarUrl(c.avatar, false);
+          const vaultAttr = String(c.avatar || '').startsWith('vault://') ? `data-vault-ref="${escapeHtmlSimple(c.avatar)}"` : '';
+          return `
+            <div class="tavern-card-grid-item ${isCurrent ? 'is-active' : ''}" data-action="switch-active-card" data-card-id="${c.id}" data-card-name="${escapeHtmlSimple(lowerName)}" style="${isMatched ? '' : 'display:none;'}">
+              <div class="tavern-card-grid-avatar-wrap">
+                <img src="${safeUrl}" ${vaultAttr} alt="${escapeHtmlSimple(c.name || '')}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${resolveAvatarFallbackThumb(c.avatar, false)}';" />
+                ${isCurrent ? `<span class="tavern-card-grid-active-badge"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></span>` : ''}
+              </div>
+              <div class="tavern-card-grid-name">${escapeHtmlSimple(c.name || '未命名')}</div>
+            </div>
+          `;
+        }).join('') : '';
+        return `
+          <div class="tavern-section-card">
+            <div class="tavern-section-label" style="margin-bottom:0;">
+              <div class="tavern-card-grid-header">
+                <div class="tavern-card-grid-toggle" data-action="toggle-card-grid-panel">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>
+                  <span>选卡</span>
+                  <span class="tavern-card-grid-count">共${cards.length}张</span>
+                </div>
+                <div class="tavern-card-grid-header-right">
+                  ${gridOpen ? `<button type="button" class="tavern-btn small" data-action="toggle-card-grid-cols">${gridCols === 4 ? '4列' : '3列'}</button>` : ''}
+                  <button type="button" class="tavern-card-grid-chevron ${gridOpen ? 'is-open' : ''}" data-action="toggle-card-grid-panel" aria-label="展开或折叠">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+            ${gridOpen ? `
+              <div class="tavern-card-grid-search-row">
+                <input type="text" class="tavern-input" id="tavern-card-grid-search" placeholder="搜卡" value="${escapeHtmlSimple(uiRuntime.cardGridSearch || '')}" style="flex:1;min-width:0;" />
+                <button type="button" class="tavern-btn small" id="tavern-card-grid-clear-btn" data-action="clear-card-grid-search" style="${searchQ ? '' : 'display:none;'}flex-shrink:0;">清空</button>
+              </div>
+              <div class="tavern-card-grid-box ${gridCols === 4 ? 'cols-4' : 'cols-3'}" id="tavern-card-grid-box">
+                ${tilesHtml}
+                <div class="tavern-card-grid-empty" id="tavern-card-grid-empty" style="${matchedCount === 0 ? '' : 'display:none;'}">暂无匹配角色卡</div>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      })()}
 
       <div class="tavern-section-card">
         <div class="tavern-section-label">
@@ -30717,6 +30923,34 @@ function buildFallbackCodeFromItem(drinkObj) {
         refreshOpenDrawerOnly();
         return;
       }
+      if (action === 'toggle-card-grid-panel') {
+        uiRuntime.showCardGridPanel = !uiRuntime.showCardGridPanel;
+        refreshOpenDrawerOnly();
+        return;
+      }
+      if (action === 'toggle-card-grid-cols') {
+        if (!tavernState.uiSettings) tavernState.uiSettings = {};
+        tavernState.uiSettings.cardGridCols = Number(tavernState.uiSettings.cardGridCols) === 4 ? 3 : 4;
+        await saveTavernStore();
+        refreshOpenDrawerOnly();
+        return;
+      }
+      if (action === 'clear-card-grid-search') {
+        uiRuntime.cardGridSearch = '';
+        const searchEl = document.getElementById('tavern-card-grid-search');
+        if (searchEl) searchEl.value = '';
+        const clearBtn = document.getElementById('tavern-card-grid-clear-btn');
+        if (clearBtn) clearBtn.style.display = 'none';
+        const gridBox = document.getElementById('tavern-card-grid-box');
+        if (gridBox) {
+          gridBox.querySelectorAll('.tavern-card-grid-item').forEach(el => {
+            el.style.display = '';
+          });
+          const emptyEl = document.getElementById('tavern-card-grid-empty');
+          if (emptyEl) emptyEl.style.display = (tavernState.cards || []).length === 0 ? '' : 'none';
+        }
+        return;
+      }
       if (action === 'toggle-card-greeting-enabled') {
         const gIdx = Number(actionEl.getAttribute('data-greeting-idx'));
         const card = getActiveCard();
@@ -31323,6 +31557,26 @@ function buildFallbackCodeFromItem(drinkObj) {
           uiRuntime.draftsByCardId[tavernState.activeCardId] = e.target.value;
         }
         autoResizeTavernSendTextarea(e.target);
+        return;
+      }
+      if (e.target && e.target.id === 'tavern-card-grid-search') {
+        const rawVal = String(e.target.value || '');
+        uiRuntime.cardGridSearch = rawVal;
+        const q = rawVal.trim().toLowerCase();
+        const clearBtn = document.getElementById('tavern-card-grid-clear-btn');
+        if (clearBtn) clearBtn.style.display = q ? '' : 'none';
+        const gridBox = document.getElementById('tavern-card-grid-box');
+        if (gridBox) {
+          let visibleCount = 0;
+          gridBox.querySelectorAll('.tavern-card-grid-item').forEach(el => {
+            const nameVal = String(el.getAttribute('data-card-name') || '');
+            const matched = !q || nameVal.includes(q);
+            el.style.display = matched ? '' : 'none';
+            if (matched) visibleCount++;
+          });
+          const emptyEl = document.getElementById('tavern-card-grid-empty');
+          if (emptyEl) emptyEl.style.display = visibleCount === 0 ? '' : 'none';
+        }
         return;
       }
       if (e.target && e.target.id === 'wb-entry-search-input') {
