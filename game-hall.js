@@ -6940,6 +6940,119 @@ code, pre {
     }
   }
 
+  const TAVERN_SILENT_WAV_URI = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+  let _tavernKeepAliveEl = null;
+
+  function pauseExternalPhoneMusicForTavern() {
+    try {
+      const extPlayer = document.getElementById('audio-player');
+      if (extPlayer && typeof extPlayer.pause === 'function' && !extPlayer.paused) {
+        extPlayer.pause();
+      }
+      if (window.state && window.state.musicState && window.state.musicState.isPlaying) {
+        window.state.musicState.isPlaying = false;
+        if (typeof window.updatePlayerUI === 'function') {
+          try { window.updatePlayerUI(); } catch (_) {}
+        }
+      }
+      const datingBgm = document.getElementById('dating-bgm-player');
+      if (datingBgm && typeof datingBgm.pause === 'function' && !datingBgm.paused) {
+        datingBgm.pause();
+      }
+    } catch (_) {}
+  }
+
+  function getOrCreateTavernKeepAliveAudio() {
+    let el = _tavernKeepAliveEl || document.getElementById('tavern-keep-alive-audio');
+    if (!el) {
+      el = document.createElement('audio');
+      el.id = 'tavern-keep-alive-audio';
+      el.loop = true;
+      el.preload = 'auto';
+      el.volume = 0;
+      el.muted = false;
+      el.setAttribute('playsinline', '');
+      el.setAttribute('webkit-playsinline', '');
+      el.style.display = 'none';
+      el.src = TAVERN_SILENT_WAV_URI;
+      el._isKeepAliveAudio = true;
+      el._isTavernKeepAlive = true;
+      if (document.body) document.body.appendChild(el);
+    } else {
+      el._isKeepAliveAudio = true;
+      el._isTavernKeepAlive = true;
+      el.loop = true;
+      el.volume = 0;
+      el.muted = false;
+      if (!el.getAttribute('src')) el.src = TAVERN_SILENT_WAV_URI;
+    }
+    _tavernKeepAliveEl = el;
+    return el;
+  }
+
+  function hasActiveTavernCardAudio() {
+    try {
+      const isPlayingMedia = (m) => {
+        if (!m || m.id === 'strong-keep-alive-player' || m.id === 'keep-alive-audio' || m.id === 'tavern-keep-alive-audio' || m._isKeepAliveAudio || m._isTavernKeepAlive) {
+          return false;
+        }
+        const hasSrc = Boolean((m.src && String(m.src).trim()) || (m.currentSrc && String(m.currentSrc).trim()));
+        return Boolean(hasSrc && !m.paused && !m.ended);
+      };
+      if (window.__tavernActiveAudioSet) {
+        for (const a of window.__tavernActiveAudioSet) {
+          if (isPlayingMedia(a)) return true;
+        }
+      }
+      const screenEl = document.getElementById('game-hall-screen');
+      if (screenEl) {
+        const directList = screenEl.querySelectorAll('audio, video');
+        for (let i = 0; i < directList.length; i++) {
+          if (isPlayingMedia(directList[i])) return true;
+        }
+        const frames = screenEl.querySelectorAll('iframe.tavern-html-sandbox-frame');
+        for (let i = 0; i < frames.length; i++) {
+          try {
+            const doc = frames[i].contentDocument || (frames[i].contentWindow && frames[i].contentWindow.document);
+            if (!doc) continue;
+            const fList = doc.querySelectorAll('audio, video');
+            for (let j = 0; j < fList.length; j++) {
+              if (isPlayingMedia(fList[j])) return true;
+            }
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  function syncTavernKeepAliveAudio(forcePlay = false) {
+    try {
+      const enabled = Boolean(tavernState.uiSettings && tavernState.uiSettings.enableTavernKeepAlive);
+      const existingEl = _tavernKeepAliveEl || document.getElementById('tavern-keep-alive-audio');
+      if (!isTavernActive() || !enabled) {
+        if (existingEl && !existingEl.paused) {
+          existingEl.pause();
+        }
+        return;
+      }
+      if (hasActiveTavernCardAudio()) {
+        if (existingEl && !existingEl.paused) {
+          existingEl.pause();
+        }
+        return;
+      }
+      const el = getOrCreateTavernKeepAliveAudio();
+      el.volume = 0;
+      el.muted = false;
+      el.loop = true;
+      if (forcePlay || el.paused || el.ended) {
+        const p = el.play();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      }
+    } catch (_) {}
+  }
+
   function setupSillyTavernGlobalBridge() {
     ensurePersistentExtensionContainers();
     const jqShim = createTavernJQueryShim();
@@ -9126,119 +9239,6 @@ code, pre {
       return resolveSafeAvatarUrl(c ? c.avatar : '', false);
     };
     window.__isTavernScreenActive = () => isTavernActive();
-
-    const TAVERN_SILENT_WAV_URI = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
-    let _tavernKeepAliveEl = null;
-
-    function pauseExternalPhoneMusicForTavern() {
-      try {
-        const extPlayer = document.getElementById('audio-player');
-        if (extPlayer && typeof extPlayer.pause === 'function' && !extPlayer.paused) {
-          extPlayer.pause();
-        }
-        if (window.state && window.state.musicState && window.state.musicState.isPlaying) {
-          window.state.musicState.isPlaying = false;
-          if (typeof window.updatePlayerUI === 'function') {
-            try { window.updatePlayerUI(); } catch (_) {}
-          }
-        }
-        const datingBgm = document.getElementById('dating-bgm-player');
-        if (datingBgm && typeof datingBgm.pause === 'function' && !datingBgm.paused) {
-          datingBgm.pause();
-        }
-      } catch (_) {}
-    }
-
-    function getOrCreateTavernKeepAliveAudio() {
-      let el = _tavernKeepAliveEl || document.getElementById('tavern-keep-alive-audio');
-      if (!el) {
-        el = document.createElement('audio');
-        el.id = 'tavern-keep-alive-audio';
-        el.loop = true;
-        el.preload = 'auto';
-        el.volume = 0;
-        el.muted = false;
-        el.setAttribute('playsinline', '');
-        el.setAttribute('webkit-playsinline', '');
-        el.style.display = 'none';
-        el.src = TAVERN_SILENT_WAV_URI;
-        el._isKeepAliveAudio = true;
-        el._isTavernKeepAlive = true;
-        if (document.body) document.body.appendChild(el);
-      } else {
-        el._isKeepAliveAudio = true;
-        el._isTavernKeepAlive = true;
-        el.loop = true;
-        el.volume = 0;
-        el.muted = false;
-        if (!el.getAttribute('src')) el.src = TAVERN_SILENT_WAV_URI;
-      }
-      _tavernKeepAliveEl = el;
-      return el;
-    }
-
-    function hasActiveTavernCardAudio() {
-      try {
-        const isPlayingMedia = (m) => {
-          if (!m || m.id === 'strong-keep-alive-player' || m.id === 'keep-alive-audio' || m.id === 'tavern-keep-alive-audio' || m._isKeepAliveAudio || m._isTavernKeepAlive) {
-            return false;
-          }
-          const hasSrc = Boolean((m.src && String(m.src).trim()) || (m.currentSrc && String(m.currentSrc).trim()));
-          return Boolean(hasSrc && !m.paused && !m.ended);
-        };
-        if (window.__tavernActiveAudioSet) {
-          for (const a of window.__tavernActiveAudioSet) {
-            if (isPlayingMedia(a)) return true;
-          }
-        }
-        const screenEl = document.getElementById('game-hall-screen');
-        if (screenEl) {
-          const directList = screenEl.querySelectorAll('audio, video');
-          for (let i = 0; i < directList.length; i++) {
-            if (isPlayingMedia(directList[i])) return true;
-          }
-          const frames = screenEl.querySelectorAll('iframe.tavern-html-sandbox-frame');
-          for (let i = 0; i < frames.length; i++) {
-            try {
-              const doc = frames[i].contentDocument || (frames[i].contentWindow && frames[i].contentWindow.document);
-              if (!doc) continue;
-              const fList = doc.querySelectorAll('audio, video');
-              for (let j = 0; j < fList.length; j++) {
-                if (isPlayingMedia(fList[j])) return true;
-              }
-            } catch (_) {}
-          }
-        }
-      } catch (_) {}
-      return false;
-    }
-
-    function syncTavernKeepAliveAudio(forcePlay = false) {
-      try {
-        const enabled = Boolean(tavernState.uiSettings && tavernState.uiSettings.enableTavernKeepAlive);
-        const existingEl = _tavernKeepAliveEl || document.getElementById('tavern-keep-alive-audio');
-        if (!isTavernActive() || !enabled) {
-          if (existingEl && !existingEl.paused) {
-            existingEl.pause();
-          }
-          return;
-        }
-        if (hasActiveTavernCardAudio()) {
-          if (existingEl && !existingEl.paused) {
-            existingEl.pause();
-          }
-          return;
-        }
-        const el = getOrCreateTavernKeepAliveAudio();
-        el.volume = 0;
-        el.muted = false;
-        el.loop = true;
-        if (forcePlay || el.paused || el.ended) {
-          const p = el.play();
-          if (p && typeof p.catch === 'function') p.catch(() => {});
-        }
-      } catch (_) {}
-    }
 
     window.__syncTavernKeepAliveAudio = syncTavernKeepAliveAudio;
 
@@ -33241,7 +33241,6 @@ function buildFallbackCodeFromItem(drinkObj) {
     try {
       injectTavernShellCss();
       pauseExternalPhoneMusicForTavern();
-      syncTavernKeepAliveAudio();
 
       // 1. 第一时间同步切换到酒馆界面并压入手机手势返回栈
       try {
@@ -33260,6 +33259,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         targetScreen.style.opacity = '';
         bindTavernScreenEdgeSwipeBack(targetScreen);
       }
+      syncTavernKeepAliveAudio(true);
       if (typeof window.pushMobileBackGuard === 'function') {
         try { window.pushMobileBackGuard('game-hall-screen', true); } catch (_) {}
       }
