@@ -245,7 +245,9 @@ code, pre {
       enableQuoteColor: true,
       enableQuoteBox: true,
       enableItalicColor: true,
-      enableThemeCustomCss: true
+      enableThemeCustomCss: true,
+      enableTavernKeepAlive: false,
+      enableQuickReplyBar: false
     },
     apiConfig: {
       useExternalPhoneApi: true,
@@ -889,19 +891,135 @@ code, pre {
     } catch (_) {}
   }
 
+  function getPhoneNovelAiPromptsForBaiBai() {
+    let artist = '';
+    let positive = '';
+    let negative = '';
+    try {
+      if (typeof window.getCharacterNAIPrompts === 'function') {
+        const res = window.getCharacterNAIPrompts();
+        if (res && typeof res === 'object') {
+          artist = String(res.artist || '').trim();
+          positive = String(res.positive || '').trim();
+          negative = String(res.negative || '').trim();
+        }
+      }
+    } catch (_) {}
+    try {
+      if (typeof window.getNovelAISettings === 'function') {
+        const cfg = window.getNovelAISettings();
+        if (cfg && typeof cfg === 'object') {
+          if (!artist) artist = String(cfg.artist_prompt || cfg.artistPrompt || '').trim();
+          if (!positive) positive = String(cfg.default_positive || cfg.defaultPositive || '').trim();
+          if (!negative) negative = String(cfg.default_negative || cfg.defaultNegative || '').trim();
+        }
+      }
+    } catch (_) {}
+    try {
+      const aEl = document.getElementById('nai-default-artist') || document.getElementById('mod-nai-gen-artist-input');
+      const pEl = document.getElementById('nai-default-positive') || document.getElementById('mod-nai-gen-pos-input');
+      const nEl = document.getElementById('nai-default-negative') || document.getElementById('mod-nai-gen-neg-input');
+      if (!artist && aEl && typeof aEl.value === 'string') artist = aEl.value.trim();
+      if (!positive && pEl && typeof pEl.value === 'string') positive = pEl.value.trim();
+      if (!negative && nEl && typeof nEl.value === 'string') negative = nEl.value.trim();
+    } catch (_) {}
+    return { artist, positive, negative };
+  }
+
+  function setVueTextareaValue(ta, nextVal) {
+    if (!ta) return;
+    try {
+      const proto = Object.getPrototypeOf(ta);
+      const desc = Object.getOwnPropertyDescriptor(proto, 'value') || Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+      if (desc && typeof desc.set === 'function') {
+        desc.set.call(ta, nextVal);
+      } else {
+        ta.value = nextVal;
+      }
+      ta.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+      ta.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+    } catch (_) {
+      try { ta.value = nextVal; } catch (__){}
+    }
+  }
+
+  function injectBaiBaiImageExtractButton(sr) {
+    if (!sr) return;
+    try {
+      const labels = Array.from(sr.querySelectorAll('.bbi-modal-label'));
+      if (labels.length < 3) return;
+      const artistLabel = labels.find(el => (el.textContent || '').trim() === '画师串');
+      const posLabel = labels.find(el => (el.textContent || '').trim() === '正面质量词');
+      const negLabel = labels.find(el => (el.textContent || '').trim() === '负面提示词');
+      if (!artistLabel || !posLabel || !negLabel) return;
+      const modalRoot = artistLabel.closest('.bbi-modal') || artistLabel.closest('[role="dialog"]') || artistLabel.parentElement?.parentElement;
+      if (!modalRoot) return;
+      const artistTa = artistLabel.parentElement?.querySelector('textarea');
+      const posTa = posLabel.parentElement?.querySelector('textarea');
+      const negTa = negLabel.parentElement?.querySelector('textarea');
+      if (!artistTa || artistTa.readOnly || artistTa.hasAttribute('readonly')) {
+        const staleBtn = modalRoot.querySelector('[data-tavern-bbi-extract="1"]');
+        if (staleBtn) staleBtn.remove();
+        return;
+      }
+      if (modalRoot.querySelector('[data-tavern-bbi-extract="1"]')) return;
+      const footer = modalRoot.querySelector('footer');
+      if (!footer) return;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'bbi-btn';
+      btn.setAttribute('data-tavern-bbi-extract', '1');
+      btn.textContent = '提取';
+      btn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const prompts = getPhoneNovelAiPromptsForBaiBai();
+        if (!prompts.artist && !prompts.positive && !prompts.negative) {
+          showTavernToast('小手机里暂未填写画师串或正负面提示词');
+          return;
+        }
+        if (artistTa && prompts.artist) setVueTextareaValue(artistTa, prompts.artist);
+        if (posTa && prompts.positive) setVueTextareaValue(posTa, prompts.positive);
+        if (negTa && prompts.negative) setVueTextareaValue(negTa, prompts.negative);
+        showTavernToast('已提取小手机画师串与正负面提示词');
+      });
+      const spacer = footer.querySelector('.bbi-modal-foot-spacer');
+      if (spacer) {
+        footer.insertBefore(btn, spacer);
+      } else {
+        footer.insertBefore(btn, footer.firstChild);
+      }
+    } catch (_) {}
+  }
+
   function observeBaiBaiShadowRoot(sr) {
     if (!sr || sr._bbiVaultObserved) return;
     sr._bbiVaultObserved = true;
     hydrateSingleBaiBaiShadowRoot(sr);
+    injectBaiBaiImageExtractButton(sr);
     try {
-      let pendingHydrate = false;
-      const obs = new MutationObserver(() => {
-        if (pendingHydrate) return;
-        pendingHydrate = true;
-        Promise.resolve().then(() => {
-          pendingHydrate = false;
+      let hydrateTimer = null;
+      const obs = new MutationObserver((mutations) => {
+        let hasElementChange = false;
+        for (let i = 0; i < mutations.length; i++) {
+          const m = mutations[i];
+          if (m.addedNodes && m.addedNodes.length > 0) {
+            for (let j = 0; j < m.addedNodes.length; j++) {
+              if (m.addedNodes[j] && m.addedNodes[j].nodeType === 1) {
+                hasElementChange = true;
+                break;
+              }
+            }
+          }
+          if (hasElementChange) break;
+        }
+        if (!hasElementChange) return;
+        if (hydrateTimer) return;
+        hydrateTimer = setTimeout(() => {
+          hydrateTimer = null;
           hydrateSingleBaiBaiShadowRoot(sr);
-        });
+          injectBaiBaiImageExtractButton(sr);
+        }, 120);
       });
       obs.observe(sr, { childList: true, subtree: true });
     } catch (_) {}
@@ -8997,9 +9115,125 @@ code, pre {
       return resolveSafeAvatarUrl(c ? c.avatar : '', false);
     };
     window.__isTavernScreenActive = () => isTavernActive();
+
+    const TAVERN_SILENT_WAV_URI = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+    let _tavernKeepAliveEl = null;
+
+    function pauseExternalPhoneMusicForTavern() {
+      try {
+        const extPlayer = document.getElementById('audio-player');
+        if (extPlayer && typeof extPlayer.pause === 'function' && !extPlayer.paused) {
+          extPlayer.pause();
+        }
+        if (window.state && window.state.musicState && window.state.musicState.isPlaying) {
+          window.state.musicState.isPlaying = false;
+          if (typeof window.updatePlayerUI === 'function') {
+            try { window.updatePlayerUI(); } catch (_) {}
+          }
+        }
+        const datingBgm = document.getElementById('dating-bgm-player');
+        if (datingBgm && typeof datingBgm.pause === 'function' && !datingBgm.paused) {
+          datingBgm.pause();
+        }
+      } catch (_) {}
+    }
+
+    function getOrCreateTavernKeepAliveAudio() {
+      let el = _tavernKeepAliveEl || document.getElementById('tavern-keep-alive-audio');
+      if (!el) {
+        el = document.createElement('audio');
+        el.id = 'tavern-keep-alive-audio';
+        el.loop = true;
+        el.preload = 'auto';
+        el.volume = 0;
+        el.muted = false;
+        el.setAttribute('playsinline', '');
+        el.setAttribute('webkit-playsinline', '');
+        el.style.display = 'none';
+        el.src = TAVERN_SILENT_WAV_URI;
+        el._isKeepAliveAudio = true;
+        el._isTavernKeepAlive = true;
+        if (document.body) document.body.appendChild(el);
+      } else {
+        el._isKeepAliveAudio = true;
+        el._isTavernKeepAlive = true;
+        el.loop = true;
+        el.volume = 0;
+        el.muted = false;
+        if (!el.getAttribute('src')) el.src = TAVERN_SILENT_WAV_URI;
+      }
+      _tavernKeepAliveEl = el;
+      return el;
+    }
+
+    function hasActiveTavernCardAudio() {
+      try {
+        const isPlayingMedia = (m) => {
+          if (!m || m.id === 'strong-keep-alive-player' || m.id === 'keep-alive-audio' || m.id === 'tavern-keep-alive-audio' || m._isKeepAliveAudio || m._isTavernKeepAlive) {
+            return false;
+          }
+          const hasSrc = Boolean((m.src && String(m.src).trim()) || (m.currentSrc && String(m.currentSrc).trim()));
+          return Boolean(hasSrc && !m.paused && !m.ended);
+        };
+        if (window.__tavernActiveAudioSet) {
+          for (const a of window.__tavernActiveAudioSet) {
+            if (isPlayingMedia(a)) return true;
+          }
+        }
+        const screenEl = document.getElementById('game-hall-screen');
+        if (screenEl) {
+          const directList = screenEl.querySelectorAll('audio, video');
+          for (let i = 0; i < directList.length; i++) {
+            if (isPlayingMedia(directList[i])) return true;
+          }
+          const frames = screenEl.querySelectorAll('iframe.tavern-html-sandbox-frame');
+          for (let i = 0; i < frames.length; i++) {
+            try {
+              const doc = frames[i].contentDocument || (frames[i].contentWindow && frames[i].contentWindow.document);
+              if (!doc) continue;
+              const fList = doc.querySelectorAll('audio, video');
+              for (let j = 0; j < fList.length; j++) {
+                if (isPlayingMedia(fList[j])) return true;
+              }
+            } catch (_) {}
+          }
+        }
+      } catch (_) {}
+      return false;
+    }
+
+    function syncTavernKeepAliveAudio(forcePlay = false) {
+      try {
+        const enabled = Boolean(tavernState.uiSettings && tavernState.uiSettings.enableTavernKeepAlive);
+        const existingEl = _tavernKeepAliveEl || document.getElementById('tavern-keep-alive-audio');
+        if (!isTavernActive() || !enabled) {
+          if (existingEl && !existingEl.paused) {
+            existingEl.pause();
+          }
+          return;
+        }
+        if (hasActiveTavernCardAudio()) {
+          if (existingEl && !existingEl.paused) {
+            existingEl.pause();
+          }
+          return;
+        }
+        const el = getOrCreateTavernKeepAliveAudio();
+        el.volume = 0;
+        el.muted = false;
+        el.loop = true;
+        if (forcePlay || el.paused || el.ended) {
+          const p = el.play();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        }
+      } catch (_) {}
+    }
+
+    window.__syncTavernKeepAliveAudio = syncTavernKeepAliveAudio;
+
     window.__registerTavernAudioInstance = (audioEl, isAllowedFloor = true) => {
       if (!audioEl) return false;
-      if (audioEl.id === 'strong-keep-alive-player' || audioEl.id === 'keep-alive-audio' || audioEl._isKeepAliveAudio) {
+      if (audioEl.id === 'strong-keep-alive-player' || audioEl.id === 'keep-alive-audio' || audioEl.id === 'tavern-keep-alive-audio' || audioEl._isKeepAliveAudio || audioEl._isTavernKeepAlive) {
         return true;
       }
       if (!window.__tavernActiveAudioSet) {
@@ -9016,8 +9250,25 @@ code, pre {
       // Pause audio from OTHER floors/iframes or replace another looping BGM, without killing same-card BGM when a short SFX plays
       const hasValidSrc = Boolean((audioEl.src && String(audioEl.src).trim()) || (audioEl.currentSrc && String(audioEl.currentSrc).trim()));
       if (hasValidSrc) {
+        pauseExternalPhoneMusicForTavern();
+        const kaEl = _tavernKeepAliveEl || document.getElementById('tavern-keep-alive-audio');
+        if (kaEl && !kaEl.paused) {
+          try { kaEl.pause(); } catch (_) {}
+        }
+        if (!audioEl._tavernKeepAliveWatched && typeof audioEl.addEventListener === 'function') {
+          audioEl._tavernKeepAliveWatched = true;
+          const onCardAudioStop = () => {
+            setTimeout(() => {
+              syncTavernKeepAliveAudio(false);
+            }, 140);
+          };
+          audioEl.addEventListener('pause', onCardAudioStop);
+          audioEl.addEventListener('ended', onCardAudioStop);
+          audioEl.addEventListener('emptied', onCardAudioStop);
+          audioEl.addEventListener('abort', onCardAudioStop);
+        }
         window.__tavernActiveAudioSet.forEach(other => {
-          if (other && other !== audioEl && other.id !== 'strong-keep-alive-player' && other.id !== 'keep-alive-audio' && !other._isKeepAliveAudio) {
+          if (other && other !== audioEl && other.id !== 'strong-keep-alive-player' && other.id !== 'keep-alive-audio' && other.id !== 'tavern-keep-alive-audio' && !other._isKeepAliveAudio && !other._isTavernKeepAlive) {
             try {
               const fromDifferentDoc = other.ownerDocument && audioEl.ownerDocument && other.ownerDocument !== audioEl.ownerDocument;
               const bothLoopingBgm = Boolean(audioEl.loop && other.loop);
@@ -9051,7 +9302,7 @@ code, pre {
       const origMediaPlay = HTMLMediaElement.prototype.play;
       HTMLMediaElement.prototype.play = function (...args) {
         try {
-          if (this.id === 'strong-keep-alive-player' || this.id === 'keep-alive-audio' || this._isKeepAliveAudio) {
+          if (this.id === 'strong-keep-alive-player' || this.id === 'keep-alive-audio' || this.id === 'tavern-keep-alive-audio' || this._isKeepAliveAudio || this._isTavernKeepAlive) {
             return origMediaPlay.apply(this, args);
           }
           const inTavernDom = Boolean(
@@ -10805,8 +11056,88 @@ code, pre {
     obs.observe(sr, { childList: true });
   }
 
+  function buildBaiBaiSelectFixCss(prefix) {
+    const p = prefix === 'bbi' ? 'bbi' : 'bbs';
+    return `
+      .${p}-overlay {
+        position: fixed !important;
+        inset: 0 !important;
+        z-index: 10000 !important;
+      }
+      .${p}-modal-mask {
+        position: fixed !important;
+        inset: 0 !important;
+        z-index: 10001 !important;
+      }
+      .${p}-modal-mask-top {
+        z-index: 10002 !important;
+      }
+      .${p}-select-trigger {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 8px !important;
+        width: 100% !important;
+        min-height: 34px !important;
+        line-height: 1.4 !important;
+        cursor: pointer !important;
+        pointer-events: auto !important;
+        touch-action: manipulation !important;
+      }
+      .${p}-select-menu,
+      .${p}-combo-menu {
+        position: fixed !important;
+        z-index: 100050 !important;
+        margin: 0 !important;
+        padding: 4px !important;
+        list-style: none !important;
+        overflow-y: auto !important;
+        pointer-events: auto !important;
+        background: var(--${p}-surface, #ffffff) !important;
+        color: var(--${p}-ink, #222222) !important;
+        border: 1px solid var(--${p}-line-strong, rgba(0, 0, 0, 0.16)) !important;
+        border-radius: var(--${p}-radius, 10px) !important;
+        box-shadow: var(--${p}-shadow, 0 10px 28px rgba(0, 0, 0, 0.22)) !important;
+      }
+      .${p}-select-option {
+        display: flex !important;
+        align-items: center !important;
+        gap: 6px !important;
+        padding: 8px 10px !important;
+        border-radius: var(--${p}-radius-sm, 6px) !important;
+        font-size: 13px !important;
+        line-height: 1.4 !important;
+        color: var(--${p}-ink, #222222) !important;
+        cursor: pointer !important;
+        pointer-events: auto !important;
+        touch-action: manipulation !important;
+      }
+      .${p}-select-option:hover,
+      .${p}-select-option.is-active {
+        background: var(--${p}-surface-2, rgba(0, 0, 0, 0.06)) !important;
+      }
+      .${p}-select-option.is-selected {
+        color: var(--${p}-accent, #5b7cfa) !important;
+        font-weight: 600 !important;
+      }
+      .${p}-select-option-label {
+        flex: 1 1 auto !important;
+        min-width: 0 !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        white-space: nowrap !important;
+      }
+    `;
+  }
+
   function applyBaiBaiCssToSingleHost(hostEl, sr, enableBbsBeautify, bbsBeautifyCss) {
     if (!hostEl || !sr) return;
+    if (hostEl.id === 'bbi-app-host' || hostEl.id === 'bbs-app-host') {
+      if (hostEl.style.zIndex !== '2147482000') {
+        hostEl.style.position = 'relative';
+        hostEl.style.zIndex = '2147482000';
+      }
+    }
     const stageRoot = document.getElementById('tavern-stage-root');
     if (stageRoot && stageRoot.style) {
       const smartVars = [
@@ -10835,6 +11166,13 @@ code, pre {
         styleEl.textContent = cachedBaiBaiShadowCss;
         sr.insertBefore(styleEl, sr.firstChild);
       }
+      if (!sr.getElementById('bbi-select-fix-css')) {
+        const fixEl = document.createElement('style');
+        fixEl.id = 'bbi-select-fix-css';
+        fixEl.textContent = buildBaiBaiSelectFixCss('bbi');
+        sr.appendChild(fixEl);
+      }
+      injectBaiBaiImageExtractButton(sr);
       return;
     }
     const isBbsMain = hostEl.id === 'bbs-app-host';
@@ -10856,6 +11194,12 @@ code, pre {
       sr.querySelectorAll('link[rel="stylesheet"][href*="ST-BaiBai-Book"]').forEach(linkEl => {
         try { linkEl.remove(); } catch (_) {}
       });
+    }
+    if (isBbsMain && !sr.getElementById('bbs-select-fix-css')) {
+      const fixEl = document.createElement('style');
+      fixEl.id = 'bbs-select-fix-css';
+      fixEl.textContent = buildBaiBaiSelectFixCss('bbs');
+      sr.appendChild(fixEl);
     }
 
     const existingBeauty = sr.getElementById('bbs-custom-theme-beautify');
@@ -10948,6 +11292,7 @@ code, pre {
     };
   }
 
+  let _lastSortedExtMenuSig = '';
   function sortExtensionsMenuDeterministically() {
     try {
       const extMenu = document.getElementById('extensionsMenu');
@@ -10974,6 +11319,8 @@ code, pre {
       const targetContainer = pluginSubmenu || extMenu;
       const children = Array.from(targetContainer.children);
       if (children.length <= 1) return;
+      const curSig = children.map(c => (c.id || c.getAttribute('data-plugin-id') || c.getAttribute('data-action') || '') + ':' + (c.textContent || '').trim().slice(0, 12)).join('|');
+      if (curSig === _lastSortedExtMenuSig) return;
       const getSortWeight = (el) => {
         if (!el || el.tagName === 'STYLE') return 0;
         if (el.getAttribute('data-action') === 'open-helper-script') return 10;
@@ -11001,6 +11348,7 @@ code, pre {
       if (orderChanged) {
         sorted.forEach(node => targetContainer.appendChild(node));
       }
+      _lastSortedExtMenuSig = sorted.map(c => (c.id || c.getAttribute('data-plugin-id') || c.getAttribute('data-action') || '') + ':' + (c.textContent || '').trim().slice(0, 12)).join('|');
     } catch (_) {}
   }
 
@@ -11012,8 +11360,8 @@ code, pre {
     if (inflightBbsCssFetchPromise) return inflightBbsCssFetchPromise;
     inflightBbsCssFetchPromise = (async () => {
       const urls = [
-        'vendor/baibai-book.css',
-        '/vendor/baibai-book.css',
+        'https://testingcf.jsdelivr.net/gh/baibai-git/ST-BaiBai-Book@main/dist/index.css',
+        'https://gcore.jsdelivr.net/gh/baibai-git/ST-BaiBai-Book@main/dist/index.css',
         'https://fastly.jsdelivr.net/gh/baibai-git/ST-BaiBai-Book@main/dist/index.css',
         'https://raw.githubusercontent.com/baibai-git/ST-BaiBai-Book/main/dist/index.css'
       ];
@@ -11040,10 +11388,10 @@ code, pre {
     if (inflightBbiCssFetchPromise) return inflightBbiCssFetchPromise;
     inflightBbiCssFetchPromise = (async () => {
       const urls = [
-        'vendor/baibai-image.css',
-        '/vendor/baibai-image.css',
+        'https://testingcf.jsdelivr.net/gh/baibai-git/ST-BaiBai-Image@main/dist/index.css',
+        'https://gcore.jsdelivr.net/gh/baibai-git/ST-BaiBai-Image@main/dist/index.css',
         'https://fastly.jsdelivr.net/gh/baibai-git/ST-BaiBai-Image@main/dist/index.css',
-        'https://raw.githubusercontent.com/baibai-git/ST-BaiBai-Image/main/dist/index.css'
+        'https://raw.githubusercontent.com/baibai-git/ST-BaiBai-Image@main/dist/index.css'
       ];
       for (const u of urls) {
         try {
@@ -11063,17 +11411,25 @@ code, pre {
     return inflightBbiCssFetchPromise;
   }
 
-  async function syncBaiBaiShadowDomCss() {
+  async function syncBaiBaiShadowDomCss(forceFull = false) {
     try {
       const bbiHost = document.getElementById('bbi-app-host');
+      const bbsHost = document.getElementById('bbs-app-host') || document.querySelector('.bbs-fp-host');
+      const bbiNeedsCss = Boolean(bbiHost && (!cachedBaiBaiShadowCss || (bbiHost.shadowRoot && (!bbiHost.shadowRoot.getElementById('bbi-inline-shadow-css') || !bbiHost.shadowRoot.getElementById('bbi-select-fix-css')))));
+      const bbsNeedsCss = Boolean(
+        (bbsHost || (tavernState.plugins || []).some(p => p && p.enabled && isBaiBaiBookPlugin(p))) &&
+        (!cachedBaiBaiBookShadowCss || (bbsHost && bbsHost.shadowRoot && (!bbsHost.shadowRoot.getElementById('bbs-inline-shadow-css') || !bbsHost.shadowRoot.getElementById('bbs-select-fix-css'))))
+      );
+      if (!forceFull && !bbiNeedsCss && !bbsNeedsCss) {
+        return;
+      }
       if (bbiHost && !cachedBaiBaiShadowCss) {
         await ensureBaiBaiImageCssLoaded();
       }
-      const bbsHost = document.getElementById('bbs-app-host') || document.querySelector('.bbs-fp-host');
       if ((bbsHost || (tavernState.plugins || []).some(p => p && p.enabled && isBaiBaiBookPlugin(p))) && !cachedBaiBaiBookShadowCss) {
         await ensureBaiBaiBookCssLoaded();
       }
-      applyCachedBaiBaiCssToShadowRoots();
+      applyCachedBaiBaiCssToShadowRoots(!forceFull);
     } catch (_) {}
   }
 
@@ -15918,6 +16274,139 @@ function buildFallbackCodeFromItem(drinkObj) {
     return out;
   }
 
+  function resolveAbsUrlForIframe(rawUrl) {
+    const u = String(rawUrl || '').trim();
+    if (!u) return '';
+    if (/^(?:https?:|blob:|data:)/i.test(u)) return u;
+    try {
+      return new URL(u, window.location.href).href;
+    } catch (_) {
+      return u;
+    }
+  }
+
+  function buildTavernCustomFontIframeInjection() {
+    try {
+      const linkEl = document.getElementById('dynamic-font-css-link');
+      const rawLinkHref = linkEl ? String(linkEl.getAttribute('href') || '').trim() : '';
+      const linkHref = resolveAbsUrlForIframe(rawLinkHref);
+      const dynStyle = document.getElementById('dynamic-font-style');
+      const rawResolvedUrl = String(
+        window._appliedCustomFontResolvedUrl ||
+        (dynStyle && dynStyle.getAttribute('data-resolved-url')) ||
+        ''
+      ).trim();
+      const resolvedUrl = resolveAbsUrlForIframe(rawResolvedUrl);
+      let fontFaceCss = '';
+      if (dynStyle && dynStyle.textContent && /@font-face\s*\{[\s\S]*?\}/i.test(dynStyle.textContent)) {
+        const matches = dynStyle.textContent.match(/@font-face\s*\{[\s\S]*?\}/gi);
+        if (matches) {
+          fontFaceCss = matches
+            .map(block => block.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, (_, q, src) => {
+              const absSrc = resolveAbsUrlForIframe(src).replace(/['"\\]/g, '\\$&');
+              return `url('${absSrc}')`;
+            }))
+            .join('\n');
+        }
+      }
+      let stack = '';
+      try {
+        stack = String(getComputedStyle(document.documentElement).getPropertyValue('--app-font-family') || '').trim();
+      } catch (_) {}
+      if (!fontFaceCss && resolvedUrl && !linkHref) {
+        const safeUrl = resolvedUrl.replace(/['"\\]/g, '\\$&');
+        let famName = 'custom-user-font';
+        if (stack) {
+          const firstFam = stack.split(',')[0].trim().replace(/^['"]|['"]$/g, '');
+          if (firstFam) famName = firstFam;
+        }
+        fontFaceCss = `@font-face { font-family: '${famName.replace(/['"\\]/g, '\\$&')}'; src: url('${safeUrl}'); font-display: swap; }`;
+      }
+      if (!stack && fontFaceCss) {
+        stack = `'custom-user-font', 'bulangni', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif`;
+      }
+      if (!stack && !linkHref && !fontFaceCss) return { linkTag: '', fontCss: '' };
+      const linkTag = linkHref ? `<link id="tavern-custom-font-link" rel="stylesheet" href="${escapeHtmlSimple(linkHref)}">` : '';
+      const fontCss = `
+        ${fontFaceCss}
+        ${stack ? `
+        :root, html, body {
+          --app-font-family: ${stack};
+          font-family: ${stack} !important;
+        }
+        body *:not(.fa):not(.fas):not(.far):not(.fab):not(.fa-solid):not(.fa-regular):not(.fa-brands):not([class*="fa-"]):not(.material-icons):not(code):not(pre):not(svg):not(svg *) {
+          font-family: ${stack} !important;
+        }` : ''}
+      `;
+      return { linkTag, fontCss };
+    } catch (_) {
+      return { linkTag: '', fontCss: '' };
+    }
+  }
+
+  let _tavernFontSyncObserverBound = false;
+  function syncCustomFontToMountedTavernIframes() {
+    try {
+      const inject = buildTavernCustomFontIframeInjection();
+      const frames = document.querySelectorAll('#tavern-stage-root iframe.tavern-html-sandbox-frame');
+      frames.forEach(frame => {
+        try {
+          const doc = frame.contentDocument;
+          if (!doc || !doc.head) return;
+          const oldLink = doc.getElementById('tavern-custom-font-link');
+          if (inject.linkTag) {
+            const hrefM = inject.linkTag.match(/href="([^"]+)"/);
+            const hrefVal = hrefM ? hrefM[1].replace(/&amp;/g, '&') : '';
+            if (hrefVal) {
+              if (oldLink) {
+                if (oldLink.getAttribute('href') !== hrefVal) oldLink.setAttribute('href', hrefVal);
+              } else {
+                const ln = doc.createElement('link');
+                ln.id = 'tavern-custom-font-link';
+                ln.rel = 'stylesheet';
+                ln.href = hrefVal;
+                doc.head.appendChild(ln);
+              }
+            }
+          } else if (oldLink) {
+            oldLink.remove();
+          }
+          let st = doc.getElementById('tavern-custom-font-override');
+          if (inject.fontCss && inject.fontCss.trim()) {
+            if (!st) {
+              st = doc.createElement('style');
+              st.id = 'tavern-custom-font-override';
+              doc.head.appendChild(st);
+            }
+            if (st.textContent !== inject.fontCss) {
+              st.textContent = inject.fontCss;
+            }
+          } else if (st) {
+            st.remove();
+          }
+        } catch (_) {}
+      });
+    } catch (_) {}
+  }
+
+  function ensureTavernCustomFontSyncObserver() {
+    if (_tavernFontSyncObserverBound) return;
+    const dynStyle = document.getElementById('dynamic-font-style');
+    if (!dynStyle) return;
+    _tavernFontSyncObserverBound = true;
+    try {
+      let fontSyncTimer = null;
+      const obs = new MutationObserver(() => {
+        if (fontSyncTimer) clearTimeout(fontSyncTimer);
+        fontSyncTimer = setTimeout(() => {
+          fontSyncTimer = null;
+          syncCustomFontToMountedTavernIframes();
+        }, 120);
+      });
+      obs.observe(dynStyle, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['data-resolved-url'] });
+    } catch (_) {}
+  }
+
   function buildSandboxIframeHtml(rawHtmlDoc, options = {}) {
     ensureTavernViewportResizeBroadcaster();
     const isFullModal = Boolean(options && options.isModal);
@@ -15929,6 +16418,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       ? window.location.origin
       : (window.parent && window.parent.location && window.parent.location.origin !== 'null' ? window.parent.location.origin : '');
     const isApkOrStatic = isTavernApkOrStaticEnv();
+    const customFontInject = buildTavernCustomFontIframeInjection();
     let sourceDoc = String(rawHtmlDoc || '');
     if (/trrtty\.github\.io\/milktea/i.test(sourceDoc) && /\.load\s*\(/i.test(sourceDoc)) {
       const preloaded = resolveMilkteaFullHtmlFromCardOrCache();
@@ -15943,7 +16433,19 @@ function buildFallbackCodeFromItem(drinkObj) {
     let cleaned = sourceDoc
       .replace(/<link[^>]+fonts\.(?:googleapis|gstatic)\.com[^>]*>/gi, '')
       .replace(/@import\s+url\([^)]*fonts\.googleapis\.com[^)]*\)\s*;?/gi, '')
-      .replace(/(<script\b[^>]*?\bsrc=['"])https?:\/\/cdn\.tailwindcss\.com[^'"]*(['"][^>]*>)/gi, '$1' + hostOrigin + '/public/vendor/tailwindcss.js$2')
+      .replace(/(<script\b[^>]*?\bsrc=['"])https?:\/\/cdn\.tailwindcss\.com[^'"]*(['"][^>]*>)/gi, '$1' + hostOrigin + '/vendor/tailwindcss.js$2')
+      .replace(
+        /https?:\/\/(?:mirror\.ghproxy\.com|ghproxy\.com|gh-proxy\.com|ghp\.ci)\/(https?:\/\/)/gi,
+        '$1'
+      )
+      .replace(
+        /https?:\/\/raw\.gitmirror\.com\/([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)\//gi,
+        (_, owner, repo, branch) => useTermuxDirect
+          ? ('http://127.0.0.1:8765/card-assets/' + owner + '/' + repo + '/')
+          : (isApkOrStatic
+              ? ('https://testingcf.jsdelivr.net/gh/' + owner + '/' + repo + '@' + branch + '/')
+              : ((hostOrigin ? hostOrigin : '') + '/api/raw-gh/' + owner + '/' + repo + '/' + branch + '/'))
+      )
       .replace(
         /https?:\/\/github\.com\/([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)\/(?:blob|raw)\/(?:refs\/heads\/)?([a-zA-Z0-9_.-]+)\//gi,
         (_, owner, repo, branch) => useTermuxDirect
@@ -15959,6 +16461,18 @@ function buildFallbackCodeFromItem(drinkObj) {
           : (isApkOrStatic
               ? ('https://testingcf.jsdelivr.net/gh/' + owner + '/' + repo + '@' + branch + '/')
               : ((hostOrigin ? hostOrigin : '') + '/api/raw-gh/' + owner + '/' + repo + '/' + branch + '/'))
+      )
+      .replace(
+        /https?:\/\/(?:cdn|fastly|testingcf|gcore)\.jsdelivr\.net\/gh\/([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)@([a-zA-Z0-9_.-]+)\/([^"'()\s<>]+?\.(?:png|jpe?g|webp|gif|svg|avif|mp3|wav|ogg)(?:[?#][^"'()\s<>]*)?)/gi,
+        (full, owner, repo, branch, filePath) => useTermuxDirect
+          ? ('http://127.0.0.1:8765/card-assets/' + owner + '/' + repo + '/' + filePath)
+          : full
+      )
+      .replace(
+        /https?:\/\/([a-zA-Z0-9-]+)\.github\.io\/([a-zA-Z0-9_.-]+)\/([^"'()\s<>]+?\.(?:png|jpe?g|webp|gif|svg|avif|mp3|wav|ogg)(?:[?#][^"'()\s<>]*)?)/gi,
+        (full, owner, repo, filePath) => useTermuxDirect
+          ? ('http://127.0.0.1:8765/card-assets/' + owner + '/' + repo + '/' + filePath)
+          : full
       )
       .replace(
         /https?:\/\/raw\.githubusercontent\.com\//gi,
@@ -15978,7 +16492,8 @@ function buildFallbackCodeFromItem(drinkObj) {
       cleaned = convertHtmlDocToSoftDark(cleaned);
     }
 
-    const sandboxClampCss = `<style>
+    ensureTavernCustomFontSyncObserver();
+    const sandboxClampCss = `${customFontInject.linkTag}${customFontInject.fontCss && customFontInject.fontCss.trim() ? `<style id="tavern-custom-font-override">${customFontInject.fontCss}</style>` : ''}<style>
       *, *::before, *::after {
         box-sizing: border-box;
         -webkit-tap-highlight-color: transparent !important;
@@ -15987,7 +16502,6 @@ function buildFallbackCodeFromItem(drinkObj) {
         margin: 0;
         padding: 0;
         width: 100%;
-        max-width: 100%;
         ${isFullModal ? '' : 'height: auto !important; min-height: 0 !important;'}
         overflow-x: hidden !important;
         overflow-y: ${isFullModal ? 'auto' : 'hidden'} !important;
@@ -16056,7 +16570,6 @@ function buildFallbackCodeFromItem(drinkObj) {
         height: auto !important;
         padding-bottom: 10px !important;
         box-sizing: border-box !important;
-        max-width: 100% !important;
       }
       #page-home .home-clock {
         margin-top: 44px !important;
@@ -16221,13 +16734,18 @@ function buildFallbackCodeFromItem(drinkObj) {
       function parseGhMeta(urlStr) {
         if (!urlStr) return null;
         var cleanU = urlStr.split('?')[0].split('#')[0];
+        cleanU = cleanU.replace(/^https?:\\/\\/(?:mirror\\.ghproxy\\.com|ghproxy\\.com|gh-proxy\\.com|ghp\\.ci)\\/(https?:\\/\\/)/i, '$1');
         if (cleanU.indexOf('http://127.0.0.1:8765/card-assets/') === 0) {
           var rel = cleanU.slice('http://127.0.0.1:8765/card-assets/'.length);
           var tp = rel.split('/');
           if (tp.length >= 3) return { owner: tp[0], repo: tp[1], branch: 'main', filePath: tp.slice(2).join('/') };
         }
-        var jsdM = cleanU.match(/^https?:\\/\\/(?:cdn|fastly|testingcf)\\.jsdelivr\\.net\\/gh\\/([^/]+)\\/([^/@]+)@([^/]+)\\/(.+)$/i);
+        var jsdM = cleanU.match(/^https?:\\/\\/(?:cdn|fastly|testingcf|gcore)\\.jsdelivr\\.net\\/gh\\/([^/]+)\\/([^/@]+)@([^/]+)\\/(.+)$/i);
         if (jsdM) return { owner: jsdM[1], repo: jsdM[2], branch: jsdM[3], filePath: jsdM[4] };
+        var gmM = cleanU.match(/^https?:\\/\\/raw\\.gitmirror\\.com\\/([^/]+)\\/([^/]+)\\/([^/]+)\\/(.+)$/i);
+        if (gmM) return { owner: gmM[1], repo: gmM[2], branch: gmM[3], filePath: gmM[4] };
+        var ghPagesM = cleanU.match(/^https?:\\/\\/([a-zA-Z0-9-]+)\\.github\\.io\\/([^/]+)\\/(.+)$/i);
+        if (ghPagesM) return { owner: ghPagesM[1], repo: ghPagesM[2], branch: 'main', filePath: ghPagesM[3], fromPages: true };
         var rawIdx = cleanU.indexOf('/api/raw-gh/');
         if (rawIdx !== -1) {
           var rp = cleanU.slice(rawIdx + 12).split('/');
@@ -16273,8 +16791,16 @@ function buildFallbackCodeFromItem(drinkObj) {
         'https://testingcf.jsdelivr.net/gh/' + meta.owner + '/' + meta.repo + '@' + meta.branch + '/' + fp,
         'https://fastly.jsdelivr.net/gh/' + meta.owner + '/' + meta.repo + '@' + meta.branch + '/' + fp,
         'https://cdn.jsdelivr.net/gh/' + meta.owner + '/' + meta.repo + '@' + meta.branch + '/' + fp,
-        'https://raw.githubusercontent.com/' + meta.owner + '/' + meta.repo + '/' + meta.branch + '/' + fp
+        'https://gcore.jsdelivr.net/gh/' + meta.owner + '/' + meta.repo + '@' + meta.branch + '/' + fp,
+        'https://raw.githubusercontent.com/' + meta.owner + '/' + meta.repo + '/' + meta.branch + '/' + fp,
+        'https://' + meta.owner + '.github.io/' + meta.repo + '/' + fp
       );
+      if (meta.branch === 'main') {
+        candidates.push(
+          'https://testingcf.jsdelivr.net/gh/' + meta.owner + '/' + meta.repo + '@master/' + fp,
+          'https://testingcf.jsdelivr.net/gh/' + meta.owner + '/' + meta.repo + '@gh-pages/' + fp
+        );
+      }
       if (webpFp) {
         candidates.push(
           'https://testingcf.jsdelivr.net/gh/' + meta.owner + '/' + meta.repo + '@' + meta.branch + '/' + webpFp,
@@ -16339,6 +16865,14 @@ function buildFallbackCodeFromItem(drinkObj) {
           }
           return pOrig + '/api/raw-gh/' + ghMatch[1] + '/' + ghMatch[2] + '/' + ghMatch[3] + '/' + ghMatch[4];
         }
+        var ghPagesImgM = uStr.match(/^https?:\\/\\/([a-zA-Z0-9-]+)\\.github\\.io\\/([a-zA-Z0-9_.-]+)\\/(.+)$/i);
+        if (ghPagesImgM && hasTermuxDirect) {
+          return 'http://127.0.0.1:8765/card-assets/' + ghPagesImgM[1] + '/' + ghPagesImgM[2] + '/' + ghPagesImgM[3];
+        }
+        var jsdImgM = uStr.match(/^https?:\\/\\/(?:cdn|fastly|testingcf|gcore)\\.jsdelivr\\.net\\/gh\\/([a-zA-Z0-9_.-]+)\\/([a-zA-Z0-9_.-]+)@([a-zA-Z0-9_.-]+)\\/(.+)$/i);
+        if (jsdImgM && hasTermuxDirect) {
+          return 'http://127.0.0.1:8765/card-assets/' + jsdImgM[1] + '/' + jsdImgM[2] + '/' + jsdImgM[4];
+        }
         return uStr;
       }
       var imgs = document.querySelectorAll('img');
@@ -16346,7 +16880,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         var im = imgs[i];
         var rawSrc = im.getAttribute('src') || '';
         var lowSrc = rawSrc.toLowerCase();
-        if (lowSrc.indexOf('raw.githubusercontent.com/') !== -1 || lowSrc.indexOf('github.com/') !== -1) {
+        if (lowSrc.indexOf('raw.githubusercontent.com/') !== -1 || lowSrc.indexOf('github.com/') !== -1 || (hasTermuxDirect && (lowSrc.indexOf('.github.io/') !== -1 || lowSrc.indexOf('jsdelivr.net/gh/') !== -1))) {
           var converted = convertGhUrl(rawSrc);
           if (converted && converted !== rawSrc) im.src = converted;
         } else if (uUrl && (lowSrc.indexOf('user%20avatars') !== -1 || lowSrc.indexOf('user avatars') !== -1 || lowSrc.indexOf('user-avatar') !== -1 || lowSrc.indexOf('user_avatar') !== -1 || lowSrc.indexOf('{{user}}') !== -1 || lowSrc.indexOf('%7b%7buser%7d%7d') !== -1)) {
@@ -16628,6 +17162,9 @@ function buildFallbackCodeFromItem(drinkObj) {
     } catch (_) {}
   });
   var lastAppliedH = 0;
+  var growStreakCount = 0;
+  var lastGrowStreakTs = 0;
+  var lastMeasuredChildCount = -1;
   var isModalFrame = ${isFullModal ? 'true' : 'false'};
   function syncFrameHeight() {
     if (window.$ && !window.$._tavernWrapped) {
@@ -16655,8 +17192,8 @@ function buildFallbackCodeFromItem(drinkObj) {
           if (!cNode || cNode.tagName === 'SCRIPT' || cNode.tagName === 'STYLE') continue;
           if (cNode.scrollWidth > naturalW) naturalW = cNode.scrollWidth;
         }
-        if (naturalW > availFrameW + 6 && naturalW <= 1200) {
-          var scaleRatio = Math.max(0.55, availFrameW / naturalW);
+        if (naturalW > availFrameW + 6 && naturalW <= 2400) {
+          var scaleRatio = Math.max(0.30, availFrameW / naturalW);
           var scaleStr = scaleRatio.toFixed(4);
           if (b.getAttribute('data-auto-scale') !== scaleStr) {
             b.style.width = naturalW + 'px';
@@ -16668,7 +17205,7 @@ function buildFallbackCodeFromItem(drinkObj) {
           currentScale = scaleRatio;
         } else if (prevZoom < 0.999 && naturalW <= availFrameW + 2) {
           b.style.width = '100%';
-          b.style.maxWidth = '100%';
+          b.style.maxWidth = '';
           b.style.transform = '';
           b.removeAttribute('data-auto-scale');
           currentScale = 1;
@@ -16676,6 +17213,7 @@ function buildFallbackCodeFromItem(drinkObj) {
           currentScale = prevZoom;
         }
       }
+      var frameH = frame.clientHeight || window.innerHeight || 0;
       var contentH = 0;
       var bRect = b.getBoundingClientRect();
       var outerC = document.getElementById('outerContainer') || document.querySelector('.gourmet-outer-container');
@@ -16683,11 +17221,12 @@ function buildFallbackCodeFromItem(drinkObj) {
       if (scaleContainer && (document.getElementById('sim-scaler') || document.querySelector('.outer-container'))) {
         var availW = d.clientWidth || window.innerWidth || frame.clientWidth || 360;
         if (availW > 40) {
-          contentH = Math.round(Math.min(availW, 736) * (1312 / 736)) + 8;
+          contentH = Math.round(Math.min(availW, 736) * (1312 / 736));
         }
       } else {
         var hasVisibleChild = false;
         var hasScriptChild = false;
+        var hasTransformedOrClippedChild = false;
         var maxChildBot = 0;
         var children = b.children;
         if (children && children.length > 0) {
@@ -16697,11 +17236,19 @@ function buildFallbackCodeFromItem(drinkObj) {
             if (ch.tagName === 'STYLE') continue;
             var cs = window.getComputedStyle(ch);
             if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+            if (parseFloat(cs.opacity) === 0 && (cs.pointerEvents === 'none' || cs.position === 'fixed' || cs.position === 'absolute')) continue;
             var r = ch.getBoundingClientRect();
             if (r.height > 0 || r.width > 0) hasVisibleChild = true;
-            var bot = (r.bottom - bRect.top) + (parseFloat(cs.marginBottom) || 0);
-            if (cs.overflowY !== 'auto' && cs.overflowY !== 'scroll' && ch.scrollHeight > 0) {
-              var scBot = (r.top - bRect.top) + Math.ceil(ch.scrollHeight * currentScale) + (parseFloat(cs.marginBottom) || 0);
+            if (cs.position === 'fixed' && frameH > 60 && r.height >= frameH - 4 && r.top <= 4) {
+              continue;
+            }
+            var isClippedOrScroll = (cs.overflowY === 'hidden' || cs.overflowY === 'clip' || cs.overflowY === 'auto' || cs.overflowY === 'scroll');
+            var isTransformed = Boolean(cs.transform && cs.transform !== 'none');
+            if (isClippedOrScroll || isTransformed) hasTransformedOrClippedChild = true;
+            var scaledMb = (parseFloat(cs.marginBottom) || 0) * currentScale;
+            var bot = (r.bottom - bRect.top) + scaledMb;
+            if (!isClippedOrScroll && !isTransformed && ch.scrollHeight > 0) {
+              var scBot = (r.top - bRect.top) + Math.ceil(ch.scrollHeight * currentScale) + scaledMb;
               if (scBot > bot) bot = scBot;
             }
             if (bot > maxChildBot) maxChildBot = bot;
@@ -16714,19 +17261,26 @@ function buildFallbackCodeFromItem(drinkObj) {
           frame.style.margin = '0px';
           return;
         }
-        contentH = Math.ceil(maxChildBot) + 8;
+        contentH = Math.ceil(maxChildBot);
         if (rootCard) {
           var rcRect = rootCard.getBoundingClientRect();
           var rcCs = window.getComputedStyle(rootCard);
-          var rcBot = Math.ceil(rcRect.bottom - bRect.top) + 10;
-          if (rcCs.overflowY !== 'auto' && rcCs.overflowY !== 'scroll' && rootCard.scrollHeight > 0) {
-            var rcScrollBot = Math.ceil((rcRect.top - bRect.top) + rootCard.scrollHeight * currentScale) + 10;
-            if (rcScrollBot > rcBot) rcBot = rcScrollBot;
+          var rcClipped = (rcCs.overflowY === 'hidden' || rcCs.overflowY === 'clip' || rcCs.overflowY === 'auto' || rcCs.overflowY === 'scroll');
+          var rcTransformed = Boolean(rcCs.transform && rcCs.transform !== 'none');
+          if (rcClipped || rcTransformed) hasTransformedOrClippedChild = true;
+          if (!(rcCs.position === 'fixed' && frameH > 60 && rcRect.height >= frameH - 4 && rcRect.top <= 4)) {
+            var rcBot = Math.ceil(rcRect.bottom - bRect.top);
+            if (!rcClipped && !rcTransformed && rootCard.scrollHeight > 0) {
+              var rcScrollBot = Math.ceil((rcRect.top - bRect.top) + rootCard.scrollHeight * currentScale);
+              if (rcScrollBot > rcBot) rcBot = rcScrollBot;
+            }
+            if (rcBot > contentH) contentH = rcBot;
           }
-          if (rcBot > contentH) contentH = rcBot;
         }
-        var bodyScrollH = Math.ceil(Math.max(b.scrollHeight || 0, b.offsetHeight || 0) * currentScale);
-        if (bodyScrollH > contentH) contentH = bodyScrollH;
+        if (!hasTransformedOrClippedChild || contentH <= 12) {
+          var bodyScrollH = Math.ceil((b.scrollHeight || 0) * currentScale);
+          if (bodyScrollH > contentH) contentH = bodyScrollH;
+        }
       }
       var overlays = b.querySelectorAll('.modal, .popup, .overlay, .dialog, [style*="fixed"], [style*="absolute"]');
       for (var oi = 0; oi < overlays.length; oi++) {
@@ -16734,37 +17288,61 @@ function buildFallbackCodeFromItem(drinkObj) {
         var ovCs = window.getComputedStyle(ov);
         if (ovCs.display === 'none' || ovCs.visibility === 'hidden' || parseFloat(ovCs.opacity) === 0) continue;
         var ovRect = ov.getBoundingClientRect();
+        if (ovCs.position === 'fixed' && frameH > 60 && ovRect.height >= frameH - 4 && ovRect.top <= 4) {
+          continue;
+        }
         if (ovRect.height > 20 && ovRect.width > 20) {
-          var ovBot = Math.ceil(ovRect.bottom - bRect.top) + 12;
+          var ovBot = Math.ceil(ovRect.bottom - bRect.top);
           if (ovBot > contentH && ovBot < 3600) contentH = ovBot;
         }
       }
       var maxAllowed = 25000;
       var targetH = Math.min(maxAllowed, Math.max(28, contentH));
-      if (Math.abs(targetH - lastAppliedH) > 1) {
-        lastAppliedH = targetH;
-        frame.style.height = targetH + 'px';
-        frame.style.minHeight = '0px';
-        frame.style.maxHeight = 'none';
-        try {
-          var fk = frame.getAttribute('data-frame-key');
-          if (fk && window.parent) {
-            if (!window.parent.__tavernIframeHeightCache) window.parent.__tavernIframeHeightCache = {};
-            window.parent.__tavernIframeHeightCache[fk] = targetH;
-          }
-        } catch (errCache) {}
+      var nowTs = Date.now();
+      var deltaH = targetH - lastAppliedH;
+      if (Math.abs(deltaH) <= 1) {
+        growStreakCount = 0;
+        return;
       }
+      var domCountNow = b.childElementCount;
+      if (domCountNow !== lastMeasuredChildCount || (nowTs - lastFrameGestureAt < 800)) {
+        growStreakCount = 0;
+        lastMeasuredChildCount = domCountNow;
+      }
+      if (deltaH > 0 && deltaH <= 40 && lastAppliedH > 0) {
+        if (nowTs - lastGrowStreakTs < 3000) {
+          growStreakCount++;
+        } else {
+          growStreakCount = 1;
+        }
+        lastGrowStreakTs = nowTs;
+        if (growStreakCount > 10) {
+          return;
+        }
+      } else if (deltaH <= 0) {
+        growStreakCount = 0;
+      }
+      lastAppliedH = targetH;
+      frame.style.height = targetH + 'px';
+      frame.style.minHeight = '0px';
+      frame.style.maxHeight = 'none';
+      try {
+        var fk = frame.getAttribute('data-frame-key');
+        if (fk && window.parent) {
+          if (!window.parent.__tavernIframeHeightCache) window.parent.__tavernIframeHeightCache = {};
+          window.parent.__tavernIframeHeightCache[fk] = targetH;
+        }
+      } catch (errCache) {}
     } catch (e) {}
   }
   window.adjustIframeHeight = syncFrameHeight;
-  var syncFramePending = false;
+  var syncFrameTimer = null;
   function scheduleSyncFrameHeight() {
-    if (syncFramePending) return;
-    syncFramePending = true;
-    requestAnimationFrame(function() {
-      syncFramePending = false;
-      syncFrameHeight();
-    });
+    if (syncFrameTimer) return;
+    syncFrameTimer = setTimeout(function() {
+      syncFrameTimer = null;
+      requestAnimationFrame(syncFrameHeight);
+    }, 60);
   }
   document.addEventListener('load', function(e) {
     var tag = e && e.target && e.target.tagName;
@@ -17101,14 +17679,14 @@ function buildFallbackCodeFromItem(drinkObj) {
     const activeThemeForMsg = (tavernState.themes || []).find(t => t.id === tavernState.activeThemeId) || tavernState.themes?.[0];
     const shouldAdaptDarkInline = Boolean((tavernState.uiSettings || {}).enableHtmlDarkAdapt !== false && isTavernThemeDark(activeThemeForMsg));
     let cleanedForDisplay = String(rawText);
-    cleanedForDisplay = cleanedForDisplay.replace(/<(?:think|thinking|thought|reasoning|cot|antThinking)(?:\s[^>]*)?>[\s\S]*?<\/(?:think|thinking|thought|reasoning|cot|antThinking)>/gi, '');
-    const orphanCloseMatch = cleanedForDisplay.match(/^([\s\S]*?)<\/(?:think|thinking|thought|reasoning|cot|antThinking)>/i);
-    if (orphanCloseMatch && !/<(?:think|thinking|thought|reasoning|cot|antThinking)\b/i.test(orphanCloseMatch[1])) {
+    cleanedForDisplay = cleanedForDisplay.replace(/<(?:think|thinking|thought|reasoning|cot|antThinking|story-record)(?:\s[^>]*)?>[\s\S]*?<\/(?:think|thinking|thought|reasoning|cot|antThinking|story-record)>/gi, '');
+    const orphanCloseMatch = cleanedForDisplay.match(/^([\s\S]*?)<\/(?:think|thinking|thought|reasoning|cot|antThinking|story-record)>/i);
+    if (orphanCloseMatch && !/<(?:think|thinking|thought|reasoning|cot|antThinking|story-record)\b/i.test(orphanCloseMatch[1])) {
       const afterClose = cleanedForDisplay.slice(orphanCloseMatch[0].length);
       if (afterClose.trim().length > 0) {
         cleanedForDisplay = afterClose;
       } else {
-        cleanedForDisplay = cleanedForDisplay.replace(/<\/(?:think|thinking|thought|reasoning|cot|antThinking)>/gi, '');
+        cleanedForDisplay = cleanedForDisplay.replace(/<\/(?:think|thinking|thought|reasoning|cot|antThinking|story-record)>/gi, '');
       }
     }
     if (cleanedForDisplay.includes('All checks CLEAR.')) {
@@ -17144,7 +17722,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     const floorIdx = (options && typeof options.floorIndex === 'number') ? options.floorIndex : 0;
     const currentDepth = (options && typeof options.depth === 'number') ? options.depth : 0;
     const cfgRenderDepth = Number(tavernState.extensionSettings?.TavernHelper?.render_depth || 0);
-    const maxHeavyIframeDepth = cfgRenderDepth > 0 ? cfgRenderDepth : 2;
+    const maxHeavyIframeDepth = cfgRenderDepth > 0 ? cfgRenderDepth : 8;
     const forceExpandedForFloor = Boolean(uiRuntime._forceExpandFloorIframe && uiRuntime._forceExpandFloorIframe[floorIdx]);
     const allowHeavyIframe = Boolean(isLastFloor || currentDepth < maxHeavyIframeDepth || forceExpandedForFloor);
     let floorIframeSeq = 0;
@@ -17158,7 +17736,8 @@ function buildFallbackCodeFromItem(drinkObj) {
     const protectedBlocks = [];
     const handleFencedHtmlCandidate = (full, inner) => {
       const trimmed = String(inner || '').trim();
-      const singleIframeMatch = trimmed.match(/^<iframe\b([^>]*?)srcdoc=(['"])([\s\S]*?)\2([^>]*?)>\s*<\/iframe>$/i);
+      const leadStripped = trimmed.replace(/^(?:<!--[\s\S]*?-->\s*)+/, '').trim();
+      const singleIframeMatch = leadStripped.match(/^<iframe\b([^>]*?)srcdoc=(['"])([\s\S]*?)\2([^>]*?)>\s*<\/iframe>$/i);
       if (singleIframeMatch) {
         const unescapedSrcdoc = singleIframeMatch[3]
           .replace(/&quot;/g, '"')
@@ -17170,15 +17749,15 @@ function buildFallbackCodeFromItem(drinkObj) {
         protectedBlocks.push(buildSmartIframeOrPlaceholder(unescapedSrcdoc));
         return '\n' + token + '\n';
       }
-      const isFullHtmlBlock = /^(?:<!DOCTYPE\s+html|<html\b|<head\b|<body\b|<style\b|<script\b)/i.test(trimmed) ||
-        ['html>', '<head>', '<body'].some(tag => trimmed.toLowerCase().includes(tag));
+      const isFullHtmlBlock = /^(?:<!DOCTYPE\s+html|<html\b|<head\b|<body\b|<style\b|<script\b)/i.test(leadStripped) ||
+        ['html>', '<head>', '<body'].some(tag => leadStripped.toLowerCase().includes(tag));
       if (isFullHtmlBlock) {
         const token = '___TAVERN_PROTECTED_BLOCK_' + protectedBlocks.length + '___';
         protectedBlocks.push(buildSmartIframeOrPlaceholder(trimmed));
         return '\n' + token + '\n';
       }
-      if (/^(?:<div\b|<section\b|<main\b|<table\b|<form\b|<details\b|<svg\b|<iframe\b)/i.test(trimmed)) {
-        if (/<script\b|<style\b|<link\b/i.test(trimmed) || trimmed.length > 600) {
+      if (/^(?:<div\b|<section\b|<main\b|<table\b|<form\b|<details\b|<svg\b|<iframe\b)/i.test(leadStripped)) {
+        if (/<script\b|<style\b|<link\b/i.test(leadStripped) || leadStripped.length > 600) {
           const token = '___TAVERN_PROTECTED_BLOCK_' + protectedBlocks.length + '___';
           protectedBlocks.push(buildSmartIframeOrPlaceholder(trimmed));
           return '\n' + token + '\n';
@@ -17213,7 +17792,21 @@ function buildFallbackCodeFromItem(drinkObj) {
       protectedBlocks.push(buildSmartIframeOrPlaceholder(match));
       return '\n' + token + '\n';
     });
+    // Handle truncated HTML documents missing closing </html>
+    working = working.replace(/(?:<!DOCTYPE\s+html[^>]*>\s*)?<html\b[\s\S]+$/gi, match => {
+      if (match.length < 120) return match;
+      const token = '___TAVERN_PROTECTED_BLOCK_' + protectedBlocks.length + '___';
+      protectedBlocks.push(buildSmartIframeOrPlaceholder(match + '</body></html>'));
+      return '\n' + token + '\n';
+    });
     working = working.replace(/<body\b(?:(?!<body\b)[\s\S])*?<\/body>/gi, match => {
+      const token = '___TAVERN_PROTECTED_BLOCK_' + protectedBlocks.length + '___';
+      protectedBlocks.push(buildSmartIframeOrPlaceholder(match));
+      return '\n' + token + '\n';
+    });
+    // Extract unfenced self-contained interactive widget (<style>...<div>...<script>...</script>) so inline scripts & styles stay isolated and intact
+    working = working.replace(/<style\b[^>]*>[\s\S]*?<\/style>\s*<(?:div|section|main|article|table|form)\b[\s\S]*?<script\b[^>]*>[\s\S]*?<\/script>/gi, match => {
+      if (match.length < 180) return match;
       const token = '___TAVERN_PROTECTED_BLOCK_' + protectedBlocks.length + '___';
       protectedBlocks.push(buildSmartIframeOrPlaceholder(match));
       return '\n' + token + '\n';
@@ -18283,14 +18876,6 @@ function buildFallbackCodeFromItem(drinkObj) {
           box-sizing: border-box !important;
           overflow-wrap: break-word !important;
         }
-        #tavern-stage-root .mes_text {
-          max-width: 100% !important;
-          box-sizing: border-box !important;
-        }
-        #tavern-stage-root .mes_text > * {
-          max-width: 100% !important;
-          box-sizing: border-box !important;
-        }
         @supports (left: anchor(right)) {
           #tavern-stage-root .mes .mes_timer:empty + .tokenCounterDisplay {
             left: anchor(--id-tag right) !important;
@@ -18299,7 +18884,29 @@ function buildFallbackCodeFromItem(drinkObj) {
       `);
     }
 
-    rules.push(`#tavern-stage-root .mes_text { color: var(--SmartThemeBodyColor, #373737) !important; }`);
+    rules.push(`
+      #tavern-stage-root .mes_text {
+        max-width: 100% !important;
+        min-width: 0 !important;
+        overflow-x: auto !important;
+        box-sizing: border-box !important;
+        color: var(--SmartThemeBodyColor, #373737) !important;
+      }
+      #tavern-stage-root .mes_text > * {
+        max-width: 100% !important;
+        box-sizing: border-box !important;
+      }
+      #tavern-stage-root .mes_text img,
+      #tavern-stage-root .mes_text svg,
+      #tavern-stage-root .mes_text video {
+        max-width: 100% !important;
+        height: auto !important;
+      }
+      #tavern-stage-root .mes_text,
+      #tavern-stage-root .mes_text *:not(.fa):not(.fas):not(.far):not(.fab):not(.fa-solid):not(.fa-regular):not(.fa-brands):not([class*="fa-"]):not(.material-icons):not(code):not(pre):not(svg):not(svg *) {
+        font-family: var(--app-font-family, inherit) !important;
+      }
+    `);
     rules.push(`#tavern-stage-root .mesIDDisplay:empty, #tavern-stage-root .mes_timer:empty, #tavern-stage-root .tokenCounterDisplay:empty { display: none !important; }`);
 
     if (uiCfg.enableQuoteColor === false) {
@@ -18797,7 +19404,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         text = text.replace(new RegExp(escStart + '[\\s\\S]*?' + escEnd, 'gi'), '');
       }
     }
-    text = text.replace(/<(?:think|thinking|thought|reasoning|cot)>[\s\S]*?<\/(?:think|thinking|thought|reasoning|cot)>/gi, '');
+    text = text.replace(/<(?:think|thinking|thought|reasoning|cot|antThinking|story-record)(?:\s[^>]*)?>[\s\S]*?<\/(?:think|thinking|thought|reasoning|cot|antThinking|story-record)>/gi, '');
     return text.trim();
   }
 
@@ -19486,8 +20093,8 @@ function buildFallbackCodeFromItem(drinkObj) {
       });
     }
 
-    // 2. Standard reasoning tags (paired: <think>, <thinking>, <thought>, <reasoning>, <cot>, <antThinking>)
-    text = text.replace(/<(?:think|thinking|thought|reasoning|cot|antThinking)(?:\s[^>]*)?>([\s\S]*?)<\/(?:think|thinking|thought|reasoning|cot|antThinking)>/gi, (_, inner) => {
+    // 2. Standard reasoning tags (paired: <think>, <thinking>, <thought>, <reasoning>, <cot>, <antThinking>, <story-record>)
+    text = text.replace(/<(?:think|thinking|thought|reasoning|cot|antThinking|story-record)(?:\s[^>]*)?>([\s\S]*?)<\/(?:think|thinking|thought|reasoning|cot|antThinking|story-record)>/gi, (_, inner) => {
       if (inner && inner.trim()) reasoningChunks.push(inner.trim());
       return '';
     });
@@ -19509,14 +20116,14 @@ function buildFallbackCodeFromItem(drinkObj) {
         }
       }
     }
-    const prefillStdMatch = text.match(/^([\s\S]*?)<\/(?:think|thinking|thought|reasoning|cot|antThinking)>/i);
-    if (prefillStdMatch && !/<(?:think|thinking|thought|reasoning|cot|antThinking)\b/i.test(prefillStdMatch[1])) {
+    const prefillStdMatch = text.match(/^([\s\S]*?)<\/(?:think|thinking|thought|reasoning|cot|antThinking|story-record)>/i);
+    if (prefillStdMatch && !/<(?:think|thinking|thought|reasoning|cot|antThinking|story-record)\b/i.test(prefillStdMatch[1])) {
       const remAfterStd = text.slice(prefillStdMatch[0].length);
       if ((options && options.hasPrefill) || remAfterStd.trim().length > 0) {
         if (prefillStdMatch[1].trim()) reasoningChunks.push(prefillStdMatch[1].trim());
         text = remAfterStd;
       } else {
-        text = text.replace(/<\/(?:think|thinking|thought|reasoning|cot|antThinking)>/gi, '');
+        text = text.replace(/<\/(?:think|thinking|thought|reasoning|cot|antThinking|story-record)>/gi, '');
       }
     }
 
@@ -19546,7 +20153,7 @@ function buildFallbackCodeFromItem(drinkObj) {
           text = text.slice(0, uCustom.index);
         }
       }
-      const unclosedStdMatch = text.match(/<(?:think|thinking|thought|reasoning|cot|antThinking)(?:\s[^>]*)?>([\s\S]*)$/i);
+      const unclosedStdMatch = text.match(/<(?:think|thinking|thought|reasoning|cot|antThinking|story-record)(?:\s[^>]*)?>([\s\S]*)$/i);
       if (unclosedStdMatch) {
         if (unclosedStdMatch[1].trim()) reasoningChunks.push(unclosedStdMatch[1].trim());
         text = text.slice(0, unclosedStdMatch.index);
@@ -20678,6 +21285,9 @@ function buildFallbackCodeFromItem(drinkObj) {
         color: transparent !important;
       }
       #tavern-stage-root .extraMesButtons.tavern-extra-hidden {
+        display: none !important;
+      }
+      #tavern-stage-root.tavern-qr-hidden #qr--bar {
         display: none !important;
       }
       #tavern-stage-root .mes_translation_box {
@@ -22150,7 +22760,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     try { attachPreviewHtml = renderChatAttachPreviewHtml(); } catch (_) {}
 
     shell.innerHTML = `
-      <div id="tavern-stage-root">
+      <div id="tavern-stage-root" class="${tavernState.uiSettings?.enableQuickReplyBar ? '' : 'tavern-qr-hidden'}">
         <div id="tavern-bg-layer" style="${bgStyle}"><div id="bg1"></div></div>
 
         <!-- Native SillyTavern #top-bar with 9 Drawer Icons -->
@@ -23402,11 +24012,13 @@ function buildFallbackCodeFromItem(drinkObj) {
       }
     });
 
+    const nextSig = computeFloorRenderSignature(m, idx, messages.length, card);
     const html = buildSingleFloorHtml(m, idx, messages, card);
     const temp = document.createElement('div');
     temp.innerHTML = html.trim();
     const newFloorNode = temp.firstElementChild;
     if (!newFloorNode) return;
+    newFloorNode.setAttribute('data-floor-sig', nextSig);
 
     const existingNode = chatEl.querySelector(`.mes[mesid="${idx}"]`);
     if (existingNode) {
@@ -23427,6 +24039,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       if (!isEditingTransition && oldTextEl && newTextEl) {
         // Update in-place so already-mounted iframes, images, and plugin cards inside .mes never detach or flash
         existingNode.className = newFloorNode.className;
+        existingNode.setAttribute('data-floor-sig', nextSig);
         const newRState = newFloorNode.getAttribute('data-reasoning-state');
         if (newRState) existingNode.setAttribute('data-reasoning-state', newRState);
         if (preservedBbsFpAttr !== null) {
@@ -23536,6 +24149,38 @@ function buildFallbackCodeFromItem(drinkObj) {
     }
   }
 
+  function computeFloorRenderSignature(m, idx, totalLen, card) {
+    if (!m) return '';
+    const swipes = Array.isArray(m.swipes) && m.swipes.length > 0 ? m.swipes : [m.mes || ''];
+    const swipeIdx = Math.min(swipes.length - 1, Math.max(0, Number(m.swipe_id || 0)));
+    const rawTxt = String(swipes[swipeIdx] !== undefined ? swipes[swipeIdx] : (m.mes || ''));
+    const swipeMeta = (Array.isArray(m.swipe_info) && m.swipe_info[swipeIdx]) ? m.swipe_info[swipeIdx] : null;
+    const rsn = String((swipeMeta && swipeMeta.reasoning !== undefined) ? swipeMeta.reasoning : (m.reasoning || ''));
+    const tr = String(m.translation || '');
+    const isLast = idx === totalLen - 1 ? 1 : 0;
+    const isEditing = uiRuntime.editingFloorMesId === idx ? 1 : 0;
+    const isExtra = uiRuntime.openExtraMenuMesId === idx ? 1 : 0;
+    const isExpanded = (uiRuntime._forceExpandFloorIframe && uiRuntime._forceExpandFloorIframe[idx]) ? 1 : 0;
+    const cardKey = card ? (card.id + ':' + (card.name || '')) : '';
+    return [
+      cardKey,
+      idx,
+      isLast,
+      m.is_user ? 1 : 0,
+      m.is_system ? 1 : 0,
+      swipeIdx,
+      swipes.length,
+      rawTxt.length,
+      rawTxt.slice(0, 64),
+      rawTxt.slice(-64),
+      rsn.length,
+      tr.length,
+      isEditing,
+      isExtra,
+      isExpanded
+    ].join('|');
+  }
+
   function renderTavernChatFloors(keepTopOnSingleFloor = false, options = {}) {
     const chatEl = document.getElementById('chat');
     if (!chatEl) return;
@@ -23551,14 +24196,20 @@ function buildFallbackCodeFromItem(drinkObj) {
     }
     const messages = (sess && Array.isArray(sess.messages)) ? sess.messages : [];
     const activeChatId = sess ? (sess.chatId || sess.id || null) : null;
-    const defaultVisibleLimit = Math.max(8, Number(tavernState.extensionSettings?.TavernHelper?.chat_narrow_limit) || 12);
+    const activeCardId = card ? card.id : null;
+    const defaultVisibleLimit = Math.max(12, Number(tavernState.extensionSettings?.TavernHelper?.chat_narrow_limit) || 30);
+    const sameSessionInDom = (
+      chatEl.getAttribute('data-rendered-chat-id') === String(activeChatId || '') &&
+      chatEl.getAttribute('data-rendered-card-id') === String(activeCardId || '') &&
+      !(options && options.forceFullRebuild)
+    );
     if (uiRuntime.lazyFloorChatId !== activeChatId) {
       uiRuntime.lazyFloorChatId = activeChatId;
       uiRuntime.visibleFloorCount = defaultVisibleLimit;
     }
 
     const lazyEnabled = tavernState.uiSettings?.enableFloorLazyLoad !== false;
-    const limit = Math.max(8, Number(uiRuntime.visibleFloorCount) || defaultVisibleLimit);
+    const limit = Math.max(12, Number(uiRuntime.visibleFloorCount) || defaultVisibleLimit);
     const startIdx = (lazyEnabled && messages.length > limit) ? (messages.length - limit) : 0;
     const hiddenCount = startIdx;
 
@@ -23576,42 +24227,113 @@ function buildFallbackCodeFromItem(drinkObj) {
       `;
     }
 
-    const frag = document.createDocumentFragment();
-    if (topLazyBarHtml) {
-      const lazyTemp = document.createElement('div');
-      lazyTemp.innerHTML = topLazyBarHtml.trim();
-      while (lazyTemp.firstChild) {
-        frag.appendChild(lazyTemp.firstChild);
+    const buildFloorNodeForIdx = (m, idx, nextSig) => {
+      try {
+        const floorHtml = buildSingleFloorHtml(m, idx, messages, card);
+        const floorTemp = document.createElement('div');
+        floorTemp.innerHTML = floorHtml.trim();
+        const floorNode = floorTemp.firstElementChild;
+        if (floorNode) {
+          floorNode.setAttribute('data-floor-sig', nextSig);
+          return floorNode;
+        }
+      } catch (floorErr) {
+        console.error('Single floor render fallback at mesid ' + idx + ':', floorErr);
       }
-    }
+      const fallbackDiv = document.createElement('div');
+      fallbackDiv.className = 'mes' + (idx === messages.length - 1 ? ' last_mes' : '');
+      fallbackDiv.setAttribute('mesid', String(idx));
+      fallbackDiv.setAttribute('is_user', m.is_user ? 'true' : 'false');
+      fallbackDiv.setAttribute('is_system', 'false');
+      fallbackDiv.setAttribute('data-floor-sig', nextSig);
+      const rawFallbackTxt = String(m.mes || (Array.isArray(m.swipes) ? m.swipes[m.swipe_id || 0] : '') || (card && card.first_mes) || '');
+      const fbAvatar = resolveSafeAvatarUrl(m.is_user ? getUserAvatarUrl() : (card ? card.avatar : ''), Boolean(m.is_user));
+      fallbackDiv.innerHTML = `<div class="mesAvatarWrapper"><div class="avatar"><img src="${fbAvatar}" alt="avatar" /></div><div class="mesIDDisplay">#${idx}</div></div><div class="mes_block"><div class="ch_name flex-container justifySpaceBetween"><div class="flex-container alignItemsBaseline"><span class="name_text">${escapeHtmlSimple(m.is_user ? getUserDisplayName() : (card?.name || m.name || '角色'))}</span></div></div><div class="mes_text"><p>${escapeHtmlSimple(rawFallbackTxt).replace(/\n/g, '<br/>')}</p></div></div>`;
+      return fallbackDiv;
+    };
+
+    const newlyBuiltNodes = [];
     uiRuntime._isRenderingFloors = true;
     try {
-      for (let idx = startIdx; idx < messages.length; idx++) {
-        const m = messages[idx];
-        if (!m) continue;
-        try {
-          const floorHtml = buildSingleFloorHtml(m, idx, messages, card);
-          const floorTemp = document.createElement('div');
-          floorTemp.innerHTML = floorHtml.trim();
-          const floorNode = floorTemp.firstElementChild;
-          if (floorNode) {
-            frag.appendChild(floorNode);
+      if (sameSessionInDom) {
+        // True in-place reconciliation: NEVER detach or move unchanged .mes nodes so mounted iframes never reload or flash
+        let lazyBarEl = chatEl.querySelector(':scope > #tavern-lazy-load-bar');
+        if (topLazyBarHtml) {
+          const lazyTemp = document.createElement('div');
+          lazyTemp.innerHTML = topLazyBarHtml.trim();
+          const newLazyBar = lazyTemp.firstElementChild;
+          if (lazyBarEl && newLazyBar) {
+            if (lazyBarEl.innerHTML !== newLazyBar.innerHTML) lazyBarEl.innerHTML = newLazyBar.innerHTML;
+          } else if (newLazyBar) {
+            chatEl.prepend(newLazyBar);
+            lazyBarEl = newLazyBar;
           }
-        } catch (floorErr) {
-          console.error('Single floor render fallback at mesid ' + idx + ':', floorErr);
-          const fallbackDiv = document.createElement('div');
-          fallbackDiv.className = 'mes' + (idx === messages.length - 1 ? ' last_mes' : '');
-          fallbackDiv.setAttribute('mesid', String(idx));
-          fallbackDiv.setAttribute('is_user', m.is_user ? 'true' : 'false');
-          fallbackDiv.setAttribute('is_system', 'false');
-          const rawFallbackTxt = String(m.mes || (Array.isArray(m.swipes) ? m.swipes[m.swipe_id || 0] : '') || (card && card.first_mes) || '');
-          const fbAvatar = resolveSafeAvatarUrl(m.is_user ? getUserAvatarUrl() : (card ? card.avatar : ''), Boolean(m.is_user));
-          fallbackDiv.innerHTML = `<div class="mesAvatarWrapper"><div class="avatar"><img src="${fbAvatar}" alt="avatar" /></div><div class="mesIDDisplay">#${idx}</div></div><div class="mes_block"><div class="ch_name flex-container justifySpaceBetween"><div class="flex-container alignItemsBaseline"><span class="name_text">${escapeHtmlSimple(m.is_user ? getUserDisplayName() : (card?.name || m.name || '角色'))}</span></div></div><div class="mes_text"><p>${escapeHtmlSimple(rawFallbackTxt).replace(/\n/g, '<br/>')}</p></div></div>`;
-          frag.appendChild(fallbackDiv);
+        } else if (lazyBarEl) {
+          lazyBarEl.remove();
+          lazyBarEl = null;
         }
+
+        const existingNodesMap = new Map();
+        Array.from(chatEl.children).forEach(el => {
+          if (el.id === 'tavern-lazy-load-bar') return;
+          if (el.classList && el.classList.contains('mes') && el.hasAttribute('mesid')) {
+            const mid = Number(el.getAttribute('mesid'));
+            if (!Number.isNaN(mid) && mid >= startIdx && mid < messages.length && !existingNodesMap.has(mid)) {
+              existingNodesMap.set(mid, el);
+              return;
+            }
+          }
+          el.remove();
+        });
+
+        let prevEl = lazyBarEl;
+        for (let idx = startIdx; idx < messages.length; idx++) {
+          const m = messages[idx];
+          if (!m) continue;
+          const nextSig = computeFloorRenderSignature(m, idx, messages.length, card);
+          const existingNode = existingNodesMap.get(idx);
+          if (existingNode && existingNode.getAttribute('data-floor-sig') === nextSig) {
+            const expectedNext = prevEl ? prevEl.nextElementSibling : chatEl.firstElementChild;
+            if (existingNode !== expectedNext) {
+              if (prevEl) prevEl.after(existingNode);
+              else chatEl.prepend(existingNode);
+            }
+            prevEl = existingNode;
+            continue;
+          }
+          const floorNode = buildFloorNodeForIdx(m, idx, nextSig);
+          if (existingNode) {
+            existingNode.replaceWith(floorNode);
+          } else if (prevEl) {
+            prevEl.after(floorNode);
+          } else {
+            chatEl.prepend(floorNode);
+          }
+          newlyBuiltNodes.push(floorNode);
+          prevEl = floorNode;
+        }
+      } else {
+        const frag = document.createDocumentFragment();
+        if (topLazyBarHtml) {
+          const lazyTemp = document.createElement('div');
+          lazyTemp.innerHTML = topLazyBarHtml.trim();
+          while (lazyTemp.firstChild) {
+            frag.appendChild(lazyTemp.firstChild);
+          }
+        }
+        for (let idx = startIdx; idx < messages.length; idx++) {
+          const m = messages[idx];
+          if (!m) continue;
+          const nextSig = computeFloorRenderSignature(m, idx, messages.length, card);
+          const floorNode = buildFloorNodeForIdx(m, idx, nextSig);
+          frag.appendChild(floorNode);
+          newlyBuiltNodes.push(floorNode);
+        }
+        chatEl.replaceChildren(frag);
       }
-      chatEl.replaceChildren(frag);
-      executeInlineMessageScripts(chatEl);
+      chatEl.setAttribute('data-rendered-chat-id', String(activeChatId || ''));
+      chatEl.setAttribute('data-rendered-card-id', String(activeCardId || ''));
+      newlyBuiltNodes.forEach(node => executeInlineMessageScripts(node));
     } finally {
       uiRuntime._isRenderingFloors = false;
     }
@@ -24214,6 +24936,13 @@ function buildFallbackCodeFromItem(drinkObj) {
           <span>共用手机外部NovelAI画图配置</span>
         </label>
       </div>
+
+      <div class="tavern-section-card">
+        <label class="tavern-check-row">
+          <input type="checkbox" data-ui-bool="enableTavernKeepAlive" ${tavernState.uiSettings?.enableTavernKeepAlive ? 'checked' : ''} />
+          <span>保活</span>
+        </label>
+      </div>
     `;
   }
 
@@ -24740,6 +25469,10 @@ function buildFallbackCodeFromItem(drinkObj) {
           <span>底部快捷回复栏 Quick Replies</span>
           <button type="button" class="tavern-btn small" data-action="add-quick-reply">新增快捷按钮</button>
         </div>
+        <label class="tavern-check-row" style="margin-bottom:6px;">
+          <input type="checkbox" data-ui-bool="enableQuickReplyBar" ${uiCfg.enableQuickReplyBar ? 'checked' : ''} />
+          <span>快捷栏</span>
+        </label>
         ${qrs.map(q => `
           <div class="tavern-list-row">
             <input type="checkbox" class="tavern-fixed-check" data-action="toggle-qr-item" data-qr-id="${q.id}" ${q.enabled ? 'checked' : ''} />
@@ -26931,6 +27664,56 @@ function buildFallbackCodeFromItem(drinkObj) {
       document.addEventListener('touchcancel', finishLpTouch, { passive: true });
     }
 
+    if (chatEl && !chatEl._tavernImgFallbackBound) {
+      chatEl._tavernImgFallbackBound = true;
+      chatEl.addEventListener('error', (ev) => {
+        const img = ev && ev.target;
+        if (!img || img.tagName !== 'IMG') return;
+        const src = String(img.getAttribute('src') || '');
+        if (!src || src.startsWith('data:') || src.startsWith('blob:')) return;
+        const tried = Number(img.getAttribute('data-tavern-img-retry') || '0');
+        if (tried >= 4) return;
+        let candidates = [];
+        let m = src.match(/^https?:\/\/(?:raw\.githubusercontent\.com|raw\.gitmirror\.com)\/([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)\/(?:refs\/heads\/)?([a-zA-Z0-9_.-]+)\/(.+)$/i);
+        if (m) {
+          candidates = [
+            `https://testingcf.jsdelivr.net/gh/${m[1]}/${m[2]}@${m[3]}/${m[4]}`,
+            `https://gcore.jsdelivr.net/gh/${m[1]}/${m[2]}@${m[3]}/${m[4]}`,
+            `https://fastly.jsdelivr.net/gh/${m[1]}/${m[2]}@${m[3]}/${m[4]}`,
+            `https://${m[1]}.github.io/${m[2]}/${m[4]}`
+          ];
+        } else if ((m = src.match(/^https?:\/\/(?:cdn|fastly|testingcf|gcore)\.jsdelivr\.net\/gh\/([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)@([a-zA-Z0-9_.-]+)\/(.+)$/i))) {
+          candidates = [
+            `https://testingcf.jsdelivr.net/gh/${m[1]}/${m[2]}@${m[3]}/${m[4]}`,
+            `https://gcore.jsdelivr.net/gh/${m[1]}/${m[2]}@${m[3]}/${m[4]}`,
+            `https://fastly.jsdelivr.net/gh/${m[1]}/${m[2]}@${m[3]}/${m[4]}`,
+            `https://${m[1]}.github.io/${m[2]}/${m[4]}`
+          ].filter(u => u !== src);
+        } else if ((m = src.match(/^https?:\/\/([a-zA-Z0-9-]+)\.github\.io\/([a-zA-Z0-9_.-]+)\/(.+)$/i))) {
+          candidates = [
+            `https://testingcf.jsdelivr.net/gh/${m[1]}/${m[2]}@main/${m[3]}`,
+            `https://testingcf.jsdelivr.net/gh/${m[1]}/${m[2]}@gh-pages/${m[3]}`,
+            `https://gcore.jsdelivr.net/gh/${m[1]}/${m[2]}@master/${m[3]}`,
+            `https://fastly.jsdelivr.net/gh/${m[1]}/${m[2]}@main/${m[3]}`
+          ];
+        }
+        const nextUrl = candidates[tried];
+        if (nextUrl && nextUrl !== src) {
+          img.setAttribute('data-tavern-img-retry', String(tried + 1));
+          img.src = nextUrl;
+        }
+      }, true);
+    }
+
+    root.addEventListener('pointerdown', () => {
+      if (tavernState.uiSettings?.enableTavernKeepAlive) {
+        const ka = document.getElementById('tavern-keep-alive-audio');
+        if (!ka || ka.paused) {
+          syncTavernKeepAliveAudio();
+        }
+      }
+    }, { passive: true });
+
     root.addEventListener('click', async e => {
       const anchorLink = e.target.closest('a[href="#"]');
       if (anchorLink) {
@@ -26941,7 +27724,6 @@ function buildFallbackCodeFromItem(drinkObj) {
         uiRuntime.showExtensionsPopup = false;
         uiRuntime.showOptionsPopup = false;
         refreshBottomPopupsOnly();
-        syncBaiBaiShadowDomCss();
       }
 
       const bbiTagBtn = e.target.closest('.bbi-tag-action');
@@ -27035,18 +27817,25 @@ function buildFallbackCodeFromItem(drinkObj) {
           const newStartIdx = Math.max(0, firstDisplayedMesId - step);
           uiRuntime.visibleFloorCount = messages.length - newStartIdx;
           const frag = document.createDocumentFragment();
+          const prependedNodes = [];
           for (let idx = newStartIdx; idx < firstDisplayedMesId; idx++) {
             const m = messages[idx];
             if (!m) continue;
             try {
+              const nextSig = computeFloorRenderSignature(m, idx, messages.length, card);
               const floorHtml = buildSingleFloorHtml(m, idx, messages, card);
               const floorTemp = document.createElement('div');
               floorTemp.innerHTML = floorHtml.trim();
               const floorNode = floorTemp.firstElementChild;
-              if (floorNode) frag.appendChild(floorNode);
+              if (floorNode) {
+                floorNode.setAttribute('data-floor-sig', nextSig);
+                frag.appendChild(floorNode);
+                prependedNodes.push(floorNode);
+              }
             } catch (_) {}
           }
           chatEl.insertBefore(frag, firstMesEl);
+          prependedNodes.forEach(node => executeInlineMessageScripts(node));
           const lazyBar = document.getElementById('tavern-lazy-load-bar');
           if (newStartIdx <= 0) {
             if (lazyBar) lazyBar.remove();
@@ -27695,11 +28484,15 @@ function buildFallbackCodeFromItem(drinkObj) {
         uiRuntime.showExtensionsPopup = !uiRuntime.showExtensionsPopup;
         uiRuntime.showOptionsPopup = false;
         if (uiRuntime.showExtensionsPopup) {
-          (tavernState.plugins || []).forEach(p => {
-            if (p && p.enabled && !p.builtInType && isBaiBaiPlugin(p)) {
-              executeUserPluginScript(p);
-            }
-          });
+          const hasBbi = Boolean(document.getElementById('bbi-app-host'));
+          const hasBbs = Boolean(document.getElementById('bbs-app-host'));
+          if (!hasBbi || !hasBbs) {
+            (tavernState.plugins || []).forEach(p => {
+              if (!p || !p.enabled || p.builtInType) return;
+              if (isBaiBaiImagePlugin(p) && !hasBbi) executeUserPluginScript(p);
+              else if (isBaiBaiBookPlugin(p) && !hasBbs) executeUserPluginScript(p);
+            });
+          }
         }
         refreshBottomPopupsOnly();
         return;
@@ -29562,16 +30355,22 @@ function buildFallbackCodeFromItem(drinkObj) {
           reposMap.set('trrtty/milktea', { owner: 'trrtty', repo: 'milktea', branch: 'main' });
           const scanTextForRepos = (rawStr) => {
             if (!rawStr) return;
+            const cleanedRaw = String(rawStr).replace(/https?:\/\/(?:mirror\.ghproxy\.com|ghproxy\.com|gh-proxy\.com|ghp\.ci)\/(https?:\/\/)/gi, '$1');
             const patterns = [
-              /raw\.githubusercontent\.com\/([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)\/(?:refs\/heads\/)?([a-zA-Z0-9_.-]+)\//g,
+              /(?:raw\.githubusercontent\.com|raw\.gitmirror\.com)\/([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)\/(?:refs\/heads\/)?([a-zA-Z0-9_.-]+)\//g,
               /github\.com\/([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)\/(?:blob|raw)\/(?:refs\/heads\/)?([a-zA-Z0-9_.-]+)\//g,
-              /(?:cdn|fastly|testingcf)\.jsdelivr\.net\/gh\/([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)@([a-zA-Z0-9_.-]+)\//g
+              /(?:cdn|fastly|testingcf|gcore)\.jsdelivr\.net\/gh\/([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)@([a-zA-Z0-9_.-]+)\//g
             ];
             for (const rx of patterns) {
-              for (const m of rawStr.matchAll(rx)) {
+              for (const m of cleanedRaw.matchAll(rx)) {
                 if (m[1] && m[2]) {
                   reposMap.set(m[1] + '/' + m[2], { owner: m[1], repo: m[2], branch: m[3] || 'main' });
                 }
+              }
+            }
+            for (const m of cleanedRaw.matchAll(/https?:\/\/([a-zA-Z0-9-]+)\.github\.io\/([a-zA-Z0-9_.-]+)\//g)) {
+              if (m[1] && m[2] && !reposMap.has(m[1] + '/' + m[2])) {
+                reposMap.set(m[1] + '/' + m[2], { owner: m[1], repo: m[2], branch: 'main' });
               }
             }
           };
@@ -29603,9 +30402,9 @@ function buildFallbackCodeFromItem(drinkObj) {
           if (!data || !Array.isArray(data.files) || data.files.length === 0) {
             const discoveredFiles = [];
             const seenKey = new Set();
-            const assetExtRe = /\.(png|jpe?g|webp|gif|svg|mp3|wav|ogg|html|json|css|js)$/i;
+            const assetExtRe = /\.(png|jpe?g|webp|gif|svg|avif|mp3|wav|ogg|html|json|css|js)$/i;
             for (const rMeta of Array.from(reposMap.values())) {
-              const branchesToTry = Array.from(new Set([rMeta.branch || 'main', 'main', 'master']));
+              const branchesToTry = Array.from(new Set([rMeta.branch || 'main', 'main', 'master', 'gh-pages']));
               let foundForRepo = false;
               for (const br of branchesToTry) {
                 try {
@@ -30311,9 +31110,20 @@ function buildFallbackCodeFromItem(drinkObj) {
         const k = target.getAttribute('data-ui-bool');
         tavernState.uiSettings[k] = Boolean(target.checked);
         await saveTavernStore();
+        if (k === 'enableTavernKeepAlive') {
+          syncTavernKeepAliveAudio();
+          return;
+        }
+        if (k === 'enableQuickReplyBar') {
+          const stageRoot = document.getElementById('tavern-stage-root');
+          if (stageRoot) {
+            stageRoot.classList.toggle('tavern-qr-hidden', !tavernState.uiSettings.enableQuickReplyBar);
+          }
+          return;
+        }
         if (k === 'enableBaiBaiBookBeautify') {
           applyCachedBaiBaiCssToShadowRoots(true);
-          syncBaiBaiShadowDomCss();
+          syncBaiBaiShadowDomCss(true);
           return;
         }
         applyActiveTavernTheme();
@@ -30323,7 +31133,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         } else if (k === 'enableNativeTagAutoImage') {
           refreshOpenDrawerOnly();
         } else {
-          renderTavernChatFloors(false);
+          renderTavernChatFloors(false, { forceFullRebuild: true });
         }
         return;
       }
@@ -31171,12 +31981,19 @@ function buildFallbackCodeFromItem(drinkObj) {
   // ============================================================================
   function stopAllTavernAudioAndMedia(opts = {}) {
     const hardReset = Boolean(opts && opts.hardReset);
+    const stopKeepAlive = Boolean(opts && opts.stopKeepAlive);
     try {
+      if (stopKeepAlive) {
+        const ka = document.getElementById('tavern-keep-alive-audio');
+        if (ka && typeof ka.pause === 'function') {
+          try { ka.pause(); } catch (_) {}
+        }
+      }
       if (window.__tavernActiveAudioSet) {
         const toDelete = [];
         window.__tavernActiveAudioSet.forEach(a => {
           try {
-            if (a && typeof a.pause === 'function' && a.id !== 'strong-keep-alive-player' && a.id !== 'keep-alive-audio' && !a._isKeepAliveAudio) {
+            if (a && typeof a.pause === 'function' && a.id !== 'strong-keep-alive-player' && a.id !== 'keep-alive-audio' && a.id !== 'tavern-keep-alive-audio' && !a._isKeepAliveAudio) {
               a.pause();
               try { a.currentTime = 0; } catch (_) {}
               if (hardReset) {
@@ -31218,6 +32035,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       if (screenEl) {
         screenEl.querySelectorAll('audio, video').forEach(m => {
           try {
+            if (m.id === 'tavern-keep-alive-audio' || m._isKeepAliveAudio) return;
             m.pause();
             m.currentTime = 0;
             if (hardReset) m.autoplay = false;
@@ -31240,11 +32058,14 @@ function buildFallbackCodeFromItem(drinkObj) {
       }
       document.querySelectorAll('[id^="gourmet-fixed-"] audio, [id^="gourmet-fixed-"] video, [id^="th-fixed-"] audio, [id^="th-fixed-"] video, #adv-codex-panel audio, #adv-codex-panel video, body > audio').forEach(m => {
         try {
-          if (m.id === 'strong-keep-alive-player' || m.id === 'keep-alive-audio' || m._isKeepAliveAudio) return;
+          if (m.id === 'strong-keep-alive-player' || m.id === 'keep-alive-audio' || m.id === 'tavern-keep-alive-audio' || m._isKeepAliveAudio) return;
           m.pause();
           m.currentTime = 0;
         } catch (_) {}
       });
+      if (!stopKeepAlive) {
+        syncTavernKeepAliveAudio();
+      }
     } catch (_) {}
   }
 
@@ -31285,9 +32106,11 @@ function buildFallbackCodeFromItem(drinkObj) {
         screenEl.style.display = '';
         screenEl.style.visibility = '';
         screenEl.style.opacity = '';
-        stopAllTavernAudioAndMedia({ hardReset: false });
+        stopAllTavernAudioAndMedia({ hardReset: false, stopKeepAlive: true });
         return;
       }
+      pauseExternalPhoneMusicForTavern();
+      syncTavernKeepAliveAudio();
       if (isOpeningTavernViaDirectCall) {
         return;
       }
@@ -31335,7 +32158,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     uiRuntime.activePluginModalId = null;
     uiRuntime.showOptionsPopup = false;
     uiRuntime.showExtensionsPopup = false;
-    stopAllTavernAudioAndMedia({ hardReset: false });
+    stopAllTavernAudioAndMedia({ hardReset: false, stopKeepAlive: true });
     const themeStyle = document.getElementById('tavern-custom-theme-style');
     if (themeStyle) themeStyle.textContent = '';
     const bbiHost = document.getElementById('bbi-app-host');
@@ -32102,6 +32925,8 @@ function buildFallbackCodeFromItem(drinkObj) {
     window._isInsideOpenTavernApp = true;
     try {
       injectTavernShellCss();
+      pauseExternalPhoneMusicForTavern();
+      syncTavernKeepAliveAudio();
 
       // 1. 第一时间同步切换到酒馆界面并压入手机手势返回栈
       try {
