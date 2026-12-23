@@ -1414,6 +1414,25 @@ code, pre {
     }
   }
 
+  function unmarkRegexScriptsDeleted(list) {
+    if (!Array.isArray(list) || list.length === 0) return;
+    const ledger = getTavernDeletedIdsLedger();
+    if (!ledger.regexes || ledger.regexes.size === 0) return;
+    let changed = false;
+    list.forEach(rx => {
+      if (!rx || typeof rx !== 'object') return;
+      if (rx.id && ledger.regexes.has(String(rx.id))) {
+        ledger.regexes.delete(String(rx.id));
+        changed = true;
+      }
+      if (rx.scriptName && ledger.regexes.has(String(rx.scriptName))) {
+        ledger.regexes.delete(String(rx.scriptName));
+        changed = true;
+      }
+    });
+    if (changed) persistTavernDeletedIdsLedger(ledger);
+  }
+
   function isTavernItemDeleted(category, rawKey, ledger) {
     if (!category || rawKey === undefined || rawKey === null || String(rawKey) === '') return false;
     const activeLedger = ledger || getTavernDeletedIdsLedger();
@@ -1512,13 +1531,17 @@ code, pre {
     }
     const aId = candidateSess && (candidateSess.chatId || candidateSess.id || '');
     const bId = baselineSess && (baselineSess.chatId || baselineSess.id || '');
-    if (aId && bId && aId === bId && (a.lastExplicitDeleteAt > 0 || b.lastExplicitDeleteAt > 0) && a.lastExplicitDeleteAt !== b.lastExplicitDeleteAt) {
+    const sameChat = Boolean(aId && bId && aId === bId);
+    if (sameChat && (a.lastExplicitDeleteAt > 0 || b.lastExplicitDeleteAt > 0) && a.lastExplicitDeleteAt !== b.lastExplicitDeleteAt) {
       return a.lastExplicitDeleteAt > b.lastExplicitDeleteAt;
     }
     if (a.count !== b.count) {
       return a.count > b.count;
     }
     if (a.summaryScore !== b.summaryScore) return a.summaryScore > b.summaryScore;
+    if (sameChat && (a.updatedAt > 0 || b.updatedAt > 0) && a.updatedAt !== b.updatedAt) {
+      return a.updatedAt > b.updatedAt;
+    }
     if (a.totalLen !== b.totalLen) return a.totalLen > b.totalLen;
     if (a.updatedAt > 0 || b.updatedAt > 0) {
       if (a.updatedAt !== b.updatedAt) return a.updatedAt > b.updatedAt;
@@ -1873,11 +1896,7 @@ code, pre {
       savePendingImmediateTimer = null;
     }
     if (immediate) {
-      savePendingImmediateTimer = setTimeout(() => {
-        savePendingImmediateTimer = null;
-        performTavernStoreSaveNow();
-      }, 80);
-      return;
+      return await performTavernStoreSaveNow();
     }
     saveTimer = setTimeout(() => {
       saveTimer = null;
@@ -4675,7 +4694,7 @@ code, pre {
       }
     }
 
-    await saveTavernStore();
+    await saveTavernStore(true);
 
     if (sentAssistantMessageInBatch && !sentUserMessageInBatch && !triggeredGenerationInBatch) {
       const sess = getActiveChatSession();
@@ -9076,7 +9095,7 @@ code, pre {
           const chatStore = getChatVariablesStore();
           fillMissing(chatStore, varsObj);
         }
-        await saveTavernStore();
+        await saveTavernStore(true);
       }
       return target;
     };
@@ -9097,7 +9116,7 @@ code, pre {
           const chatStore = getChatVariablesStore();
           deepMergeVariables(chatStore, varsObj);
         }
-        await saveTavernStore();
+        await saveTavernStore(true);
       }
       return target;
     };
@@ -9120,7 +9139,7 @@ code, pre {
         if (!sess.metadata) sess.metadata = {};
         sess.metadata.variables = Object.assign({}, varsObj || {});
       }
-      await saveTavernStore();
+      await saveTavernStore(true);
       return window.getVariables(opts);
     };
     window.updateVariablesWith = async (updaterFn, opts) => {
@@ -9129,14 +9148,14 @@ code, pre {
       if (next && typeof next === 'object') {
         return await window.replaceVariables(next, opts);
       }
-      await saveTavernStore();
+      await saveTavernStore(true);
       return cur;
     };
     window.deleteVariable = async (key, opts) => {
       const target = window.getVariables(opts);
       if (target && key) {
         deleteDeepVarByPath(target, key);
-        await saveTavernStore();
+        await saveTavernStore(true);
       }
     };
 
@@ -9796,11 +9815,23 @@ code, pre {
       setChatMessage: async (textOrObj, messageId, opts = {}) => {
         const sess = getActiveChatSession();
         const msgs = sess && Array.isArray(sess.messages) ? sess.messages : [];
-        const targetId = messageId !== undefined ? (messageId < 0 ? msgs.length + messageId : Number(messageId)) : Math.max(0, msgs.length - 1);
-        if (textOrObj && typeof textOrObj === 'object') {
-          await window.TavernHelper.setChatMessages([Object.assign({ message_id: targetId }, textOrObj)], opts);
+        let valArg = textOrObj;
+        let idArg = messageId;
+        if (typeof textOrObj === 'number' && (typeof messageId === 'string' || (messageId && typeof messageId === 'object'))) {
+          idArg = textOrObj;
+          valArg = messageId;
+        }
+        let targetId = Math.max(0, msgs.length - 1);
+        if (idArg !== undefined && idArg !== null && idArg !== 'latest' && idArg !== 'current') {
+          const parsed = Number(idArg);
+          if (!Number.isNaN(parsed)) {
+            targetId = parsed < 0 ? Math.max(0, msgs.length + parsed) : parsed;
+          }
+        }
+        if (valArg && typeof valArg === 'object') {
+          await window.TavernHelper.setChatMessages([Object.assign({ message_id: targetId }, valArg)], opts);
         } else {
-          const newText = String(textOrObj ?? '');
+          const newText = String(valArg ?? '');
           const nextOpts = Object.assign({}, opts);
           const payload = { message_id: targetId, message: newText };
           if (nextOpts.swipe_id !== undefined) payload.swipe_id = nextOpts.swipe_id;
@@ -9878,7 +9909,7 @@ code, pre {
           });
           sess.messages = msgs;
         }
-        await saveTavernStore();
+        await saveTavernStore(true);
         if (!opts || opts.refresh !== 'none') {
           if (canUpdateByIndex && opts?.refresh !== 'all') {
             updatedIndices.forEach(uIdx => appendOrUpdateSingleFloorDom(uIdx, { skipMessageUpdatedEvent: true }));
@@ -17388,19 +17419,53 @@ function buildFallbackCodeFromItem(drinkObj) {
       };
       window.getLastMessageId = window.parent.getLastMessageId || window.getCurrentMessageId;
       window.SillyTavern = window.parent.SillyTavern;
+      var scopeVarOpts = function(opts) {
+        if (!opts || typeof opts !== 'object') return opts;
+        if (opts.type === 'message' && (opts.message_id === undefined || opts.message_id === null || opts.message_id === 'current')) {
+          return Object.assign({}, opts, { message_id: window.getCurrentMessageId() });
+        }
+        return opts;
+      };
+      var scopedGetVariables = function(opts) { return window.parent.getVariables(scopeVarOpts(opts)); };
+      var scopedInsertVariables = function(v, opts) { return window.parent.insertVariables(v, scopeVarOpts(opts)); };
+      var scopedInsertOrAssignVariables = function(v, opts) { return window.parent.insertOrAssignVariables(v, scopeVarOpts(opts)); };
+      var scopedReplaceVariables = function(v, opts) { return window.parent.replaceVariables(v, scopeVarOpts(opts)); };
+      var scopedUpdateVariablesWith = function(fn, opts) { return window.parent.updateVariablesWith(fn, scopeVarOpts(opts)); };
+      var scopedDeleteVariable = function(k, opts) { return window.parent.deleteVariable(k, scopeVarOpts(opts)); };
+      var scopedGetChatMessages = function(rangeOrId, filterOpts) {
+        if (rangeOrId === 'current') rangeOrId = window.getCurrentMessageId();
+        return window.parent.getChatMessages(rangeOrId, filterOpts);
+      };
+      var scopedGetChatMessage = function(mid) {
+        if (mid === undefined || mid === 'current') mid = window.getCurrentMessageId();
+        return window.parent.getChatMessage(mid);
+      };
+      var scopedSetChatMessage = function(val, mid, opts) {
+        if (mid === undefined || mid === 'current') mid = window.getCurrentMessageId();
+        return window.parent.setChatMessage(val, mid, opts);
+      };
       window.TavernHelper = Object.assign({}, window.parent.TavernHelper || {}, {
         isFrontendRenderEnabled: function() { return true; },
         getCurrentMessageId: window.getCurrentMessageId,
-        getLastMessageId: window.getLastMessageId
+        getLastMessageId: window.getLastMessageId,
+        getVariables: scopedGetVariables,
+        insertVariables: scopedInsertVariables,
+        insertOrAssignVariables: scopedInsertOrAssignVariables,
+        replaceVariables: scopedReplaceVariables,
+        updateVariablesWith: scopedUpdateVariablesWith,
+        deleteVariable: scopedDeleteVariable,
+        getChatMessages: scopedGetChatMessages,
+        getChatMessage: scopedGetChatMessage,
+        setChatMessage: scopedSetChatMessage
       });
       window.getContext = window.parent.getContext;
-      window.getVariables = window.parent.getVariables;
+      window.getVariables = scopedGetVariables;
       window.getAllVariables = window.parent.getAllVariables;
-      window.insertVariables = window.parent.insertVariables;
-      window.insertOrAssignVariables = window.parent.insertOrAssignVariables;
-      window.replaceVariables = window.parent.replaceVariables;
-      window.updateVariablesWith = window.parent.updateVariablesWith;
-      window.deleteVariable = window.parent.deleteVariable;
+      window.insertVariables = scopedInsertVariables;
+      window.insertOrAssignVariables = scopedInsertOrAssignVariables;
+      window.replaceVariables = scopedReplaceVariables;
+      window.updateVariablesWith = scopedUpdateVariablesWith;
+      window.deleteVariable = scopedDeleteVariable;
       window.registerVariableSchema = window.parent.registerVariableSchema;
       window.registerMvuSchema = window.parent.registerMvuSchema;
       window.initializeGlobal = window.parent.initializeGlobal;
@@ -17415,9 +17480,9 @@ function buildFallbackCodeFromItem(drinkObj) {
       window.waitGlobalInitialized = window.parent.waitGlobalInitialized;
       window.z = window.parent.z;
       window._ = window.parent._;
-      window.getChatMessages = window.parent.getChatMessages;
-      window.getChatMessage = window.parent.getChatMessage;
-      window.setChatMessage = window.parent.setChatMessage;
+      window.getChatMessages = scopedGetChatMessages;
+      window.getChatMessage = scopedGetChatMessage;
+      window.setChatMessage = scopedSetChatMessage;
       window.setChatMessages = window.parent.setChatMessages;
       window.createChatMessages = window.parent.createChatMessages;
       window.deleteChatMessages = window.parent.deleteChatMessages;
@@ -17533,18 +17598,42 @@ function buildFallbackCodeFromItem(drinkObj) {
       if (Math.abs(bodyScale - 1) > 0.01) {
         contentH = Math.ceil(contentH * bodyScale);
       } else {
-        var scaleEl = document.querySelector('.scale-container');
-        if (scaleEl) {
-          var scCs = window.getComputedStyle(scaleEl);
-          var hasScaleTransform = (scaleEl.style && scaleEl.style.zoom && Math.abs((parseFloat(scaleEl.style.zoom) || 1) - 1) > 0.01)
-            || (scCs.transform && scCs.transform !== 'none' && scCs.transform.indexOf('matrix(') === 0);
-          if (hasScaleTransform) {
-            var scRect = scaleEl.getBoundingClientRect();
-            var bRect = b.getBoundingClientRect();
-            var scaledVisH = Math.ceil(scRect.bottom - bRect.top);
-            if (scaledVisH > 28) contentH = scaledVisH;
+        var scaleCandidates = [];
+        var namedScale = document.querySelector('.scale-container, .gourmet-main-frame, #statusRoot, #outerContainer');
+        if (namedScale) scaleCandidates.push(namedScale);
+        if (b.children && b.children.length > 0) {
+          for (var ci = 0; ci < b.children.length && ci < 4; ci++) {
+            var chEl = b.children[ci];
+            if (!chEl || chEl.tagName === 'SCRIPT' || chEl.tagName === 'STYLE' || chEl.tagName === 'LINK') continue;
+            scaleCandidates.push(chEl);
+            if (chEl.firstElementChild && chEl.firstElementChild.tagName !== 'SCRIPT' && chEl.firstElementChild.tagName !== 'STYLE') {
+              scaleCandidates.push(chEl.firstElementChild);
+            }
           }
         }
+        var foundScaledBottom = 0;
+        var bRect = b.getBoundingClientRect();
+        for (var si = 0; si < scaleCandidates.length; si++) {
+          var scaleEl = scaleCandidates[si];
+          var scCs = window.getComputedStyle(scaleEl);
+          var hasZoom = Boolean(scaleEl.style && scaleEl.style.zoom && Math.abs((parseFloat(scaleEl.style.zoom) || 1) - 1) > 0.01);
+          var hasMatrixScale = false;
+          if (scCs.transform && scCs.transform !== 'none' && scCs.transform.indexOf('matrix(') === 0) {
+            var sm = scCs.transform.match(/^matrix\\(([^,]+),/);
+            if (sm && Math.abs(Math.abs(parseFloat(sm[1])) - 1) > 0.01) hasMatrixScale = true;
+          }
+          if (hasZoom || hasMatrixScale) {
+            var scRect = scaleEl.getBoundingClientRect();
+            var visH = Math.ceil(scRect.bottom - bRect.top);
+            if (visH > foundScaledBottom) foundScaledBottom = visH;
+          }
+        }
+        if (foundScaledBottom > 28) {
+          contentH = foundScaledBottom + 8;
+        }
+      }
+      if (!isModalFrame && (window.scrollX !== 0 || window.scrollY !== 0)) {
+        try { window.scrollTo(0, 0); } catch (eScr) {}
       }
       var maxAllowed = 25000;
       var targetH = Math.min(maxAllowed, Math.max(28, contentH));
@@ -17586,6 +17675,13 @@ function buildFallbackCodeFromItem(drinkObj) {
     } catch (e) {}
   }
   window.adjustIframeHeight = syncFrameHeight;
+  if (!isModalFrame) {
+    window.addEventListener('scroll', function() {
+      if (window.scrollX !== 0 || window.scrollY !== 0) {
+        window.scrollTo(0, 0);
+      }
+    }, { passive: true });
+  }
   var syncFrameTimer = null;
   function scheduleSyncFrameHeight() {
     if (syncFrameTimer) return;
@@ -17890,13 +17986,23 @@ function buildFallbackCodeFromItem(drinkObj) {
 
     const referrerMeta = '<meta name="referrer" content="no-referrer">';
     const headStartInjection = referrerMeta + sandboxBaseHeadCss + bridgeScript;
+    const headEndOverflowLock = isFullModal
+      ? ''
+      : '<style id="tavern-iframe-overflow-lock">html, body { overflow: hidden !important; overflow-x: hidden !important; overflow-y: hidden !important; overscroll-behavior: none !important; }</style>';
 
     if (/<head[^>]*>/i.test(cleaned)) {
       cleaned = cleaned.replace(/<head([^>]*)>/i, (_, attrs) => '<head' + attrs + '>' + headStartInjection);
+      if (headEndOverflowLock) {
+        if (/<\/head>/i.test(cleaned)) {
+          cleaned = cleaned.replace(/<\/head>/i, headEndOverflowLock + '</head>');
+        } else {
+          cleaned = cleaned + headEndOverflowLock;
+        }
+      }
     } else if (/<html[^>]*>/i.test(cleaned)) {
-      cleaned = cleaned.replace(/<html([^>]*)>/i, (_, attrs) => '<html' + attrs + '><head>' + headStartInjection + '</head>');
+      cleaned = cleaned.replace(/<html([^>]*)>/i, (_, attrs) => '<html' + attrs + '><head>' + headStartInjection + headEndOverflowLock + '</head>');
     } else {
-      cleaned = '<!DOCTYPE html><html><head>' + headStartInjection + '</head><body style="margin:0;padding:0;background:transparent;">' + cleaned + '</body></html>';
+      cleaned = '<!DOCTYPE html><html><head>' + headStartInjection + headEndOverflowLock + '</head><body style="margin:0;padding:0;background:transparent;">' + cleaned + '</body></html>';
     }
 
     const escapedSrcDoc = cleaned
@@ -30791,8 +30897,9 @@ function buildFallbackCodeFromItem(drinkObj) {
         } else {
           tavernState.globalRegexScripts.unshift(newRx);
         }
+        unmarkRegexScriptsDeleted([newRx]);
         uiRuntime.editingRegexId = newRx.id;
-        await saveTavernStore();
+        await saveTavernStore(true);
         refreshOpenDrawerOnly();
         return;
       }
@@ -30831,7 +30938,7 @@ function buildFallbackCodeFromItem(drinkObj) {
             }
           });
           renderTavernChatFloors(false, { forceFullRebuild: true });
-          saveTavernStore();
+          await saveTavernStore(true);
         }
         return;
       }
@@ -30869,7 +30976,7 @@ function buildFallbackCodeFromItem(drinkObj) {
             if (scrollElAfter) scrollElAfter.scrollTop = prevListScrollTop;
             renderTavernChatFloors(false, { forceFullRebuild: true });
             try {
-              await saveTavernStore();
+              await saveTavernStore(true);
             } catch (saveErr) {
               console.error('Regex order save failed:', saveErr);
               showTavernToast('保存正则顺序失败，请稍后重试');
@@ -30956,8 +31063,9 @@ function buildFallbackCodeFromItem(drinkObj) {
             const targetList = getListByScope(newScope);
             targetList.unshift(item);
           }
+          unmarkRegexScriptsDeleted([item]);
           uiRuntime.editingRegexId = null;
-          await saveTavernStore();
+          await saveTavernStore(true);
           refreshOpenDrawerOnly();
           renderTavernChatFloors(false, { forceFullRebuild: true });
           showTavernToast('正则脚本已保存');
@@ -32250,10 +32358,11 @@ function buildFallbackCodeFromItem(drinkObj) {
       const raw = await res.json();
       const list = Array.isArray(raw) ? raw : (Array.isArray(raw.regex_scripts) ? raw.regex_scripts : [raw]);
       const normalized = normalizeRegexList(list, 'global');
+      unmarkRegexScriptsDeleted(normalized);
       tavernState.globalRegexScripts.unshift(...normalized);
-      await saveTavernStore();
+      await saveTavernStore(true);
       refreshOpenDrawerOnly();
-      renderTavernChatFloors(false);
+      renderTavernChatFloors(false, { forceFullRebuild: true });
       showTavernToast('成功从链接导入 ' + normalized.length + ' 条正则脚本');
     } catch (err) {
       console.error('URL Regex import error:', err);
@@ -32415,10 +32524,11 @@ function buildFallbackCodeFromItem(drinkObj) {
         if (raw.findRegex || Array.isArray(raw.regex_scripts) || (Array.isArray(raw) && raw[0]?.findRegex)) {
           const list = Array.isArray(raw) ? raw : (Array.isArray(raw.regex_scripts) ? raw.regex_scripts : [raw]);
           const normalized = normalizeRegexList(list, 'global');
+          unmarkRegexScriptsDeleted(normalized);
           tavernState.globalRegexScripts.unshift(...normalized);
           await saveTavernStore(true);
           refreshOpenDrawerOnly();
-          renderTavernChatFloors(false);
+          renderTavernChatFloors(false, { forceFullRebuild: true });
           showTavernToast('检测到正则JSON，已自动导入 ' + normalized.length + ' 条正则');
           return;
         }
@@ -32540,6 +32650,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         const raw = JSON.parse(await file.text());
         const list = Array.isArray(raw) ? raw : (Array.isArray(raw.regex_scripts) ? raw.regex_scripts : [raw]);
         const normalized = normalizeRegexList(list, 'global');
+        unmarkRegexScriptsDeleted(normalized);
         tavernState.globalRegexScripts.unshift(...normalized);
         count += normalized.length;
       } catch (err) {
@@ -32547,7 +32658,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       }
     }
     if (count > 0) {
-      await saveTavernStore();
+      await saveTavernStore(true);
       refreshOpenDrawerOnly();
       renderTavernChatFloors(false, { forceFullRebuild: true });
       showTavernToast('成功导入 ' + count + ' 条全局正则脚本');
@@ -32588,10 +32699,18 @@ function buildFallbackCodeFromItem(drinkObj) {
             });
             rxAdded++;
           });
+          unmarkRegexScriptsDeleted(activePreset.regexScripts);
           continue;
         }
         const preset = parsePresetFromRaw(raw, file.name);
-        if (Array.isArray(preset.regexScripts)) rxAdded += preset.regexScripts.length;
+        if (preset) {
+          unmarkTavernItemDeleted('presets', preset.id);
+          unmarkTavernItemDeleted('presets', preset.name);
+          if (Array.isArray(preset.regexScripts)) {
+            unmarkRegexScriptsDeleted(preset.regexScripts);
+            rxAdded += preset.regexScripts.length;
+          }
+        }
         tavernState.presets.unshift(preset);
         tavernState.activePresetId = preset.id;
         count++;
@@ -32600,7 +32719,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       }
     }
     if (count > 0 || rxAdded > 0) {
-      await saveTavernStore();
+      await saveTavernStore(true);
       refreshOpenDrawerOnly();
       renderTavernChatFloors(false, { forceFullRebuild: true });
       if (count > 0 && rxAdded > 0) {
@@ -32693,6 +32812,7 @@ function buildFallbackCodeFromItem(drinkObj) {
           if (raw.findRegex || Array.isArray(raw.regex_scripts) || (Array.isArray(raw) && raw[0]?.findRegex)) {
             const list = Array.isArray(raw) ? raw : (Array.isArray(raw.regex_scripts) ? raw.regex_scripts : [raw]);
             const normalized = normalizeRegexList(list, 'global');
+            unmarkRegexScriptsDeleted(normalized);
             tavernState.globalRegexScripts.unshift(...normalized);
             showTavernToast('已自动识别并导入 ' + normalized.length + ' 条正则脚本');
           } else {
