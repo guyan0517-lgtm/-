@@ -51,7 +51,7 @@
       <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
       <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
     </noscript>
-    <link rel="stylesheet" href="style.css?ver=44.5" />
+    <link rel="stylesheet" href="style.css?ver=44.6" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script>
@@ -149,24 +149,24 @@
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js" defer></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?ver=44.5" defer></script>
-    <script src="forum.js?ver=44.5" defer></script>
+    <script src="game-hall.js?ver=44.6" defer></script>
+    <script src="forum.js?ver=44.6" defer></script>
     <script src="lovers-space.js" defer></script>
-    <script src="taobao.js?ver=44.5" defer></script>
+    <script src="taobao.js?ver=44.6" defer></script>
     <script src="weibo.js" defer></script>
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
     <script src="studio.js" defer></script>
-    <script src="tukey-accounting.js?ver=44.5" defer></script>
-    <script src="kk-checkin.js?ver=44.5" defer></script>
+    <script src="tukey-accounting.js?ver=44.6" defer></script>
+    <script src="kk-checkin.js?ver=44.6" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js" defer></script>
-    <script src="avatar-frames.js?ver=44.5" defer></script>
-    <script src="coc-panel.js?ver=44.5" defer></script>
-    <script src="dice-engine.js?v=44.5" defer></script>
-    <script src="module-manager.js?ver=44.5" defer></script>
-    <script src="inventory-manager.js?ver=44.5" defer></script>
-    <script src="combat-engine.js?ver=44.5" defer></script>
-    <script src="peer-manager.js?ver=44.5" defer></script>
+    <script src="avatar-frames.js?ver=44.6" defer></script>
+    <script src="coc-panel.js?ver=44.6" defer></script>
+    <script src="dice-engine.js?v=44.6" defer></script>
+    <script src="module-manager.js?ver=44.6" defer></script>
+    <script src="inventory-manager.js?ver=44.6" defer></script>
+    <script src="combat-engine.js?ver=44.6" defer></script>
+    <script src="peer-manager.js?ver=44.6" defer></script>
 
     <style></style>
 
@@ -2845,7 +2845,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v44.5</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v44.6</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -104506,6 +104506,86 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
             .join("");
         };
 
+        async function requestGuluViaCapacitorNativeHttp(targetUrl, method, apiKey, payloadObj, expectBinary = false) {
+          const cap = window.Capacitor;
+          if (!cap) return null;
+          const headers = {
+            Authorization: `Bearer ${apiKey}`,
+            Accept: expectBinary ? "*/*" : "application/json",
+            ...(payloadObj ? { "Content-Type": "application/json" } : {}),
+          };
+          const reqOpts = {
+            url: targetUrl,
+            method: method || "GET",
+            headers,
+            responseType: expectBinary ? "arraybuffer" : "json",
+            connectTimeout: 15000,
+            readTimeout: 45000,
+            ...(payloadObj ? { data: payloadObj } : {}),
+          };
+          const invokeNative = async () => {
+            if (cap.Plugins && cap.Plugins.CapacitorHttp && typeof cap.Plugins.CapacitorHttp.request === "function") {
+              return await cap.Plugins.CapacitorHttp.request(reqOpts);
+            }
+            if (typeof cap.nativePromise === "function") {
+              return await cap.nativePromise("CapacitorHttp", "request", reqOpts);
+            }
+            if (typeof cap.registerPlugin === "function") {
+              const plugin = cap.registerPlugin("CapacitorHttp");
+              if (plugin && typeof plugin.request === "function") {
+                return await plugin.request(reqOpts);
+              }
+            }
+            return null;
+          };
+          const res = await invokeNative();
+          if (!res || typeof res.status !== "number") return null;
+          const getHeaderCI = (hdrs, keyName) => {
+            if (!hdrs || typeof hdrs !== "object") return "";
+            const low = keyName.toLowerCase();
+            for (const k of Object.keys(hdrs)) {
+              if (k.toLowerCase() === low) return String(hdrs[k] || "");
+            }
+            return "";
+          };
+          const contentType = getHeaderCI(res.headers, "content-type").toLowerCase();
+          return {
+            status: res.status,
+            ok: res.status >= 200 && res.status < 300,
+            data: res.data,
+            contentType,
+          };
+        }
+
+        function decodeGuluNativeErrorText(rawData) {
+          if (rawData == null) return "";
+          if (typeof rawData === "object") {
+            return rawData?.error?.message || (typeof rawData?.error === "string" ? rawData.error : "") || rawData?.detail || rawData?.message || "";
+          }
+          const str = String(rawData).trim();
+          if (!str) return "";
+          try {
+            const parsed = JSON.parse(str);
+            return parsed?.error?.message || (typeof parsed?.error === "string" ? parsed.error : "") || parsed?.detail || parsed?.message || str.slice(0, 200);
+          } catch (_) {}
+          try {
+            const cleanB64 = str.replace(/\s+/g, "");
+            const bin = atob(cleanB64);
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            const utf8 = new TextDecoder("utf-8").decode(bytes).trim();
+            if (utf8) {
+              try {
+                const parsed2 = JSON.parse(utf8);
+                return parsed2?.error?.message || (typeof parsed2?.error === "string" ? parsed2.error : "") || parsed2?.detail || parsed2?.message || utf8.slice(0, 200);
+              } catch (_) {
+                return utf8.slice(0, 200);
+              }
+            }
+          } catch (_) {}
+          return str.slice(0, 200);
+        }
+
         async function requestGuluViaTermuxProxy(targetUrl, method, apiKey, payloadObj, expectBinary = false) {
           const rawFetch = window.__ephoneOrigWindowFetch || window.fetch.bind(window);
           const baseCandidates = [];
@@ -104593,7 +104673,30 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
           const isRealUpstreamStatus = (st) => st === 400 || st === 401 || st === 402 || st === 403 || st === 422 || st === 429;
           let lastNetErr = null;
 
-          // 1. 优先走同源后端中转 /api/gulu-voices（无 CORS 限制）
+          // 1. 手机 APP 环境：优先走安卓原生 CapacitorHttp 直连 fuwafuwa.cc（无需 Termux、无需第三方代理、无 CORS 限制）
+          if (window.Capacitor) {
+            try {
+              const nativeRes = await requestGuluViaCapacitorNativeHttp("https://fuwafuwa.cc/v1/voices", "GET", key, null, false);
+              if (nativeRes) {
+                let nData = nativeRes.data;
+                if (typeof nData === "string") {
+                  try { nData = JSON.parse(nData); } catch (_) {}
+                }
+                if (nativeRes.ok && nData && typeof nData === "object") {
+                  return parseVoicesData(nData);
+                }
+                const detail = decodeGuluNativeErrorText(nativeRes.data) || `HTTP ${nativeRes.status}`;
+                const err = new Error(detail);
+                err.isUpstream = true;
+                throw err;
+              }
+            } catch (e) {
+              if (e && e.isUpstream) throw e;
+              lastNetErr = e;
+            }
+          }
+
+          // 2. 网页服务端环境：走同源后端 /api/gulu-voices 直连 fuwafuwa.cc
           const inAppEnv = typeof window.__ephoneIsRunningInsideApp === "function" && window.__ephoneIsRunningInsideApp();
           if (!inAppEnv) {
             try {
@@ -104620,65 +104723,61 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
             }
           }
 
-          // 2. 尝试手机本地 Termux 中转 http://127.0.0.1:8765/proxy（无 CORS 限制）
+          // 3. 浏览器直连尝试（若服务端放开跨域可直接成功）
           try {
-            const tTask = await requestGuluViaTermuxProxy("https://fuwafuwa.cc/v1/voices", "GET", key, null, false);
-            if (tTask && tTask.status === "done") {
-              let tJson = null;
-              try { tJson = JSON.parse(tTask.bodyText || ""); } catch (_) {}
-              if (tTask.ok && tJson) {
-                return parseVoicesData(tJson);
-              }
-              if (tTask.httpStatus && isRealUpstreamStatus(tTask.httpStatus)) {
-                const err = new Error(extractErrMsg(tJson, tTask.errorMessage || `HTTP ${tTask.httpStatus}`));
-                err.isUpstream = true;
-                throw err;
-              }
-              lastNetErr = new Error(extractErrMsg(tJson, tTask.errorMessage || `HTTP ${tTask.httpStatus || 502}`));
+            const res = await rawFetch("https://fuwafuwa.cc/v1/voices", {
+              method: "GET",
+              headers: {
+                Authorization: `Bearer ${key}`,
+                Accept: "application/json",
+              },
+            });
+            const ct = res.headers.get("content-type") || "";
+            let data = null;
+            if (ct.includes("application/json")) {
+              data = await res.json().catch(() => null);
+            } else {
+              const rawTxt = await res.text().catch(() => "");
+              try { data = JSON.parse(rawTxt); } catch (_) {}
             }
+            if (res.ok && data) {
+              return parseVoicesData(data);
+            }
+            if (isRealUpstreamStatus(res.status)) {
+              const err = new Error(extractErrMsg(data, `HTTP ${res.status}`));
+              err.isUpstream = true;
+              throw err;
+            }
+            lastNetErr = new Error(extractErrMsg(data, `HTTP ${res.status}`));
           } catch (e) {
             if (e && e.isUpstream) throw e;
             lastNetErr = e;
           }
 
-          // 3. 尝试 CORS 代理中转（适用于无后端且未开 Termux 的纯网页/APK）
-          const corsCandidates = [
-            "https://corsproxy.io/?" + encodeURIComponent("https://fuwafuwa.cc/v1/voices"),
-            "https://fuwafuwa.cc/v1/voices",
-          ];
-          for (const targetUrl of corsCandidates) {
+          // 4. 仅在非 APP 静态网页且用户正好开着 Termux 时作为兜底
+          if (!inAppEnv) {
             try {
-              const res = await rawFetch(targetUrl, {
-                method: "GET",
-                headers: {
-                  Authorization: `Bearer ${key}`,
-                  Accept: "application/json",
-                },
-              });
-              const ct = res.headers.get("content-type") || "";
-              let data = null;
-              if (ct.includes("application/json")) {
-                data = await res.json().catch(() => null);
-              } else {
-                const rawTxt = await res.text().catch(() => "");
-                try { data = JSON.parse(rawTxt); } catch (_) {}
+              const tTask = await requestGuluViaTermuxProxy("https://fuwafuwa.cc/v1/voices", "GET", key, null, false);
+              if (tTask && tTask.status === "done") {
+                let tJson = null;
+                try { tJson = JSON.parse(tTask.bodyText || ""); } catch (_) {}
+                if (tTask.ok && tJson) {
+                  return parseVoicesData(tJson);
+                }
+                if (tTask.httpStatus && isRealUpstreamStatus(tTask.httpStatus)) {
+                  const err = new Error(extractErrMsg(tJson, tTask.errorMessage || `HTTP ${tTask.httpStatus}`));
+                  err.isUpstream = true;
+                  throw err;
+                }
+                lastNetErr = new Error(extractErrMsg(tJson, tTask.errorMessage || `HTTP ${tTask.httpStatus || 502}`));
               }
-              if (res.ok && data) {
-                return parseVoicesData(data);
-              }
-              if (isRealUpstreamStatus(res.status)) {
-                const err = new Error(extractErrMsg(data, `HTTP ${res.status}`));
-                err.isUpstream = true;
-                throw err;
-              }
-              lastNetErr = new Error(extractErrMsg(data, `HTTP ${res.status}`));
             } catch (e) {
               if (e && e.isUpstream) throw e;
               lastNetErr = e;
             }
           }
 
-          throw new Error(lastNetErr?.message || "连接咕噜咕噜服务器失败，请确认网络畅通或已启动本地服务。");
+          throw new Error(lastNetErr?.message || "连接咕噜咕噜服务器失败，请确认网络畅通或直接填入音色编号后试听。");
         };
 
         window.synthesizeGuluTtsToHex = async function (rawText, voiceId, speed = 1.0, options = {}) {
@@ -104780,7 +104879,40 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
           const isRealUpstreamStatus = (st) => st === 400 || st === 401 || st === 402 || st === 403 || st === 422 || st === 429;
           let lastErr = null;
 
-          // 1. 优先走同源后端中转 /api/gulu-tts（无 CORS 限制，克隆与预置音色全部支持）
+          // 1. 手机 APP 环境：优先走安卓原生 CapacitorHttp 直连 fuwafuwa.cc（无需 Termux，克隆与预置音色全部直连）
+          if (window.Capacitor) {
+            try {
+              const nativeRes = await requestGuluViaCapacitorNativeHttp(endpoint, "POST", apiKey, reqPayload, true);
+              if (nativeRes) {
+                if (!nativeRes.ok || nativeRes.contentType.includes("application/json")) {
+                  const detail = decodeGuluNativeErrorText(nativeRes.data) || `HTTP ${nativeRes.status}`;
+                  const err = new Error(`API错误 ${nativeRes.status}: ${detail}`);
+                  err.isUpstream = true;
+                  throw err;
+                }
+                let bytes = null;
+                if (typeof nativeRes.data === "string" && nativeRes.data.trim()) {
+                  const cleanB64 = nativeRes.data.replace(/\s+/g, "");
+                  const bin = atob(cleanB64);
+                  bytes = new Uint8Array(bin.length);
+                  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                } else if (nativeRes.data instanceof ArrayBuffer) {
+                  bytes = new Uint8Array(nativeRes.data);
+                } else if (nativeRes.data instanceof Uint8Array) {
+                  bytes = nativeRes.data;
+                }
+                if (bytes && bytes.length > 0) {
+                  return bytesToHex(bytes);
+                }
+                throw new Error("咕噜咕噜返回了空的音频数据。");
+              }
+            } catch (e) {
+              if (e && e.isUpstream) throw e;
+              lastErr = e;
+            }
+          }
+
+          // 2. 网页服务端环境：走同源后端 /api/gulu-tts 直连 fuwafuwa.cc
           const inAppEnv = typeof window.__ephoneIsRunningInsideApp === "function" && window.__ephoneIsRunningInsideApp();
           if (!inAppEnv) {
             try {
@@ -104808,8 +104940,55 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
             }
           }
 
-          // 2. 若无后端，且是预置音色 (/v1/tts 缺少 CORS)，优先尝试支持二进制回传的 Termux 本地代理
-          if (!isNumericClonedVoice) {
+          // 3. 直连 fuwafuwa.cc（克隆音色 /v1/audio/speech 支持浏览器直接请求）
+          try {
+            const response = await rawFetch(endpoint, {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${apiKey}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify(reqPayload),
+            });
+            const contentType = response.headers.get("content-type") || "";
+            if (!response.ok) {
+              let errMsg = `HTTP ${response.status}`;
+              try {
+                if (contentType.includes("application/json")) {
+                  const errJson = await response.json();
+                  const detail = errJson?.error?.message || errJson?.detail || errJson?.message || JSON.stringify(errJson);
+                  errMsg = `API错误 ${response.status}: ${detail}`;
+                } else {
+                  const errTxt = await response.text();
+                  if (errTxt) errMsg = `API错误 ${response.status}: ${errTxt.slice(0, 200)}`;
+                }
+              } catch (_) {}
+              const err = new Error(errMsg);
+              if (isRealUpstreamStatus(response.status)) {
+                err.isUpstream = true;
+                throw err;
+              }
+              lastErr = err;
+            } else if (contentType.includes("application/json")) {
+              const maybeErr = await response.json();
+              const err = new Error(maybeErr?.error?.message || maybeErr?.detail || maybeErr?.message || "咕噜咕噜接口未返回有效音频数据。");
+              err.isUpstream = true;
+              throw err;
+            } else {
+              const buf = await response.arrayBuffer();
+              const bytes = new Uint8Array(buf);
+              if (!bytes || bytes.length === 0) {
+                throw new Error("咕噜咕噜返回了空的音频数据。");
+              }
+              return bytesToHex(bytes);
+            }
+          } catch (e) {
+            if (e && e.isUpstream) throw e;
+            lastErr = e;
+          }
+
+          // 4. 仅非 APP 环境且预置音色时尝试 Termux 本地代理兜底
+          if (!inAppEnv && !isNumericClonedVoice) {
             try {
               const tTask = await requestGuluViaTermuxProxy(endpoint, "POST", apiKey, reqPayload, true);
               if (tTask && tTask.status === "done") {
@@ -104830,60 +105009,6 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
                   throw err;
                 }
               }
-            } catch (e) {
-              if (e && e.isUpstream) throw e;
-              lastErr = e;
-            }
-          }
-
-          // 3. 克隆音色 (/v1/audio/speech 支持 CORS *) 优先直连；预置音色优先走 CORS 代理再直连
-          const fetchUrls = isNumericClonedVoice
-            ? [endpoint, "https://corsproxy.io/?" + encodeURIComponent(endpoint)]
-            : ["https://corsproxy.io/?" + encodeURIComponent(endpoint), endpoint];
-
-          for (const targetUrl of fetchUrls) {
-            try {
-              const response = await rawFetch(targetUrl, {
-                method: "POST",
-                headers: {
-                  Authorization: `Bearer ${apiKey}`,
-                  "Content-Type": "application/json",
-                },
-                body: JSON.stringify(reqPayload),
-              });
-              const contentType = response.headers.get("content-type") || "";
-              if (!response.ok) {
-                let errMsg = `HTTP ${response.status}`;
-                try {
-                  if (contentType.includes("application/json")) {
-                    const errJson = await response.json();
-                    const detail = errJson?.error?.message || errJson?.detail || errJson?.message || JSON.stringify(errJson);
-                    errMsg = `API错误 ${response.status}: ${detail}`;
-                  } else {
-                    const errTxt = await response.text();
-                    if (errTxt) errMsg = `API错误 ${response.status}: ${errTxt.slice(0, 200)}`;
-                  }
-                } catch (_) {}
-                const err = new Error(errMsg);
-                if (isRealUpstreamStatus(response.status)) {
-                  err.isUpstream = true;
-                  throw err;
-                }
-                lastErr = err;
-                continue;
-              }
-              if (contentType.includes("application/json")) {
-                const maybeErr = await response.json();
-                const err = new Error(maybeErr?.error?.message || maybeErr?.detail || maybeErr?.message || "咕噜咕噜接口未返回有效音频数据。");
-                err.isUpstream = true;
-                throw err;
-              }
-              const buf = await response.arrayBuffer();
-              const bytes = new Uint8Array(buf);
-              if (!bytes || bytes.length === 0) {
-                throw new Error("咕噜咕噜返回了空的音频数据。");
-              }
-              return bytesToHex(bytes);
             } catch (e) {
               if (e && e.isUpstream) throw e;
               lastErr = e;
