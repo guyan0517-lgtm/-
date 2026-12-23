@@ -17329,7 +17329,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         if (s === '#send_textarea' || s === '#send_but' || s === '#send_form' || s.indexOf('swipe_right') !== -1 || s.indexOf('swipe_left') !== -1) {
           return makeHostSelectorProxy(s);
         }
-        if (/^(?:#(?:options|extensionsMenu|extensions_settings|extensions_settings2|chat|sheld|send_form|top-bar)\b|\.mes(?:$|[\s.#\[:>+~]))/.test(s)) {
+        if (/^(?:#(?:options|extensionsMenu|extensions_settings|extensions_settings2|chat|sheld|send_form|top-bar)\\b|\\.mes(?:$|[\\s.#\\[:>+~]))/.test(s)) {
           try {
             var localHits = document.querySelectorAll(s);
             if ((!localHits || localHits.length === 0) && window.parent && window.parent.$) {
@@ -17514,7 +17514,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         if (scTarget.style && scTarget.style.zoom && parseFloat(scTarget.style.zoom) > 0) {
           currentScale = parseFloat(scTarget.style.zoom) || 1;
         } else if (scCs.transform && scCs.transform !== 'none') {
-          zMatch = scCs.transform.match(/^matrix\(([^,]+),/);
+          zMatch = scCs.transform.match(/^matrix\\(([^,]+),/);
           currentScale = zMatch ? (Math.abs(parseFloat(zMatch[1])) || 1) : 1;
         } else {
           currentScale = 1;
@@ -17585,7 +17585,7 @@ function buildFallbackCodeFromItem(drinkObj) {
             if (!isInternalScroll && ch.scrollHeight > 0) {
               var chScale = currentScale;
               if (cs.transform && cs.transform !== 'none') {
-                var tm = cs.transform.match(/^matrix\(([^,]+),/);
+                var tm = cs.transform.match(/^matrix\\(([^,]+),/);
                 if (tm && Math.abs(parseFloat(tm[1])) > 0.05) {
                   chScale = Math.abs(parseFloat(tm[1]));
                 }
@@ -17614,7 +17614,7 @@ function buildFallbackCodeFromItem(drinkObj) {
             if (!rcScroll && rootCard.scrollHeight > 0) {
               var rcScale = currentScale;
               if (rcCs.transform && rcCs.transform !== 'none') {
-                var rtm = rcCs.transform.match(/^matrix\(([^,]+),/);
+                var rtm = rcCs.transform.match(/^matrix\\(([^,]+),/);
                 if (rtm && Math.abs(parseFloat(rtm[1])) > 0.05) {
                   rcScale = Math.abs(parseFloat(rtm[1]));
                 }
