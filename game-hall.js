@@ -15829,7 +15829,7 @@ code, pre {
     let compiled = null;
     try {
       let body = slashMatch ? slashMatch[1] : trimmed;
-      let flags = slashMatch ? (slashMatch[2] || 'g') : 'g';
+      let flags = slashMatch ? (slashMatch[2] || '') : 'g';
       const inlineFlagMatch = body.match(/^\(\?([ims]+)\)/);
       if (inlineFlagMatch) {
         body = body.slice(inlineFlagMatch[0].length);
@@ -15837,7 +15837,6 @@ code, pre {
           if (!flags.includes(ch)) flags += ch;
         }
       }
-      if (!flags.includes('g')) flags += 'g';
       compiled = new RegExp(body, flags);
     } catch (err) {
       console.warn('Invalid regex pattern:', findRegexStr, err);
@@ -16815,11 +16814,9 @@ function buildFallbackCodeFromItem(drinkObj) {
         -webkit-tap-highlight-color: transparent !important;
       }
       html, body {
-        ${isFullModal ? '' : 'height: auto !important; min-height: 0 !important;'}
+        ${isFullModal ? '' : 'height: auto; min-height: 0;'}
         overflow-x: auto;
-        overflow-y: ${isFullModal ? 'auto' : 'hidden'} !important;
-        -webkit-user-select: none !important;
-        user-select: none !important;
+        overflow-y: ${isFullModal ? 'auto' : 'hidden'};
         -webkit-touch-callout: none !important;
         -webkit-tap-highlight-color: transparent !important;
       }
@@ -16875,11 +16872,11 @@ function buildFallbackCodeFromItem(drinkObj) {
         padding: 18px 16px 24px 16px !important;
       }
       #outerContainer, .gourmet-outer-container {
-        overflow-x: hidden !important;
-        overflow-y: visible !important;
-        height: auto !important;
-        padding-bottom: 10px !important;
-        box-sizing: border-box !important;
+        overflow-x: auto;
+        overflow-y: visible;
+        height: auto;
+        padding-bottom: 10px;
+        box-sizing: border-box;
       }
       #page-home .home-clock {
         margin-top: 44px !important;
@@ -17010,17 +17007,10 @@ function buildFallbackCodeFromItem(drinkObj) {
   document.addEventListener('click', notifyParentGesture, { passive: true, capture: true });
   document.addEventListener('selectstart', function(e) {
     var t = e.target && e.target.nodeType === 1 ? e.target : (e.target && e.target.parentElement);
-    if (t && t.closest && t.closest('input, textarea, [contenteditable="true"]')) {
+    if (t && t.closest && t.closest('button, img, svg, canvas')) {
+      e.preventDefault();
       return;
     }
-    var selActive = false;
-    try {
-      selActive = Boolean(window.parent && typeof window.parent.__isTavernSelectionPluginActive === 'function' && window.parent.__isTavernSelectionPluginActive());
-    } catch (err) {}
-    if (selActive && (!t || !t.closest || !t.closest('button, img, svg'))) {
-      return;
-    }
-    e.preventDefault();
   }, false);
   window.addEventListener('error', function(e) {
     try {
@@ -17594,7 +17584,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       for (var oi = 0; oi < overlays.length; oi++) {
         var ov = overlays[oi];
         var ovCs = window.getComputedStyle(ov);
-        if (ovCs.display === 'none' || ovCs.visibility === 'hidden' || parseFloat(ovCs.opacity) === 0) continue;
+        if (ovCs.display === 'none' || ovCs.visibility === 'hidden' || parseFloat(ovCs.opacity) === 0 || ovCs.pointerEvents === 'none') continue;
         var ovRect = ov.getBoundingClientRect();
         if (ovCs.position === 'fixed' && frameH > 60 && ovRect.height >= frameH - 4 && ovRect.top <= 4) {
           continue;
@@ -18143,8 +18133,8 @@ function buildFallbackCodeFromItem(drinkObj) {
           if (!trimmedSel || /^(?:from|to|\d+%)$/i.test(trimmedSel)) return trimmedSel;
           const cleanedSel = trimmedSel
             .replace(/:root\b/gi, '')
-            .replace(/\b(?:html|body|#tavern-stage-root|#sheld|#chat)\b/gi, '')
-            .replace(/(?:^|\s+)\.mes(?:_block|_text|AvatarWrapper)?\b/g, '')
+            .replace(/(?<![-#.\w])(?:html|body)(?![-\w])|(?<![-\w])(?:#tavern-stage-root|#sheld|#chat)(?![-\w])/gi, '')
+            .replace(/(?:^|\s+)\.mes(?:_block|_text|AvatarWrapper)?(?![-\w])/g, '')
             .trim();
           return cleanedSel ? `${floorScopePrefix} ${cleanedSel}` : floorScopePrefix;
         }).filter(Boolean).join(', ');
