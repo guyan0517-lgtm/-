@@ -791,6 +791,7 @@ code, pre {
       }
       if (typeof uiRuntime !== 'undefined' && uiRuntime) {
         uiRuntime.lazyFloorChatId = null;
+        uiRuntime.lastEmittedChatChangedId = null;
       }
       const bgLayer = document.getElementById('tavern-bg-layer');
       if (bgLayer && bgLayer.style && bgLayer.style.backgroundImage) {
@@ -10479,7 +10480,7 @@ code, pre {
     window.checkWorldInfo = runTavernCheckWorldInfo;
     window.getWorldInfoPrompt = runTavernCheckWorldInfo;
     window.doNewChat = async () => { await startNewChatForActiveCard(); };
-    window.reloadIframe = () => { renderTavernChatFloors(false); };
+    window.reloadIframe = () => { renderTavernChatFloors(false, { forceFullRebuild: true }); };
     if (window.TavernHelper) {
       window.TavernHelper.reloadIframe = window.reloadIframe;
     }
@@ -13453,10 +13454,18 @@ code, pre {
         .replace(/function \$t\(\)\{ke\.value=!1,!Re\.running&&Dx\(\{floors:\[\.\.\.Ze\.pendingFloors\]\.sort\(\(R,C\)=>R-C\)\}\)\}/g, 'async function $t(){if(ke.value=!1,Re.running)return;const res=await Dx({floors:[...Ze.pendingFloors].sort((R,C)=>R-C)});if(Re.lastError&&typeof Oe==="function")Oe(Re.lastError,"error");else if(res&&res.done>0&&typeof Oe==="function")Oe("批量补摘完成：已生成 "+res.done+" 层摘要","success")}')
         .replace(/async function Ax\(e,t\)\{[\s\S]*?return!0\}(?=async function ss\(e\))/g, 'async function Ax(e,t){if(!Kt()||!k.autoSummaryEnabled||e==="continue"||e==="quiet"||e==="impersonate")return!1;const n=de();if(!n||!n.getCurrentChatId?.())return!1;const s=n.chat??[];tr(s);const o=Ym(s,e);nr(o);return!1}')
         .replace(/const o=ec\(s\);if\(o\.length>1\)\{console\.log\("\[柏宝书\] 多个摘要缺口,停止自动补摘,交由用户手动处理:",o\);return\}const i=Ox\(s,e\);if\(i<0\)return;const a=ni\(s\)\.find\(c=>c<=i\);/g, 'const i=Ox(s,e);if(i<0)return;const pend=ni(s).filter(c=>c<=i);const a=pend.length?pend[pend.length-1]:void 0;')
-        .replace(/function cR\(\)\{if\(ji\)return;const e=document\.getElementById\("chat"\);/g, 'function cR(){window.__bbsSyncFloorPanels=function(){try{cR();ar()}catch(_){}};const e=document.getElementById("chat");if(!e)return;if(ji&&window.__bbsObsChatEl===e)return;if(ji){try{ji.disconnect()}catch(_){}ji=null}window.__bbsObsChatEl=e;')
-        .replace(/function uf\(\)\{if\(Li\)return;const e=document\.getElementById\("send_form"\);/g, 'function uf(){window.__bbsSyncOrb=function(){try{uf();ui()}catch(_){}};const e=document.getElementById("send_form");if(!e)return;if(Li&&window.__bbsObsFormEl===e)return;if(Li){try{Li.disconnect()}catch(_){}Li=null}window.__bbsObsFormEl=e;')
-        .replace(/function Nn\(\)\{const e=de\(\);e\?\.saveChat&&\(Ks&&clearTimeout\(Ks\),Ks=setTimeout\(\(\)=>\{Ks=null,e\.saveChat\(\)\},1500\)\)\}/g, 'function Nn(){const e=de();e?.saveChat?.()}')
-        .replace(/function ur\(e,t\)\{if\(!e\|\|\(e\.mes=t,!Array\.isArray\(e\.swipes\)\)\)return;const n=typeof e\.swipe_id=="number"\?e\.swipe_id:0;n>=0&&n<e\.swipes\.length&&\(e\.swipes\[n\]=t\)\}/g, 'function ur(e,t){if(!e)return;const changed=(e.mes!==t);e.mes=t;if(Array.isArray(e.swipes)){const n=typeof e.swipe_id=="number"?e.swipe_id:0;n>=0&&n<e.swipes.length&&(e.swipes[n]=t)}if(!changed)return;try{const ctx=de();if(ctx&&Array.isArray(ctx.chat)){const idx=ctx.chat.indexOf(e);if(idx>=0&&typeof ctx.updateMessageBlock==="function")ctx.updateMessageBlock(idx,e,{skipMessageUpdatedEvent:true})}}catch(_){}}')
+        .replace(
+          /function ([a-zA-Z0-9_$]+)\(\)\{if\(([a-zA-Z0-9_$]+)\)return;const e=document\.getElementById\("chat"\);e&&\(\2=new MutationObserver\(\(\)=>\{!([a-zA-Z0-9_$]+)\(\)\|\|([a-zA-Z0-9_$]+)\|\|\(\4=setTimeout\(\(\)=>\{if\(\4=null,!!\3\(\)\)\{([a-zA-Z0-9_$]+)\(\);for\(const\[t,n\]of ([a-zA-Z0-9_$]+)\)n\.host\.isConnected\|\|\(n\.app\.unmount\(\),\6\.delete\(t\),([a-zA-Z0-9_$]+)\(t\)\?\.removeAttribute\(([a-zA-Z0-9_$]+)\)\)\}\},200\)\)\}\),\2\.observe\(e,\{childList:!0,subtree:!0\}\)\)\}(function [a-zA-Z0-9_$]+\(\)\{[^}]+\})(function ([a-zA-Z0-9_$]+)\(e\)\{if\(([a-zA-Z0-9_$]+)=e,!e\)\{[a-zA-Z0-9_$]+\(\),([a-zA-Z0-9_$]+)\(\);return\})/,
+          (m, fnObs, obsVar, isEnFn, timerVar, incFn, mapVar, getElFn, attrVar, fnDisc, fnToggleHead, fnToggle, flagVar, fullRebuildFn) =>
+            `function ${fnObs}(){window.__bbsSyncFloorPanels=function(){try{${fnObs}();${fullRebuildFn}()}catch(_){}};const e=document.getElementById("chat");if(!e)return;if(${obsVar}&&window.__bbsObsChatEl===e)return;if(${obsVar}){try{${obsVar}.disconnect()}catch(_){}${obsVar}=null}window.__bbsObsChatEl=e;${obsVar}=new MutationObserver(()=>{!${isEnFn}()||${timerVar}||(${timerVar}=setTimeout(()=>{if(${timerVar}=null,!!${isEnFn}()){for(const[t,n]of ${mapVar})n.host.isConnected||(n.app.unmount(),${mapVar}.delete(t),${getElFn}(t)?.removeAttribute(${attrVar}));${incFn}()}},200))});${obsVar}.observe(e,{childList:!0,subtree:!0})}${fnDisc}function ${fnToggle}(e){window.__bbsSyncFloorPanels=function(){try{${fnObs}();${fullRebuildFn}()}catch(_){}};if(${flagVar}=e,!e){${fnToggleHead.slice(fnToggleHead.indexOf('{') + 1).replace(/^if\([^)]+\)\{/, '')}`
+        )
+        .replace(
+          /function ([a-zA-Z0-9_$]+)\(\)\{if\(([a-zA-Z0-9_$]+)\)return;const e=document\.getElementById\("send_form"\);e&&\(\2=new MutationObserver\(\(\)=>\{document\.getElementById\(([a-zA-Z0-9_$]+)\)\|\|([a-zA-Z0-9_$]+)\(\)\}\),\2\.observe\(e,\{childList:!0,subtree:!0\}\)\)\}/,
+          (m, fnOrb, obsVar, idVar, mountFn) =>
+            `function ${fnOrb}(){window.__bbsSyncOrb=function(){try{${fnOrb}();${mountFn}()}catch(_){}};const e=document.getElementById("send_form");if(!e)return;if(${obsVar}&&window.__bbsObsFormEl===e)return;if(${obsVar}){try{${obsVar}.disconnect()}catch(_){}${obsVar}=null}window.__bbsObsFormEl=e;${obsVar}=new MutationObserver(()=>{document.getElementById(${idVar})||${mountFn}()});${obsVar}.observe(e,{childList:!0,subtree:!0})}`
+        )
+        .replace(/function ([a-zA-Z0-9_$]+)\(\)\{const e=([a-zA-Z0-9_$]+)\(\);e\?\.saveChat&&\(([a-zA-Z0-9_$]+)&&clearTimeout\(\3\),\3=setTimeout\(\(\)=>\{\3=null,e\.saveChat\(\)\},1500\)\)\}/g, 'function $1(){const e=$2();e?.saveChat?.()}')
+        .replace(/function ([a-zA-Z0-9_$]+)\(e,t\)\{if\(!e\|\|\(e\.mes=t,!Array\.isArray\(e\.swipes\)\)\)return;const n=typeof e\.swipe_id=="number"\?e\.swipe_id:0;n>=0&&n<e\.swipes\.length&&\(e\.swipes\[n\]=t\)\}/g, 'function $1(e,t){if(!e)return;const changed=(e.mes!==t);e.mes=t;if(Array.isArray(e.swipes)){const n=typeof e.swipe_id=="number"?e.swipe_id:0;n>=0&&n<e.swipes.length&&(e.swipes[n]=t)}if(!changed)return;try{const ctx=window.SillyTavern&&typeof window.SillyTavern.getContext==="function"?window.SillyTavern.getContext():null;if(ctx&&Array.isArray(ctx.chat)){const idx=ctx.chat.indexOf(e);if(idx>=0&&typeof ctx.updateMessageBlock==="function")ctx.updateMessageBlock(idx,e,{skipMessageUpdatedEvent:true})}}catch(_){}}')
         .replace(/function Ue\(R\)\{Re\.running\|\|ye\.value!==null\|\|zm\(R\)\}/g, 'async function Ue(R){if(Re.running||ye.value!==null)return;await zm(R);if(Re.lastError&&typeof Oe==="function")Oe(Re.lastError,"error");else if(vt(de()?.chat?.[R])&&typeof Oe==="function")Oe("楼层 #"+R+" 摘要已生成","success")}')
         .replace(/function kh\(\)\{if\(nl\)return!0;const e=document\.getElementById\("chat"\);/g, 'function kh(){window.__bbiSyncFloorButtons=lf;window.__bbiClickFloorBtn=kM;const e=document.getElementById("chat");if(!e)return!1;if(nl&&window.__bbiObsChatEl===e)return!0;if(nl){try{nl.disconnect()}catch(_){}nl=null}window.__bbiObsChatEl=e;')
         .replace(/function vg\(\)\{if\(Ml\)return!0;const e=document\.getElementById\("chat"\);/g, 'function vg(){window.__bbiSyncFloorButtons=Jf;window.__bbiClickFloorBtn=FO;const e=document.getElementById("chat");if(!e)return!1;if(Ml&&window.__bbiObsChatEl===e)return!0;if(Ml){try{Ml.disconnect()}catch(_){}Ml=null}window.__bbiObsChatEl=e;')
@@ -15920,17 +15929,19 @@ code, pre {
       if (cached) cached.lastIndex = 0;
       return cached;
     }
-    const slashMatch = trimmed.match(/^\/([\s\S]*)\/([gimsuy]*)$/);
+    const slashMatch = trimmed.match(/^\/([\s\S]*)\/([a-zA-Z]*)$/);
     let compiled = null;
     try {
       let body = slashMatch ? slashMatch[1] : trimmed;
-      let flags = slashMatch ? (slashMatch[2] || '') : 'g';
-      const inlineFlagMatch = body.match(/^\(\?([ims]+)\)/);
+      let rawFlags = slashMatch ? (slashMatch[2] || '') : 'g';
+      const inlineFlagMatch = body.match(/^\(\?([ims]+)\)/i);
       if (inlineFlagMatch) {
         body = body.slice(inlineFlagMatch[0].length);
-        for (const ch of inlineFlagMatch[1]) {
-          if (!flags.includes(ch)) flags += ch;
-        }
+        rawFlags += inlineFlagMatch[1];
+      }
+      let flags = '';
+      for (const ch of rawFlags.toLowerCase()) {
+        if ('dgimsuvy'.includes(ch) && !flags.includes(ch)) flags += ch;
       }
       compiled = new RegExp(body, flags);
     } catch (err) {
@@ -16124,7 +16135,7 @@ code, pre {
     const numericDepth = hasDepthContext ? Number(depth) : 0;
 
     for (const script of scripts) {
-      if (isEdit && !script.runOnEdit) continue;
+      if (isEdit && !script.runOnEdit && !script.markdownOnly) continue;
       // SillyTavern engine.js exact check:
       // (script.markdownOnly && !isMarkdown) || (script.promptOnly && !isPrompt) || (!script.markdownOnly && !script.promptOnly && (isMarkdown || isPrompt))
       const isPromptOnlyScript = Boolean(script.promptOnly) && !script.markdownOnly;
@@ -16132,14 +16143,17 @@ code, pre {
       if (isPrompt && isMarkdownOnlyScript) continue;
       if (!isPrompt && isPromptOnlyScript) continue;
 
+      const normPlacement = Array.isArray(script.placement)
+        ? script.placement.map(Number).filter(n => !Number.isNaN(n))
+        : [];
       if (isSystemOrCharBlock) {
-        if (!Array.isArray(script.placement) || script.placement.length === 0) continue;
+        if (normPlacement.length === 0) continue;
         const matchSysPlacement = isCharacterDef
-          ? script.placement.includes(4)
-          : (script.placement.includes(3) || script.placement.includes(0));
+          ? normPlacement.includes(4)
+          : (normPlacement.includes(3) || normPlacement.includes(0));
         if (!matchSysPlacement) continue;
-      } else if (Array.isArray(script.placement) && script.placement.length > 0) {
-        const matchesTarget = script.placement.includes(targetPlacement) || (!isPrompt && !isReasoning && script.placement.includes(0));
+      } else if (normPlacement.length > 0) {
+        const matchesTarget = normPlacement.includes(targetPlacement) || (!isPrompt && !isReasoning && normPlacement.includes(0));
         if (!matchesTarget) continue;
       }
 
@@ -16212,11 +16226,10 @@ code, pre {
             return res;
           };
 
-          const substituted = rawRepTemplate.replace(/\{\{\$?match\}\}|\$&|\$<([^>]+)>|\$(\d{1,2})/gi, (token, namedGroup, numStr) => {
-            const lowerTok = token.toLowerCase();
-            if (token === '$&' || lowerTok === '\x7b\x7bmatch\x7d\x7d' || lowerTok === '\x7b\x7b$match\x7d\x7d') {
-              return applyTrim(fullMatchedStr);
-            }
+          // 1:1 SillyTavern public/scripts/extensions/regex/engine.js substitution:
+          // Replace {{match}} with $0 first, then resolve $0/$1/.../$<name> WITHOUT touching $& or splitting $10 into $1+"0"
+          const templateWithMatch = rawRepTemplate.replace(/\{\{\$?match\}\}/gi, '$0');
+          const substituted = templateWithMatch.replace(/\$(\d+)|\$<([^>]+)>/g, (token, numStr, namedGroup) => {
             if (namedGroup !== undefined) {
               if (hasNamedGroups && Object.prototype.hasOwnProperty.call(lastArg, namedGroup)) {
                 const gVal = lastArg[namedGroup];
@@ -16232,16 +16245,6 @@ code, pre {
               if (gNum >= 1 && gNum < groupEndIdx) {
                 const gVal = matchArgs[gNum];
                 return applyTrim(gVal !== undefined ? String(gVal) : '');
-              }
-              if (numStr.length === 2) {
-                const singleDigit = Number(numStr[0]);
-                if (singleDigit === 0) {
-                  return applyTrim(fullMatchedStr) + numStr[1];
-                }
-                if (singleDigit >= 1 && singleDigit < groupEndIdx) {
-                  const gVal = matchArgs[singleDigit];
-                  return applyTrim(gVal !== undefined ? String(gVal) : '') + numStr[1];
-                }
               }
               return '';
             }
@@ -17513,28 +17516,10 @@ function buildFallbackCodeFromItem(drinkObj) {
       var b = document.body;
       var d = document.documentElement;
       if (!b || !d) return;
-      var hasVisibleEl = false;
-      var hasScriptEl = false;
-      var children = b.children;
-      if (children && children.length > 0) {
-        for (var i = 0; i < children.length; i++) {
-          var ch = children[i];
-          if (ch.tagName === 'SCRIPT') { hasScriptEl = true; continue; }
-          if (ch.tagName === 'STYLE' || ch.tagName === 'LINK') continue;
-          var cs = window.getComputedStyle(ch);
-          if (cs.display === 'none' || cs.visibility === 'hidden') continue;
-          var r = ch.getBoundingClientRect();
-          if (r.height > 0 || r.width > 0) { hasVisibleEl = true; break; }
-        }
-      }
-      if (!hasVisibleEl && !(b.innerText || '').trim()) {
-        if (hasScriptEl) return;
-        frame.style.height = '0px';
-        frame.style.minHeight = '0px';
-        frame.style.margin = '0px';
+      var contentH = Math.ceil(b.scrollHeight || 0);
+      if (!Number.isFinite(contentH) || contentH <= 0) {
         return;
       }
-      var contentH = Math.ceil(b.scrollHeight || 0);
       var bCs = window.getComputedStyle(b);
       var bodyScale = 1;
       if (b.style && b.style.zoom && parseFloat(b.style.zoom) > 0) {
@@ -17959,9 +17944,11 @@ function buildFallbackCodeFromItem(drinkObj) {
       }
     }
     cleanedForDisplay = cleanedForDisplay
+      .replace(/<bbs_start\b[^>]*>[\s\S]*?<\/bbs_start>/gi, '')
+      .replace(/<bbs_end\b[^>]*>[\s\S]*?<\/bbs_end>/gi, '')
       .replace(/<bbs_items\b[^>]*>[\s\S]*?<\/bbs_items>/gi, '')
       .replace(/<bbs_vars\b[^>]*>[\s\S]*?<\/bbs_vars>/gi, '')
-      .replace(/<\/?bbs_(?:start|end)\b[^>]*>/gi, '')
+      .replace(/<\/?bbs_(?:start|end|items|vars)\b[^>]*>/gi, '')
       .replace(/<(?:UpdateVariable|update_variable|JSONPatch|json_patch|Analysis)\b[^>]*>[\s\S]*?<\/(?:UpdateVariable|update_variable|JSONPatch|json_patch|Analysis)>/gi, '')
       .replace(/<(?:UpdateVariable|update_variable|JSONPatch|json_patch|Analysis)\b[^>]*>[\s\S]*$/gi, '')
       .replace(/<\/?(?:UpdateVariable|update_variable|JSONPatch|json_patch|Analysis)\b[^>]*>/gi, '')
@@ -18065,17 +18052,18 @@ function buildFallbackCodeFromItem(drinkObj) {
       return '\n' + token + '\n';
     });
     // Extract unfenced self-contained interactive widget (<style>...<div>...<script>...</script>) while preventing greedy bridging across story prose
-    working = working.replace(/<style\b[^>]*>[\s\S]*?<\/style>\s*<(?:div|section|main|article|table|form)\b[\s\S]*?<script\b[^>]*>[\s\S]*?<\/script>/gi, match => {
+    working = working.replace(/<style\b[^>]*>[\s\S]*?<\/style>\s*<(?:div|section|main|article|table|form|details)\b[\s\S]*?<script\b[^>]*>[\s\S]*?<\/script>(?:\s*<\/(?:div|section|main|article|table|form|details)>)*/gi, match => {
       if (match.length < 180) return match;
       if (match.includes('___TAVERN_PROTECTED_BLOCK_')) return match;
-      if (/<\/(?:div|section|main|article|table|form)>\s*\r?\n\s*\r?\n[^<\s]/i.test(match)) return match;
+      if (/<\/(?:div|section|main|article|table|form|details)>\s*\r?\n\s*\r?\n[^<\s]/i.test(match)) return match;
       const token = '___TAVERN_PROTECTED_BLOCK_' + protectedBlocks.length + '___';
       protectedBlocks.push(buildSmartIframeOrPlaceholder(match));
       return '\n' + token + '\n';
     });
-    // Strip residual XML wrapper tags like <content>...</content> and single-line <bbs_start>/<bbs_end> if ST-BaiBai-Book plugin is disabled
+    // Strip residual XML wrapper tags like <content>...</content> and any <bbs_start>/<bbs_end>/<bbs_items>/<bbs_vars> blocks
     working = working
-      .replace(/<bbs_start\b[^>\r\n]*>[^<\r\n]*<\/bbs_start>|<bbs_end\b[^>\r\n]*>[^<\r\n]*<\/bbs_end>/gi, '')
+      .replace(/<bbs_start\b[^>]*>[\s\S]*?<\/bbs_start>/gi, '')
+      .replace(/<bbs_end\b[^>]*>[\s\S]*?<\/bbs_end>/gi, '')
       .replace(/<bbs_items\b[^>]*>[\s\S]*?<\/bbs_items>/gi, '')
       .replace(/<bbs_vars\b[^>]*>[\s\S]*?<\/bbs_vars>/gi, '')
       .replace(/<\/?(?:content|正文|bbs_start|bbs_end|bbs_items|bbs_vars)\b[^>]*>/gi, '');
@@ -23033,6 +23021,33 @@ function buildFallbackCodeFromItem(drinkObj) {
       isThemeMgrPlugin(p) ||
       isBurntChickenWingsPlugin(p)
     ));
+    const syncTavernPluginDomAndEvents = (forceChatChanged) => {
+      if (runToken !== tavernPluginStartupRunToken || !isTavernActive()) return;
+      try {
+        const sess = getActiveChatSession();
+        const chatId = sess ? (sess.chatId || sess.id || 'chat_default') : 'chat_default';
+        if (forceChatChanged || uiRuntime.lastEmittedChatChangedId !== chatId) {
+          uiRuntime.lastEmittedChatChangedId = chatId;
+          tavernEventSource.emit(TAVERN_EVENT_TYPES.CHAT_CHANGED, chatId);
+          const msgs = (sess && Array.isArray(sess.messages)) ? sess.messages : [];
+          if (msgs.length > 0) {
+            const lastIdx = msgs.length - 1;
+            if (!msgs[lastIdx].is_user) {
+              tavernEventSource.emit(TAVERN_EVENT_TYPES.CHARACTER_MESSAGE_RENDERED, lastIdx, 'normal');
+            }
+          }
+        }
+        if (typeof window.__bbiSyncFloorButtons === 'function') {
+          try { window.__bbiSyncFloorButtons(); } catch (_) {}
+        }
+        if (typeof window.__bbsSyncFloorPanels === 'function') {
+          try { window.__bbsSyncFloorPanels(); } catch (_) {}
+        }
+        if (typeof window.__bbsSyncOrb === 'function') {
+          try { window.__bbsSyncOrb(); } catch (_) {}
+        }
+      } catch (_) {}
+    };
     enabledPlugins.forEach((p, idx) => {
       setTimeout(() => {
         if (runToken !== tavernPluginStartupRunToken || !isTavernActive()) return;
@@ -23043,30 +23058,25 @@ function buildFallbackCodeFromItem(drinkObj) {
         }
       }, 20 + idx * 70);
     });
-    try {
-      const sess = getActiveChatSession();
-      const chatId = sess ? (sess.chatId || sess.id || 'chat_default') : 'chat_default';
-      if (uiRuntime.lastEmittedChatChangedId !== chatId) {
-        uiRuntime.lastEmittedChatChangedId = chatId;
-        tavernEventSource.emit(TAVERN_EVENT_TYPES.CHAT_CHANGED, chatId);
-        const msgs = (sess && Array.isArray(sess.messages)) ? sess.messages : [];
-        if (msgs.length > 0) {
-          const lastIdx = msgs.length - 1;
-          if (!msgs[lastIdx].is_user) {
-            tavernEventSource.emit(TAVERN_EVENT_TYPES.CHARACTER_MESSAGE_RENDERED, lastIdx, 'normal');
-          }
+    if (enabledPlugins.length === 0) {
+      syncTavernPluginDomAndEvents(false);
+    } else {
+      syncTavernPluginDomAndEvents(false);
+      const afterPluginsMs = 60 + enabledPlugins.length * 70;
+      setTimeout(() => syncTavernPluginDomAndEvents(true), afterPluginsMs);
+      setTimeout(() => {
+        if (runToken !== tavernPluginStartupRunToken || !isTavernActive()) return;
+        if (typeof window.__bbsSyncFloorPanels === 'function') {
+          try { window.__bbsSyncFloorPanels(); } catch (_) {}
         }
-      }
-      if (typeof window.__bbiSyncFloorButtons === 'function') {
-        try { window.__bbiSyncFloorButtons(); } catch (_) {}
-      }
-      if (typeof window.__bbsSyncFloorPanels === 'function') {
-        try { window.__bbsSyncFloorPanels(); } catch (_) {}
-      }
-      if (typeof window.__bbsSyncOrb === 'function') {
-        try { window.__bbsSyncOrb(); } catch (_) {}
-      }
-    } catch (_) {}
+        if (typeof window.__bbsSyncOrb === 'function') {
+          try { window.__bbsSyncOrb(); } catch (_) {}
+        }
+        if (typeof window.__bbiSyncFloorButtons === 'function') {
+          try { window.__bbiSyncFloorButtons(); } catch (_) {}
+        }
+      }, afterPluginsMs + 350);
+    }
   }
 
   function runTavernFloorsAndPluginsNow() {
@@ -24598,7 +24608,37 @@ function buildFallbackCodeFromItem(drinkObj) {
     }
   }
 
-  function computeFloorRenderSignature(m, idx, totalLen, card) {
+  function computeActiveRegexFingerprint(card) {
+    const scripts = getActiveRegexScriptsForCard(card);
+    let hasDepthScoped = false;
+    const parts = [];
+    for (let i = 0; i < scripts.length; i++) {
+      const s = scripts[i];
+      if (!s) continue;
+      if ((s.minDepth !== null && s.minDepth !== undefined && s.minDepth !== '') || (s.maxDepth !== null && s.maxDepth !== undefined && s.maxDepth !== '')) {
+        hasDepthScoped = true;
+      }
+      const f = String(s.findRegex || '');
+      const r = String(s.replaceString ?? '');
+      const pl = Array.isArray(s.placement) ? s.placement.join(',') : '';
+      parts.push([
+        s.id || '',
+        f.length,
+        f.slice(0, 24),
+        r.length,
+        r.slice(0, 16),
+        r.slice(-16),
+        pl,
+        s.markdownOnly ? 1 : 0,
+        s.promptOnly ? 1 : 0,
+        s.minDepth ?? '',
+        s.maxDepth ?? ''
+      ].join('~'));
+    }
+    return { fp: parts.join(';'), hasDepthScoped };
+  }
+
+  function computeFloorRenderSignature(m, idx, totalLen, card, rxMeta) {
     if (!m) return '';
     const swipes = Array.isArray(m.swipes) && m.swipes.length > 0 ? m.swipes : [m.mes || ''];
     const swipeIdx = Math.min(swipes.length - 1, Math.max(0, Number(m.swipe_id || 0)));
@@ -24611,6 +24651,12 @@ function buildFallbackCodeFromItem(drinkObj) {
     const isExtra = uiRuntime.openExtraMenuMesId === idx ? 1 : 0;
     const isExpanded = (uiRuntime._forceExpandFloorIframe && uiRuntime._forceExpandFloorIframe[idx]) ? 1 : 0;
     const cardKey = card ? (card.id + ':' + (card.name || '')) : '';
+    const cfgRenderDepth = Number(tavernState.extensionSettings?.TavernHelper?.render_depth || 0);
+    const maxHeavyIframeDepth = cfgRenderDepth > 0 ? cfgRenderDepth : 8;
+    const approxDepth = Math.max(0, totalLen - 1 - idx);
+    const allowHeavy = (isLast || approxDepth < maxHeavyIframeDepth || isExpanded) ? 1 : 0;
+    const darkAdapt = (tavernState.uiSettings && tavernState.uiSettings.enableHtmlDarkAdapt === true) ? 1 : 0;
+    const depthKey = (rxMeta && rxMeta.hasDepthScoped) ? approxDepth : allowHeavy;
     return [
       cardKey,
       idx,
@@ -24625,7 +24671,11 @@ function buildFallbackCodeFromItem(drinkObj) {
       tr.length,
       isEditing,
       isExtra,
-      isExpanded
+      isExpanded,
+      allowHeavy,
+      depthKey,
+      darkAdapt,
+      rxMeta ? rxMeta.fp : ''
     ].join('|');
   }
 
@@ -24701,6 +24751,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     };
 
     const newlyBuiltNodes = [];
+    const rxSigMeta = computeActiveRegexFingerprint(card);
     uiRuntime._isRenderingFloors = true;
     try {
       if (sameSessionInDom) {
@@ -24738,7 +24789,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         for (let idx = startIdx; idx < messages.length; idx++) {
           const m = messages[idx];
           if (!m) continue;
-          const nextSig = computeFloorRenderSignature(m, idx, messages.length, card);
+          const nextSig = computeFloorRenderSignature(m, idx, messages.length, card, rxSigMeta);
           const existingNode = existingNodesMap.get(idx);
           if (existingNode && existingNode.getAttribute('data-floor-sig') === nextSig) {
             existingNode.classList.toggle('last_mes', idx === messages.length - 1);
@@ -24773,7 +24824,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         for (let idx = startIdx; idx < messages.length; idx++) {
           const m = messages[idx];
           if (!m) continue;
-          const nextSig = computeFloorRenderSignature(m, idx, messages.length, card);
+          const nextSig = computeFloorRenderSignature(m, idx, messages.length, card, rxSigMeta);
           const floorNode = buildFloorNodeForIdx(m, idx, nextSig);
           frag.appendChild(floorNode);
           newlyBuiltNodes.push(floorNode);
@@ -30779,7 +30830,7 @@ function buildFallbackCodeFromItem(drinkObj) {
               chk.checked = !nextDisabled;
             }
           });
-          renderTavernChatFloors(false);
+          renderTavernChatFloors(false, { forceFullRebuild: true });
           saveTavernStore();
         }
         return;
@@ -30908,7 +30959,7 @@ function buildFallbackCodeFromItem(drinkObj) {
           uiRuntime.editingRegexId = null;
           await saveTavernStore();
           refreshOpenDrawerOnly();
-          renderTavernChatFloors(false);
+          renderTavernChatFloors(false, { forceFullRebuild: true });
           showTavernToast('正则脚本已保存');
         }
         return;
@@ -30939,7 +30990,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         }
         await saveTavernStore(true);
         refreshOpenDrawerOnly();
-        renderTavernChatFloors(false);
+        renderTavernChatFloors(false, { forceFullRebuild: true });
         showTavernToast('已删除正则脚本');
         return;
       }
@@ -32498,7 +32549,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     if (count > 0) {
       await saveTavernStore();
       refreshOpenDrawerOnly();
-      renderTavernChatFloors(false);
+      renderTavernChatFloors(false, { forceFullRebuild: true });
       showTavernToast('成功导入 ' + count + ' 条全局正则脚本');
     }
   }
@@ -32551,7 +32602,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     if (count > 0 || rxAdded > 0) {
       await saveTavernStore();
       refreshOpenDrawerOnly();
-      renderTavernChatFloors(false);
+      renderTavernChatFloors(false, { forceFullRebuild: true });
       if (count > 0 && rxAdded > 0) {
         showTavernToast('成功导入预设并提取 ' + rxAdded + ' 条配套正则');
       } else if (rxAdded > 0) {
