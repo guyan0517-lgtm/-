@@ -51,7 +51,7 @@
       <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
       <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
     </noscript>
-    <link rel="stylesheet" href="style.css?ver=44.1" />
+    <link rel="stylesheet" href="style.css?ver=44.2" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script>
@@ -149,24 +149,24 @@
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js" defer></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?ver=44.1" defer></script>
-    <script src="forum.js?ver=44.1" defer></script>
+    <script src="game-hall.js?ver=44.2" defer></script>
+    <script src="forum.js?ver=44.2" defer></script>
     <script src="lovers-space.js" defer></script>
-    <script src="taobao.js?ver=44.1" defer></script>
+    <script src="taobao.js?ver=44.2" defer></script>
     <script src="weibo.js" defer></script>
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
     <script src="studio.js" defer></script>
-    <script src="tukey-accounting.js?ver=44.1" defer></script>
-    <script src="kk-checkin.js?ver=44.1" defer></script>
+    <script src="tukey-accounting.js?ver=44.2" defer></script>
+    <script src="kk-checkin.js?ver=44.2" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js" defer></script>
-    <script src="avatar-frames.js?ver=44.1" defer></script>
-    <script src="coc-panel.js?ver=44.1" defer></script>
-    <script src="dice-engine.js?v=44.1" defer></script>
-    <script src="module-manager.js?ver=44.1" defer></script>
-    <script src="inventory-manager.js?ver=44.1" defer></script>
-    <script src="combat-engine.js?ver=44.1" defer></script>
-    <script src="peer-manager.js?ver=44.1" defer></script>
+    <script src="avatar-frames.js?ver=44.2" defer></script>
+    <script src="coc-panel.js?ver=44.2" defer></script>
+    <script src="dice-engine.js?v=44.2" defer></script>
+    <script src="module-manager.js?ver=44.2" defer></script>
+    <script src="inventory-manager.js?ver=44.2" defer></script>
+    <script src="combat-engine.js?ver=44.2" defer></script>
+    <script src="peer-manager.js?ver=44.2" defer></script>
 
     <style></style>
 
@@ -1821,6 +1821,62 @@
             </div>
           </div>
 
+          <!-- 咕噜咕噜语音卡片 -->
+          <div class="moe-card" id="gulu-tts-card">
+            <div class="moe-card-header">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 6px; flex-shrink: 0;"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>
+              <h3>咕噜咕噜</h3>
+              <div style="margin-left: auto; display: flex; gap: 6px; align-items: center;">
+                <button type="button" class="moe-btn-small" onclick="window.copyAndOpenLink('https://fuwafuwa.cc/')" style="height: 26px; min-height: 26px; padding: 0 10px; font-size: 11px; margin: 0; width: auto; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;">官网</button>
+              </div>
+            </div>
+            <div class="moe-card-body">
+              <div class="form-group" style="margin-bottom: 10px;">
+                <label class="toggle-switch-label" style="display: flex; justify-content: space-between; align-items: center; cursor: pointer;">
+                  <span class="toggle-switch-text" style="font-weight: 600; font-size: 13px; color: var(--text-primary);">咕噜咕噜</span>
+                  <label class="toggle-switch">
+                    <input type="checkbox" id="gulu-tts-enabled-switch" />
+                    <span class="slider"></span>
+                  </label>
+                </label>
+              </div>
+              <div id="gulu-tts-fields-wrap" style="display: none;">
+                <div class="form-group" style="margin-bottom: 10px;">
+                  <label class="toggle-switch-label" style="display: flex; justify-content: space-between; align-items: center; cursor: pointer;">
+                    <span class="toggle-switch-text" style="font-weight: 600; font-size: 13px; color: var(--text-primary);">情绪</span>
+                    <label class="toggle-switch">
+                      <input type="checkbox" id="gulu-emotion-enabled-switch" />
+                      <span class="slider"></span>
+                    </label>
+                  </label>
+                </div>
+                <div class="form-group">
+                  <label>密钥</label>
+                  <input type="text" id="gulu-api-key" class="moe-input" />
+                </div>
+                <div class="form-group">
+                  <label>模型</label>
+                  <select id="gulu-speech-model-select" class="moe-input" style="height: 38px; line-height: 38px; padding: 0 10px; box-sizing: border-box;">
+                    <option value="gulu-v3">gulu-v3</option>
+                    <option value="gulu-v4-Pro">gulu-v4-Pro</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label>音色</label>
+                  <input type="text" id="gulu-default-voice-id" class="moe-input" />
+                </div>
+                <div class="form-group" id="gulu-voice-picker-wrap" style="display: none;">
+                  <label>列表</label>
+                  <select id="gulu-voice-picker-select" class="moe-input" style="height: 38px; line-height: 38px; padding: 0 10px; box-sizing: border-box;"></select>
+                </div>
+                <div class="moe-btn-group" style="margin-top: 8px;">
+                  <button type="button" id="fetch-gulu-voices-btn" class="moe-btn-secondary">拉取音色</button>
+                  <button type="button" id="test-gulu-tts-btn" class="moe-btn-secondary">试听</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <!-- 音乐卡片 -->
           <div class="moe-card">
             <div class="moe-card-header">
@@ -2747,7 +2803,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v44.1</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v44.2</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -36294,7 +36350,10 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               // 再次检查元素是否还在页面上，防止用户切换聊天导致错误
               if (document.body.contains(transcriptEl)) {
                 // 获取并显示真正的转写文字
-                const voiceText = bubble.dataset.voiceText || "(无法识别)";
+                const rawVoiceText = bubble.dataset.voiceText || "(无法识别)";
+                const voiceText = typeof window.stripGuluEmotionMarkers === "function"
+                  ? window.stripGuluEmotionMarkers(rawVoiceText)
+                  : rawVoiceText;
                 transcriptEl.textContent = voiceText;
               }
             }, 300); // 300毫秒的延迟，感觉更灵敏
@@ -45424,8 +45483,29 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             minimaxApiKey: "",
             minimaxProvider: "cn",
             minimaxSpeechModel: "speech-01-turbo",
+            guluEnabled: false,
+            guluEmotionEnabled: false,
+            guluApiKey: "",
+            guluSpeechModel: "gulu-v3",
+            guluDefaultVoiceId: "",
             pollinationsApiKey: "", // <--- 新增这一行
           };
+
+          if (typeof state.apiConfig.guluEnabled !== "boolean") {
+            state.apiConfig.guluEnabled = localStorage.getItem("ephone_gulu_enabled") === "true";
+          }
+          if (typeof state.apiConfig.guluEmotionEnabled !== "boolean") {
+            state.apiConfig.guluEmotionEnabled = localStorage.getItem("ephone_gulu_emotion_enabled") === "true";
+          }
+          if (typeof state.apiConfig.guluApiKey !== "string") {
+            state.apiConfig.guluApiKey = localStorage.getItem("ephone_gulu_api_key") || "";
+          }
+          if (typeof state.apiConfig.guluSpeechModel !== "string" || !state.apiConfig.guluSpeechModel) {
+            state.apiConfig.guluSpeechModel = localStorage.getItem("ephone_gulu_model") || "gulu-v3";
+          }
+          if (typeof state.apiConfig.guluDefaultVoiceId !== "string") {
+            state.apiConfig.guluDefaultVoiceId = localStorage.getItem("ephone_gulu_default_voice_id") || "";
+          }
 
           // 兼容旧数据，如果加载的设置里没有温度，也给一个默认值
           if (typeof state.apiConfig.temperature === "undefined") {
@@ -45791,6 +45871,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           specificAvatarUrl = null,
           notifOptions = null,
         ) {
+          if (typeof messageContent === "string" && typeof window.stripGuluEmotionMarkers === "function") {
+            messageContent = window.stripGuluEmotionMarkers(messageContent);
+          }
           const chat =
             (state.chats && (state.chats[chatId] || state.chats[String(chatId)] || state.chats[Number(chatId)])) ||
             (state.chats && Object.values(state.chats).find((c) => c && String(c.id) === String(chatId)));
@@ -60721,6 +60804,37 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             vvWrap.style.display = savedTtsEngine === "voicevox" ? "block" : "none";
           }
 
+          // 咕噜咕噜语音设置回显
+          const guluEnabledVal = state.apiConfig.guluEnabled !== undefined
+            ? Boolean(state.apiConfig.guluEnabled)
+            : localStorage.getItem("ephone_gulu_enabled") === "true";
+          const guluSwitchEl = document.getElementById("gulu-tts-enabled-switch");
+          const guluFieldsWrap = document.getElementById("gulu-tts-fields-wrap");
+          if (guluSwitchEl) {
+            guluSwitchEl.checked = guluEnabledVal;
+          }
+          if (guluFieldsWrap) {
+            guluFieldsWrap.style.display = guluEnabledVal ? "block" : "none";
+          }
+          const guluEmoEl = document.getElementById("gulu-emotion-enabled-switch");
+          if (guluEmoEl) {
+            guluEmoEl.checked = state.apiConfig.guluEmotionEnabled !== undefined
+              ? Boolean(state.apiConfig.guluEmotionEnabled)
+              : localStorage.getItem("ephone_gulu_emotion_enabled") === "true";
+          }
+          const guluKeyEl = document.getElementById("gulu-api-key");
+          if (guluKeyEl) {
+            guluKeyEl.value = state.apiConfig.guluApiKey || localStorage.getItem("ephone_gulu_api_key") || "";
+          }
+          const guluModelEl = document.getElementById("gulu-speech-model-select");
+          if (guluModelEl) {
+            guluModelEl.value = state.apiConfig.guluSpeechModel || localStorage.getItem("ephone_gulu_model") || "gulu-v3";
+          }
+          const guluDefaultVoiceEl = document.getElementById("gulu-default-voice-id");
+          if (guluDefaultVoiceEl) {
+            guluDefaultVoiceEl.value = state.apiConfig.guluDefaultVoiceId || localStorage.getItem("ephone_gulu_default_voice_id") || "";
+          }
+
           // 2：Minimax 语音模型下拉框回显
           const speechModelSelect = document.getElementById(
             "minimax-speech-model-select",
@@ -61930,6 +62044,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
         function formatChatListPreviewText(raw, maxLen = 20) {
           if (raw === null || raw === undefined) return "";
           let text = String(raw);
+          if (typeof window.stripGuluEmotionMarkers === "function") {
+            text = window.stripGuluEmotionMarkers(text);
+          }
           text = text
             .replace(/<!--[\s\S]*?-->/g, "")
             .replace(/<!--[\s\S]*$/g, "")
@@ -64916,9 +65033,12 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               bubble.dataset.hasRealAudio = "true";
             }
 
+            const cleanVoiceLenText = typeof window.stripGuluEmotionMarkers === "function"
+              ? window.stripGuluEmotionMarkers(msg.content || "")
+              : (msg.content || "");
             const duration = msg.audioDuration
               ? Math.max(1, Math.round(Number(msg.audioDuration) || 1))
-              : Math.max(1, Math.round((msg.content || "").length / 5));
+              : Math.max(1, Math.round(cleanVoiceLenText.length / 5));
             const durationFormatted = `0:${String(duration).padStart(2, "0")}''`;
             const waveformHTML =
               "<div></div><div></div><div></div><div></div><div></div>";
@@ -65463,6 +65583,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             if (rawContentText === "undefined" || rawContentText === "null" || rawContentText === "[object Object]") {
               rawContentText = "";
             }
+            if (typeof window.stripGuluEmotionMarkers === "function" && rawContentText) {
+              rawContentText = window.stripGuluEmotionMarkers(rawContentText);
+            }
 
             if (msg.type === "system_status" || msg.fields || msg.playerLocations) {
               if (typeof window.isPeerGroupChatInstance === "function" && window.isPeerGroupChatInstance(chat) && typeof window.renderPeerStatusContentForViewer === "function") {
@@ -65878,6 +66001,9 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           if (msg.quote) {
             // a. 直接获取完整的、未经截断的引用内容
             let fullQuotedContent = String(msg.quote.content || "");
+            if (typeof window.stripGuluEmotionMarkers === "function" && fullQuotedContent) {
+              fullQuotedContent = window.stripGuluEmotionMarkers(fullQuotedContent);
+            }
             if (typeof window.applyCustomRegexRules === "function" && fullQuotedContent) {
               fullQuotedContent = window.applyCustomRegexRules(fullQuotedContent, "chat", {
                 mode: "display",
@@ -76244,7 +76370,10 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 }
               }
 
-              const tavernMergedSystem = leadingSystemParts.join("\n\n");
+              const guluEmoPromptInTavern = typeof window.getGuluEmotionPromptInjection === "function"
+                ? window.getGuluEmotionPromptInjection()
+                : "";
+              const tavernMergedSystem = [leadingSystemParts.join("\n\n"), guluEmoPromptInTavern].filter(Boolean).join("\n\n");
               openAiMessages = [];
               if (tavernMergedSystem) {
                 openAiMessages.push({ role: "system", content: tavernMergedSystem });
@@ -76260,6 +76389,12 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 isGemini,
               );
             } else {
+              const guluEmoPromptInChat = typeof window.getGuluEmotionPromptInjection === "function"
+                ? window.getGuluEmotionPromptInjection()
+                : "";
+              if (guluEmoPromptInChat) {
+                systemPrompt = systemPrompt ? `${systemPrompt}\n\n${guluEmoPromptInChat}` : guluEmoPromptInChat;
+              }
               geminiConfig = toGeminiRequestData(
                 model,
                 apiKey,
@@ -88746,6 +88881,12 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
 			现在，请根据【通话前摘要】和下面的【通话实时记录】，继续进行对话。
 			`;
           }
+          if (typeof window.getGuluEmotionPromptInjection === "function") {
+            const guluCallEmoPrompt = window.getGuluEmotionPromptInjection();
+            if (guluCallEmoPrompt) {
+              inCallPrompt = `${inCallPrompt}\n\n${guluCallEmoPrompt}`;
+            }
+          }
 
           // ================= [修改开始] =================
           // 1. 尝试获取摄像头画面
@@ -88858,18 +88999,24 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
               }
             }
             // 将AI的文本内容填充到气泡中
-            bubble.appendChild(document.createTextNode(sanitizedResponse));
+            const visibleCallText = typeof window.stripGuluEmotionMarkers === "function"
+              ? window.stripGuluEmotionMarkers(sanitizedResponse)
+              : sanitizedResponse;
+            bubble.appendChild(document.createTextNode(visibleCallText));
 
             // 挂载到通话界面
             callFeed.appendChild(bubble);
 
-            // 检查：是否是单人通话、语音接入是否开启、Minimax是否配置、角色语音ID是否存在、并且AI确实返回了内容
+            // 检查：是否是单人通话、语音接入是否开启、语音接口是否配置、角色语音ID是否存在、并且AI确实返回了内容
+            const useGuluForCall = typeof window.isGuluTtsEnabled === "function" && window.isGuluTtsEnabled();
+            const callVoiceId = chat.settings.minimaxVoiceId || (useGuluForCall ? (state.apiConfig.guluDefaultVoiceId || "") : "");
+            const callTtsReady = useGuluForCall
+              ? Boolean(state.apiConfig.guluApiKey && callVoiceId)
+              : Boolean(state.apiConfig.minimaxGroupId && state.apiConfig.minimaxApiKey && callVoiceId);
             if (
               !chat.isGroup &&
               chat.settings.videoCallVoiceAccess &&
-              state.apiConfig.minimaxGroupId &&
-              state.apiConfig.minimaxApiKey &&
-              chat.settings.minimaxVoiceId &&
+              callTtsReady &&
               sanitizedResponse
             ) {
               console.log(
@@ -88878,7 +89025,7 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
               // 调用你已有的 playMinimaxAudio 函数来播放语音
               playMinimaxAudio(
                 sanitizedResponse,
-                chat.settings.minimaxVoiceId,
+                callVoiceId,
                 [bubble],
               );
             }
@@ -104185,6 +104332,180 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
          * @param {Array<HTMLElement>} bubblesToAnimate - 需要播放动画的所有语音气泡元素的数组
          * @param {Object} targetMsg - 当前点击的消息对象，用于本地缓存
          */
+        window.GULU_EMOTION_MARKER_RE = /⟪([^⟪⟫\r\n]{1,30})⟫[ \t]*/g;
+
+        window.isGuluTtsEnabled = function () {
+          if (typeof state !== "undefined" && state.apiConfig && state.apiConfig.guluEnabled !== undefined) {
+            return Boolean(state.apiConfig.guluEnabled);
+          }
+          return localStorage.getItem("ephone_gulu_enabled") === "true";
+        };
+
+        window.isGuluEmotionEnabled = function () {
+          if (!window.isGuluTtsEnabled()) return false;
+          if (typeof state !== "undefined" && state.apiConfig && state.apiConfig.guluEmotionEnabled !== undefined) {
+            return Boolean(state.apiConfig.guluEmotionEnabled);
+          }
+          return localStorage.getItem("ephone_gulu_emotion_enabled") === "true";
+        };
+
+        window.stripGuluEmotionMarkers = function (text) {
+          if (typeof text !== "string" || !text || !text.includes("⟪")) return text;
+          return text.replace(/⟪[^⟪⟫\r\n]{1,30}⟫[ \t]*/g, "");
+        };
+
+        window.convertGuluEmotionMarkersForTts = function (text) {
+          if (typeof text !== "string" || !text) return "";
+          return text
+            .replace(/⟪([^⟪⟫\r\n]{1,30})⟫[ \t]*/g, (_, tag) => {
+              const cleanTag = String(tag || "").trim();
+              return cleanTag ? `[${cleanTag}] ` : "";
+            })
+            .trim();
+        };
+
+        window.getGuluEmotionPromptInjection = function () {
+          if (!window.isGuluEmotionEnabled()) return "";
+          return [
+            "# 语音情绪标记规则",
+            "为了配合语音合成表现语气与情感，请在每句角色开口说出的台词开头，使用成对双尖括号 ⟪ 和 ⟫ 包裹一个贴合当前语境的情绪或语气词。",
+            "1. 符号必须严格使用 ⟪情绪词⟫，严禁使用普通括号、方括号或书名号代替，否则会直接显示在正文中。",
+            "2. 位置规则：如果台词带有引号，请写在引号内部最前面，例如 「⟪温柔⟫你终于回来啦。」 或 “⟪开心⟫今天的风好舒服！”；如果没有引号，则直接写在说话句子的最前面，例如 ⟪低语⟫别出声，有人来了。",
+            "3. 数量规则：每句话建议放 1 个情绪标签在句首效果最好，整句话最多不超过 3 个标签，不要在同一句话里混用相互矛盾的情绪。",
+            "4. 常用情绪词：开心、悲伤、愤怒、激动、平静、紧张、自信、惊讶、满意、欣喜、温柔、严厉、调皮、恐惧，以及英文 happy、sad、angry、excited、calm、nervous、confident、surprised、satisfied、delighted、scared、worried、upset、frustrated、depressed、empathetic、embarrassed、disgusted、moved、proud、relaxed、grateful、curious、sarcastic。",
+            "5. 语气与亲密场景词：支持中英文任意自然情绪与发声状态词，日常可按需使用 轻笑、低语、耳语、叹气、撒娇、委屈、哽咽、抽泣、哭腔、气声、冷笑；在亲密或情欲互动场景中，按角色真实生理与情感状态自然使用 喘息、轻喘、娇喘、急促喘息、低吟、闷哼、微颤、沙哑 等语气词。",
+            "6. 仅在角色说出口的台词中使用 ⟪情绪词⟫，不要写在纯旁白动作、HTML标签、JSON字段名或系统状态栏里。",
+          ].join("\n");
+        };
+
+        window.synthesizeGuluTtsToHex = async function (rawText, voiceId, speed = 1.0, options = {}) {
+          const apiKey = (typeof state !== "undefined" && state.apiConfig?.guluApiKey)
+            || localStorage.getItem("ephone_gulu_api_key")
+            || "";
+          if (!apiKey) {
+            throw new Error("尚未配置咕噜咕噜密钥，请先在API设置中填写。");
+          }
+          const resolvedVoiceId = String(
+            voiceId
+              || (typeof state !== "undefined" && state.apiConfig?.guluDefaultVoiceId)
+              || localStorage.getItem("ephone_gulu_default_voice_id")
+              || ""
+          ).trim();
+          if (!resolvedVoiceId) {
+            throw new Error("尚未为该角色配置音色编号，也未在咕噜咕噜中设置默认音色。");
+          }
+
+          let textWork = String(rawText || "");
+          if (options.stripStageParens) {
+            textWork = textWork.replace(/\(.*?\)|（.*?）|【.*?】/g, "");
+          }
+          textWork = textWork.trim();
+          if (!textWork) {
+            throw new Error("待合成的语音文本为空。");
+          }
+
+          let ttsInput = "";
+          if (options.jaTranslateEnabled) {
+            const leadingTags = [];
+            const strippedLead = textWork.replace(/^(?:⟪([^⟪⟫\r\n]{1,30})⟫[ \t]*)+/g, (full) => {
+              let m;
+              const re = /⟪([^⟪⟫\r\n]{1,30})⟫/g;
+              while ((m = re.exec(full)) !== null) {
+                if (m[1] && m[1].trim()) leadingTags.push(`[${m[1].trim()}]`);
+              }
+              return "";
+            });
+            let cleanForTranslate = window.stripGuluEmotionMarkers(strippedLead).trim();
+            if (cleanForTranslate) {
+              try {
+                const glmConfig = typeof window.getGlmTranslateConfig === "function" ? window.getGlmTranslateConfig() : {};
+                const trRes = await fetch("/api/translate-ja", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ text: cleanForTranslate, glmConfig }),
+                });
+                const trData = await trRes.json();
+                if (trData && trData.jaText) {
+                  cleanForTranslate = trData.jaText;
+                }
+              } catch (_) {}
+            }
+            ttsInput = (leadingTags.length > 0 ? leadingTags.join(" ") + " " : "") + cleanForTranslate;
+          } else {
+            ttsInput = window.convertGuluEmotionMarkersForTts(textWork);
+          }
+
+          ttsInput = ttsInput.trim();
+          if (!ttsInput) {
+            throw new Error("待合成的语音文本为空。");
+          }
+
+          const guluModel = (typeof state !== "undefined" && state.apiConfig?.guluSpeechModel)
+            || localStorage.getItem("ephone_gulu_model")
+            || "gulu-v3";
+          const clampedSpeed = Math.min(2.0, Math.max(0.5, Number(speed) || 1.0));
+          const isNumericClonedVoice = /^\d+$/.test(resolvedVoiceId);
+          const endpoint = isNumericClonedVoice
+            ? "https://fuwafuwa.cc/v1/audio/speech"
+            : "https://fuwafuwa.cc/v1/tts";
+          const reqPayload = isNumericClonedVoice
+            ? {
+                model: guluModel,
+                input: ttsInput,
+                voice: resolvedVoiceId,
+                speed: clampedSpeed,
+                response_format: "mp3",
+              }
+            : {
+                text: ttsInput,
+                reference_id: resolvedVoiceId,
+                speed: clampedSpeed,
+                format: "mp3",
+              };
+
+          const response = await fetch(endpoint, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${apiKey}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify(reqPayload),
+          });
+
+          if (!response.ok) {
+            let errMsg = `HTTP ${response.status}`;
+            try {
+              const ct = response.headers.get("content-type") || "";
+              if (ct.includes("application/json")) {
+                const errJson = await response.json();
+                const detail = errJson?.error?.message || errJson?.detail || errJson?.message || JSON.stringify(errJson);
+                errMsg = `API错误 ${response.status}: ${detail}`;
+              } else {
+                const errTxt = await response.text();
+                if (errTxt) errMsg = `API错误 ${response.status}: ${errTxt.slice(0, 200)}`;
+              }
+            } catch (_) {}
+            throw new Error(errMsg);
+          }
+
+          const contentType = response.headers.get("content-type") || "";
+          if (contentType.includes("application/json")) {
+            const maybeErr = await response.json();
+            throw new Error(maybeErr?.error?.message || maybeErr?.detail || maybeErr?.message || "咕噜咕噜接口未返回有效音频数据。");
+          }
+
+          const buf = await response.arrayBuffer();
+          const bytes = new Uint8Array(buf);
+          if (!bytes || bytes.length === 0) {
+            throw new Error("咕噜咕噜返回了空的音频数据。");
+          }
+          const hexParts = new Array(bytes.length);
+          for (let i = 0; i < bytes.length; i++) {
+            hexParts[i] = bytes[i].toString(16).padStart(2, "0");
+          }
+          return hexParts.join("");
+        };
+
         async function playMinimaxAudio(text, voiceId, bubblesToAnimate, targetMsg = null) {
           stopMinimaxAudio();
           await new Promise((resolve) => setTimeout(resolve, 50));
@@ -104264,7 +104585,55 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
             ? Boolean(state.apiConfig.ttsJaTranslate)
             : localStorage.getItem("ephone_tts_ja_translate") !== "false";
 
-          let textForTts = text
+          if (typeof window.isGuluTtsEnabled === "function" && window.isGuluTtsEnabled()) {
+            const guluSpeed = chat.settings?.speed ?? 1.0;
+            try {
+              const guluAudioHex = await window.synthesizeGuluTtsToHex(text, voiceId, guluSpeed, {
+                stripStageParens: true,
+                jaTranslateEnabled: jaTranslateEnabled || chat.settings?.language_boost === "Japanese",
+              });
+              if (targetMsg) {
+                targetMsg.audioHex = guluAudioHex;
+                if (typeof db !== "undefined" && db.chats) {
+                  await db.chats.put(chat);
+                }
+              }
+              const audioUrl = hexToBlobUrl(guluAudioHex);
+              if (!audioUrl) throw new Error("音频数据转换失败。");
+              bubblesToAnimate.forEach((b) => {
+                const spinner = b.querySelector(".loading-spinner");
+                if (spinner) spinner.style.display = "none";
+                b.classList.add("playing");
+              });
+              ttsPlayer.src = audioUrl;
+              const cleanupAndReset = () => {
+                if (isTtsPlaying) {
+                  isTtsPlaying = false;
+                  URL.revokeObjectURL(audioUrl);
+                  if (window.currentAnimatingBubbles) {
+                    window.currentAnimatingBubbles.forEach((b) => b.classList.remove("playing"));
+                  }
+                  currentTtsAudioBubble = null;
+                  window.currentAnimatingBubbles = null;
+                }
+              };
+              ttsPlayer.onended = cleanupAndReset;
+              ttsPlayer.onerror = (e) => {
+                if (!isIntentionalStop) {
+                  console.error("咕噜咕噜音频播放异常:", e);
+                }
+                cleanupAndReset();
+              };
+              await ttsPlayer.play();
+            } catch (error) {
+              console.error("咕噜咕噜 TTS 调用失败:", error);
+              await showCustomAlert("语音合成失败", `错误信息: ${error.message}`);
+              stopMinimaxAudio();
+            }
+            return;
+          }
+
+          let textForTts = (typeof window.stripGuluEmotionMarkers === "function" ? window.stripGuluEmotionMarkers(String(text || "")) : String(text || ""))
             .replace(/\(.*?\)|（.*?）|【.*?】/g, "")
             .trim();
 
@@ -104527,32 +104896,36 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
             || "all";
           const results = [];
           const hasInnerPunct = (str) => /[，。！？、；：…—,.!?;:~～]/.test(str);
+          const stripMarkerOnly = (str) => str.replace(/⟪[^⟪⟫\r\n]{1,30}⟫[ \t]*/g, "");
 
           if (quoteMode === "all") {
-            const combinedRegex = /「([^」]+)」|“([^”]+)”|"([^"\n]+)"/g;
+            const combinedRegex = /((?:⟪[^⟪⟫\r\n]{1,30}⟫[ \t]*)*)(?:「([^」]+)」|“([^”]+)”|"([^"\n]+)")/g;
             let m;
             while ((m = combinedRegex.exec(content)) !== null) {
-              if (m[1] !== undefined) {
-                const jp = m[1].trim();
-                if (jp && hasInnerPunct(jp)) results.push(jp);
+              const leadMarker = m[1] || "";
+              if (m[2] !== undefined) {
+                const jp = m[2].trim();
+                if (jp && hasInnerPunct(stripMarkerOnly(jp))) results.push((leadMarker + jp).trim());
               } else {
-                const dq = (m[2] !== undefined ? m[2] : m[3] || "").trim();
-                if (dq) results.push(dq);
+                const dq = (m[3] !== undefined ? m[3] : m[4] || "").trim();
+                if (dq) results.push((leadMarker + dq).trim());
               }
             }
           } else if (quoteMode === "double") {
-            const dqRegex = /“([^”]+)”|"([^"\n]+)"/g;
+            const dqRegex = /((?:⟪[^⟪⟫\r\n]{1,30}⟫[ \t]*)*)(?:“([^”]+)”|"([^"\n]+)")/g;
             let m;
             while ((m = dqRegex.exec(content)) !== null) {
-              const dq = (m[1] !== undefined ? m[1] : m[2] || "").trim();
-              if (dq) results.push(dq);
+              const leadMarker = m[1] || "";
+              const dq = (m[2] !== undefined ? m[2] : m[3] || "").trim();
+              if (dq) results.push((leadMarker + dq).trim());
             }
           } else if (quoteMode === "jp") {
-            const jpRegex = /「([^」]+)」/g;
+            const jpRegex = /((?:⟪[^⟪⟫\r\n]{1,30}⟫[ \t]*)*)「([^」]+)」/g;
             let m;
             while ((m = jpRegex.exec(content)) !== null) {
-              const jp = m[1].trim();
-              if (jp && hasInnerPunct(jp)) results.push(jp);
+              const leadMarker = m[1] || "";
+              const jp = m[2].trim();
+              if (jp && hasInnerPunct(stripMarkerOnly(jp))) results.push((leadMarker + jp).trim());
             }
           }
           return results;
@@ -104624,6 +104997,34 @@ ${firstPassTextSummary ? `你在动鼠标前已经准备好的前半段话是：
           const jaTranslateEnabled = state.apiConfig?.ttsJaTranslate !== undefined
             ? Boolean(state.apiConfig.ttsJaTranslate)
             : localStorage.getItem("ephone_tts_ja_translate") !== "false";
+
+          if (typeof window.isGuluTtsEnabled === "function" && window.isGuluTtsEnabled()) {
+            const guluSpeed = chat.settings?.speed ?? 1.0;
+            const guluLangBoost = chat.settings?.language_boost;
+            if (bubble) bubble.classList.add("playing-quote-audio");
+            try {
+              const guluAudioHex = await window.synthesizeGuluTtsToHex(textToRead, voiceId, guluSpeed, {
+                stripStageParens: false,
+                jaTranslateEnabled: jaTranslateEnabled || guluLangBoost === "Japanese",
+              });
+              msg.quoteAudioHex = guluAudioHex;
+              const dbInstance = typeof db !== "undefined" ? db : (window.database || null);
+              if (dbInstance && dbInstance.chats) {
+                await dbInstance.chats.put(chat);
+              }
+              await playQuoteAudioSource(msg.quoteAudioHex, bubble, msg);
+            } catch (err) {
+              if (bubble) bubble.classList.remove("playing-quote-audio");
+              console.error("生成咕噜咕噜台词语音失败:", err);
+              await showCustomAlert("语音合成失败", `错误信息: ${err.message}`);
+            }
+            return;
+          }
+
+          if (typeof window.stripGuluEmotionMarkers === "function") {
+            textToRead = window.stripGuluEmotionMarkers(textToRead).trim();
+            if (!textToRead) return;
+          }
 
           if (ttsEngine === "voicevox" || ttsEngine === "fish") {
             const fishRef = state.apiConfig?.fishReferenceId || localStorage.getItem("ephone_fish_ref_id") || "";
@@ -121054,6 +121455,7 @@ ${specificRules}`;
                       copy.apiKey = "";
                       copy.githubToken = "";
                       copy.minimaxApiKey = "";
+                      copy.guluApiKey = "";
                     }
                     coreBundle.configs[cfgName] = copy;
                   }
@@ -127890,6 +128292,32 @@ ${specificRules}`;
                 state.apiConfig.glmTranslateModel = glmModelEl.value || "glm-4-flash";
                 localStorage.setItem("ephone_glm_translate_model", state.apiConfig.glmTranslateModel);
               }
+              // 保存咕噜咕噜语音设置
+              const guluSwEl = document.getElementById("gulu-tts-enabled-switch");
+              if (guluSwEl) {
+                state.apiConfig.guluEnabled = guluSwEl.checked;
+                localStorage.setItem("ephone_gulu_enabled", String(guluSwEl.checked));
+              }
+              const guluEmoSwEl = document.getElementById("gulu-emotion-enabled-switch");
+              if (guluEmoSwEl) {
+                state.apiConfig.guluEmotionEnabled = guluEmoSwEl.checked;
+                localStorage.setItem("ephone_gulu_emotion_enabled", String(guluEmoSwEl.checked));
+              }
+              const guluKeyEl = document.getElementById("gulu-api-key");
+              if (guluKeyEl) {
+                state.apiConfig.guluApiKey = guluKeyEl.value.trim();
+                localStorage.setItem("ephone_gulu_api_key", state.apiConfig.guluApiKey);
+              }
+              const guluModelEl = document.getElementById("gulu-speech-model-select");
+              if (guluModelEl) {
+                state.apiConfig.guluSpeechModel = guluModelEl.value || "gulu-v3";
+                localStorage.setItem("ephone_gulu_model", state.apiConfig.guluSpeechModel);
+              }
+              const guluDefaultVoiceEl = document.getElementById("gulu-default-voice-id");
+              if (guluDefaultVoiceEl) {
+                state.apiConfig.guluDefaultVoiceId = guluDefaultVoiceEl.value.trim();
+                localStorage.setItem("ephone_gulu_default_voice_id", state.apiConfig.guluDefaultVoiceId);
+              }
               // --- 保存 GitHub 备份设置 ---
               state.apiConfig.githubToken = document
                 .getElementById("github-token")
@@ -128572,11 +129000,18 @@ ${specificRules}`;
                       .filter(Boolean);
 
                     // 检查配置，决定是播放还是只显示文字
+                    const useGuluHere = typeof window.isGuluTtsEnabled === "function" && window.isGuluTtsEnabled();
+                    const curTtsEngine = state.apiConfig?.ttsEngine || localStorage.getItem("ephone_tts_engine") || "minimax";
                     const groupId = state.apiConfig.minimaxGroupId;
                     const apiKey = state.apiConfig.minimaxApiKey;
-                    const voiceId = chat.settings.minimaxVoiceId;
+                    const voiceId = chat.settings.minimaxVoiceId || (useGuluHere ? (state.apiConfig.guluDefaultVoiceId || localStorage.getItem("ephone_gulu_default_voice_id") || "") : "");
+                    const canPlayVoiceNow = useGuluHere
+                      ? Boolean((state.apiConfig.guluApiKey || localStorage.getItem("ephone_gulu_api_key")) && voiceId)
+                      : ((curTtsEngine === "voicevox" || curTtsEngine === "fish")
+                        ? true
+                        : Boolean(groupId && apiKey && voiceId));
 
-                    if (groupId && apiKey && voiceId) {
+                    if (canPlayVoiceNow) {
                       // 【播放分支】
                       // 先展开所有文字
                       bubblesToAnimate.forEach((b) => {
@@ -152825,6 +153260,195 @@ ${specificRules}`;
                 if (mmWrap && vvWrap) {
                   mmWrap.style.display = (val === "voicevox" || val === "fish") ? "none" : "block";
                   vvWrap.style.display = (val === "voicevox" || val === "fish") ? "block" : "none";
+                }
+              });
+            }
+
+            // 咕噜咕噜语音控件事件绑定
+            const guluSw = document.getElementById("gulu-tts-enabled-switch");
+            const guluWrap = document.getElementById("gulu-tts-fields-wrap");
+            const guluEmoSw = document.getElementById("gulu-emotion-enabled-switch");
+            const guluKeyInput = document.getElementById("gulu-api-key");
+            const guluModelSel = document.getElementById("gulu-speech-model-select");
+            const guluDefaultVoiceInput = document.getElementById("gulu-default-voice-id");
+            const guluVoicePickerWrap = document.getElementById("gulu-voice-picker-wrap");
+            const guluVoicePickerSel = document.getElementById("gulu-voice-picker-select");
+            const fetchGuluVoicesBtn = document.getElementById("fetch-gulu-voices-btn");
+            const testGuluBtn = document.getElementById("test-gulu-tts-btn");
+
+            if (guluSw) {
+              guluSw.addEventListener("change", () => {
+                const enabled = Boolean(guluSw.checked);
+                localStorage.setItem("ephone_gulu_enabled", String(enabled));
+                if (typeof state !== "undefined" && state.apiConfig) {
+                  state.apiConfig.guluEnabled = enabled;
+                }
+                if (guluWrap) {
+                  guluWrap.style.display = enabled ? "block" : "none";
+                }
+              });
+            }
+            if (guluEmoSw) {
+              guluEmoSw.addEventListener("change", () => {
+                const enabled = Boolean(guluEmoSw.checked);
+                localStorage.setItem("ephone_gulu_emotion_enabled", String(enabled));
+                if (typeof state !== "undefined" && state.apiConfig) {
+                  state.apiConfig.guluEmotionEnabled = enabled;
+                }
+              });
+            }
+            if (guluKeyInput) {
+              guluKeyInput.addEventListener("change", () => {
+                const val = guluKeyInput.value.trim();
+                localStorage.setItem("ephone_gulu_api_key", val);
+                if (typeof state !== "undefined" && state.apiConfig) {
+                  state.apiConfig.guluApiKey = val;
+                }
+              });
+            }
+            if (guluModelSel) {
+              guluModelSel.addEventListener("change", () => {
+                const val = guluModelSel.value || "gulu-v3";
+                localStorage.setItem("ephone_gulu_model", val);
+                if (typeof state !== "undefined" && state.apiConfig) {
+                  state.apiConfig.guluSpeechModel = val;
+                }
+              });
+            }
+            if (guluDefaultVoiceInput) {
+              guluDefaultVoiceInput.addEventListener("change", () => {
+                const val = guluDefaultVoiceInput.value.trim();
+                localStorage.setItem("ephone_gulu_default_voice_id", val);
+                if (typeof state !== "undefined" && state.apiConfig) {
+                  state.apiConfig.guluDefaultVoiceId = val;
+                }
+              });
+            }
+            if (guluVoicePickerSel) {
+              guluVoicePickerSel.addEventListener("change", () => {
+                const val = guluVoicePickerSel.value.trim();
+                if (!val) return;
+                if (guluDefaultVoiceInput) guluDefaultVoiceInput.value = val;
+                localStorage.setItem("ephone_gulu_default_voice_id", val);
+                if (typeof state !== "undefined" && state.apiConfig) {
+                  state.apiConfig.guluDefaultVoiceId = val;
+                }
+              });
+            }
+            if (fetchGuluVoicesBtn) {
+              fetchGuluVoicesBtn.addEventListener("click", async () => {
+                const key = (guluKeyInput ? guluKeyInput.value.trim() : "")
+                  || (typeof state !== "undefined" && state.apiConfig?.guluApiKey)
+                  || localStorage.getItem("ephone_gulu_api_key")
+                  || "";
+                if (!key) {
+                  await showCustomAlert("提示", "请先填写咕噜咕噜密钥。");
+                  return;
+                }
+                const oldText = fetchGuluVoicesBtn.textContent;
+                fetchGuluVoicesBtn.disabled = true;
+                fetchGuluVoicesBtn.textContent = "拉取中...";
+                try {
+                  const res = await fetch("https://fuwafuwa.cc/v1/voices", {
+                    method: "GET",
+                    headers: { Authorization: `Bearer ${key}` },
+                  });
+                  if (!res.ok) {
+                    let errTxt = `HTTP ${res.status}`;
+                    try {
+                      const errJson = await res.json();
+                      errTxt = errJson?.error?.message || errJson?.detail || errJson?.message || errTxt;
+                    } catch (_) {}
+                    throw new Error(errTxt);
+                  }
+                  const data = await res.json();
+                  const userVoices = Array.isArray(data?.user_voices) ? data.user_voices : [];
+                  const predefinedVoices = Array.isArray(data?.predefined_voices) ? data.predefined_voices : [];
+                  if (userVoices.length === 0 && predefinedVoices.length === 0) {
+                    throw new Error("未获取到可用音色。");
+                  }
+                  if (guluVoicePickerSel && guluVoicePickerWrap) {
+                    guluVoicePickerSel.innerHTML = "";
+                    userVoices.forEach((v) => {
+                      const opt = document.createElement("option");
+                      opt.value = String(v.id);
+                      opt.textContent = `克隆 ${v.name || v.id} - ${v.id}`;
+                      guluVoicePickerSel.appendChild(opt);
+                    });
+                    predefinedVoices.forEach((v) => {
+                      const opt = document.createElement("option");
+                      opt.value = String(v.voice_ref || v.id || "");
+                      opt.textContent = `预置 ${v.name || opt.value}`;
+                      guluVoicePickerSel.appendChild(opt);
+                    });
+                    guluVoicePickerWrap.style.display = "block";
+                    const curVal = guluDefaultVoiceInput ? guluDefaultVoiceInput.value.trim() : "";
+                    if (curVal && Array.from(guluVoicePickerSel.options).some((o) => o.value === curVal)) {
+                      guluVoicePickerSel.value = curVal;
+                    } else if (guluVoicePickerSel.options.length > 0) {
+                      const firstVal = guluVoicePickerSel.options[0].value;
+                      guluVoicePickerSel.value = firstVal;
+                      if (guluDefaultVoiceInput && !curVal) {
+                        guluDefaultVoiceInput.value = firstVal;
+                        localStorage.setItem("ephone_gulu_default_voice_id", firstVal);
+                        if (typeof state !== "undefined" && state.apiConfig) {
+                          state.apiConfig.guluDefaultVoiceId = firstVal;
+                        }
+                      }
+                    }
+                  }
+                  await showCustomAlert("拉取成功", `共获取 ${userVoices.length} 个克隆音色与 ${predefinedVoices.length} 个预置音色。`);
+                } catch (err) {
+                  console.error("拉取咕噜咕噜音色失败:", err);
+                  await showCustomAlert("拉取失败", `错误信息: ${err.message}`);
+                } finally {
+                  fetchGuluVoicesBtn.disabled = false;
+                  fetchGuluVoicesBtn.textContent = oldText;
+                }
+              });
+            }
+            if (testGuluBtn) {
+              testGuluBtn.addEventListener("click", async () => {
+                const key = (guluKeyInput ? guluKeyInput.value.trim() : "")
+                  || (typeof state !== "undefined" && state.apiConfig?.guluApiKey)
+                  || localStorage.getItem("ephone_gulu_api_key")
+                  || "";
+                const voice = (guluDefaultVoiceInput ? guluDefaultVoiceInput.value.trim() : "")
+                  || (typeof state !== "undefined" && state.apiConfig?.guluDefaultVoiceId)
+                  || localStorage.getItem("ephone_gulu_default_voice_id")
+                  || "";
+                const model = (guluModelSel ? guluModelSel.value : "") || "gulu-v3";
+                if (typeof state !== "undefined" && state.apiConfig) {
+                  state.apiConfig.guluApiKey = key;
+                  state.apiConfig.guluDefaultVoiceId = voice;
+                  state.apiConfig.guluSpeechModel = model;
+                }
+                localStorage.setItem("ephone_gulu_api_key", key);
+                localStorage.setItem("ephone_gulu_default_voice_id", voice);
+                localStorage.setItem("ephone_gulu_model", model);
+
+                const oldText = testGuluBtn.textContent;
+                testGuluBtn.disabled = true;
+                testGuluBtn.textContent = "试听中...";
+                try {
+                  const hexAudio = await window.synthesizeGuluTtsToHex("⟪开心⟫你好，欢迎使用咕噜咕噜语音。", voice, 1.0, {
+                    stripStageParens: false,
+                    jaTranslateEnabled: false,
+                  });
+                  const blobUrl = hexToBlobUrl(hexAudio);
+                  if (!blobUrl) throw new Error("音频数据转换失败。");
+                  const player = document.getElementById("tts-audio-player") || new Audio();
+                  player.src = blobUrl;
+                  player.onended = () => {
+                    try { URL.revokeObjectURL(blobUrl); } catch (_) {}
+                  };
+                  await player.play();
+                } catch (err) {
+                  console.error("咕噜咕噜试听失败:", err);
+                  await showCustomAlert("试听失败", `错误信息: ${err.message}`);
+                } finally {
+                  testGuluBtn.disabled = false;
+                  testGuluBtn.textContent = oldText;
                 }
               });
             }

@@ -13,7 +13,10 @@
 html {
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
+  width: 100%;
   height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
 body {
@@ -29,8 +32,12 @@ body {
     sans-serif;
   font-weight: normal;
   background-color: #f0f2f5;
+  position: fixed;
+  inset: 0;
+  width: 100%;
   height: 100%;
   overflow: hidden;
+  overscroll-behavior: none;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -44,9 +51,11 @@ button, input, select, textarea, .moe-btn, .moe-btn-mini, .moe-btn-secondary, .d
 }
 #phone-screen {
   width: 100%;
-  height: 100vh;
+  height: 100%;
+  height: 100dvh;
   position: relative;
   overflow: hidden;
+  overscroll-behavior: none;
   display: flex;
   flex-direction: column;
   background-color: #ffffff;
@@ -144,6 +153,7 @@ button, input, select, textarea, .moe-btn, .moe-btn-mini, .moe-btn-secondary, .d
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  overscroll-behavior: none;
   opacity: 0;
   visibility: hidden;
   transition:
@@ -752,6 +762,7 @@ button, input, select, textarea, .moe-btn, .moe-btn-mini, .moe-btn-secondary, .d
   justify-content: center;
   align-items: center;
   z-index: 100;
+  overscroll-behavior: none;
 }
 
 .modal.visible {
@@ -764,6 +775,7 @@ button, input, select, textarea, .moe-btn, .moe-btn-mini, .moe-btn-secondary, .d
   border-radius: 15px;
   display: flex;
   flex-direction: column;
+  overscroll-behavior: none;
 }
 .modal-header {
   padding: 15px;
@@ -773,16 +785,21 @@ button, input, select, textarea, .moe-btn, .moe-btn-mini, .moe-btn-secondary, .d
   display: flex;
   justify-content: space-between;
   align-items: center;
+  touch-action: none;
+  overscroll-behavior: none;
 }
 .modal-body {
   padding: 15px;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .modal-footer {
   padding: 15px;
   border-top: 1px solid var(--border-color);
   display: flex;
   justify-content: space-around;
+  touch-action: none;
+  overscroll-behavior: none;
 }
 .modal-footer button {
   width: 45%;
@@ -41239,3 +41256,21 @@ input[type="search"]::-webkit-search-results-decoration {
 #login-pwd {
   -webkit-text-security: disc;
 }
+
+/* 防止拖拽非滚动区域与弹窗边缘时拉动整个页面产生回弹位移 */
+.header,
+.qzone-header,
+#chat-list-bottom-nav,
+#status-bar {
+  touch-action: none;
+  overscroll-behavior: none;
+}
+
+#chat-messages,
+#chat-list,
+.form-container,
+.list-container,
+#message-editor-container {
+  overscroll-behavior: contain;
+}
+
