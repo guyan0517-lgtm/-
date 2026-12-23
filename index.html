@@ -51,7 +51,7 @@
       <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
       <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
     </noscript>
-    <link rel="stylesheet" href="style.css?ver=43.3" />
+    <link rel="stylesheet" href="style.css?ver=43.4" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script>
@@ -149,24 +149,24 @@
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js" defer></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?ver=43.3" defer></script>
-    <script src="forum.js?ver=43.3" defer></script>
+    <script src="game-hall.js?ver=43.4" defer></script>
+    <script src="forum.js?ver=43.4" defer></script>
     <script src="lovers-space.js" defer></script>
-    <script src="taobao.js?ver=43.3" defer></script>
+    <script src="taobao.js?ver=43.4" defer></script>
     <script src="weibo.js" defer></script>
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
     <script src="studio.js" defer></script>
-    <script src="tukey-accounting.js?ver=43.3" defer></script>
-    <script src="kk-checkin.js?ver=43.3" defer></script>
+    <script src="tukey-accounting.js?ver=43.4" defer></script>
+    <script src="kk-checkin.js?ver=43.4" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js" defer></script>
-    <script src="avatar-frames.js?ver=43.3" defer></script>
-    <script src="coc-panel.js?ver=43.3" defer></script>
-    <script src="dice-engine.js?v=43.3" defer></script>
-    <script src="module-manager.js?ver=43.3" defer></script>
-    <script src="inventory-manager.js?ver=43.3" defer></script>
-    <script src="combat-engine.js?ver=43.3" defer></script>
-    <script src="peer-manager.js?ver=43.3" defer></script>
+    <script src="avatar-frames.js?ver=43.4" defer></script>
+    <script src="coc-panel.js?ver=43.4" defer></script>
+    <script src="dice-engine.js?v=43.4" defer></script>
+    <script src="module-manager.js?ver=43.4" defer></script>
+    <script src="inventory-manager.js?ver=43.4" defer></script>
+    <script src="combat-engine.js?ver=43.4" defer></script>
+    <script src="peer-manager.js?ver=43.4" defer></script>
 
     <style></style>
 
@@ -2747,7 +2747,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v43.3</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v43.4</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -37348,16 +37348,20 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             updateListenTogetherIcon(state.activeChatId);
             const msgsContainer = document.getElementById("chat-messages");
             if (msgsContainer && msgsContainer.children.length > 0) {
-              msgsContainer.scrollTop = msgsContainer.scrollHeight;
-              if (typeof window.syncChatMessagesBottomAnchor === "function") {
-                window.syncChatMessagesBottomAnchor(true);
-              }
-              requestAnimationFrame(() => {
+              if (typeof window.__ephonePinChatBottom === "function") {
+                window.__ephonePinChatBottom(msgsContainer, window._chatRenderSeq);
+              } else {
                 msgsContainer.scrollTop = msgsContainer.scrollHeight;
                 if (typeof window.syncChatMessagesBottomAnchor === "function") {
                   window.syncChatMessagesBottomAnchor(true);
                 }
-              });
+                requestAnimationFrame(() => {
+                  msgsContainer.scrollTop = msgsContainer.scrollHeight;
+                  if (typeof window.syncChatMessagesBottomAnchor === "function") {
+                    window.syncChatMessagesBottomAnchor(true);
+                  }
+                });
+              }
             }
           }
 
@@ -62768,16 +62772,65 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
           }
           initialFrag.appendChild(typingIndicator);
           messagesContainer.appendChild(initialFrag);
-          const scrollToBottomDirectly = () => {
-            if (messagesContainer) {
-              messagesContainer.scrollTop = messagesContainer.scrollHeight;
-              if (typeof window.syncChatMessagesBottomAnchor === "function") {
-                window.syncChatMessagesBottomAnchor(true);
+          if (typeof window.__ephonePinChatBottom !== "function") {
+            window.__ephonePinChatBottom = function (containerEl, seqToken) {
+              if (!containerEl) return;
+              if (containerEl._pinBottomCleanup) {
+                try { containerEl._pinBottomCleanup(); } catch (_) {}
               }
-            }
-          };
-          scrollToBottomDirectly();
-          requestAnimationFrame(scrollToBottomDirectly);
+              let cancelled = false;
+              const timers = [];
+              const pinOnce = () => {
+                if (cancelled || !containerEl.isConnected) return;
+                if (seqToken !== undefined && seqToken !== window._chatRenderSeq) {
+                  cleanup();
+                  return;
+                }
+                if (containerEl.clientHeight <= 0) return;
+                containerEl.scrollTop = containerEl.scrollHeight;
+                if (typeof window.syncChatMessagesBottomAnchor === "function") {
+                  window.syncChatMessagesBottomAnchor(true);
+                }
+              };
+              const onImgLoad = (ev) => {
+                if (ev && ev.target && ev.target.tagName === "IMG") {
+                  requestAnimationFrame(pinOnce);
+                }
+              };
+              const cancelOnGesture = () => {
+                cancelled = true;
+                cleanup();
+              };
+              const cleanup = () => {
+                timers.forEach((tid) => clearTimeout(tid));
+                timers.length = 0;
+                containerEl.removeEventListener("load", onImgLoad, true);
+                containerEl.removeEventListener("touchstart", cancelOnGesture);
+                containerEl.removeEventListener("pointerdown", cancelOnGesture);
+                containerEl.removeEventListener("wheel", cancelOnGesture);
+                containerEl.removeEventListener("mousedown", cancelOnGesture);
+                if (containerEl._pinBottomCleanup === cleanup) {
+                  containerEl._pinBottomCleanup = null;
+                }
+              };
+              containerEl._pinBottomCleanup = cleanup;
+              containerEl.addEventListener("load", onImgLoad, true);
+              containerEl.addEventListener("touchstart", cancelOnGesture, { passive: true });
+              containerEl.addEventListener("pointerdown", cancelOnGesture, { passive: true });
+              containerEl.addEventListener("wheel", cancelOnGesture, { passive: true });
+              containerEl.addEventListener("mousedown", cancelOnGesture, { passive: true });
+              pinOnce();
+              requestAnimationFrame(() => {
+                pinOnce();
+                requestAnimationFrame(pinOnce);
+              });
+              [60, 180, 400, 700].forEach((delay) => {
+                timers.push(setTimeout(pinOnce, delay));
+              });
+              timers.push(setTimeout(cleanup, 950));
+            };
+          }
+          window.__ephonePinChatBottom(messagesContainer, renderSeq);
           renderChatPet();
           if (window.PeerManager && typeof window.PeerManager.applyPeerChatInputUI === "function") {
             window.PeerManager.applyPeerChatInputUI(chat);
@@ -124450,8 +124503,22 @@ ${specificRules}`;
                     return new Response("Not Found", { status: 404 });
                   }
                   const isJsonPath = relPath.endsWith(".json");
+                  const isTavernPreferExternal = () => {
+                    if (relPath !== "tavern_store.json") return false;
+                    const explicitFlag = localStorage.getItem("ephone_tavern_use_internal_storage");
+                    if (explicitFlag === "0") return true;
+                    if (explicitFlag === "1") return false;
+                    try {
+                      const rawVaultCfg = localStorage.getItem("ephone_local_vault_config") || localStorage.getItem("ephone_local_vault_config_v1");
+                      if (rawVaultCfg) {
+                        const parsedCfg = JSON.parse(rawVaultCfg);
+                        if (parsedCfg && parsedCfg.enabled && parsedCfg.mode !== "apk") return true;
+                      }
+                    } catch (_) {}
+                    return false;
+                  };
                   if (isJsonPath) {
-                    const preferExternalTavern = (relPath === "tavern_store.json" && localStorage.getItem("ephone_tavern_use_internal_storage") === "0");
+                    const preferExternalTavern = isTavernPreferExternal();
                     let txt = preferExternalTavern ? null : await appLocalReadText(relPath);
                     const isLocalTavernStarterOnly = (relPath === "tavern_store.json" && txt && txt.includes('"card_default_starter"') && !txt.includes('"worldBooks":[{') && (txt.match(/"id"\s*:\s*"card_/g) || []).length <= 1);
                     const isQqbotStore = relPath === "qqbot_store.json";
@@ -131886,12 +131953,24 @@ ${specificRules}`;
                 chat.settings.visualVideoCallEnabled = document.getElementById(
                   "visual-video-call-switch",
                 ).checked;
-                chat.settings.charVideoImage = document.getElementById(
-                  "char-video-image-preview",
-                ).src;
-                chat.settings.userVideoImage = document.getElementById(
-                  "user-video-image-preview",
-                ).src;
+                const charVidEl = document.getElementById("char-video-image-preview");
+                if (charVidEl) {
+                  const nextCharVid = typeof window.getCleanPreviewImgSrc === "function"
+                    ? window.getCleanPreviewImgSrc(charVidEl)
+                    : charVidEl.src;
+                  if (nextCharVid && nextCharVid !== window.location.href) {
+                    chat.settings.charVideoImage = nextCharVid;
+                  }
+                }
+                const userVidEl = document.getElementById("user-video-image-preview");
+                if (userVidEl) {
+                  const nextUserVid = typeof window.getCleanPreviewImgSrc === "function"
+                    ? window.getCleanPreviewImgSrc(userVidEl)
+                    : userVidEl.src;
+                  if (nextUserVid && nextUserVid !== window.location.href) {
+                    chat.settings.userVideoImage = nextUserVid;
+                  }
+                }
                 chat.settings.videoCallVoiceAccess = document.getElementById(
                   "video-call-voice-access-switch",
                 ).checked;
@@ -151722,22 +151801,34 @@ ${specificRules}`;
                     trimRedundantGroupMainLine(rowObj);
                     if (!isFastPlainSend && !isFastNoImageScan) {
                       if (isFastSettingsOnly) {
-                        if (!_suspendVaultAutoOffload) {
+                        if (!_suspendVaultAutoOffload && rowObj.settings) {
                           const cfg = loadVaultConfig();
-                          if (cfg.auto) {
+                          const fastImgKeys = ["aiAvatar", "myAvatar", "groupAvatar", "background", "charVideoImage", "userVideoImage", "aiAvatarFrame", "myAvatarFrame"];
+                          const hasRawDataImg = fastImgKeys.some((k) => {
+                            const v = rowObj.settings[k];
+                            return typeof v === "string" && v.startsWith("data:image/") && v.length > 512;
+                          });
+                          if (cfg.auto && hasRawDataImg) {
                             const counter = { count: 0, savedBytes: 0 };
-                            if (rowObj.settings) await offloadObjectImagesDeep(rowObj.settings, cfg, counter);
-                            if (rowObj.members) await offloadObjectImagesDeep(rowObj.members, cfg, counter);
+                            for (const k of fastImgKeys) {
+                              const v = rowObj.settings[k];
+                              if (typeof v === "string" && v.startsWith("data:image/") && v.length > 512) {
+                                const nextRef = await offloadDataUrlString(v, cfg, counter, null, k);
+                                if (nextRef && nextRef !== v) rowObj.settings[k] = nextRef;
+                              }
+                            }
                             if (counter.count > 0) {
                               setTimeout(hydrateDomVaultImages, 50);
                             }
-                          } else {
-                            if (rowObj.settings) restoreVaultRefsInObjectDeep(rowObj.settings);
-                            if (rowObj.members) restoreVaultRefsInObjectDeep(rowObj.members);
+                          } else if (!cfg.auto) {
+                            for (const k of fastImgKeys) {
+                              const v = rowObj.settings[k];
+                              if (typeof v === "string" && v.startsWith("vault://")) {
+                                restoreVaultRefsInObjectDeep(rowObj.settings);
+                                break;
+                              }
+                            }
                           }
-                        } else {
-                          if (rowObj.settings) restoreVaultRefsInObjectDeep(rowObj.settings);
-                          if (rowObj.members) restoreVaultRefsInObjectDeep(rowObj.members);
                         }
                       } else if (!_suspendVaultAutoOffload) {
                         const cfg = loadVaultConfig();
