@@ -4226,7 +4226,8 @@ code, pre {
           .replace(/file="[^"]*"\s*/i, '')
           .replace(/uid=(?:"[^"]*"|[^\s]+)\s*/i, '')
           .replace(/field=(?:"[^"]*"|[^\s]+)\s*/i, '')
-          .trim();
+          .trim()
+          .replace(/\\\|/g, '|');
         const fileName = fileMatch ? fileMatch[1] : '';
         const uidVal = uidMatch ? uidMatch[1] : '';
         const fieldName = fieldMatch ? fieldMatch[1] : 'content';
@@ -4243,6 +4244,7 @@ code, pre {
           } else if (entry) {
             entry[fieldName] = valuePart;
           }
+          await saveTavernStore();
           showTavernToast('已写入世界书词条 ' + (entry?.comment || uidVal));
         }
         lastResult = valuePart;
@@ -11360,7 +11362,7 @@ code, pre {
       }
       .${p}-window,
       .${p}-modal {
-        contain: layout paint;
+        contain: none !important;
       }
       .${p}-select-trigger {
         display: flex !important;
@@ -16629,10 +16631,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         ${stack ? `
         :root, html, body {
           --app-font-family: ${stack};
-          font-family: ${stack} !important;
-        }
-        body *:not(.fa):not(.fas):not(.far):not(.fab):not(.fa-solid):not(.fa-regular):not(.fa-brands):not([class*="fa-"]):not(.material-icons):not(.iconfont):not([class*="icon-"]):not(.bi):not([class*="ri-"]):not(.badge-sticker-emoji):not(.emoji):not(code):not(pre):not(svg):not(svg *) {
-          font-family: ${stack} !important;
+          font-family: ${stack};
         }` : ''}
       `;
       return { linkTag, fontCss };
@@ -16817,7 +16816,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       }
       html, body {
         ${isFullModal ? '' : 'height: auto !important; min-height: 0 !important;'}
-        overflow-x: hidden;
+        overflow-x: auto;
         overflow-y: ${isFullModal ? 'auto' : 'hidden'} !important;
         -webkit-user-select: none !important;
         user-select: none !important;
@@ -17492,62 +17491,23 @@ function buildFallbackCodeFromItem(drinkObj) {
       var d = document.documentElement;
       if (!b || !d) return;
       var scaleContainer = document.querySelector('.scale-container');
-      var availFrameW = frame.clientWidth || d.clientWidth || window.innerWidth || 0;
       var currentScale = 1;
-      var hasCustomZoomControl = Boolean(
-        scaleContainer ||
-        document.querySelector('[id*="scale-plus"], [id*="scale-minus"], [id*="zoom-in"], [id*="zoom-out"], [class*="zoom-ctrl"], [class*="zoom-control"], [class*="scale-ctrl"]')
-      );
-      if (hasCustomZoomControl) {
-        if (b.hasAttribute('data-auto-scale')) {
-          var prevAppliedTf = 'scale(' + b.getAttribute('data-auto-scale') + ')';
-          if (String(b.style.transform || '').trim() === prevAppliedTf) {
-            b.style.transform = '';
-            b.style.width = '100%';
-            b.style.maxWidth = '';
-          }
-          b.removeAttribute('data-auto-scale');
-        }
-        var scTarget = scaleContainer || b;
-        var scCs = window.getComputedStyle(scTarget);
-        var zMatch = null;
-        if (scTarget.style && scTarget.style.zoom && parseFloat(scTarget.style.zoom) > 0) {
-          currentScale = parseFloat(scTarget.style.zoom) || 1;
-        } else if (scCs.transform && scCs.transform !== 'none') {
-          zMatch = scCs.transform.match(/^matrix\\(([^,]+),/);
-          currentScale = zMatch ? (Math.abs(parseFloat(zMatch[1])) || 1) : 1;
-        } else {
-          currentScale = 1;
-        }
-      } else if (availFrameW > 120) {
-        var prevZoom = parseFloat(b.getAttribute('data-auto-scale') || '1') || 1;
-        var naturalW = Math.max(b.scrollWidth || 0, d.scrollWidth || 0);
-        var chList = b.children;
-        for (var ci = 0; ci < chList.length; ci++) {
-          var cNode = chList[ci];
-          if (!cNode || cNode.tagName === 'SCRIPT' || cNode.tagName === 'STYLE') continue;
-          if (cNode.scrollWidth > naturalW) naturalW = cNode.scrollWidth;
-        }
-        if (naturalW > availFrameW + 6 && naturalW <= 2400) {
-          var scaleRatio = Math.max(0.30, availFrameW / naturalW);
-          var scaleStr = scaleRatio.toFixed(4);
-          if (b.getAttribute('data-auto-scale') !== scaleStr) {
-            b.style.width = naturalW + 'px';
-            b.style.maxWidth = 'none';
-            b.style.transformOrigin = '0 0';
-            b.style.transform = 'scale(' + scaleStr + ')';
-            b.setAttribute('data-auto-scale', scaleStr);
-          }
-          currentScale = scaleRatio;
-        } else if (prevZoom < 0.999 && naturalW <= availFrameW + 2) {
-          b.style.width = '100%';
-          b.style.maxWidth = '';
+      if (b.hasAttribute('data-auto-scale')) {
+        var prevAppliedTf = 'scale(' + b.getAttribute('data-auto-scale') + ')';
+        if (String(b.style.transform || '').trim() === prevAppliedTf) {
           b.style.transform = '';
-          b.removeAttribute('data-auto-scale');
-          currentScale = 1;
-        } else {
-          currentScale = prevZoom;
+          b.style.width = '';
+          b.style.maxWidth = '';
         }
+        b.removeAttribute('data-auto-scale');
+      }
+      var scTarget = scaleContainer || b;
+      var scCs = window.getComputedStyle(scTarget);
+      if (scTarget.style && scTarget.style.zoom && parseFloat(scTarget.style.zoom) > 0) {
+        currentScale = parseFloat(scTarget.style.zoom) || 1;
+      } else if (scCs.transform && scCs.transform !== 'none') {
+        var zMatch = scCs.transform.match(/^matrix\\(([^,]+),/);
+        currentScale = zMatch ? (Math.abs(parseFloat(zMatch[1])) || 1) : 1;
       }
       var frameH = frame.clientHeight || window.innerHeight || 0;
       var contentH = 0;
@@ -24634,6 +24594,9 @@ function buildFallbackCodeFromItem(drinkObj) {
     if (typeof window.__bbiSyncFloorButtons === 'function') {
       try { window.__bbiSyncFloorButtons(); } catch (_) {}
     }
+    if (typeof window.__bbsSyncFloorPanels === 'function') {
+      try { window.__bbsSyncFloorPanels(); } catch (_) {}
+    }
 
     if (options && options.scrollToBottom && !uiRuntime.userScrolledUpDuringStream) {
       chatEl.scrollTop = chatEl.scrollHeight;
@@ -24685,7 +24648,6 @@ function buildFallbackCodeFromItem(drinkObj) {
     return [
       cardKey,
       idx,
-      isLast,
       m.is_user ? 1 : 0,
       m.is_system ? 1 : 0,
       swipeIdx,
@@ -24813,6 +24775,7 @@ function buildFallbackCodeFromItem(drinkObj) {
           const nextSig = computeFloorRenderSignature(m, idx, messages.length, card);
           const existingNode = existingNodesMap.get(idx);
           if (existingNode && existingNode.getAttribute('data-floor-sig') === nextSig) {
+            existingNode.classList.toggle('last_mes', idx === messages.length - 1);
             const expectedNext = prevEl ? prevEl.nextElementSibling : chatEl.firstElementChild;
             if (existingNode !== expectedNext) {
               if (prevEl) prevEl.after(existingNode);
@@ -27206,7 +27169,10 @@ function buildFallbackCodeFromItem(drinkObj) {
   }
 
   function normalizeSrcdocForCompare(s) {
-    return String(s || '').replace(/\s+/g, ' ').trim();
+    return String(s || '')
+      .replace(/var\s+allowFrameAudio\s*=\s*(?:true|false)\s*;/g, 'var allowFrameAudio = _;')
+      .replace(/\s+/g, ' ')
+      .trim();
   }
 
   function isSameMediaOrFrameNode(oldNode, newNode) {
