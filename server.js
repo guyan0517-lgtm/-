@@ -1587,6 +1587,86 @@ app.post('/api/anime-tts', async (req, res) => {
   }
 });
 
+// 咕噜咕噜语音 (fuwafuwa.cc) 服务端中转：绕过 /v1/voices 与 /v1/tts 缺少 CORS 响应头导致的浏览器连接失败
+app.post('/api/gulu-voices', async (req, res) => {
+  try {
+    const cleanKey = String(req.body?.apiKey || '').trim();
+    if (!cleanKey) {
+      return res.status(400).json({ ok: false, error: '请先填写咕噜咕噜密钥' });
+    }
+    const upstream = await fetch('https://fuwafuwa.cc/v1/voices', {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${cleanKey}`,
+        Accept: 'application/json',
+        'User-Agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0.0.0 Mobile Safari/537.36'
+      }
+    });
+    const rawText = await upstream.text();
+    let parsed = null;
+    try {
+      parsed = JSON.parse(rawText);
+    } catch (_) {}
+    if (!upstream.ok) {
+      const errMsg = parsed?.error?.message || parsed?.detail || parsed?.message || rawText.slice(0, 200) || `HTTP ${upstream.status}`;
+      return res.status(upstream.status).json({ ok: false, error: errMsg, status: upstream.status });
+    }
+    return res.status(200).json(parsed || { user_voices: [], predefined_voices: [] });
+  } catch (err) {
+    return res.status(502).json({ ok: false, error: err?.message || '连接咕噜咕噜服务器失败' });
+  }
+});
+
+app.post('/api/gulu-tts', async (req, res) => {
+  try {
+    const cleanKey = String(req.body?.apiKey || '').trim();
+    const rawEndpoint = String(req.body?.endpoint || '').trim();
+    const payload = req.body?.payload;
+    if (!cleanKey) {
+      return res.status(400).json({ ok: false, error: '尚未配置咕噜咕噜密钥' });
+    }
+    const ALLOWED_GULU_ENDPOINTS = new Set([
+      'https://fuwafuwa.cc/v1/audio/speech',
+      'https://fuwafuwa.cc/v1/tts'
+    ]);
+    if (!ALLOWED_GULU_ENDPOINTS.has(rawEndpoint)) {
+      return res.status(400).json({ ok: false, error: '无效的咕噜咕噜语音接口地址' });
+    }
+    if (!payload || typeof payload !== 'object') {
+      return res.status(400).json({ ok: false, error: '语音请求参数为空' });
+    }
+    const upstream = await fetch(rawEndpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${cleanKey}`,
+        'Content-Type': 'application/json',
+        'User-Agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0.0.0 Mobile Safari/537.36'
+      },
+      body: JSON.stringify(payload)
+    });
+    const ct = upstream.headers.get('content-type') || '';
+    if (!upstream.ok || ct.includes('application/json') || ct.includes('text/')) {
+      const errText = await upstream.text().catch(() => '');
+      let errJson = null;
+      try {
+        errJson = JSON.parse(errText);
+      } catch (_) {}
+      const detail = errJson?.error?.message || errJson?.detail || errJson?.message || errText.slice(0, 200) || `HTTP ${upstream.status}`;
+      return res.status(upstream.ok ? 502 : upstream.status).json({ ok: false, error: detail, status: upstream.status });
+    }
+    const ab = await upstream.arrayBuffer();
+    if (!ab || ab.byteLength === 0) {
+      return res.status(502).json({ ok: false, error: '咕噜咕噜返回了空的音频数据' });
+    }
+    return res.status(200).json({
+      ok: true,
+      audioHex: Buffer.from(ab).toString('hex')
+    });
+  } catch (err) {
+    return res.status(502).json({ ok: false, error: err?.message || '连接咕噜咕噜语音接口失败' });
+  }
+});
+
 
 // Configure Node built-in fetch (Undici) global dispatcher for 10-minute (600s) header and body timeouts
 try {

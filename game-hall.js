@@ -13504,7 +13504,7 @@ code, pre {
         .replace(/e\.className=`mes_button fa-solid \$\{_g\} \$\{wg\}`/g, 'e.className=`mes_button tavern-mes-icon-btn fa-solid ${_g} ${wg}`')
         .replace(/Me=V\(\(\)=>_e\.value\?\.path\?\?""\)/g, 'Me=V(()=>typeof window.__resolveTavernBbiPath==="function"?window.__resolveTavernBbiPath(_e.value?.path??""):(_e.value?.path??""))')
         .replace(/Bh\(\{src:j\.path,/g, 'Bh({src:typeof window.__resolveTavernBbiPath==="function"?window.__resolveTavernBbiPath(j.path):j.path,')
-        .replace(/function zh\(e,t\)\{if\(!e\)return;const n=document\.createElement\("a"\);/g, 'async function zh(e,t){if(!e)return;if(String(e).startsWith("vault://")&&typeof window.resolveVaultRefToUrl==="function"){try{const r=await window.resolveVaultRefToUrl(e);if(r)e=r}catch(_){}}const n=document.createElement("a");')
+        .replace(/function ([a-zA-Z0-9_$]+)\(e,t\)\{if\(!e\)return;const n=document\.createElement\("a"\);/g, 'async function $1(e,t){if(!e)return;if(String(e).startsWith("vault://")){if(typeof window.__handleVaultAnchorDownload==="function"){await window.__handleVaultAnchorDownload(e,t||"");return}if(typeof window.downloadImage==="function"){await window.downloadImage(e,t||("柏宝绘_"+Date.now()+".png"),null,"四半世纪");return}if(typeof window.resolveVaultRefToUrl==="function"){try{const r=await window.resolveVaultRefToUrl(e);if(r&&!String(r).startsWith("vault://"))e=r;else return}catch(_){return}}else return}const n=document.createElement("a");')
         .replace(/async function T4\(e\)\{if\(!e\|\|!\/\^\\\/\?user\\\/images\\\/\/\.test\(Ei\(e\)\)\)return!1;const t=Ei\(e\);if\(fr\.has\(t\)\)return!0;if\(Pl\.has\(t\)\)return!1;Pl\.add\(t\);try\{const n=await j\$\(e\);return n&&!n\.exists\?\(fr\.add\(t\),!0\):!1\}finally\{Pl\.delete\(t\)\}\}/g, 'async function T4(e){if(!e||String(e).startsWith("data:"))return!1;if(String(e).startsWith("vault://")){if(typeof window.resolveVaultRefToUrl==="function"){try{const r=await window.resolveVaultRefToUrl(e);if(r&&r!==e&&!String(r).startsWith("vault://")){if(typeof window.__hydrateAllBbiShadowRoots==="function")window.__hydrateAllBbiShadowRoots(e,r);return!1}}catch(_){}}fr.add(Ei(e));return!0}const t=Ei(e);if(fr.has(t))return!0;if(/^\\/?user\\/files\\//.test(t)){const fn=t.split("user/files/").pop().split("?")[0];if(window.extension_settings&&window.extension_settings._userFilesB64&&window.extension_settings._userFilesB64[fn]){if(typeof window.__hydrateAllBbiShadowRoots==="function")window.__hydrateAllBbiShadowRoots();return!1}fr.add(t);return!0}if(String(e).startsWith("blob:")){fr.add(t);return!0}if(!/^\\/?user\\/images\\//.test(t))return!1;if(Pl.has(t))return!1;Pl.add(t);try{const n=await j$(e);return n&&!n.exists?(fr.add(t),!0):!1}finally{Pl.delete(t)}}')
         .replace(/const i=jl\(s\.mes\?\?""\);if\(!\(i&&!await ai\(\{[\s\S]*?\}\)\)\)\{af\(e,!0\);try\{await wh\(t,\{replace:i\}\)\}finally\{af\(e,!1\)\}\}/g, 'e._bbiHandledTs=Date.now();const i=jl(s.mes??"");const ok=typeof n.callGenericPopup==="function"?(await n.callGenericPopup(i?"<div style=\\"font-weight:700;font-size:15px;margin-bottom:8px;\\">重新生成插图</div><div style=\\"line-height:1.6;\\">本楼已有柏宝绘生图内容，确定重新调用柏宝绘生成并覆盖当前插图吗？</div>":"<div style=\\"font-weight:700;font-size:15px;margin-bottom:8px;\\">调用柏宝绘生图</div><div style=\\"line-height:1.6;\\">确定调用柏宝绘为本层楼单独生成插图吗？</div>",2))===1:await ai(i?{title:"重新生成插图",text:"本楼已有生图内容，确定重新调用柏宝绘生成并覆盖当前插图吗？",confirmText:"确定覆盖"}:{title:"调用柏宝绘生图",text:"确定调用柏宝绘为本层楼单独生成插图吗？",confirmText:"确定调用"});if(ok){toastr.info("正在调用柏宝绘为本楼生成插图，请稍候...","柏宝绘");af(e,!0);try{await wh(t,{replace:i})}finally{af(e,!1)}}')
         .replace(/const Ge=s\.swipe_id\?\?0,Ve=ye\.images\.length>0&&\(w\.autoTag\.autoGenerate\|\|!!r\);if\(Ve\)if\(r\)Jl\(u,e,Ge,r\.seq,"force"\);else for\(let z=0;z<ye\.images\.length;z\+\+\)Jl\(u,e,Ge,z\);/g, 'const Ge=s.swipe_id??0,Ve=ye.images.length>0&&(w.autoTag.autoGenerate||!!t.manual||!!r);if(Ve)if(r)Jl(u,e,Ge,r.seq,"force");else for(let z=0;z<ye.images.length;z++)Jl(u,e,Ge,z,t.manual?"force":"auto");');
@@ -16668,7 +16668,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     window.addEventListener('orientationchange', broadcastViewport, { passive: true });
   }
 
-  // 1:1 from N0VI028/JS-Slash-Runner src/panel/render/iframe.ts replaceVhInContent
+  // 1:1 from N0VI028/JS-Slash-Runner src/panel/render/iframe.ts replaceVhInContent (extended for height/max-height to prevent outer iframe overflow loops)
   function replaceVhInIframeContent(content) {
     if (!content || !/\d\s*[dlsv]?vh\b/i.test(content)) return content;
     const toViewportExpr = (numStr) => {
@@ -16679,21 +16679,21 @@ function buildFallbackCodeFromItem(drinkObj) {
     };
     let out = String(content);
     out = out.replace(
-      /(^|[;\s{"'])(min-height)\s*:\s*([^;}"'\n]*?\b\d+(?:\.\d+)?[dlsv]?vh\b[^;}"'\n]*)/gi,
+      /(^|[;\s{"'])(min-height|max-height|height)\s*:\s*([^;}"'\n]*?\b\d+(?:\.\d+)?[dlsv]?vh\b[^;}"'\n]*)/gi,
       (full, lead, prop, val) => {
         const replacedVal = val.replace(/(\d+(?:\.\d+)?)[dlsv]?vh\b/gi, (_, num) => toViewportExpr(num));
         return `${lead}${prop}: ${replacedVal}`;
       }
     );
     out = out.replace(
-      /(\.style\.minHeight\s*=\s*['"])([^'"]*?\b\d+(?:\.\d+)?[dlsv]?vh\b[^'"]*?)(['"])/gi,
+      /(\.style\.(?:minHeight|maxHeight|height)\s*=\s*['"])([^'"]*?\b\d+(?:\.\d+)?[dlsv]?vh\b[^'"]*?)(['"])/gi,
       (full, pre, val, post) => {
         const replacedVal = val.replace(/(\d+(?:\.\d+)?)[dlsv]?vh\b/gi, (_, num) => toViewportExpr(num));
         return pre + replacedVal + post;
       }
     );
     out = out.replace(
-      /(setProperty\(\s*['"]min-height['"]\s*,\s*['"])([^'"]*?\b\d+(?:\.\d+)?[dlsv]?vh\b[^'"]*?)(['"]\s*\))/gi,
+      /(setProperty\(\s*['"](?:min-height|max-height|height)['"]\s*,\s*['"])([^'"]*?\b\d+(?:\.\d+)?[dlsv]?vh\b[^'"]*?)(['"]\s*\))/gi,
       (full, pre, val, post) => {
         const replacedVal = val.replace(/(\d+(?:\.\d+)?)[dlsv]?vh\b/gi, (_, num) => toViewportExpr(num));
         return pre + replacedVal + post;
@@ -16719,28 +16719,42 @@ function buildFallbackCodeFromItem(drinkObj) {
       const rawLinkHref = linkEl ? String(linkEl.getAttribute('href') || '').trim() : '';
       const linkHref = resolveAbsUrlForIframe(rawLinkHref);
       const dynStyle = document.getElementById('dynamic-font-style');
+      const themeStyle = document.getElementById('tavern-custom-theme-style');
       const rawResolvedUrl = String(
         window._appliedCustomFontResolvedUrl ||
         (dynStyle && dynStyle.getAttribute('data-resolved-url')) ||
         ''
       ).trim();
       const resolvedUrl = resolveAbsUrlForIframe(rawResolvedUrl);
-      let fontFaceCss = '';
-      if (dynStyle && dynStyle.textContent && /@font-face\s*\{[\s\S]*?\}/i.test(dynStyle.textContent)) {
-        const matches = dynStyle.textContent.match(/@font-face\s*\{[\s\S]*?\}/gi);
-        if (matches) {
-          fontFaceCss = matches
-            .map(block => block.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, (_, q, src) => {
-              const absSrc = resolveAbsUrlForIframe(src).replace(/['"\\]/g, '\\$&');
-              return `url('${absSrc}')`;
-            }))
-            .join('\n');
-        }
-      }
+      const fontFaceBlocks = [];
+      const collectFontFaces = (cssText) => {
+        if (!cssText || !/@font-face\s*\{[\s\S]*?\}/i.test(cssText)) return;
+        const matches = cssText.match(/@font-face\s*\{[\s\S]*?\}/gi);
+        if (!matches) return;
+        matches.forEach(block => {
+          const rewritten = block.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, (_, q, src) => {
+            const absSrc = resolveAbsUrlForIframe(src).replace(/['"\\]/g, '\\$&');
+            return `url('${absSrc}')`;
+          });
+          if (!fontFaceBlocks.includes(rewritten)) fontFaceBlocks.push(rewritten);
+        });
+      };
+      if (dynStyle && dynStyle.textContent) collectFontFaces(dynStyle.textContent);
+      if (themeStyle && themeStyle.textContent) collectFontFaces(themeStyle.textContent);
+      let fontFaceCss = fontFaceBlocks.join('\n');
       let stack = '';
       try {
         stack = String(getComputedStyle(document.documentElement).getPropertyValue('--app-font-family') || '').trim();
       } catch (_) {}
+      if (!stack) {
+        try {
+          const stageSample = document.querySelector('#tavern-stage-root .mes_text') || document.getElementById('tavern-stage-root') || document.body;
+          if (stageSample) {
+            const computedFam = String(getComputedStyle(stageSample).fontFamily || '').trim();
+            if (computedFam) stack = computedFam;
+          }
+        } catch (_) {}
+      }
       if (!fontFaceCss && resolvedUrl && !linkHref) {
         const safeUrl = resolvedUrl.replace(/['"\\]/g, '\\$&');
         let famName = 'custom-user-font';
@@ -16753,7 +16767,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       if (!stack && fontFaceCss) {
         stack = `'custom-user-font', 'bulangni', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif`;
       }
-      if (!stack && !linkHref && !fontFaceCss) return { linkTag: '', fontCss: '' };
+      if (!stack && !linkHref && !fontFaceCss) return { linkTag: '', fontCss: '', stack: '' };
       const linkTag = linkHref ? `<link id="tavern-custom-font-link" rel="stylesheet" href="${escapeHtmlSimple(linkHref)}">` : '';
       const fontCss = `
         ${fontFaceCss}
@@ -16761,11 +16775,14 @@ function buildFallbackCodeFromItem(drinkObj) {
         :root, html, body {
           --app-font-family: ${stack};
           font-family: ${stack};
+        }
+        button, input, textarea, select {
+          font-family: inherit;
         }` : ''}
       `;
-      return { linkTag, fontCss };
+      return { linkTag, fontCss, stack };
     } catch (_) {
-      return { linkTag: '', fontCss: '' };
+      return { linkTag: '', fontCss: '', stack: '' };
     }
   }
 
@@ -16801,13 +16818,17 @@ function buildFallbackCodeFromItem(drinkObj) {
             if (!st) {
               st = doc.createElement('style');
               st.id = 'tavern-custom-font-override';
-              doc.head.appendChild(st);
+              doc.head.insertBefore(st, doc.head.firstChild);
             }
             if (st.textContent !== inject.fontCss) {
               st.textContent = inject.fontCss;
             }
           } else if (st) {
             st.remove();
+          }
+          const win = frame.contentWindow;
+          if (win && typeof win.__applyTavernDefaultFontIfUnspecified === 'function') {
+            win.__applyTavernDefaultFontIfUnspecified(inject.stack || '');
           }
         } catch (_) {}
       });
@@ -16957,9 +16978,65 @@ function buildFallbackCodeFromItem(drinkObj) {
       ${shouldAdaptDarkHtml ? 'input, select, textarea { color: #e5e2dc; }' : ''}
     </style>`;
 
+    const tavernDefaultFontStackJson = JSON.stringify(customFontInject.stack || '').replace(/<\/script/gi, '<\\/script');
     const bridgeScript = `<script>
 (function(){
+  var TAVERN_DEFAULT_FONT_STACK = ${tavernDefaultFontStackJson};
   window.tailwind = window.tailwind || { config: {} };
+  if (TAVERN_DEFAULT_FONT_STACK) {
+    try {
+      window.tailwind.config = window.tailwind.config || {};
+      window.tailwind.config.theme = window.tailwind.config.theme || {};
+      window.tailwind.config.theme.extend = window.tailwind.config.theme.extend || {};
+      window.tailwind.config.theme.extend.fontFamily = window.tailwind.config.theme.extend.fontFamily || {};
+      if (!window.tailwind.config.theme.extend.fontFamily.sans) {
+        window.tailwind.config.theme.extend.fontFamily.sans = TAVERN_DEFAULT_FONT_STACK.split(',').map(function(s){ return s.trim(); }).filter(Boolean);
+      }
+    } catch (_) {}
+  }
+  var GENERIC_SYS_FONTS = {
+    'sans-serif': 1, 'system-ui': 1, 'ui-sans-serif': 1, '-apple-system': 1, 'blinkmacsystemfont': 1,
+    'segoe ui': 1, 'roboto': 1, 'helvetica': 1, 'helvetica neue': 1, 'arial': 1, 'noto sans': 1,
+    'noto sans sc': 1, 'noto sans cjk sc': 1, 'pingfang sc': 1, 'hiragino sans gb': 1,
+    'microsoft yahei': 1, '微软雅黑': 1, 'wenquanyi micro hei': 1, 'liberation sans': 1,
+    'dejavu sans': 1, 'apple color emoji': 1, 'segoe ui emoji': 1, 'segoe ui symbol': 1,
+    'noto color emoji': 1, 'sans': 1, 'inherit': 1, 'initial': 1, 'unset': 1, 'revert': 1, 'bulangni': 1
+  };
+  function isPureGenericFontStack(famStr, userStack) {
+    var raw = String(famStr || '').trim();
+    if (!raw) return true;
+    var userFirst = String(userStack || '').split(',')[0].trim().replace(/^['"]|['"]$/g, '').toLowerCase();
+    var parts = raw.split(',');
+    for (var i = 0; i < parts.length; i++) {
+      var token = parts[i].trim().replace(/^['"]|['"]$/g, '').toLowerCase();
+      if (!token) continue;
+      if (userFirst && token === userFirst) continue;
+      if (!GENERIC_SYS_FONTS[token]) return false;
+    }
+    return true;
+  }
+  window.__applyTavernDefaultFontIfUnspecified = function(overrideStack) {
+    var stack = String(overrideStack || TAVERN_DEFAULT_FONT_STACK || '').trim();
+    if (!stack) return;
+    TAVERN_DEFAULT_FONT_STACK = stack;
+    try {
+      var d = document.documentElement;
+      var b = document.body;
+      if (d) {
+        d.style.setProperty('--app-font-family', stack);
+        var dFam = window.getComputedStyle(d).fontFamily;
+        if (isPureGenericFontStack(dFam, stack)) {
+          d.style.fontFamily = stack;
+        }
+      }
+      if (b) {
+        var bFam = window.getComputedStyle(b).fontFamily;
+        if (isPureGenericFontStack(bFam, stack)) {
+          b.style.fontFamily = stack;
+        }
+      }
+    } catch (_) {}
+  };
   var origWinAddEvent = window.addEventListener;
   window.addEventListener = function(type, listener, options) {
     if ((type === 'DOMContentLoaded' || type === 'load') && typeof listener === 'function' && document.readyState !== 'loading') {
@@ -17566,6 +17643,32 @@ function buildFallbackCodeFromItem(drinkObj) {
   var lastGrowStreakTs = 0;
   var lastMeasuredChildCount = -1;
   var isModalFrame = ${isFullModal ? 'true' : 'false'};
+  function lockOuterFrameOverflow() {
+    if (isModalFrame) return;
+    try {
+      var d = document.documentElement;
+      var b = document.body;
+      if (d) {
+        d.style.setProperty('overflow', 'hidden', 'important');
+        d.style.setProperty('overflow-x', 'hidden', 'important');
+        d.style.setProperty('overflow-y', 'hidden', 'important');
+        d.style.setProperty('overscroll-behavior', 'none', 'important');
+        if (d.scrollTop !== 0) d.scrollTop = 0;
+        if (d.scrollLeft !== 0) d.scrollLeft = 0;
+      }
+      if (b) {
+        b.style.setProperty('overflow', 'hidden', 'important');
+        b.style.setProperty('overflow-x', 'hidden', 'important');
+        b.style.setProperty('overflow-y', 'hidden', 'important');
+        b.style.setProperty('overscroll-behavior', 'none', 'important');
+        if (b.scrollTop !== 0) b.scrollTop = 0;
+        if (b.scrollLeft !== 0) b.scrollLeft = 0;
+      }
+      if (window.scrollX !== 0 || window.scrollY !== 0) {
+        window.scrollTo(0, 0);
+      }
+    } catch (_) {}
+  }
   // 1:1 from N0VI028/JS-Slash-Runner src/iframe/adjust_iframe_height.js
   function syncFrameHeight() {
     if (window.$ && !window.$._tavernWrapped) {
@@ -17574,6 +17677,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     }
     syncAvatarCssVars();
     if (isModalFrame) return;
+    lockOuterFrameOverflow();
     try {
       var frame = cachedFrameElement || window.frameElement;
       if (!frame) return;
@@ -17630,6 +17734,23 @@ function buildFallbackCodeFromItem(drinkObj) {
         }
         if (foundScaledBottom > 28) {
           contentH = foundScaledBottom + 8;
+        } else if (b.children && b.children.length > 0) {
+          var padB = parseFloat(bCs.paddingBottom) || 0;
+          var maxDirectBottom = 0;
+          for (var di = 0; di < b.children.length; di++) {
+            var dChild = b.children[di];
+            if (!dChild || dChild.tagName === 'SCRIPT' || dChild.tagName === 'STYLE' || dChild.tagName === 'LINK') continue;
+            var dCs = window.getComputedStyle(dChild);
+            if (dCs.display === 'none' || dCs.position === 'fixed') continue;
+            var dRect = dChild.getBoundingClientRect();
+            if (dRect.height <= 0) continue;
+            var mb = parseFloat(dCs.marginBottom) || 0;
+            var candBottom = Math.ceil(dRect.bottom - bRect.top + mb + padB);
+            if (candBottom > maxDirectBottom) maxDirectBottom = candBottom;
+          }
+          if (maxDirectBottom > contentH && maxDirectBottom < 25000) {
+            contentH = maxDirectBottom;
+          }
         }
       }
       if (!isModalFrame && (window.scrollX !== 0 || window.scrollY !== 0)) {
@@ -17677,10 +17798,13 @@ function buildFallbackCodeFromItem(drinkObj) {
   window.adjustIframeHeight = syncFrameHeight;
   if (!isModalFrame) {
     window.addEventListener('scroll', function() {
-      if (window.scrollX !== 0 || window.scrollY !== 0) {
-        window.scrollTo(0, 0);
-      }
+      lockOuterFrameOverflow();
     }, { passive: true });
+    document.addEventListener('scroll', function(e) {
+      if (!e || e.target === document || e.target === document.documentElement || e.target === document.body) {
+        lockOuterFrameOverflow();
+      }
+    }, true);
   }
   var syncFrameTimer = null;
   function scheduleSyncFrameHeight() {
@@ -17701,6 +17825,12 @@ function buildFallbackCodeFromItem(drinkObj) {
       window.$ = wrapJQueryInstance(window.$);
       window.jQuery = window.$;
     }
+    if (typeof window.__applyTavernDefaultFontIfUnspecified === 'function') {
+      window.__applyTavernDefaultFontIfUnspecified();
+      setTimeout(window.__applyTavernDefaultFontIfUnspecified, 200);
+      setTimeout(window.__applyTavernDefaultFontIfUnspecified, 800);
+    }
+    lockOuterFrameOverflow();
     updateViewportHeightVar();
     syncFrameHeight();
     setTimeout(syncFrameHeight, 50);
@@ -17721,6 +17851,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       }
       if (typeof MutationObserver !== 'undefined' && document.body) {
         var mo = new MutationObserver(function() {
+          lockOuterFrameOverflow();
           scheduleSyncFrameHeight();
         });
         mo.observe(document.body, { attributes: true, childList: true, subtree: true, characterData: true, attributeFilter: ['class', 'open', 'style', 'hidden', 'aria-hidden'] });
@@ -17732,6 +17863,10 @@ function buildFallbackCodeFromItem(drinkObj) {
       window.$ = wrapJQueryInstance(window.$);
       window.jQuery = window.$;
     }
+    if (typeof window.__applyTavernDefaultFontIfUnspecified === 'function') {
+      window.__applyTavernDefaultFontIfUnspecified();
+    }
+    lockOuterFrameOverflow();
     updateViewportHeightVar();
     syncFrameHeight();
     setTimeout(syncFrameHeight, 200);
@@ -17989,6 +18124,9 @@ function buildFallbackCodeFromItem(drinkObj) {
     const headEndOverflowLock = isFullModal
       ? ''
       : '<style id="tavern-iframe-overflow-lock">html, body { overflow: hidden !important; overflow-x: hidden !important; overflow-y: hidden !important; overscroll-behavior: none !important; }</style>';
+    const bodyEndOverflowLock = isFullModal
+      ? ''
+      : '<style id="tavern-iframe-body-overflow-lock">html, body { overflow: hidden !important; overflow-x: hidden !important; overflow-y: hidden !important; overscroll-behavior: none !important; }</style>';
 
     if (/<head[^>]*>/i.test(cleaned)) {
       cleaned = cleaned.replace(/<head([^>]*)>/i, (_, attrs) => '<head' + attrs + '>' + headStartInjection);
@@ -18003,6 +18141,13 @@ function buildFallbackCodeFromItem(drinkObj) {
       cleaned = cleaned.replace(/<html([^>]*)>/i, (_, attrs) => '<html' + attrs + '><head>' + headStartInjection + headEndOverflowLock + '</head>');
     } else {
       cleaned = '<!DOCTYPE html><html><head>' + headStartInjection + headEndOverflowLock + '</head><body style="margin:0;padding:0;background:transparent;">' + cleaned + '</body></html>';
+    }
+    if (bodyEndOverflowLock) {
+      if (/<\/body>/i.test(cleaned)) {
+        cleaned = cleaned.replace(/<\/body>/i, bodyEndOverflowLock + '</body>');
+      } else {
+        cleaned = cleaned + bodyEndOverflowLock;
+      }
     }
 
     const escapedSrcDoc = cleaned
