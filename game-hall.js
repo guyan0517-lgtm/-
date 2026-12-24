@@ -16668,7 +16668,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     window.addEventListener('orientationchange', broadcastViewport, { passive: true });
   }
 
-  // 1:1 from N0VI028/JS-Slash-Runner src/panel/render/iframe.ts replaceVhInContent (extended for height/max-height to prevent outer iframe overflow loops)
+  // 1:1 from N0VI028/JS-Slash-Runner src/panel/render/iframe.ts replaceVhInContent (min-height only)
   function replaceVhInIframeContent(content) {
     if (!content || !/\d\s*[dlsv]?vh\b/i.test(content)) return content;
     const toViewportExpr = (numStr) => {
@@ -16679,21 +16679,21 @@ function buildFallbackCodeFromItem(drinkObj) {
     };
     let out = String(content);
     out = out.replace(
-      /(^|[;\s{"'])(min-height|max-height|height)\s*:\s*([^;}"'\n]*?\b\d+(?:\.\d+)?[dlsv]?vh\b[^;}"'\n]*)/gi,
+      /(^|[;\s{"'])(min-height)\s*:\s*([^;}"'\n]*?\b\d+(?:\.\d+)?[dlsv]?vh\b[^;}"'\n]*)/gi,
       (full, lead, prop, val) => {
         const replacedVal = val.replace(/(\d+(?:\.\d+)?)[dlsv]?vh\b/gi, (_, num) => toViewportExpr(num));
         return `${lead}${prop}: ${replacedVal}`;
       }
     );
     out = out.replace(
-      /(\.style\.(?:minHeight|maxHeight|height)\s*=\s*['"])([^'"]*?\b\d+(?:\.\d+)?[dlsv]?vh\b[^'"]*?)(['"])/gi,
+      /(\.style\.minHeight\s*=\s*['"])([^'"]*?\b\d+(?:\.\d+)?[dlsv]?vh\b[^'"]*?)(['"])/gi,
       (full, pre, val, post) => {
         const replacedVal = val.replace(/(\d+(?:\.\d+)?)[dlsv]?vh\b/gi, (_, num) => toViewportExpr(num));
         return pre + replacedVal + post;
       }
     );
     out = out.replace(
-      /(setProperty\(\s*['"](?:min-height|max-height|height)['"]\s*,\s*['"])([^'"]*?\b\d+(?:\.\d+)?[dlsv]?vh\b[^'"]*?)(['"]\s*\))/gi,
+      /(setProperty\(\s*['"]min-height['"]\s*,\s*['"])([^'"]*?\b\d+(?:\.\d+)?[dlsv]?vh\b[^'"]*?)(['"]\s*\))/gi,
       (full, pre, val, post) => {
         const replacedVal = val.replace(/(\d+(?:\.\d+)?)[dlsv]?vh\b/gi, (_, num) => toViewportExpr(num));
         return pre + replacedVal + post;
@@ -17650,17 +17650,13 @@ function buildFallbackCodeFromItem(drinkObj) {
       var b = document.body;
       if (d) {
         d.style.setProperty('overflow', 'hidden', 'important');
-        d.style.setProperty('overflow-x', 'hidden', 'important');
-        d.style.setProperty('overflow-y', 'hidden', 'important');
-        d.style.setProperty('overscroll-behavior', 'none', 'important');
+        d.style.setProperty('overscroll-behavior', 'auto', 'important');
         if (d.scrollTop !== 0) d.scrollTop = 0;
         if (d.scrollLeft !== 0) d.scrollLeft = 0;
       }
       if (b) {
         b.style.setProperty('overflow', 'hidden', 'important');
-        b.style.setProperty('overflow-x', 'hidden', 'important');
-        b.style.setProperty('overflow-y', 'hidden', 'important');
-        b.style.setProperty('overscroll-behavior', 'none', 'important');
+        b.style.setProperty('overscroll-behavior', 'auto', 'important');
         if (b.scrollTop !== 0) b.scrollTop = 0;
         if (b.scrollLeft !== 0) b.scrollLeft = 0;
       }
@@ -17703,15 +17699,25 @@ function buildFallbackCodeFromItem(drinkObj) {
         contentH = Math.ceil(contentH * bodyScale);
       } else {
         var scaleCandidates = [];
+        var addScaleCand = function(el) {
+          if (!el || el.tagName === 'SCRIPT' || el.tagName === 'STYLE' || el.tagName === 'LINK') return;
+          if (scaleCandidates.indexOf(el) === -1) scaleCandidates.push(el);
+        };
         var namedScale = document.querySelector('.scale-container, .gourmet-main-frame, #statusRoot, #outerContainer');
-        if (namedScale) scaleCandidates.push(namedScale);
+        if (namedScale) addScaleCand(namedScale);
+        var inlineScaledNodes = document.querySelectorAll('[style*="scale"], [style*="zoom"], [style*="transform"]');
+        for (var isc = 0; isc < inlineScaledNodes.length && isc < 12; isc++) {
+          addScaleCand(inlineScaledNodes[isc]);
+        }
         if (b.children && b.children.length > 0) {
           for (var ci = 0; ci < b.children.length && ci < 4; ci++) {
             var chEl = b.children[ci];
-            if (!chEl || chEl.tagName === 'SCRIPT' || chEl.tagName === 'STYLE' || chEl.tagName === 'LINK') continue;
-            scaleCandidates.push(chEl);
-            if (chEl.firstElementChild && chEl.firstElementChild.tagName !== 'SCRIPT' && chEl.firstElementChild.tagName !== 'STYLE') {
-              scaleCandidates.push(chEl.firstElementChild);
+            addScaleCand(chEl);
+            if (chEl && chEl.firstElementChild) {
+              addScaleCand(chEl.firstElementChild);
+              if (chEl.firstElementChild.firstElementChild) {
+                addScaleCand(chEl.firstElementChild.firstElementChild);
+              }
             }
           }
         }
@@ -17720,6 +17726,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         for (var si = 0; si < scaleCandidates.length; si++) {
           var scaleEl = scaleCandidates[si];
           var scCs = window.getComputedStyle(scaleEl);
+          if (scCs.display === 'none' || scCs.position === 'fixed') continue;
           var hasZoom = Boolean(scaleEl.style && scaleEl.style.zoom && Math.abs((parseFloat(scaleEl.style.zoom) || 1) - 1) > 0.01);
           var hasMatrixScale = false;
           if (scCs.transform && scCs.transform !== 'none' && scCs.transform.indexOf('matrix(') === 0) {
@@ -17728,8 +17735,10 @@ function buildFallbackCodeFromItem(drinkObj) {
           }
           if (hasZoom || hasMatrixScale) {
             var scRect = scaleEl.getBoundingClientRect();
-            var visH = Math.ceil(scRect.bottom - bRect.top);
-            if (visH > foundScaledBottom) foundScaledBottom = visH;
+            if (scRect.height > 28) {
+              var visH = Math.ceil(scRect.bottom - bRect.top);
+              if (visH > foundScaledBottom) foundScaledBottom = visH;
+            }
           }
         }
         if (foundScaledBottom > 28) {
@@ -18123,10 +18132,10 @@ function buildFallbackCodeFromItem(drinkObj) {
     const headStartInjection = referrerMeta + sandboxBaseHeadCss + bridgeScript;
     const headEndOverflowLock = isFullModal
       ? ''
-      : '<style id="tavern-iframe-overflow-lock">html, body { overflow: hidden !important; overflow-x: hidden !important; overflow-y: hidden !important; overscroll-behavior: none !important; }</style>';
+      : '<style id="tavern-iframe-overflow-lock">html, body { overflow: hidden !important; overscroll-behavior: auto !important; }</style>';
     const bodyEndOverflowLock = isFullModal
       ? ''
-      : '<style id="tavern-iframe-body-overflow-lock">html, body { overflow: hidden !important; overflow-x: hidden !important; overflow-y: hidden !important; overscroll-behavior: none !important; }</style>';
+      : '<style id="tavern-iframe-body-overflow-lock">html, body { overflow: hidden !important; overscroll-behavior: auto !important; }</style>';
 
     if (/<head[^>]*>/i.test(cleaned)) {
       cleaned = cleaned.replace(/<head([^>]*)>/i, (_, attrs) => '<head' + attrs + '>' + headStartInjection);
@@ -18166,7 +18175,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       ? Number(window.__tavernIframeHeightCache[frameKey])
       : 240;
 
-    return `<iframe id="${escapeHtmlSimple(iframeDomId)}" name="${escapeHtmlSimple(iframeDomId)}" class="tavern-html-sandbox-frame" data-frame-key="${escapeHtmlSimple(frameKey)}" scrolling="no" frameborder="0" style="width:100%;height:${Math.max(120, cachedH)}px;min-height:0px;border:none;display:block;background:transparent;overflow:hidden;margin:4px 0;border-radius:12px;" srcdoc="${escapedSrcDoc}"></iframe>`;
+    return `<iframe id="${escapeHtmlSimple(iframeDomId)}" name="${escapeHtmlSimple(iframeDomId)}" class="tavern-html-sandbox-frame" data-frame-key="${escapeHtmlSimple(frameKey)}" frameborder="0" style="width:100%;height:${Math.max(120, cachedH)}px;min-height:0px;border:none;display:block;background:transparent;margin:4px 0;border-radius:12px;" srcdoc="${escapedSrcDoc}"></iframe>`;
   }
 
   function renderTavernMessageHtml(rawText, options = {}) {
@@ -18220,7 +18229,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     const floorIdx = (options && typeof options.floorIndex === 'number') ? options.floorIndex : 0;
     const currentDepth = (options && typeof options.depth === 'number') ? options.depth : 0;
     const cfgRenderDepth = Number(tavernState.extensionSettings?.TavernHelper?.render_depth || 0);
-    const maxHeavyIframeDepth = cfgRenderDepth > 0 ? cfgRenderDepth : 8;
+    const maxHeavyIframeDepth = cfgRenderDepth > 0 ? cfgRenderDepth : Infinity;
     const forceExpandedForFloor = Boolean(uiRuntime._forceExpandFloorIframe && uiRuntime._forceExpandFloorIframe[floorIdx]);
     const allowHeavyIframe = Boolean(isLastFloor || currentDepth < maxHeavyIframeDepth || forceExpandedForFloor);
     let floorIframeSeq = 0;
@@ -24903,7 +24912,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     const isExpanded = (uiRuntime._forceExpandFloorIframe && uiRuntime._forceExpandFloorIframe[idx]) ? 1 : 0;
     const cardKey = card ? (card.id + ':' + (card.name || '')) : '';
     const cfgRenderDepth = Number(tavernState.extensionSettings?.TavernHelper?.render_depth || 0);
-    const maxHeavyIframeDepth = cfgRenderDepth > 0 ? cfgRenderDepth : 8;
+    const maxHeavyIframeDepth = cfgRenderDepth > 0 ? cfgRenderDepth : Infinity;
     const approxDepth = Math.max(0, totalLen - 1 - idx);
     const allowHeavy = (isLast || approxDepth < maxHeavyIframeDepth || isExpanded) ? 1 : 0;
     const darkAdapt = (tavernState.uiSettings && tavernState.uiSettings.enableHtmlDarkAdapt === true) ? 1 : 0;
@@ -26728,6 +26737,14 @@ function buildFallbackCodeFromItem(drinkObj) {
                 <button type="button" class="tavern-btn small" data-action="add-new-regex" data-scope="global">新建全局正则</button>
                 <button type="button" class="tavern-btn small" data-action="add-new-regex" data-scope="card">新建角色正则</button>
               </div>
+              <div class="tavern-list-row" style="margin-bottom:8px;">
+                <div class="tavern-list-row-main">
+                  <div style="font-size:13px;font-weight:600;">渲染深度</div>
+                </div>
+                <div class="tavern-list-row-actions">
+                  <input type="number" class="tavern-input" style="width:84px;margin:0;padding:4px 8px;text-align:center;" data-action="jsr-input-setting" data-key="render_depth" value="${Number(tavernState.extensionSettings?.TavernHelper?.render_depth ?? 0)}" min="0" max="999" />
+                </div>
+              </div>
               <div class="tavern-field-group" style="margin-bottom:8px;">
                 <label>或粘贴GitHub与直链URL一键导入正则JSON</label>
                 <div style="display:flex;gap:6px;">
@@ -26770,11 +26787,21 @@ function buildFallbackCodeFromItem(drinkObj) {
                       <div class="tavern-field-hint">美化状态栏选仅渲染画面，清洗发给AI的废话选仅提示词</div>
                     </div>
                   </div>
+                  <div class="tavern-grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
+                    <div class="tavern-field-group" style="margin-bottom:0;">
+                      <label>最小深度</label>
+                      <input type="number" class="tavern-input" id="rx-edit-min-depth" value="${editingRx.minDepth !== null && editingRx.minDepth !== undefined ? editingRx.minDepth : ''}" placeholder="不限" />
+                    </div>
+                    <div class="tavern-field-group" style="margin-bottom:0;">
+                      <label>最大深度</label>
+                      <input type="number" class="tavern-input" id="rx-edit-max-depth" value="${editingRx.maxDepth !== null && editingRx.maxDepth !== undefined ? editingRx.maxDepth : ''}" placeholder="不限" />
+                    </div>
+                  </div>
                   ${uiRuntime.showRxEditorAdvanced ? (() => {
                     const pl = Array.isArray(editingRx.placement) && editingRx.placement.length > 0 ? editingRx.placement.map(Number) : [1, 2];
                     return `
                       <div style="padding:10px;border-radius:10px;background:#eff2f9;border:1px solid rgba(195,202,222,0.9);margin-bottom:10px;">
-                        <div style="font-size:12px;font-weight:700;color:#333;margin-bottom:4px;">正则作用位置与深度范围 默认无需改动</div>
+                        <div style="font-size:12px;font-weight:700;color:#333;margin-bottom:4px;">正则作用位置 默认无需改动</div>
                         <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:6px;">
                           <label class="tavern-check-row"><input type="checkbox" class="tavern-fixed-check rx-edit-placement-check" value="1" ${pl.includes(1) ? 'checked' : ''} /><span>用户消息</span></label>
                           <label class="tavern-check-row"><input type="checkbox" class="tavern-fixed-check rx-edit-placement-check" value="2" ${pl.includes(2) ? 'checked' : ''} /><span>AI回复</span></label>
@@ -26782,26 +26809,12 @@ function buildFallbackCodeFromItem(drinkObj) {
                           <label class="tavern-check-row"><input type="checkbox" class="tavern-fixed-check rx-edit-placement-check" value="4" ${pl.includes(4) ? 'checked' : ''} /><span>角色设定</span></label>
                           <label class="tavern-check-row"><input type="checkbox" class="tavern-fixed-check rx-edit-placement-check" value="5" ${pl.includes(5) ? 'checked' : ''} /><span>世界书</span></label>
                         </div>
-                        <div class="tavern-field-hint" style="margin-bottom:8px;">勾选哪些内容需要经过这条正则处理</div>
-                        <div class="tavern-grid-3">
-                          <div class="tavern-field-group">
-                            <label>最小生效深度 Min Depth</label>
-                            <input type="number" class="tavern-input" id="rx-edit-min-depth" value="${editingRx.minDepth !== null && editingRx.minDepth !== undefined ? editingRx.minDepth : ''}" placeholder="不限制" />
-                            <div class="tavern-field-hint">填0或留空代表最新一层消息也生效</div>
-                          </div>
-                          <div class="tavern-field-group">
-                            <label>最大生效深度 Max Depth</label>
-                            <input type="number" class="tavern-input" id="rx-edit-max-depth" value="${editingRx.maxDepth !== null && editingRx.maxDepth !== undefined ? editingRx.maxDepth : ''}" placeholder="不限制" />
-                            <div class="tavern-field-hint">超过该历史楼层深度的旧消息不再执行此正则</div>
-                          </div>
-                          <div class="tavern-field-group">
-                            <label>查找式宏替换</label>
-                            <select class="tavern-select" id="rx-edit-sub-macro">
-                              <option value="0" ${!Number(editingRx.substituteRegex) ? 'selected' : ''}>关闭</option>
-                              <option value="1" ${Number(editingRx.substituteRegex) === 1 ? 'selected' : ''}>开启</option>
-                            </select>
-                            <div class="tavern-field-hint">开启后查找正则里的user和char会自动换成真名</div>
-                          </div>
+                        <div class="tavern-field-group">
+                          <label>查找式宏替换</label>
+                          <select class="tavern-select" id="rx-edit-sub-macro">
+                            <option value="0" ${!Number(editingRx.substituteRegex) ? 'selected' : ''}>关闭</option>
+                            <option value="1" ${Number(editingRx.substituteRegex) === 1 ? 'selected' : ''}>开启</option>
+                          </select>
                         </div>
                         <div class="tavern-field-group" style="margin-bottom:0;">
                           <label>捕获组剔除字符 Trim Strings 每行一个</label>
@@ -26833,12 +26846,15 @@ function buildFallbackCodeFromItem(drinkObj) {
                     const safeRxId = escapeHtmlSimple(rx.id || '');
                     const isFirst = scopeIdx === 0;
                     const isLast = scopeIdx === g.items.length - 1;
+                    const hasMinD = rx.minDepth !== null && rx.minDepth !== undefined && rx.minDepth !== '';
+                    const hasMaxD = rx.maxDepth !== null && rx.maxDepth !== undefined && rx.maxDepth !== '';
+                    const depthBadge = (hasMinD || hasMaxD) ? ` | 深度 ${hasMinD ? rx.minDepth : '0'}~${hasMaxD ? rx.maxDepth : '∞'}` : '';
                     return `
                   <div class="tavern-list-row">
                     <input type="checkbox" class="tavern-fixed-check" data-action="toggle-regex-script" data-rx-id="${safeRxId}" data-scope="${g.scope}" ${!rx.disabled ? 'checked' : ''} />
                     <div class="tavern-list-row-main">
                       <div>${escapeHtmlSimple(rx.scriptName)}</div>
-                      <div class="tavern-list-row-sub">${g.label} | ${escapeHtmlSimple(String(rx.findRegex).slice(0, 42))}</div>
+                      <div class="tavern-list-row-sub">${g.label}${depthBadge} | ${escapeHtmlSimple(String(rx.findRegex).slice(0, 42))}</div>
                     </div>
                     <div class="tavern-list-row-actions">
                       <button type="button" class="tavern-btn small" data-action="move-regex-up" data-rx-id="${safeRxId}" data-rx-idx="${scopeIdx}" data-scope="${g.scope}" ${isFirst ? 'disabled style="opacity:0.4;pointer-events:none;"' : ''}>上移</button>
@@ -32007,6 +32023,34 @@ function buildFallbackCodeFromItem(drinkObj) {
     root.addEventListener('change', async e => {
       const target = e.target;
       const changeType = target.getAttribute('data-change');
+      const actionType = target.getAttribute('data-action');
+
+      if (actionType === 'jsr-input-setting') {
+        const key = target.getAttribute('data-key');
+        if (key) {
+          const parsed = Number(target.value);
+          let val = Number.isFinite(parsed) ? Math.floor(parsed) : 0;
+          if (key === 'render_depth') {
+            val = Math.max(0, Math.min(999, val));
+          } else if (key === 'chat_narrow_limit') {
+            val = Math.max(5, Math.min(500, val || 30));
+          }
+          if (!tavernState.extensionSettings) tavernState.extensionSettings = {};
+          if (!tavernState.extensionSettings.TavernHelper) tavernState.extensionSettings.TavernHelper = {};
+          tavernState.extensionSettings.TavernHelper[key] = val;
+          target.value = String(val);
+          document.querySelectorAll(`[data-action="jsr-input-setting"][data-key="${key}"]`).forEach(el => {
+            if (el !== target) el.value = String(val);
+          });
+          if (key === 'chat_narrow_limit') {
+            uiRuntime.visibleFloorCount = val;
+          }
+          await saveTavernStore(true);
+          renderTavernChatFloors(false, { forceFullRebuild: true });
+          showTavernToast(key === 'render_depth' ? (val === 0 ? '渲染深度已设为全部渲染' : `渲染深度已设为最近 ${val} 层`) : '设置已保存');
+        }
+        return;
+      }
 
       if (changeType === 'switch-preset') {
         tavernState.activePresetId = target.value;
