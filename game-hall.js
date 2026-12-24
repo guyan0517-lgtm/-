@@ -1614,6 +1614,18 @@ code, pre {
   }
 
   const BOOK_EXCERPT_COPY_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
+  const BOOK_EXCERPT_PICK_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5H5v14h3"></path><path d="M16 5h3v14h-3"></path></svg>';
+  let _fallbackBePickStart = null;
+
+  function getActiveBookExcerptSelectionRange() {
+    try {
+      const sel = window.getSelection ? window.getSelection() : null;
+      if (sel && sel.rangeCount > 0 && !sel.isCollapsed) {
+        return sel.getRangeAt(0).cloneRange();
+      }
+    } catch (_) {}
+    return null;
+  }
 
   function getActiveBookExcerptSelectionText() {
     try {
@@ -1660,6 +1672,7 @@ code, pre {
           copyTextToClipboardWithFallback(targetText).then(ok => {
             showTavernToast(ok ? '已复制选中文字' : '复制失败，请重试');
           });
+          _fallbackBePickStart = null;
           clearActiveBookExcerptSelection(detail && detail.frame);
         }
       };
@@ -1671,6 +1684,95 @@ code, pre {
     if (bar.style && bar.style.display === 'none') {
       bar.style.removeProperty('display');
     }
+
+    const nativePickBtn = bar.querySelector('button[data-act="pick"]:not([data-tavern-be-pick="1"])');
+    const legacyPickBtn = bar.querySelector('[data-tavern-be-pick="1"]');
+    const legacyPickDiv = bar.querySelector('[data-tavern-be-pick-div="1"]');
+    if (nativePickBtn && !nativePickBtn.hidden) {
+      if (legacyPickBtn) legacyPickBtn.remove();
+      if (legacyPickDiv) legacyPickDiv.remove();
+    } else if (bar.classList.contains('show')) {
+      if (legacyPickBtn) {
+        const sp = legacyPickBtn.querySelector('span');
+        if (sp) sp.textContent = _fallbackBePickStart ? '设为结尾' : '设为开头';
+      } else {
+        const pDiv = document.createElement('span');
+        pDiv.className = 'be-fbtn-divider';
+        pDiv.setAttribute('data-tavern-be-pick-div', '1');
+        const pBtn = document.createElement('button');
+        pBtn.className = 'be-fbtn';
+        pBtn.type = 'button';
+        pBtn.setAttribute('data-tavern-be-pick', '1');
+        pBtn.innerHTML = BOOK_EXCERPT_PICK_SVG + '<span>' + (_fallbackBePickStart ? '设为结尾' : '设为开头') + '</span>';
+        let snappedRange = null;
+        let lastPickTs = 0;
+        const captureRange = () => {
+          const r = getActiveBookExcerptSelectionRange();
+          if (r) snappedRange = r;
+        };
+        const handlePickClick = (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+          const now = Date.now();
+          if (now - lastPickTs < 320) return;
+          lastPickTs = now;
+          captureRange();
+          const curRange = snappedRange || getActiveBookExcerptSelectionRange();
+          if (!curRange) {
+            showTavernToast('未检测到选中文字');
+            return;
+          }
+          if (!_fallbackBePickStart) {
+            _fallbackBePickStart = { node: curRange.startContainer, offset: curRange.startOffset };
+            bar.classList.remove('show');
+            clearActiveBookExcerptSelection(null);
+            showTavernToast('已设开头，请再长按或选中结尾');
+            return;
+          }
+          const combined = document.createRange();
+          try {
+            combined.setStart(_fallbackBePickStart.node, _fallbackBePickStart.offset);
+            combined.setEnd(curRange.endContainer, curRange.endOffset);
+            if (combined.collapsed) {
+              combined.setStart(curRange.startContainer, curRange.startOffset);
+              combined.setEnd(_fallbackBePickStart.node, _fallbackBePickStart.offset);
+            }
+          } catch (_) {
+            _fallbackBePickStart = null;
+            bar.classList.remove('show');
+            showTavernToast('开头和结尾需在同一段内，请重选');
+            return;
+          }
+          _fallbackBePickStart = null;
+          const selText = String(combined.toString() || '').trim();
+          if (!selText) {
+            showTavernToast('未选中文字');
+            return;
+          }
+          _lastBookExcerptSelectionText = selText;
+          try {
+            const sel = window.getSelection();
+            if (sel) {
+              sel.removeAllRanges();
+              sel.addRange(combined);
+            }
+            document.dispatchEvent(new Event('selectionchange'));
+          } catch (_) {}
+        };
+        pBtn.addEventListener('pointerdown', (ev) => {
+          captureRange();
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+        }, true);
+        pBtn.addEventListener('pointerup', handlePickClick, true);
+        pBtn.addEventListener('click', handlePickClick, true);
+        bar.appendChild(pDiv);
+        bar.appendChild(pBtn);
+      }
+    }
+
     const customBtns = bar.querySelectorAll('.be-fbtn-custom');
     let hasNativeCustomCopy = false;
     for (let i = 0; i < customBtns.length; i++) {
@@ -1695,8 +1797,10 @@ code, pre {
     }
     if (!bar.classList.contains('show')) return;
     if (legacyBtn) {
-      if (legacyDiv) bar.appendChild(legacyDiv);
-      bar.appendChild(legacyBtn);
+      if (bar.lastElementChild !== legacyBtn) {
+        if (legacyDiv) bar.appendChild(legacyDiv);
+        bar.appendChild(legacyBtn);
+      }
       return;
     }
     const div = document.createElement('span');
@@ -1734,6 +1838,7 @@ code, pre {
       copyTextToClipboardWithFallback(targetText).then(ok => {
         showTavernToast(ok ? '已复制选中文字' : '复制失败，请重试');
       });
+      _fallbackBePickStart = null;
       bar.classList.remove('show');
       clearActiveBookExcerptSelection(null);
     };
@@ -14466,9 +14571,9 @@ code, pre {
       plugin.uiHtml = '';
       plugin.repoBaseUrl = 'https://raw.githubusercontent.com/Mshiyuan/book-excerpt/main';
       plugin.jsEntryPath = 'index.js';
-      if ((!plugin.code || !String(plugin.code).includes('scanForStatusBarFrames') || !String(plugin.code).includes('handlePickStepMain')) && !window._bookExcerptUpgradeInFlight) {
+      if (!execOpts.skipBeUpgradeCheck && (!plugin.code || !String(plugin.code).includes('scanForStatusBarFrames') || !String(plugin.code).includes('handlePickStepMain')) && !window._bookExcerptUpgradeInFlight) {
         window._bookExcerptUpgradeInFlight = true;
-        fetchGithubRawWithMirrors('Mshiyuan', 'book-excerpt', 'main', 'index.js', { noStore: true })
+        fetchGithubRawWithMirrors('Mshiyuan', 'book-excerpt', 'main', 'index.js', { noStore: true, timeoutMs: 7000 })
           .then(async jsTxt => {
             if (jsTxt && jsTxt.includes('scanForStatusBarFrames')) {
               plugin.code = jsTxt;
@@ -14476,11 +14581,17 @@ code, pre {
                 await saveTavernStore();
               }
               executeUserPluginScript(plugin, { forceRerun: true });
+            } else if (plugin.code) {
+              executeUserPluginScript(plugin, { forceRerun: true, skipBeUpgradeCheck: true });
             }
           })
-          .catch(() => {})
+          .catch(() => {
+            if (plugin.code) {
+              executeUserPluginScript(plugin, { forceRerun: true, skipBeUpgradeCheck: true });
+            }
+          })
           .finally(() => { window._bookExcerptUpgradeInFlight = false; });
-        if (!plugin.code) return;
+        return;
       }
       if (window.BookExcerpt && document.getElementById('be-menu-entry') && !execOpts.forceRerun) {
         return;
@@ -22799,10 +22910,18 @@ function buildFallbackCodeFromItem(drinkObj) {
         font-family: inherit !important;
         font-size: calc(14px * var(--fontScale, 1));
         letter-spacing: var(--tavernLetterSpacing, 0px);
+        -webkit-tap-highlight-color: transparent !important;
+      }
+      #tavern-stage-root .tavern-topbar,
+      #tavern-stage-root .tavern-bottom-bar,
+      #tavern-stage-root .tavern-drawer-panel,
+      #tavern-stage-root .tavern-popup-menu,
+      #tavern-stage-root .mes_buttons,
+      #tavern-stage-root .extraMesButtons,
+      #tavern-stage-root .ch_name {
         -webkit-user-select: none !important;
         user-select: none !important;
         -webkit-touch-callout: none !important;
-        -webkit-tap-highlight-color: transparent !important;
       }
       #tavern-stage-root *,
       #tavern-stage-root *::before,
@@ -22814,7 +22933,11 @@ function buildFallbackCodeFromItem(drinkObj) {
       #tavern-stage-root [contenteditable="true"] {
         -webkit-user-select: text !important;
         user-select: text !important;
+        -webkit-touch-callout: default !important;
       }
+      #tavern-stage-root #chat,
+      #tavern-stage-root .mes,
+      #tavern-stage-root .mes_block,
       #tavern-stage-root .mes_text,
       #tavern-stage-root .mes_text :not(button):not(input):not(select):not(textarea):not(img):not(svg):not(canvas):not(a):not(label):not([onclick]),
       .be-quote,
@@ -22823,6 +22946,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         user-select: text !important;
         -webkit-touch-callout: default !important;
       }
+      #tavern-stage-root button,
       #tavern-stage-root img,
       #tavern-stage-root svg,
       #tavern-stage-root canvas,
@@ -29644,8 +29768,146 @@ function buildFallbackCodeFromItem(drinkObj) {
     if (!document._tavernBookExcerptTouchBound) {
       document._tavernBookExcerptTouchBound = true;
 
+      let beLpTimer = null;
+      let beLpStartX = 0;
+      let beLpStartY = 0;
+      let beLpActive = false;
+      let beSyntheticSuppressUntil = 0;
+
+      const clearBeLpTimer = () => {
+        if (beLpTimer) {
+          clearTimeout(beLpTimer);
+          beLpTimer = null;
+        }
+        beLpActive = false;
+      };
+
+      const selectFallbackClauseAtPoint = (clientX, clientY, containerEl) => {
+        try {
+          let caretNode = null;
+          let caretOffset = 0;
+          if (typeof document.caretRangeFromPoint === 'function') {
+            const cr = document.caretRangeFromPoint(clientX, clientY);
+            if (cr) {
+              caretNode = cr.startContainer;
+              caretOffset = cr.startOffset;
+            }
+          } else if (typeof document.caretPositionFromPoint === 'function') {
+            const cp = document.caretPositionFromPoint(clientX, clientY);
+            if (cp) {
+              caretNode = cp.offsetNode;
+              caretOffset = cp.offset;
+            }
+          }
+          if (!caretNode || !containerEl.contains(caretNode)) return false;
+          if (caretNode.nodeType !== 3) {
+            const walker = document.createTreeWalker(caretNode, NodeFilter.SHOW_TEXT);
+            const firstTxt = walker.nextNode();
+            if (!firstTxt || !containerEl.contains(firstTxt)) return false;
+            caretNode = firstTxt;
+            caretOffset = 0;
+          }
+          const raw = String(caretNode.nodeValue || '');
+          if (!raw.trim()) return false;
+          const len = raw.length;
+          const pos = Math.max(0, Math.min(len, caretOffset));
+          const stopRe = /[。！？!?；;\n\r]/;
+          let start = pos;
+          while (start > 0 && !stopRe.test(raw[start - 1])) start--;
+          let end = pos;
+          while (end < len && !stopRe.test(raw[end])) end++;
+          if (end < len && /[。！？!?]/.test(raw[end])) end++;
+          while (start < end && /\s/.test(raw[start])) start++;
+          while (end > start && /\s/.test(raw[end - 1])) end--;
+          if (end <= start) {
+            start = Math.max(0, pos - 8);
+            end = Math.min(len, pos + 12);
+          }
+          if (end <= start) return false;
+          const range = document.createRange();
+          range.setStart(caretNode, start);
+          range.setEnd(caretNode, end);
+          const sel = window.getSelection ? window.getSelection() : null;
+          if (!sel) return false;
+          sel.removeAllRanges();
+          sel.addRange(range);
+          _lastBookExcerptSelectionText = String(range.toString() || '').trim();
+          beSyntheticSuppressUntil = Date.now() + 700;
+          document.dispatchEvent(new Event('selectionchange'));
+          setTimeout(() => {
+            try {
+              const bar = document.getElementById('be-float-bar');
+              if (!bar || !bar.classList.contains('show')) {
+                document.dispatchEvent(new Event('selectionchange'));
+              }
+            } catch (_) {}
+          }, 80);
+          return true;
+        } catch (_) {
+          return false;
+        }
+      };
+
+      document.addEventListener('touchstart', e => {
+        clearBeLpTimer();
+        if (!isTavernActive() || !isTextSelectionPluginEnabled()) return;
+        if (!e.touches || e.touches.length !== 1) return;
+        const t = e.target && e.target.nodeType === 1 ? e.target : (e.target && e.target.parentElement);
+        if (!t || !t.closest) return;
+        if (t.closest('button, input, textarea, select, img, svg, canvas, video, audio, a, summary, .mes_buttons, .extraMesButtons, #be-float-bar, #be-hl-bar, #be-card-hl-bar, #be-panel')) return;
+        const textBox = t.closest('.mes_text, .be-quote');
+        if (!textBox) return;
+        beLpStartX = e.touches[0].clientX;
+        beLpStartY = e.touches[0].clientY;
+        beLpActive = true;
+        beLpTimer = setTimeout(() => {
+          beLpTimer = null;
+          if (!beLpActive || !isTavernActive()) return;
+          beLpActive = false;
+          try {
+            const sel = window.getSelection ? window.getSelection() : null;
+            const hasNativeSel = Boolean(sel && sel.rangeCount > 0 && !sel.isCollapsed && String(sel.toString() || '').trim().length > 0);
+            if (hasNativeSel) {
+              const bar = document.getElementById('be-float-bar');
+              if (!bar || !bar.classList.contains('show')) {
+                document.dispatchEvent(new Event('selectionchange'));
+              }
+              return;
+            }
+          } catch (_) {}
+          selectFallbackClauseAtPoint(beLpStartX, beLpStartY, textBox);
+        }, 420);
+      }, { passive: true });
+
+      document.addEventListener('touchmove', e => {
+        if (!beLpActive || !e.touches || e.touches.length !== 1) return;
+        const dx = Math.abs(e.touches[0].clientX - beLpStartX);
+        const dy = Math.abs(e.touches[0].clientY - beLpStartY);
+        if (dx > 10 || dy > 10) {
+          clearBeLpTimer();
+        }
+      }, { passive: true });
+
+      document.addEventListener('touchend', () => {
+        clearBeLpTimer();
+        if (!isTavernActive() || !isTextSelectionPluginEnabled()) return;
+        setTimeout(() => {
+          try {
+            const sel = window.getSelection ? window.getSelection() : null;
+            if (sel && sel.rangeCount > 0 && !sel.isCollapsed && String(sel.toString() || '').trim().length > 0) {
+              const bar = document.getElementById('be-float-bar');
+              if (!bar || !bar.classList.contains('show')) {
+                document.dispatchEvent(new Event('selectionchange'));
+              }
+            }
+          } catch (_) {}
+        }, 70);
+      }, { passive: true });
+
+      document.addEventListener('touchcancel', clearBeLpTimer, { passive: true });
+
       // Preserve native mobile selection handles (start & end handles) inside .mes_text and .be-quote when BookExcerpt is active,
-      // while still blocking native long-press menus on non-text Tavern buttons, images, and chrome.
+      // while blocking native menus on non-text Tavern buttons/chrome and during synthetic fallback selection.
       document.addEventListener('contextmenu', e => {
         if (!isTavernActive()) return;
         const t = e.target && e.target.nodeType === 1 ? e.target : (e.target && e.target.parentElement);
@@ -29653,6 +29915,11 @@ function buildFallbackCodeFromItem(drinkObj) {
         if (t.closest('input, textarea, select, [contenteditable="true"]')) return;
         const inTavernOrBe = t.closest('#tavern-stage-root, #be-mask, #be-panel, #be-float-bar, #be-hl-bar, #be-card-hl-bar');
         if (!inTavernOrBe) return;
+        if (Date.now() < beSyntheticSuppressUntil) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
         if (
           isTextSelectionPluginEnabled() &&
           t.closest('.mes_text, .be-quote') &&
