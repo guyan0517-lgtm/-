@@ -248,7 +248,11 @@ code, pre {
       enableThemeCustomCss: true,
       enableTavernKeepAlive: false,
       enableQuickReplyBar: false,
-      cardGridCols: 3
+      cardGridCols: 3,
+      bbsUsePreset: false,
+      bbsPresetId: '',
+      bbiUsePreset: false,
+      bbiPresetId: ''
     },
     apiConfig: {
       useExternalPhoneApi: true,
@@ -316,6 +320,7 @@ code, pre {
       { id: 'qr_2', label: '继续续写', message: '/continue', enabled: true },
       { id: 'qr_3', label: '帮写回复', message: '/impersonate', enabled: true }
     ],
+    sendTransliterationRules: [],
     personas: [
       {
         id: 'persona_default',
@@ -633,59 +638,314 @@ code, pre {
     return cleanedCount;
   };
 
+  const TAVERN_BACKUP_EXTRA_LS_KEYS = [
+    'ephone_standalone_plugins_v1',
+    'ephone_uninstalled_twintail_v1',
+    'ephone_twintail_master_enabled_v1',
+    'ephone_twintail_sub_api_enabled_v1',
+    'ephone_twintail_custom_fab_icon_v1',
+    'ephone_twintail_fab_state_v1',
+    'ephone_twintail_local_meta_v1',
+    'ephone_termux_card_assets_ready'
+  ];
+
+  window.collectTavernStandaloneExtrasForBackup = function () {
+    const extras = {};
+    for (const key of TAVERN_BACKUP_EXTRA_LS_KEYS) {
+      try {
+        const val = localStorage.getItem(key);
+        if (val !== null && val !== undefined) {
+          extras[key] = val;
+        }
+      } catch (_) {}
+    }
+    return extras;
+  };
+
+  window.restoreTavernStandaloneExtrasFromBackup = function (extrasObj) {
+    if (!extrasObj || typeof extrasObj !== 'object') return 0;
+    let count = 0;
+    for (const key of TAVERN_BACKUP_EXTRA_LS_KEYS) {
+      if (Object.prototype.hasOwnProperty.call(extrasObj, key) && typeof extrasObj[key] === 'string') {
+        try {
+          localStorage.setItem(key, extrasObj[key]);
+          count++;
+        } catch (_) {}
+      }
+    }
+    return count;
+  };
+
+  function removeRestoredIdsFromDeletedLedger(ledger, backupObj) {
+    if (!ledger || !backupObj || typeof backupObj !== 'object') return;
+    const removeId = (cat, idVal) => {
+      if (!ledger[cat] || idVal === undefined || idVal === null || String(idVal) === '') return;
+      ledger[cat].delete(String(idVal));
+    };
+    if (Array.isArray(backupObj.cards)) {
+      backupObj.cards.forEach(c => {
+        if (c && c.id) removeId('cards', c.id);
+      });
+    }
+    if (Array.isArray(backupObj.worldBooks)) {
+      backupObj.worldBooks.forEach(wb => {
+        if (wb && wb.id) removeId('worldBooks', wb.id);
+        if (wb && Array.isArray(wb.entries)) {
+          wb.entries.forEach(ent => {
+            if (ent && ent.uid !== undefined && ent.uid !== null) {
+              removeId('worldEntries', String(wb.id || '') + '::' + String(ent.uid));
+            }
+          });
+        }
+      });
+    }
+    if (Array.isArray(backupObj.presets)) {
+      backupObj.presets.forEach(p => {
+        if (p && p.id) removeId('presets', p.id);
+      });
+    }
+    const rxList = Array.isArray(backupObj.globalRegexScripts)
+      ? backupObj.globalRegexScripts
+      : (Array.isArray(backupObj.regexScripts) ? backupObj.regexScripts : []);
+    rxList.forEach(rx => {
+      if (rx && rx.id) removeId('regexes', rx.id);
+    });
+    if (Array.isArray(backupObj.personas)) {
+      backupObj.personas.forEach(ps => {
+        if (ps && ps.id) removeId('personas', ps.id);
+      });
+    }
+    if (Array.isArray(backupObj.plugins)) {
+      backupObj.plugins.forEach(pl => {
+        if (pl && pl.id) removeId('plugins', pl.id);
+      });
+    }
+    if (Array.isArray(backupObj.quickReplies)) {
+      backupObj.quickReplies.forEach(qr => {
+        if (qr && qr.id) removeId('quickReplies', qr.id);
+      });
+    }
+    if (backupObj.apiConfig && Array.isArray(backupObj.apiConfig.savedPresets)) {
+      backupObj.apiConfig.savedPresets.forEach(ap => {
+        if (ap && ap.id) removeId('apiPresets', ap.id);
+      });
+    }
+    if (backupObj.chatsByCardId && typeof backupObj.chatsByCardId === 'object') {
+      Object.entries(backupObj.chatsByCardId).forEach(([cid, sess]) => {
+        if (sess && sess.id) removeId('chats', String(cid) + '::' + String(sess.id));
+        if (sess && sess.id) removeId('chats', String(sess.id));
+      });
+    }
+    if (backupObj.chatArchivesByCardId && typeof backupObj.chatArchivesByCardId === 'object') {
+      Object.entries(backupObj.chatArchivesByCardId).forEach(([cid, arr]) => {
+        if (!Array.isArray(arr)) return;
+        arr.forEach(sess => {
+          if (sess && sess.id) {
+            removeId('chats', String(cid) + '::' + String(sess.id));
+            removeId('chats', String(sess.id));
+          }
+        });
+      });
+    }
+  }
+
   window.getTavernStateForFullBackup = async function () {
-    try {
-      if (typeof tavernState !== 'undefined' && tavernState && !isDefaultStarterOnlyState(tavernState)) {
-        return tavernState;
+    // 若酒馆本会话尚未加载过或仍处于初始默认态，先从 Termux / 应用本地目录 / IndexedDB 完整拉取
+    if ((!hasLoadedTavernStoreOnce || isDefaultStarterOnlyState(tavernState)) && typeof loadTavernStore === 'function') {
+      try {
+        await loadTavernStore(true);
+      } catch (loadErr) {
+        console.warn('[Tavern] 备份前加载酒馆存档异常:', loadErr);
       }
-      const fromIdb = await idbGet(TAVERN_STORE_KEY);
-      if (fromIdb && typeof fromIdb === 'string' && fromIdb.trim().startsWith('{')) {
-        const parsed = JSON.parse(fromIdb);
-        if (parsed && !isDefaultStarterOnlyState(parsed)) return parsed;
-      }
-      if (fromIdb && typeof fromIdb === 'object' && !isDefaultStarterOnlyState(fromIdb)) return fromIdb;
-      if (typeof window.__ephoneAppLocalReadText === 'function') {
+    }
+
+    let sourceState = null;
+    if (typeof tavernState !== 'undefined' && tavernState && !isDefaultStarterOnlyState(tavernState)) {
+      sourceState = tavernState;
+    }
+
+    if (!sourceState) {
+      try {
+        const fromIdb = await idbGet(TAVERN_STORE_KEY);
+        if (fromIdb && typeof fromIdb === 'string' && fromIdb.trim().startsWith('{')) {
+          const parsed = JSON.parse(fromIdb);
+          if (parsed && !isDefaultStarterOnlyState(parsed)) sourceState = parsed;
+        } else if (fromIdb && typeof fromIdb === 'object' && !isDefaultStarterOnlyState(fromIdb)) {
+          sourceState = fromIdb;
+        }
+      } catch (_) {}
+    }
+
+    if (!sourceState && typeof window.__ephoneAppLocalReadText === 'function') {
+      try {
         const localTxt = await window.__ephoneAppLocalReadText('tavern_store.json');
         if (localTxt && String(localTxt).trim().startsWith('{')) {
           const parsedLocal = JSON.parse(localTxt);
-          if (parsedLocal && !isDefaultStarterOnlyState(parsedLocal)) return parsedLocal;
+          if (parsedLocal && !isDefaultStarterOnlyState(parsedLocal)) sourceState = parsedLocal;
         }
+      } catch (_) {}
+    }
+
+    if (!sourceState && typeof tavernState !== 'undefined' && tavernState) {
+      sourceState = tavernState;
+    }
+
+    if (!sourceState || typeof sourceState !== 'object') return null;
+
+    // 永远返回深拷贝，严禁返回内存活跃 tavernState 引用，防止外部还原 vault:// 时把 base64 写进活跃内存导致浏览器卡死
+    const shallow = Object.assign({}, sourceState);
+    delete shallow.activeDrawerId;
+    const cloned = JSON.parse(JSON.stringify(shallow));
+
+    // 将各角色卡独立的 tavern_chats/<cardId>.json 分片对话按序合并到克隆副本中，确保全量导出不漏任何分卡最新聊天记录，且不撑大实时内存
+    if (typeof loadSingleCardChatArchiveFile === 'function' && Array.isArray(cloned.cards) && cloned.cards.length > 0) {
+      let allowTermuxSplitRead = false;
+      if (!isTavernInternalStorageEnabled()) {
+        try {
+          const rawFetch = window.__ephoneOrigWindowFetch || (typeof window.fetch === 'function' ? window.fetch.bind(window) : null);
+          if (rawFetch) {
+            const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            const tId = ctrl ? setTimeout(() => ctrl.abort(), 900) : null;
+            const pingRes = await rawFetch(getTermuxBaseUrl() + '/ping', { method: 'GET', cache: 'no-store', signal: ctrl ? ctrl.signal : undefined }).catch(() => null);
+            if (tId) clearTimeout(tId);
+            if (pingRes && (pingRes.ok || pingRes.status === 404)) {
+              allowTermuxSplitRead = true;
+            }
+          }
+        } catch (_) {}
       }
-      if (typeof tavernState !== 'undefined' && tavernState) return tavernState;
-    } catch (_) {}
-    return null;
+      const seenCardIds = new Set();
+      for (const card of cloned.cards) {
+        if (!card || !card.id || card.id === 'card_default_starter' || seenCardIds.has(card.id)) continue;
+        seenCardIds.add(card.id);
+        try {
+          await withTavernTimeout(loadSingleCardChatArchiveFile(card.id, cloned, allowTermuxSplitRead), 1500, false);
+        } catch (_) {}
+      }
+    }
+
+    return cloned;
   };
 
-  window.restoreTavernStateFromFullBackup = async function (backupObj, shouldRender = true) {
-    if (!backupObj || typeof backupObj !== 'object') return false;
-    try {
-      const prevChatsByCardId = Object.assign({}, tavernState.chatsByCardId || {});
-      const prevArchivesByCardId = Object.assign({}, tavernState.chatArchivesByCardId || {});
-      const prevCardsById = {};
+  window.restoreTavernStateFromFullBackup = async function (backupObj, shouldRender = true, options = {}) {
+    if (!backupObj || typeof backupObj !== 'object') {
+      throw new Error('酒馆备份数据格式无效');
+    }
+    const replaceAll = Boolean(options && options.replaceAll);
+
+    // 清理删除账本中与本次导入内容冲突的 ID，避免以前删过的卡/预设/世界书在恢复后被再次自动清除
+    const nextLedger = replaceAll
+      ? createEmptyTavernDeletedLedger()
+      : getTavernDeletedIdsLedger(backupObj);
+    if (replaceAll && backupObj.deletedIds && typeof backupObj.deletedIds === 'object') {
+      mergeRawDeletedObjIntoLedger(nextLedger, backupObj.deletedIds);
+    }
+    removeRestoredIdsFromDeletedLedger(nextLedger, backupObj);
+    persistTavernDeletedIdsLedger(nextLedger);
+
+    const incomingClone = JSON.parse(JSON.stringify(backupObj));
+    delete incomingClone.activeDrawerId;
+    incomingClone.deletedIds = serializeTavernDeletedIdsLedger(nextLedger);
+
+    let targetState = incomingClone;
+    let prevChatsByCardId = {};
+    let prevArchivesByCardId = {};
+    let prevCardsById = {};
+
+    if (!replaceAll) {
+      prevChatsByCardId = Object.assign({}, tavernState.chatsByCardId || {});
+      prevArchivesByCardId = Object.assign({}, tavernState.chatArchivesByCardId || {});
       if (Array.isArray(tavernState.cards)) {
         tavernState.cards.forEach(c => {
           if (c && c.id) prevCardsById[c.id] = c;
         });
       }
       const merged = (typeof tavernState !== 'undefined' && tavernState && !isDefaultStarterOnlyState(tavernState))
-        ? mergeTavernStoreCandidates([backupObj, tavernState])
-        : mergeTavernStoreCandidates([backupObj]);
-      const targetState = merged || backupObj;
-      hasLoadedFromExternalOrIdb = true;
-      applyLoadedTavernStateToMemory(targetState, prevChatsByCardId, prevArchivesByCardId, prevCardsById);
-      await performTavernStoreSaveNow();
-      try {
-        localStorage.setItem(TAVERN_STORE_KEY + '_meta', JSON.stringify({ updatedAt: Date.now() }));
-      } catch (_) {}
-      if (shouldRender && typeof renderTavernShell === 'function') {
-        if (isTavernActive() || document.getElementById('tavern-stage-root')) {
-          renderTavernShell({ deferHeavyWork: true });
+        ? mergeTavernStoreCandidates([incomingClone, tavernState])
+        : mergeTavernStoreCandidates([incomingClone]);
+      targetState = merged || incomingClone;
+    } else {
+      // 全量覆盖恢复时，确保原有残留字典不会混入新存档
+      tavernState.chatsByCardId = {};
+      tavernState.chatArchivesByCardId = {};
+      tavernState.cards = [];
+      tavernState.worldBooks = [];
+      tavernState.presets = [];
+      tavernState.globalRegexScripts = [];
+      tavernState.personas = [];
+      tavernState.themes = [];
+      tavernState.plugins = [];
+      tavernState.quickReplies = [];
+      _tavernLoadedFromFallbackOnly = false;
+    }
+
+    hasLoadedFromExternalOrIdb = true;
+    applyLoadedTavernStateToMemory(targetState, prevChatsByCardId, prevArchivesByCardId, prevCardsById);
+    tavernState.deletedIds = serializeTavernDeletedIdsLedger(nextLedger);
+
+    // 若上一次保存正在进行，短暂等待其完成，确保本次恢复真正落盘
+    const waitStart = Date.now();
+    while (_tavernStoreSaving && Date.now() - waitStart < 10000) {
+      await new Promise(r => setTimeout(r, 80));
+    }
+    await performTavernStoreSaveNow();
+
+    // 同步覆盖各角色卡的分片对话文件 tavern_chats/<cardId>.json，防止旧分片文件在下次打开时覆盖已恢复的对话
+    try {
+      const useInternal = isTavernInternalStorageEnabled();
+      const rawFetch = window.__ephoneOrigWindowFetch || (typeof window.fetch === 'function' ? window.fetch.bind(window) : null);
+      const baseUrl = getTermuxBaseUrl();
+      const syncStamp = Date.now();
+      const allCards = Array.isArray(tavernState.cards) ? tavernState.cards : [];
+      let termuxSplitWriteBroken = false;
+      for (const c of allCards) {
+        if (!c || !c.id || c.id === 'card_default_starter') continue;
+        const sess = tavernState.chatsByCardId && tavernState.chatsByCardId[c.id];
+        const arcs = (tavernState.chatArchivesByCardId && tavernState.chatArchivesByCardId[c.id]) || [];
+        if (!sess && (!Array.isArray(arcs) || arcs.length === 0)) continue;
+        const perCardPayload = JSON.stringify({
+          cardId: c.id,
+          updatedAt: syncStamp,
+          activeSession: sess || null,
+          archives: arcs
+        });
+        if (useInternal && typeof window.__ephoneAppLocalWriteText === 'function') {
+          try {
+            await window.__ephoneAppLocalWriteText('tavern_chats/' + encodeURIComponent(c.id) + '.json', perCardPayload);
+          } catch (_) {}
+        } else if (!useInternal && rawFetch && !termuxSplitWriteBroken) {
+          let timer = null;
+          try {
+            const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            timer = ctrl ? setTimeout(() => ctrl.abort(), 3000) : null;
+            const putRes = await rawFetch(baseUrl + '/tavern_chats/' + encodeURIComponent(c.id) + '.json', {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json; charset=utf-8' },
+              body: perCardPayload,
+              signal: ctrl ? ctrl.signal : undefined
+            });
+            if (timer) clearTimeout(timer);
+            if (!putRes || !putRes.ok) {
+              termuxSplitWriteBroken = true;
+            }
+          } catch (_) {
+            if (timer) clearTimeout(timer);
+            termuxSplitWriteBroken = true;
+          }
         }
       }
-      return true;
-    } catch (_) {
-      return false;
+    } catch (_) {}
+
+    try {
+      localStorage.setItem(TAVERN_STORE_KEY + '_meta', JSON.stringify({ updatedAt: Date.now() }));
+    } catch (_) {}
+
+    if (shouldRender && typeof renderTavernShell === 'function') {
+      if (isTavernActive() || document.getElementById('tavern-stage-root')) {
+        renderTavernShell({ deferHeavyWork: true });
+      }
     }
+    return true;
   };
 
   function isTavernInternalStorageEnabled() {
@@ -1177,7 +1437,274 @@ code, pre {
         }
       }
     } catch (_) {}
+
+    // 3. Inject Tavern preset switch into BaiBai Image API settings panel
+    try {
+      injectBaiBaiPresetSwitchIntoShadowRoot(sr, 'bbi');
+    } catch (_) {}
   }
+
+  function buildBaiBaiPresetOptionsList() {
+    const presets = Array.isArray(tavernState.presets) ? tavernState.presets : [];
+    const activeP = getActivePreset();
+    const activeName = activeP && activeP.name ? String(activeP.name) : '当前酒馆预设';
+    const opts = [{ value: '', label: '跟随当前预设 · ' + activeName }];
+    presets.forEach(p => {
+      if (p && p.id && p.name) {
+        opts.push({ value: String(p.id), label: String(p.name) });
+      }
+    });
+    return opts;
+  }
+
+  function injectBaiBaiPresetSwitchIntoShadowRoot(sr, pluginKind) {
+    if (!sr) return;
+    const isBbi = pluginKind === 'bbi';
+    const pfx = isBbi ? 'bbi' : 'bbs';
+    const boxAttr = isBbi ? 'data-tavern-bbi-preset-box' : 'data-tavern-bbs-preset-box';
+    const enabledKey = isBbi ? 'bbiUsePreset' : 'bbsUsePreset';
+    const presetIdKey = isBbi ? 'bbiPresetId' : 'bbsPresetId';
+    if (!tavernState.uiSettings) tavernState.uiSettings = {};
+
+    const syncBoxValues = (boxEl) => {
+      if (!boxEl) return;
+      const chk = boxEl.querySelector('input[type="checkbox"]');
+      const selWrap = boxEl.querySelector('[data-tavern-preset-sel-wrap="1"]');
+      const sel = boxEl.querySelector('select');
+      const isOn = Boolean(tavernState.uiSettings[enabledKey]);
+      const savedId = String(tavernState.uiSettings[presetIdKey] || '');
+      if (chk && chk.checked !== isOn) chk.checked = isOn;
+      if (selWrap) selWrap.style.display = isOn ? 'flex' : 'none';
+      if (sel) {
+        const opts = buildBaiBaiPresetOptionsList();
+        const sig = opts.map(o => o.value + '=' + o.label).join('|');
+        if (sel.getAttribute('data-opt-sig') !== sig) {
+          sel.innerHTML = '';
+          opts.forEach(o => {
+            const op = document.createElement('option');
+            op.value = o.value;
+            op.textContent = o.label;
+            sel.appendChild(op);
+          });
+          sel.setAttribute('data-opt-sig', sig);
+        }
+        const validVal = opts.some(o => o.value === savedId) ? savedId : '';
+        if (sel.value !== validVal) sel.value = validVal;
+      }
+    };
+
+    const existingBox = sr.querySelector(`[${boxAttr}="1"]`);
+    if (existingBox) {
+      syncBoxValues(existingBox);
+      return;
+    }
+
+    let anchorContainer = null;
+    let insertBeforeNode = null;
+    if (isBbi) {
+      const labels = Array.from(sr.querySelectorAll('.bbi-field-label'));
+      const tagGenLabel = labels.find(el => (el.textContent || '').trim() === '生成 tag 使用');
+      if (tagGenLabel) {
+        const fieldRow = tagGenLabel.parentElement?.parentElement || tagGenLabel.parentElement;
+        if (fieldRow && fieldRow.parentElement) {
+          anchorContainer = fieldRow.parentElement;
+          insertBeforeNode = fieldRow;
+        }
+      }
+    } else {
+      const labels = Array.from(sr.querySelectorAll('.bbs-field-label'));
+      const channelLabel = labels.find(el => (el.textContent || '').trim() === '渠道');
+      if (channelLabel && channelLabel.parentElement && channelLabel.parentElement.parentElement) {
+        anchorContainer = channelLabel.parentElement.parentElement;
+        insertBeforeNode = channelLabel.parentElement;
+      }
+    }
+    if (!anchorContainer) return;
+
+    const box = document.createElement('div');
+    box.setAttribute(boxAttr, '1');
+    box.style.cssText = 'display:flex;flex-direction:column;gap:8px;padding:10px 12px;margin:6px 0 10px 0;border-radius:10px;border:1px solid var(--' + pfx + '-line, rgba(128,128,128,0.22));background:var(--' + pfx + '-surface-2, rgba(128,128,128,0.06));box-sizing:border-box;';
+
+    const topRow = document.createElement('label');
+    topRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;margin:0;width:100%;';
+
+    const titleSpan = document.createElement('span');
+    titleSpan.className = pfx + '-field-label';
+    titleSpan.style.cssText = 'flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:600;margin:0;';
+    titleSpan.textContent = '预设';
+
+    const chk = document.createElement('input');
+    chk.type = 'checkbox';
+    chk.className = pfx + '-checkbox';
+    chk.style.cssText = 'width:18px;height:18px;min-width:18px;min-height:18px;flex-shrink:0;margin:0;padding:0;cursor:pointer;';
+    chk.checked = Boolean(tavernState.uiSettings[enabledKey]);
+
+    topRow.appendChild(titleSpan);
+    topRow.appendChild(chk);
+    box.appendChild(topRow);
+
+    const selWrap = document.createElement('div');
+    selWrap.setAttribute('data-tavern-preset-sel-wrap', '1');
+    selWrap.style.cssText = 'display:' + (chk.checked ? 'flex' : 'none') + ';align-items:center;gap:8px;width:100%;';
+
+    const sel = document.createElement('select');
+    sel.style.cssText = 'flex:1 1 auto;min-width:0;width:100%;min-height:36px;height:auto;line-height:1.45;padding:6px 10px;border-radius:8px;border:1px solid var(--' + pfx + '-line-strong, rgba(128,128,128,0.28));background:var(--' + pfx + '-surface, var(--card-bg, #ffffff));color:var(--' + pfx + '-ink, var(--text-primary, #2c2c2e));font-size:13px;box-sizing:border-box;text-align:left;cursor:pointer;';
+    selWrap.appendChild(sel);
+    box.appendChild(selWrap);
+
+    syncBoxValues(box);
+
+    chk.addEventListener('change', () => {
+      tavernState.uiSettings[enabledKey] = Boolean(chk.checked);
+      selWrap.style.display = chk.checked ? 'flex' : 'none';
+      triggerTavernSaveBackground(true);
+      showTavernToast(chk.checked ? '已开启预设' : '已关闭预设');
+    });
+
+    sel.addEventListener('change', () => {
+      tavernState.uiSettings[presetIdKey] = String(sel.value || '');
+      triggerTavernSaveBackground(true);
+      showTavernToast('已切换预设');
+    });
+
+    if (insertBeforeNode && insertBeforeNode.parentElement === anchorContainer) {
+      anchorContainer.insertBefore(box, insertBeforeNode);
+    } else {
+      anchorContainer.appendChild(box);
+    }
+  }
+
+  let _lastBookExcerptSelectionText = '';
+  let _bookExcerptCopyWatcherBound = false;
+  function copyTextToClipboardWithFallback(text) {
+    const str = String(text || '');
+    if (!str) return Promise.resolve(false);
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      return navigator.clipboard.writeText(str).then(() => true).catch(() => {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = str;
+          ta.setAttribute('readonly', 'readonly');
+          ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+          document.body.appendChild(ta);
+          ta.select();
+          ta.setSelectionRange(0, str.length);
+          const ok = document.execCommand('copy');
+          ta.remove();
+          return Boolean(ok);
+        } catch (_) {
+          return false;
+        }
+      });
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = str;
+      ta.setAttribute('readonly', 'readonly');
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, str.length);
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return Promise.resolve(Boolean(ok));
+    } catch (_) {
+      return Promise.resolve(false);
+    }
+  }
+
+  function enhanceBookExcerptFloatBar(bar) {
+    if (!bar || bar.nodeType !== 1 || bar.id !== 'be-float-bar') return;
+    if (bar.querySelector('[data-tavern-be-copy="1"]')) return;
+    const div = document.createElement('span');
+    div.className = 'be-fbtn-divider';
+    div.setAttribute('data-tavern-be-copy-div', '1');
+    const btn = document.createElement('button');
+    btn.className = 'be-fbtn';
+    btn.type = 'button';
+    btn.setAttribute('data-act', 'tavern-copy');
+    btn.setAttribute('data-tavern-be-copy', '1');
+    btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span>复制</span>';
+
+    let snappedText = '';
+    let lastCopyTs = 0;
+    const captureNow = () => {
+      try {
+        const live = window.getSelection ? String(window.getSelection().toString() || '') : '';
+        if (live.trim()) {
+          snappedText = live;
+          _lastBookExcerptSelectionText = live;
+        }
+      } catch (_) {}
+    };
+    const triggerCopy = (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+      const now = Date.now();
+      if (now - lastCopyTs < 320) return;
+      lastCopyTs = now;
+      captureNow();
+      const targetText = snappedText || _lastBookExcerptSelectionText;
+      if (!targetText || !targetText.trim()) {
+        showTavernToast('未检测到选中文字');
+        return;
+      }
+      copyTextToClipboardWithFallback(targetText).then(ok => {
+        if (ok) {
+          showTavernToast('已复制选中文字');
+        } else {
+          showTavernToast('复制失败，请重试');
+        }
+      });
+      bar.classList.remove('show');
+      bar.style.display = 'none';
+      try { window.getSelection()?.removeAllRanges(); } catch (_) {}
+    };
+
+    btn.addEventListener('pointerdown', (ev) => {
+      captureNow();
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+    }, true);
+    btn.addEventListener('pointerup', triggerCopy, true);
+    btn.addEventListener('click', triggerCopy, true);
+
+    bar.appendChild(div);
+    bar.appendChild(btn);
+  }
+
+  function ensureBookExcerptCopyWatcher() {
+    if (_bookExcerptCopyWatcherBound) return;
+    _bookExcerptCopyWatcherBound = true;
+    document.addEventListener('selectionchange', () => {
+      try {
+        const s = window.getSelection ? String(window.getSelection().toString() || '') : '';
+        if (s.trim()) _lastBookExcerptSelectionText = s;
+      } catch (_) {}
+    }, { passive: true });
+    const existing = document.getElementById('be-float-bar');
+    if (existing) enhanceBookExcerptFloatBar(existing);
+    try {
+      const obs = new MutationObserver((mutations) => {
+        for (let i = 0; i < mutations.length; i++) {
+          const added = mutations[i].addedNodes;
+          if (!added || added.length === 0) continue;
+          for (let j = 0; j < added.length; j++) {
+            const n = added[j];
+            if (n && n.nodeType === 1 && n.id === 'be-float-bar') {
+              enhanceBookExcerptFloatBar(n);
+            }
+          }
+        }
+      });
+      if (document.body) {
+        obs.observe(document.body, { childList: true });
+      }
+    } catch (_) {}
+  }
+  ensureBookExcerptCopyWatcher();
 
   function observeBaiBaiShadowRoot(sr) {
     if (!sr || sr._bbiVaultObserved) return;
@@ -1705,7 +2232,7 @@ code, pre {
       syncAllCardSessionsAndArchives();
       const baseUrl = getTermuxBaseUrl();
       // Never write an empty/starter-only state to disk so accidental empty loads can never wipe real saves
-      if (isDefaultStarterOnlyState(tavernState) || !hasNonStarterCardsOrChats(tavernState)) {
+      if (isDefaultStarterOnlyState(tavernState)) {
         return;
       }
 
@@ -1904,6 +2431,26 @@ code, pre {
     }, 1500);
   }
   const saveTavernState = saveTavernStore;
+
+  let _tavernBgSaveKickTimer = null;
+  function triggerTavernSaveBackground(immediate = true) {
+    _tavernFullSaveDeferredOnHidden = true;
+    if (_tavernBgSaveKickTimer) {
+      clearTimeout(_tavernBgSaveKickTimer);
+      _tavernBgSaveKickTimer = null;
+    }
+    _tavernBgSaveKickTimer = setTimeout(() => {
+      _tavernBgSaveKickTimer = null;
+      Promise.resolve()
+        .then(() => saveTavernStore(immediate))
+        .catch((err) => {
+          console.error('后台保存酒馆数据失败:', err);
+          try {
+            showTavernToast('保存失败: ' + (err && err.message ? err.message : '存储写入异常'));
+          } catch (_) {}
+        });
+    }, 30);
+  }
 
   function flushPendingTavernSaveOnLeave(isUnloading = false) {
     const hasPending = Boolean(saveTimer || savePendingImmediateTimer || _tavernFullSaveDeferredOnHidden);
@@ -2923,6 +3470,9 @@ code, pre {
     tavernState.background = Object.assign({}, tavernState.background, loaded.background || {});
     if (!Array.isArray(tavernState.background.gallery)) {
       tavernState.background.gallery = [];
+    }
+    if (!Array.isArray(tavernState.sendTransliterationRules)) {
+      tavernState.sendTransliterationRules = [];
     }
     tavernState.extensionSettings = Object.assign({}, prevBootExtSettings, loaded.extensionSettings || {});
 
@@ -6702,7 +7252,10 @@ code, pre {
         }
         const rawReqMax = (opts && typeof opts === 'object') ? Number(opts.responseLength || opts.max_tokens || 8192) : 8192;
         const reqMax = (rawReqMax > 0 && rawReqMax <= 8192) ? rawReqMax : 8192;
-        const res = await callTavernAiCompletion(promptArr, null, { isBackground: true, maxTokens: reqMax });
+        const wrappedPromptArr = typeof applyBaiBaiPresetPrefixIfNeeded === 'function'
+          ? applyBaiBaiPresetPrefixIfNeeded(promptArr, { skipWrap: Boolean(opts && opts._tavernSkipBaiBaiPresetWrap) })
+          : promptArr;
+        const res = await callTavernAiCompletion(wrappedPromptArr, null, { isBackground: true, maxTokens: reqMax });
         let outText = res.content || '';
         if ((!outText || !outText.includes('{')) && res.rawContent && res.rawContent.includes('{') && res.rawContent.includes('}')) {
           outText = res.rawContent;
@@ -7577,9 +8130,12 @@ code, pre {
                 ? Math.min(8192, Math.max(256, bodyObj.max_tokens))
                 : 4096;
               const rawInputMsgs = Array.isArray(bodyObj.messages) ? bodyObj.messages : [];
-              const normalizedBackendMsgs = typeof postProcessTavernWireMessages === 'function'
-                ? await postProcessTavernWireMessages(rawInputMsgs, { strict: true, placeholders: true })
+              const presetWrappedMsgs = typeof applyBaiBaiPresetPrefixIfNeeded === 'function'
+                ? applyBaiBaiPresetPrefixIfNeeded(rawInputMsgs, { skipWrap: Boolean(bodyObj._tavernSkipBaiBaiPresetWrap) })
                 : rawInputMsgs;
+              const normalizedBackendMsgs = typeof postProcessTavernWireMessages === 'function'
+                ? await postProcessTavernWireMessages(presetWrappedMsgs, { strict: true, placeholders: true })
+                : presetWrappedMsgs;
               const openAiPayload = {
                 model: bodyObj.model || fallbackCreds.model || 'gpt-4o-mini',
                 messages: normalizedBackendMsgs,
@@ -8265,6 +8821,57 @@ code, pre {
           // 3. NovelAI subscription check & image generation inside Tavern plugins (including custom NAI reverse proxies)
           if (isTavernActive() && (/novelai\.net/i.test(reqUrl) || /\/ai\/(?:user\/subscription|generate-image|encode-vibe)/i.test(reqUrl) || (/^https?:\/\//i.test(reqUrl) && /\/user\/subscription$/i.test(reqUrl.split('?')[0])))) {
             return await executeTavernNovelAiFetch(reqUrl, init || {});
+          }
+
+          // 4. Direct external LLM fetch interception inside Tavern (for send-only transliteration rules)
+          if (
+            isTavernActive() &&
+            init &&
+            typeof init.body === 'string' &&
+            /\/(?:chat\/completions|messages|completions)\b|:generateContent|:streamGenerateContent/i.test(reqUrl) &&
+            typeof getActiveTavernSendTransliterationRules === 'function' &&
+            getActiveTavernSendTransliterationRules().length > 0
+          ) {
+            try {
+              const parsedReqBody = JSON.parse(init.body);
+              if (parsedReqBody && typeof parsedReqBody === 'object') {
+                let touched = false;
+                if (Array.isArray(parsedReqBody.messages) && !isTavernMessagesTranslitDone(parsedReqBody.messages)) {
+                  parsedReqBody.messages = applyTavernSendTransliterationToMessages(parsedReqBody.messages);
+                  touched = true;
+                }
+                if (typeof parsedReqBody.system === 'string') {
+                  const nextSys = applyTavernSendTransliterationToText(parsedReqBody.system);
+                  if (nextSys !== parsedReqBody.system) {
+                    parsedReqBody.system = nextSys;
+                    touched = true;
+                  }
+                } else if (Array.isArray(parsedReqBody.system)) {
+                  parsedReqBody.system = parsedReqBody.system.map(part => {
+                    if (typeof part === 'string') return applyTavernSendTransliterationToText(part);
+                    if (part && typeof part === 'object' && typeof part.text === 'string') {
+                      return Object.assign({}, part, { text: applyTavernSendTransliterationToText(part.text) });
+                    }
+                    return part;
+                  });
+                  touched = true;
+                }
+                if (typeof parsedReqBody.prompt === 'string') {
+                  const nextPrompt = applyTavernSendTransliterationToText(parsedReqBody.prompt);
+                  if (nextPrompt !== parsedReqBody.prompt) {
+                    parsedReqBody.prompt = nextPrompt;
+                    touched = true;
+                  }
+                }
+                if (Array.isArray(parsedReqBody.contents) || parsedReqBody.systemInstruction || parsedReqBody.system_instruction) {
+                  applyTavernSendTransliterationToGeminiPayload(parsedReqBody);
+                  touched = true;
+                }
+                if (touched) {
+                  return prevFetch(input, Object.assign({}, init, { body: JSON.stringify(parsedReqBody) }));
+                }
+              }
+            } catch (_) {}
           }
         } catch (fetchInterceptorErr) {
           if (fetchInterceptorErr && fetchInterceptorErr.name === 'AbortError') throw fetchInterceptorErr;
@@ -10000,13 +10607,16 @@ code, pre {
           const reqBody = {
             messages: finalMessages,
             model: (customApi && customApi.model) || '',
-            temperature: targetPreset?.temperature ?? 1,
+            temperature: (customApi && typeof customApi.temperature === 'number') ? customApi.temperature : (targetPreset?.temperature ?? 1),
             top_p: targetPreset?.top_p ?? 1,
             max_tokens: (customApi && Number(customApi.max_tokens) > 0) ? Number(customApi.max_tokens) : (targetPreset?.max_tokens || 4096),
             stream: Boolean(opts.should_stream),
             chat_completion_source: (customApi && customApi.source) || 'openai',
+            reverse_proxy: (customApi && customApi.apiurl) || '',
             custom_url: (customApi && customApi.apiurl) || '',
-            custom_api_key: (customApi && customApi.key) || ''
+            proxy_password: (customApi && customApi.key) || '',
+            custom_api_key: (customApi && customApi.key) || '',
+            _tavernSkipBaiBaiPresetWrap: true
           };
           await tavernEventSource.emit(TAVERN_EVENT_TYPES.GENERATE_AFTER_DATA, reqBody, false);
           await tavernEventSource.emit(TAVERN_EVENT_TYPES.CHAT_COMPLETION_SETTINGS_READY, reqBody);
@@ -10019,10 +10629,32 @@ code, pre {
             const errTxt = await resp.text().catch(() => '');
             throw new Error(`HTTP ${resp.status}: ${errTxt || resp.statusText}`);
           }
-          const data = await resp.json();
-          const choiceMsg = data?.choices?.[0]?.message || {};
-          const text = String(choiceMsg.content ?? data?.content ?? '');
-          const reasoning = String(choiceMsg.reasoning_content ?? choiceMsg.reasoning ?? '');
+          const respCt = (resp.headers.get('content-type') || '').toLowerCase();
+          const rawRespText = await resp.text();
+          let text = '';
+          let reasoning = '';
+          if (respCt.includes('text/event-stream') || /^\s*data:/m.test(rawRespText)) {
+            const lines = rawRespText.split(/\r?\n/);
+            for (const rawLine of lines) {
+              const line = rawLine.trim();
+              if (!line.startsWith('data:')) continue;
+              const ds = line.slice(5).trim();
+              if (!ds || ds === '[DONE]') continue;
+              try {
+                const chunk = JSON.parse(ds);
+                const ch = chunk?.choices?.[0];
+                const delta = ch ? (ch.delta || ch.message || {}) : {};
+                if (typeof delta.content === 'string') text += delta.content;
+                if (typeof delta.reasoning_content === 'string') reasoning += delta.reasoning_content;
+                else if (typeof delta.reasoning === 'string') reasoning += delta.reasoning;
+              } catch (_) {}
+            }
+          } else {
+            const data = JSON.parse(rawRespText || '{}');
+            const choiceMsg = data?.choices?.[0]?.message || {};
+            text = String(choiceMsg.content ?? data?.content ?? '');
+            reasoning = String(choiceMsg.reasoning_content ?? choiceMsg.reasoning ?? '');
+          }
           if (opts.should_return_reasoning) {
             return { text, reasoning };
           }
@@ -10054,7 +10686,10 @@ code, pre {
         }
         const rawReqMax = (opts && typeof opts === 'object') ? Number(opts.responseLength || opts.max_tokens || 8192) : 8192;
         const reqMax = (rawReqMax > 0 && rawReqMax <= 8192) ? rawReqMax : 8192;
-        const res = await callTavernAiCompletion(promptArr, null, { isBackground: true, maxTokens: reqMax });
+        const wrappedPromptArr = typeof applyBaiBaiPresetPrefixIfNeeded === 'function'
+          ? applyBaiBaiPresetPrefixIfNeeded(promptArr, { skipWrap: Boolean(opts && opts._tavernSkipBaiBaiPresetWrap) })
+          : promptArr;
+        const res = await callTavernAiCompletion(wrappedPromptArr, null, { isBackground: true, maxTokens: reqMax });
         let outText = res.content || '';
         if ((!outText || !outText.includes('{')) && res.rawContent && res.rawContent.includes('{') && res.rawContent.includes('}')) {
           outText = res.rawContent;
@@ -11412,6 +12047,7 @@ code, pre {
   function observeBbsShadowRootForWipe(hostEl, sr) {
     if (!hostEl || !sr || sr._bbsObservedForWipe) return;
     sr._bbsObservedForWipe = true;
+    let bbsPresetInjectTimer = null;
     const obs = new MutationObserver(() => {
       if (!isTavernActive()) return;
       const isBbsMain = hostEl.id === 'bbs-app-host';
@@ -11421,8 +12057,17 @@ code, pre {
         const bbsBeautifyCss = enableBbsBeautify ? buildBaiBaiBookBeautifyCss() : '';
         applyBaiBaiCssToSingleHost(hostEl, sr, enableBbsBeautify, bbsBeautifyCss);
       }
+      if (isBbsMain && !bbsPresetInjectTimer) {
+        bbsPresetInjectTimer = setTimeout(() => {
+          bbsPresetInjectTimer = null;
+          try { injectBaiBaiPresetSwitchIntoShadowRoot(sr, 'bbs'); } catch (_) {}
+        }, 100);
+      }
     });
-    obs.observe(sr, { childList: true });
+    obs.observe(sr, { childList: true, subtree: hostEl.id === 'bbs-app-host' });
+    if (hostEl.id === 'bbs-app-host') {
+      try { injectBaiBaiPresetSwitchIntoShadowRoot(sr, 'bbs'); } catch (_) {}
+    }
   }
 
   function buildBaiBaiSelectFixCss(prefix) {
@@ -11691,6 +12336,7 @@ code, pre {
           const isBuiltInWandItem = (
             act === 'toggle-wand-plugins-submenu' ||
             act === 'trigger-chat-attach-image' ||
+            act === 'open-prompt-transliteration-modal' ||
             act === 'popup-translate-last' ||
             act === 'popup-translate-input' ||
             act === 'wand-generate-image' ||
@@ -20717,6 +21363,192 @@ function buildFallbackCodeFromItem(drinkObj) {
     return Boolean(preset && preset.stream_openai);
   }
 
+  const _tavernTranslitAppliedMsgSigs = new Map();
+
+  function getActiveTavernSendTransliterationRules() {
+    const rawList = Array.isArray(tavernState.sendTransliterationRules) ? tavernState.sendTransliterationRules : [];
+    return rawList.filter(r => r && r.enabled !== false && typeof r.from === 'string' && r.from.length > 0);
+  }
+
+  function applyTavernSendTransliterationToText(str) {
+    if (typeof str !== 'string' || !str) return str;
+    const rules = getActiveTavernSendTransliterationRules();
+    if (rules.length === 0) return str;
+    const ruleMap = new Map();
+    const sorted = rules.slice().sort((a, b) => b.from.length - a.from.length);
+    const patterns = [];
+    for (let i = 0; i < sorted.length; i++) {
+      const fromStr = sorted[i].from;
+      if (ruleMap.has(fromStr)) continue;
+      ruleMap.set(fromStr, String(sorted[i].to ?? ''));
+      patterns.push(fromStr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    }
+    if (patterns.length === 0) return str;
+    const re = new RegExp(patterns.join('|'), 'g');
+    return str.replace(re, match => (ruleMap.has(match) ? ruleMap.get(match) : match));
+  }
+
+  function applyTavernSendTransliterationToMessages(messages) {
+    if (!Array.isArray(messages) || messages.length === 0) return messages;
+    if (getActiveTavernSendTransliterationRules().length === 0) return messages;
+    return messages.map(m => {
+      if (!m || typeof m !== 'object') return m;
+      if (typeof m.content === 'string') {
+        const nextText = applyTavernSendTransliterationToText(m.content);
+        return nextText === m.content ? m : Object.assign({}, m, { content: nextText });
+      }
+      if (Array.isArray(m.content)) {
+        const nextParts = m.content.map(part => {
+          if (typeof part === 'string') return applyTavernSendTransliterationToText(part);
+          if (part && typeof part === 'object' && part.type === 'text' && typeof part.text === 'string') {
+            const nt = applyTavernSendTransliterationToText(part.text);
+            return nt === part.text ? part : Object.assign({}, part, { text: nt });
+          }
+          return part;
+        });
+        return Object.assign({}, m, { content: nextParts });
+      }
+      return m;
+    });
+  }
+
+  function applyTavernSendTransliterationToGeminiPayload(bodyObj) {
+    if (!bodyObj || typeof bodyObj !== 'object') return bodyObj;
+    if (getActiveTavernSendTransliterationRules().length === 0) return bodyObj;
+    const transformParts = (parts) => {
+      if (!Array.isArray(parts)) return parts;
+      return parts.map(p => {
+        if (p && typeof p === 'object' && typeof p.text === 'string') {
+          const nt = applyTavernSendTransliterationToText(p.text);
+          return nt === p.text ? p : Object.assign({}, p, { text: nt });
+        }
+        return p;
+      });
+    };
+    if (Array.isArray(bodyObj.contents)) {
+      bodyObj.contents = bodyObj.contents.map(c => (c && Array.isArray(c.parts)) ? Object.assign({}, c, { parts: transformParts(c.parts) }) : c);
+    }
+    if (bodyObj.systemInstruction && Array.isArray(bodyObj.systemInstruction.parts)) {
+      bodyObj.systemInstruction = Object.assign({}, bodyObj.systemInstruction, { parts: transformParts(bodyObj.systemInstruction.parts) });
+    }
+    if (bodyObj.system_instruction && Array.isArray(bodyObj.system_instruction.parts)) {
+      bodyObj.system_instruction = Object.assign({}, bodyObj.system_instruction, { parts: transformParts(bodyObj.system_instruction.parts) });
+    }
+    return bodyObj;
+  }
+
+  function computeTavernMessagesSig(messages) {
+    if (!Array.isArray(messages) || messages.length === 0) return '';
+    const first = messages[0];
+    const last = messages[messages.length - 1];
+    const firstStr = typeof first?.content === 'string' ? first.content : JSON.stringify(first?.content || '');
+    const lastStr = typeof last?.content === 'string' ? last.content : JSON.stringify(last?.content || '');
+    return messages.length + '|' + firstStr.length + '|' + firstStr.slice(0, 64) + '|' + lastStr.length + '|' + lastStr.slice(-64);
+  }
+
+  function markTavernMessagesTranslitDone(messages) {
+    const sig = computeTavernMessagesSig(messages);
+    if (!sig) return;
+    const now = Date.now();
+    _tavernTranslitAppliedMsgSigs.set(sig, now + 15000);
+    if (_tavernTranslitAppliedMsgSigs.size > 40) {
+      for (const [k, exp] of _tavernTranslitAppliedMsgSigs.entries()) {
+        if (exp < now) _tavernTranslitAppliedMsgSigs.delete(k);
+      }
+    }
+  }
+
+  function isTavernMessagesTranslitDone(messages) {
+    const sig = computeTavernMessagesSig(messages);
+    if (!sig) return false;
+    const exp = _tavernTranslitAppliedMsgSigs.get(sig);
+    if (!exp) return false;
+    if (exp < Date.now()) {
+      _tavernTranslitAppliedMsgSigs.delete(sig);
+      return false;
+    }
+    return true;
+  }
+
+  function buildTavernPresetMessagesForBaiBai(presetId, pluginKind) {
+    const presets = Array.isArray(tavernState.presets) ? tavernState.presets : [];
+    const targetPreset = (presetId && presets.find(p => p && (p.id === presetId || p.name === presetId))) || getActivePreset();
+    if (!targetPreset) return [];
+    ensurePresetHasPromptOrder(targetPreset);
+    const card = getActiveCard();
+    const skipMarkerIds = new Set([
+      'chatHistory',
+      'worldInfoBefore',
+      'worldInfoAfter',
+      'charDescription',
+      'charPersonality',
+      'scenario',
+      'personaDescription',
+      'dialogueExamples',
+      'enhanceDefinitions'
+    ]);
+    const prefixMsgs = [];
+    const prompts = Array.isArray(targetPreset.prompts) ? targetPreset.prompts : [];
+    for (let i = 0; i < prompts.length; i++) {
+      const p = prompts[i];
+      if (!p || p.enabled === false) continue;
+      if (p.marker === true || skipMarkerIds.has(String(p.identifier || ''))) continue;
+      const rawContent = String(p.content || '');
+      if (!rawContent.trim()) continue;
+      const expanded = replaceTavernMacros(rawContent, card);
+      if (!expanded.trim()) continue;
+      const role = (p.role === 'user' || p.role === 'assistant') ? p.role : 'system';
+      prefixMsgs.push({ role, content: expanded });
+    }
+    const pluginLabel = pluginKind === 'bbi' ? '柏宝绘' : '柏宝书';
+    prefixMsgs.push({
+      role: 'system',
+      content:
+        '【本次任务最高优先级覆盖指令】\n' +
+        '上方所有预设内容仅作为底层基础框架与规则参考，不是你本次需要执行的主要任务。\n' +
+        '严禁续写小说正文，严禁进行角色扮演，严禁输出任何剧情段落、状态栏、寒暄或与下方任务无关的文字。\n' +
+        '你本次唯一且最重要的任务，是严格且完整地按照下方紧接着给出的' + pluginLabel + '原生提示词与输出格式要求执行，只需要完成下方任务并输出要求的内容，其他什么都不要做。'
+    });
+    return prefixMsgs;
+  }
+
+  function applyBaiBaiPresetPrefixIfNeeded(rawMessages, options = {}) {
+    if (!Array.isArray(rawMessages) || rawMessages.length === 0) return rawMessages;
+    if (options && options.skipWrap) return rawMessages;
+    const uiCfg = tavernState.uiSettings || {};
+    const bbsOn = Boolean(uiCfg.bbsUsePreset);
+    const bbiOn = Boolean(uiCfg.bbiUsePreset);
+    if (!bbsOn && !bbiOn) return rawMessages;
+
+    const joined = rawMessages.map(m => (typeof m?.content === 'string' ? m.content : '')).join('\n');
+    const trimmed = joined.trim();
+    if (!trimmed) return rawMessages;
+    if (trimmed.length < 60 && /\bok\b/i.test(trimmed)) return rawMessages;
+    if (trimmed.includes('【本次任务最高优先级覆盖指令】')) return rawMessages;
+
+    const looksLikeBbi = /positive_tag|negative_tag|danbooru|novelai|comfyui|画师串|生图|出图|配图|插图|companion illustration|portrait|landscape/i.test(trimmed);
+    const looksLikeBbs = /摘要|总结|记忆|剧情整理|事件记录|时间线|伏笔|人物状态|baibai_book|\[BBS_/i.test(trimmed);
+
+    let chosenKind = null;
+    if (looksLikeBbi && !looksLikeBbs) {
+      chosenKind = bbiOn ? 'bbi' : null;
+    } else if (looksLikeBbs && !looksLikeBbi) {
+      chosenKind = bbsOn ? 'bbs' : null;
+    } else if (looksLikeBbi && looksLikeBbs) {
+      chosenKind = bbiOn ? 'bbi' : (bbsOn ? 'bbs' : null);
+    } else {
+      if (bbsOn && !bbiOn) chosenKind = 'bbs';
+      else if (bbiOn && !bbsOn) chosenKind = 'bbi';
+      else chosenKind = 'bbs';
+    }
+    if (!chosenKind) return rawMessages;
+
+    const chosenPresetId = chosenKind === 'bbi' ? String(uiCfg.bbiPresetId || '') : String(uiCfg.bbsPresetId || '');
+    const prefixMsgs = buildTavernPresetMessagesForBaiBai(chosenPresetId, chosenKind);
+    if (prefixMsgs.length === 0) return rawMessages;
+    return [...prefixMsgs, ...rawMessages];
+  }
+
   async function postProcessTavernWireMessages(rawMessages, options = {}) {
     const strict = options.strict !== false;
     const placeholders = options.placeholders !== false;
@@ -20792,7 +21624,9 @@ function buildFallbackCodeFromItem(drinkObj) {
       squashed.push({ role: 'user', content: '[Start a new chat]' });
     }
 
-    return squashed;
+    const finalOut = options.skipTransliteration ? squashed : applyTavernSendTransliterationToMessages(squashed);
+    markTavernMessagesTranslitDone(finalOut);
+    return finalOut;
   }
 
   async function callTavernAiCompletion(messages, onStreamUpdate = null, options = {}) {
@@ -21566,7 +22400,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     openDrawerKey: null,
     showAdvancedSamplers: false,
     showAdvancedWorldBookSettings: false,
-    editingPromptId: null,
+    editingPromptIds: new Set(),
     activeWorldBookEditId: null,
     editingWorldEntryUid: null,
     worldEntrySearch: '',
@@ -21581,6 +22415,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     },
     activeHelperScriptId: null,
     activePluginModalId: null,
+    showPromptTranslitModal: false,
     editingFloorMesId: null,
     editingFloorReasoning: false,
     openExtraMenuMesId: null,
@@ -21589,6 +22424,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     isGenerating: false,
     abortController: null,
     userScrolledUpDuringStream: false,
+    _programmaticChatScrollUntil: 0,
     visibleFloorCount: 30,
     lazyFloorChatId: null,
     showDebugConsole: false,
@@ -23485,6 +24321,8 @@ function buildFallbackCodeFromItem(drinkObj) {
     try { helperModalHtml = uiRuntime.activeHelperScriptId ? renderHelperScriptModal() : ''; } catch (_) {}
     let pluginModalHtml = '';
     try { pluginModalHtml = uiRuntime.activePluginModalId ? renderPluginCustomModal() : ''; } catch (_) {}
+    let promptTranslitModalHtml = '';
+    try { promptTranslitModalHtml = uiRuntime.showPromptTranslitModal ? renderPromptTranslitModal() : ''; } catch (_) {}
     let attachPreviewHtml = '';
     try { attachPreviewHtml = renderChatAttachPreviewHtml(); } catch (_) {}
 
@@ -23527,6 +24365,7 @@ function buildFallbackCodeFromItem(drinkObj) {
           </div>
           ${helperModalHtml}
           ${pluginModalHtml}
+          ${promptTranslitModalHtml}
 
           <!-- Native SillyTavern #form_sheld Bottom Bar -->
           <div id="form_sheld">
@@ -24418,10 +25257,92 @@ function buildFallbackCodeFromItem(drinkObj) {
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
           <span>传图</span>
         </div>
+        <div class="tavern-popup-item" data-action="open-prompt-transliteration-modal" style="display:flex;align-items:center;gap:6px;">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M4 7h11"></path><path d="M11 3l4 4-4 4"></path><path d="M20 17H9"></path><path d="M13 13l-4 4 4 4"></path></svg>
+          <span>转译</span>
+        </div>
         <div class="tavern-popup-item" data-action="popup-translate-input">翻译输入框草稿文字</div>
         <div class="tavern-popup-item" data-action="run-memory-summary-now">立即生成剧情记忆摘要</div>
       </div>
     `;
+  }
+
+  function renderPromptTranslitModal() {
+    if (!uiRuntime.showPromptTranslitModal) return '';
+    const rules = Array.isArray(tavernState.sendTransliterationRules) ? tavernState.sendTransliterationRules : [];
+    const listHtml = rules.length === 0
+      ? `<div style="text-align:center;padding:24px 8px;font-size:13px;color:var(--text-secondary);">暂无条目</div>`
+      : rules.map(r => `
+          <div class="tavern-list-row" style="background:var(--secondary-bg);border:1px solid var(--border-color);">
+            <input type="checkbox" class="tavern-fixed-check" data-action="toggle-prompt-translit-rule" data-rule-id="${escapeHtmlSimple(r.id)}" ${r.enabled !== false ? 'checked' : ''} />
+            <div class="tavern-list-row-main" style="display:flex;align-items:center;gap:6px;color:var(--text-primary);" title="${escapeHtmlSimple(String(r.from || '') + ' -> ' + String(r.to || ''))}">
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:46%;">${escapeHtmlSimple(String(r.from || ''))}</span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;opacity:0.55;"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 auto;min-width:0;color:var(--accent-color, var(--text-primary));">${escapeHtmlSimple(String(r.to || ''))}</span>
+            </div>
+            <div class="tavern-list-row-actions">
+              <button type="button" class="tavern-btn small danger" data-action="delete-prompt-translit-rule" data-rule-id="${escapeHtmlSimple(r.id)}">删除</button>
+            </div>
+          </div>
+        `).join('');
+
+    return `
+      <div class="tavern-modal-backdrop" id="tavern-translit-modal-backdrop" style="position:absolute;inset:0;z-index:3500;background:rgba(20,20,24,0.48);backdrop-filter:blur(4px);display:flex;flex-direction:column;justify-content:center;align-items:center;padding:16px;box-sizing:border-box;">
+        <div class="drawer-content openDrawer" style="position:relative !important;inset:auto !important;width:100%;max-width:440px;max-height:78vh;display:flex;flex-direction:column;padding:0 !important;overflow:hidden !important;border-radius:16px !important;background:var(--card-bg) !important;color:var(--text-primary) !important;border:1px solid var(--border-color) !important;box-shadow:0 16px 40px rgba(0,0,0,0.22);">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid var(--border-color);background:var(--secondary-bg);flex-shrink:0;">
+            <span style="font-weight:700;font-size:15px;color:var(--text-primary);">转译</span>
+            <button type="button" class="tavern-btn small" data-action="close-prompt-transliteration-modal">关闭</button>
+          </div>
+          <div style="padding:12px 14px;border-bottom:1px solid var(--border-color);display:flex;align-items:center;gap:8px;flex-shrink:0;background:var(--card-bg);">
+            <input type="text" id="tavern-translit-from-input" class="tavern-input" placeholder="原文" style="flex:1 1 0;min-width:0;margin:0;" />
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;color:var(--text-secondary);"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+            <input type="text" id="tavern-translit-to-input" class="tavern-input" placeholder="替换" style="flex:1 1 0;min-width:0;margin:0;" />
+            <button type="button" class="tavern-btn small primary" data-action="add-prompt-translit-rule" style="flex-shrink:0;">添加</button>
+          </div>
+          <div id="tavern-translit-list" style="flex:1;overflow-y:auto;padding:12px 14px;background:var(--card-bg);">
+            ${listHtml}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function refreshPromptTranslitModalOnly() {
+    const existing = document.getElementById('tavern-translit-modal-backdrop');
+    if (!uiRuntime.showPromptTranslitModal) {
+      if (existing) existing.remove();
+      return;
+    }
+    const html = renderPromptTranslitModal();
+    if (!html) return;
+    const sheld = document.getElementById('sheld');
+    if (existing) {
+      const tmp = document.createElement('div');
+      tmp.innerHTML = html;
+      const nextModal = tmp.firstElementChild;
+      if (nextModal) existing.replaceWith(nextModal);
+    } else if (sheld) {
+      sheld.insertAdjacentHTML('beforeend', html);
+    }
+    const backdropEl = document.getElementById('tavern-translit-modal-backdrop');
+    if (backdropEl && !backdropEl._tavernBackdropBound) {
+      backdropEl._tavernBackdropBound = true;
+      backdropEl.addEventListener('click', (ev) => {
+        if (ev.target === backdropEl) {
+          uiRuntime.showPromptTranslitModal = false;
+          refreshPromptTranslitModalOnly();
+        }
+      });
+      const toInp = backdropEl.querySelector('#tavern-translit-to-input');
+      if (toInp) {
+        toInp.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter') {
+            ev.preventDefault();
+            backdropEl.querySelector('[data-action="add-prompt-translit-rule"]')?.click();
+          }
+        });
+      }
+    }
   }
 
   function resolveSafeAvatarUrl(rawUrl, isUser = false) {
@@ -24835,8 +25756,10 @@ function buildFallbackCodeFromItem(drinkObj) {
     }
 
     if (options && options.scrollToBottom && !uiRuntime.userScrolledUpDuringStream) {
+      uiRuntime._programmaticChatScrollUntil = performance.now() + 80;
       chatEl.scrollTop = chatEl.scrollHeight;
     } else if (uiRuntime.userScrolledUpDuringStream || !(options && options.scrollToBottom)) {
+      uiRuntime._programmaticChatScrollUntil = performance.now() + 80;
       chatEl.scrollTop = prevScrollTop;
     }
     if (!uiRuntime.isGenerating && !(options && options.skipMessageUpdatedEvent)) {
@@ -25499,24 +26422,28 @@ function buildFallbackCodeFromItem(drinkObj) {
   const TAVERN_PROMPT_EDIT_SVG = `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>`;
   const TAVERN_PROMPT_CLOSE_SVG = `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`;
 
+  function isPromptItemEditing(promptId) {
+    return Boolean(promptId && uiRuntime.editingPromptIds && uiRuntime.editingPromptIds.has(promptId));
+  }
+
   function renderSinglePromptEditorCardHtml(item) {
     const cleanTitle = stripUiEmojis(item.name || item.identifier) || item.identifier;
     const escId = escapeHtmlSimple(item.identifier);
     return `
-      <div class="tavern-section-card tavern-prompt-editor-card" style="background:#f8f9fc;border-color:#cfd5e6;margin:4px 0 10px 0;">
+      <div class="tavern-section-card tavern-prompt-editor-card" data-prompt-editor="${escId}" style="background:#f8f9fc;border-color:#cfd5e6;margin:4px 0 10px 0;">
         <div class="tavern-section-label">
           <span>编辑条目: ${escapeHtmlSimple(cleanTitle)}</span>
-          <button type="button" class="tavern-btn small" data-action="close-prompt-item-editor">收起</button>
+          <button type="button" class="tavern-btn small" data-action="close-prompt-item-editor" data-prompt-id="${escId}">收起</button>
         </div>
         <div class="tavern-grid-2">
           <div class="tavern-field-group">
             <label>条目名称</label>
-            <input type="text" class="tavern-input" id="edit-prompt-name" value="${escapeHtmlSimple(cleanTitle)}" />
+            <input type="text" class="tavern-input" data-prompt-field="name" value="${escapeHtmlSimple(cleanTitle)}" />
             <div class="tavern-field-hint">列表里方便辨认的标题，不影响发给AI的实际内容</div>
           </div>
           <div class="tavern-field-group">
             <label>发送角色</label>
-            <select class="tavern-select" id="edit-prompt-role">
+            <select class="tavern-select" data-prompt-field="role">
               <option value="system" ${item.role === 'system' ? 'selected' : ''}>系统 System</option>
               <option value="user" ${item.role === 'user' ? 'selected' : ''}>用户 User</option>
               <option value="assistant" ${item.role === 'assistant' ? 'selected' : ''}>助手 Assistant</option>
@@ -25525,7 +26452,7 @@ function buildFallbackCodeFromItem(drinkObj) {
           </div>
           <div class="tavern-field-group">
             <label>注入位置</label>
-            <select class="tavern-select" id="edit-prompt-pos">
+            <select class="tavern-select" data-prompt-field="pos">
               <option value="0" ${Number(item.injection_position) === 0 ? 'selected' : ''}>按顺序排列</option>
               <option value="1" ${Number(item.injection_position) === 1 ? 'selected' : ''}>按深度插入</option>
             </select>
@@ -25533,23 +26460,24 @@ function buildFallbackCodeFromItem(drinkObj) {
           </div>
           <div class="tavern-field-group">
             <label>注入深度</label>
-            <input type="number" class="tavern-input" id="edit-prompt-depth" value="${Number(item.injection_depth ?? 4)}" min="0" max="200" />
+            <input type="number" class="tavern-input" data-prompt-field="depth" value="${Number(item.injection_depth ?? 4)}" min="0" max="200" />
             <div class="tavern-field-hint">仅按深度插入时生效，填0插在最末尾，填4插在倒数第4层前</div>
           </div>
         </div>
         <div class="tavern-field-group">
           <label>提示词内容 支持宏变量</label>
-          <textarea class="tavern-textarea" id="edit-prompt-content" rows="5">${escapeHtmlSimple(item.content || '')}</textarea>
+          <textarea class="tavern-textarea" data-prompt-field="content" rows="5">${escapeHtmlSimple(item.content || '')}</textarea>
         </div>
         <div style="display:flex;justify-content:flex-end;gap:8px;">
-          <button type="button" class="tavern-btn small primary" data-action="save-prompt-item-editor" data-prompt-id="${escId}">保存此条目</button>
+          <button type="button" class="tavern-btn small danger" data-action="delete-prompt-item" data-prompt-id="${escId}">删除</button>
+          <button type="button" class="tavern-btn small primary" data-action="save-prompt-item-editor" data-prompt-id="${escId}">保存</button>
         </div>
       </div>
     `;
   }
 
   function renderSinglePromptItemWrapHtml(item, idx) {
-    const isEditingThis = uiRuntime.editingPromptId === item.identifier;
+    const isEditingThis = isPromptItemEditing(item.identifier);
     const cleanTitle = stripUiEmojis(item.name || item.identifier) || item.identifier;
     const escId = escapeHtmlSimple(item.identifier);
     return `
@@ -25600,6 +26528,24 @@ function buildFallbackCodeFromItem(drinkObj) {
     return null;
   }
 
+  function applyPromptEditorDomValuesToItem(item, promptId) {
+    if (!item || !promptId) return false;
+    const wrap = findPromptWrapElById(promptId);
+    const card = wrap ? wrap.querySelector('.tavern-prompt-editor-card') : null;
+    if (!card) return false;
+    const nameEl = card.querySelector('[data-prompt-field="name"]');
+    const roleEl = card.querySelector('[data-prompt-field="role"]');
+    const posEl = card.querySelector('[data-prompt-field="pos"]');
+    const depthEl = card.querySelector('[data-prompt-field="depth"]');
+    const contentEl = card.querySelector('[data-prompt-field="content"]');
+    if (nameEl) item.name = nameEl.value || item.name;
+    if (roleEl) item.role = roleEl.value || 'system';
+    if (posEl) item.injection_position = Number(posEl.value || 0);
+    if (depthEl) item.injection_depth = Number(depthEl.value || 4);
+    if (contentEl) item.content = contentEl.value ?? '';
+    return true;
+  }
+
   function updatePromptManagerCountLabelOnly(presetObj) {
     const preset = presetObj || getActivePreset();
     const mgrCard = document.getElementById('completion_prompt_manager');
@@ -25611,33 +26557,46 @@ function buildFallbackCodeFromItem(drinkObj) {
     }
   }
 
-  function closeOpenPromptEditorInDom() {
+  function resetPromptWrapEditingVisual(wrap) {
+    if (!wrap) return;
+    wrap.querySelectorAll('.tavern-prompt-editor-card').forEach(card => card.remove());
+    wrap.classList.remove('is-editing');
+    const row = wrap.querySelector('.tavern-list-row');
+    if (row) {
+      row.style.borderColor = '';
+      row.style.background = '';
+    }
+    const editBtn = wrap.querySelector('[data-action="edit-prompt-item"]');
+    if (editBtn) {
+      editBtn.classList.remove('primary');
+      editBtn.title = '编辑';
+      editBtn.innerHTML = TAVERN_PROMPT_EDIT_SVG;
+    }
+  }
+
+  function closeOpenPromptEditorInDom(targetPromptId = null) {
     const listEl = document.getElementById('completion_prompt_manager_list');
     if (!listEl) return;
-    listEl.querySelectorAll('.tavern-prompt-editor-card').forEach(card => card.remove());
+    if (targetPromptId) {
+      const targetWrap = findPromptWrapElById(targetPromptId);
+      if (targetWrap) resetPromptWrapEditingVisual(targetWrap);
+      return;
+    }
     listEl.querySelectorAll('.tavern-prompt-item-wrap.is-editing').forEach(wrap => {
-      wrap.classList.remove('is-editing');
-      const row = wrap.querySelector('.tavern-list-row');
-      if (row) {
-        row.style.borderColor = '';
-        row.style.background = '';
-      }
-      const editBtn = wrap.querySelector('[data-action="edit-prompt-item"]');
-      if (editBtn) {
-        editBtn.classList.remove('primary');
-        editBtn.title = '编辑';
-        editBtn.innerHTML = TAVERN_PROMPT_EDIT_SVG;
-      }
+      resetPromptWrapEditingVisual(wrap);
     });
+    listEl.querySelectorAll('.tavern-prompt-editor-card').forEach(card => card.remove());
   }
 
   function openPromptEditorInDom(promptId) {
-    closeOpenPromptEditorInDom();
     if (!promptId) return false;
     const preset = getActivePreset();
     const item = (preset?.prompts || []).find(p => p && p.identifier === promptId);
     const wrap = findPromptWrapElById(promptId);
     if (!item || !wrap) return false;
+    if (wrap.querySelector('.tavern-prompt-editor-card')) {
+      return true;
+    }
     wrap.classList.add('is-editing');
     const row = wrap.querySelector('.tavern-list-row');
     if (row) {
@@ -27698,15 +28657,60 @@ function buildFallbackCodeFromItem(drinkObj) {
       }
       const rContent = detailsEl && detailsEl.querySelector('.mes_reasoning_content');
       if (rContent) {
+        if (!rContent._tavernReasoningScrollBound) {
+          rContent._tavernReasoningScrollBound = true;
+          let rLastTouchY = null;
+          rContent.addEventListener('wheel', (ev) => {
+            if (ev.deltaY < 0) {
+              rContent.dataset.userScrolledUp = '1';
+            } else {
+              const d = rContent.scrollHeight - rContent.scrollTop - rContent.clientHeight;
+              if (d <= 36) rContent.dataset.userScrolledUp = '0';
+            }
+          }, { passive: true });
+          rContent.addEventListener('touchstart', (ev) => {
+            if (ev.touches && ev.touches[0]) rLastTouchY = ev.touches[0].clientY;
+          }, { passive: true });
+          rContent.addEventListener('touchmove', (ev) => {
+            if (ev.touches && ev.touches[0] && rLastTouchY !== null) {
+              const curY = ev.touches[0].clientY;
+              if (curY > rLastTouchY + 3) {
+                rContent.dataset.userScrolledUp = '1';
+              } else {
+                const d = rContent.scrollHeight - rContent.scrollTop - rContent.clientHeight;
+                if (d <= 36) rContent.dataset.userScrolledUp = '0';
+              }
+              rLastTouchY = curY;
+            }
+          }, { passive: true });
+          rContent.addEventListener('scroll', () => {
+            if (performance.now() <= Number(rContent._programmaticScrollUntil || 0)) return;
+            const d = rContent.scrollHeight - rContent.scrollTop - rContent.clientHeight;
+            if (d <= 36) {
+              rContent.dataset.userScrolledUp = '0';
+            } else if (d > 48) {
+              rContent.dataset.userScrolledUp = '1';
+            }
+          }, { passive: true });
+        }
+        const prevRScrollTop = rContent.scrollTop;
+        const distBeforeUpdate = rContent.scrollHeight - prevRScrollTop - rContent.clientHeight;
+        const wasAtRBottom = distBeforeUpdate <= 36;
         rContent.textContent = msg.reasoning;
-        if (isStillThinkingOnly && detailsEl.hasAttribute('open')) {
+        if (isStillThinkingOnly && detailsEl.hasAttribute('open') && wasAtRBottom && rContent.dataset.userScrolledUp !== '1') {
+          rContent._programmaticScrollUntil = performance.now() + 80;
           rContent.scrollTop = rContent.scrollHeight;
+        } else {
+          rContent._programmaticScrollUntil = performance.now() + 80;
+          rContent.scrollTop = prevRScrollTop;
         }
       }
     }
-    if (!uiRuntime.userScrolledUpDuringStream) {
+    if (!uiRuntime.userScrolledUpDuringStream && wasNearBottom) {
+      uiRuntime._programmaticChatScrollUntil = performance.now() + 80;
       chatEl.scrollTop = chatEl.scrollHeight;
     } else {
+      uiRuntime._programmaticChatScrollUntil = performance.now() + 80;
       chatEl.scrollTop = prevScrollTop;
     }
   }
@@ -28380,11 +29384,15 @@ function buildFallbackCodeFromItem(drinkObj) {
     if (chatEl && !chatEl._tavernScrollBound) {
       chatEl._tavernScrollBound = true;
       let userInteractingWithScroll = false;
+      let lastChatTouchY = null;
       const checkUserScrollState = (fromUserInteraction = false) => {
+        if (!fromUserInteraction && performance.now() <= Number(uiRuntime._programmaticChatScrollUntil || 0)) {
+          return;
+        }
         const distFromBottom = chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight;
-        if (distFromBottom <= 45) {
+        if (distFromBottom <= 40) {
           uiRuntime.userScrolledUpDuringStream = false;
-        } else if (distFromBottom > 85 && (!uiRuntime.isGenerating || fromUserInteraction || userInteractingWithScroll)) {
+        } else if (distFromBottom > 60) {
           uiRuntime.userScrolledUpDuringStream = true;
         }
       };
@@ -28404,9 +29412,23 @@ function buildFallbackCodeFromItem(drinkObj) {
           checkUserScrollState(true);
         }
       }, { passive: true });
-      chatEl.addEventListener('touchmove', () => {
+      chatEl.addEventListener('touchstart', (e) => {
         userInteractingWithScroll = true;
-        checkUserScrollState(true);
+        if (e.touches && e.touches[0]) lastChatTouchY = e.touches[0].clientY;
+      }, { passive: true });
+      chatEl.addEventListener('touchmove', (e) => {
+        userInteractingWithScroll = true;
+        if (e.touches && e.touches[0] && lastChatTouchY !== null) {
+          const curY = e.touches[0].clientY;
+          if (curY > lastChatTouchY + 4) {
+            uiRuntime.userScrolledUpDuringStream = true;
+          } else {
+            checkUserScrollState(true);
+          }
+          lastChatTouchY = curY;
+        } else {
+          checkUserScrollState(true);
+        }
       }, { passive: true });
       chatEl.addEventListener('scroll', () => {
         checkUserScrollState(false);
@@ -29371,6 +30393,70 @@ function buildFallbackCodeFromItem(drinkObj) {
         return;
       }
 
+      if (action === 'open-prompt-transliteration-modal') {
+        uiRuntime.showOptionsPopup = false;
+        uiRuntime.showExtensionsPopup = false;
+        refreshBottomPopupsOnly();
+        uiRuntime.showPromptTranslitModal = true;
+        if (typeof window.pushMobileBackGuard === 'function') {
+          window.pushMobileBackGuard('tavern_prompt_translit');
+        }
+        refreshPromptTranslitModalOnly();
+        return;
+      }
+
+      if (action === 'close-prompt-transliteration-modal') {
+        uiRuntime.showPromptTranslitModal = false;
+        refreshPromptTranslitModalOnly();
+        return;
+      }
+
+      if (action === 'add-prompt-translit-rule') {
+        const fromEl = document.getElementById('tavern-translit-from-input');
+        const toEl = document.getElementById('tavern-translit-to-input');
+        const fromVal = fromEl ? fromEl.value.trim() : '';
+        const toVal = toEl ? toEl.value.trim() : '';
+        if (!fromVal) {
+          showTavernToast('请先填写原文');
+          return;
+        }
+        if (!Array.isArray(tavernState.sendTransliterationRules)) {
+          tavernState.sendTransliterationRules = [];
+        }
+        tavernState.sendTransliterationRules.unshift({
+          id: 'tr_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          from: fromVal,
+          to: toVal,
+          enabled: true
+        });
+        refreshPromptTranslitModalOnly();
+        showTavernToast('已添加转译条目');
+        triggerTavernSaveBackground(true);
+        return;
+      }
+
+      if (action === 'toggle-prompt-translit-rule') {
+        const ruleId = actionEl.getAttribute('data-rule-id');
+        const list = Array.isArray(tavernState.sendTransliterationRules) ? tavernState.sendTransliterationRules : [];
+        const target = list.find(x => x && x.id === ruleId);
+        if (target) {
+          target.enabled = Boolean(actionEl.checked);
+          triggerTavernSaveBackground(true);
+        }
+        return;
+      }
+
+      if (action === 'delete-prompt-translit-rule') {
+        const ruleId = actionEl.getAttribute('data-rule-id');
+        if (Array.isArray(tavernState.sendTransliterationRules)) {
+          tavernState.sendTransliterationRules = tavernState.sendTransliterationRules.filter(x => x && x.id !== ruleId);
+        }
+        refreshPromptTranslitModalOnly();
+        showTavernToast('已删除转译条目');
+        triggerTavernSaveBackground(true);
+        return;
+      }
+
       if (action === 'popup-translate-input') {
         uiRuntime.showOptionsPopup = false;
         uiRuntime.showExtensionsPopup = false;
@@ -30114,23 +31200,20 @@ function buildFallbackCodeFromItem(drinkObj) {
         if (cur) {
           const nameInput = document.getElementById('tavern-openai-preset-name-input')?.value?.trim();
           if (nameInput) cur.name = nameInput;
-          let editedItem = null;
-          if (uiRuntime.editingPromptId) {
-            const item = (cur.prompts || []).find(p => p.identifier === uiRuntime.editingPromptId);
-            if (item) {
-              item.name = document.getElementById('edit-prompt-name')?.value || item.name;
-              item.role = document.getElementById('edit-prompt-role')?.value || 'system';
-              item.injection_position = Number(document.getElementById('edit-prompt-pos')?.value || 0);
-              item.injection_depth = Number(document.getElementById('edit-prompt-depth')?.value || 4);
-              item.content = document.getElementById('edit-prompt-content')?.value ?? item.content;
-              editedItem = item;
-            }
+          const editedItems = [];
+          if (uiRuntime.editingPromptIds && uiRuntime.editingPromptIds.size > 0) {
+            uiRuntime.editingPromptIds.forEach(pid => {
+              const item = (cur.prompts || []).find(p => p && p.identifier === pid);
+              if (item && applyPromptEditorDomValuesToItem(item, pid)) {
+                editedItems.push(item);
+              }
+            });
           }
           ensurePresetHasPromptOrder(cur);
-          await saveTavernStore(true);
           syncPresetSelectorOptionTextInDom(cur);
-          if (editedItem) updatePromptRowSummaryInDom(editedItem);
+          editedItems.forEach(item => updatePromptRowSummaryInDom(item));
           showTavernToast('当前预设与思维链已保存: ' + (cur.name || '默认预设'));
+          triggerTavernSaveBackground(true);
         }
         return;
       }
@@ -30143,7 +31226,6 @@ function buildFallbackCodeFromItem(drinkObj) {
         cloned.boundCardIds = [];
         tavernState.presets.unshift(cloned);
         tavernState.activePresetId = cloned.id;
-        await saveTavernStore(true);
         const sel = document.querySelector('#tavern-drawer-host select[data-change="switch-preset"]');
         if (sel) {
           const opt = document.createElement('option');
@@ -30160,6 +31242,7 @@ function buildFallbackCodeFromItem(drinkObj) {
           refreshOpenDrawerOnly();
         }
         showTavernToast('已另存为新预设: ' + rawName);
+        triggerTavernSaveBackground(true);
         return;
       }
       if (action === 'export-active-preset') {
@@ -30182,6 +31265,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         if (delPresetObj && delPresetObj.name) markTavernItemDeleted('presets', delPresetObj.name);
         tavernState.presets = tavernState.presets.filter(p => p.id !== delPresetId);
         tavernState.activePresetId = tavernState.presets[0].id;
+        uiRuntime.editingPromptIds.clear();
         await saveTavernStore(true);
         refreshOpenDrawerOnly();
         return;
@@ -30242,11 +31326,10 @@ function buildFallbackCodeFromItem(drinkObj) {
         const insertIdx = (!Number.isNaN(idx) && idx >= 0 && idx < preset.prompts.length) ? (idx + 1) : preset.prompts.length;
         preset.prompts.splice(insertIdx, 0, newPromptItem);
         ensurePresetHasPromptOrder(preset);
-        uiRuntime.editingPromptId = newId;
+        uiRuntime.editingPromptIds.add(newId);
         saveTavernStore();
         const curWrap = actionEl.closest('.tavern-prompt-item-wrap');
         if (curWrap && curWrap.parentNode && curWrap.parentNode.id === 'completion_prompt_manager_list') {
-          closeOpenPromptEditorInDom();
           curWrap.insertAdjacentHTML('afterend', renderSinglePromptItemWrapHtml(newPromptItem, insertIdx));
           updatePromptManagerCountLabelOnly(preset);
         } else {
@@ -30257,11 +31340,12 @@ function buildFallbackCodeFromItem(drinkObj) {
       }
       if (action === 'edit-prompt-item') {
         const clickedId = actionEl.getAttribute('data-prompt-id');
-        if (uiRuntime.editingPromptId === clickedId) {
-          uiRuntime.editingPromptId = null;
-          closeOpenPromptEditorInDom();
+        if (!clickedId) return;
+        if (isPromptItemEditing(clickedId)) {
+          uiRuntime.editingPromptIds.delete(clickedId);
+          closeOpenPromptEditorInDom(clickedId);
         } else {
-          uiRuntime.editingPromptId = clickedId;
+          uiRuntime.editingPromptIds.add(clickedId);
           if (!openPromptEditorInDom(clickedId)) {
             refreshPromptManagerListOnly();
           }
@@ -30269,28 +31353,58 @@ function buildFallbackCodeFromItem(drinkObj) {
         return;
       }
       if (action === 'close-prompt-item-editor') {
-        uiRuntime.editingPromptId = null;
-        closeOpenPromptEditorInDom();
+        const pid = actionEl.getAttribute('data-prompt-id') || actionEl.closest('.tavern-prompt-item-wrap')?.getAttribute('data-prompt-wrap');
+        if (pid) {
+          uiRuntime.editingPromptIds.delete(pid);
+          closeOpenPromptEditorInDom(pid);
+        } else {
+          uiRuntime.editingPromptIds.clear();
+          closeOpenPromptEditorInDom();
+        }
         return;
       }
       if (action === 'save-prompt-item-editor') {
         const pid = actionEl.getAttribute('data-prompt-id');
         const preset = getActivePreset();
-        const item = (preset.prompts || []).find(p => p.identifier === pid);
+        const item = (preset.prompts || []).find(p => p && p.identifier === pid);
         if (item) {
-          item.name = document.getElementById('edit-prompt-name')?.value || item.name;
-          item.role = document.getElementById('edit-prompt-role')?.value || 'system';
-          item.injection_position = Number(document.getElementById('edit-prompt-pos')?.value || 0);
-          item.injection_depth = Number(document.getElementById('edit-prompt-depth')?.value || 4);
-          item.content = document.getElementById('edit-prompt-content')?.value || '';
+          applyPromptEditorDomValuesToItem(item, pid);
           item.marker = false;
-          uiRuntime.editingPromptId = null;
+          uiRuntime.editingPromptIds.delete(pid);
           ensurePresetHasPromptOrder(preset);
           saveTavernStore();
           updatePromptRowSummaryInDom(item);
-          closeOpenPromptEditorInDom();
+          closeOpenPromptEditorInDom(pid);
           showTavernToast('已保存提示词条目');
         }
+        return;
+      }
+      if (action === 'delete-prompt-item') {
+        const pid = actionEl.getAttribute('data-prompt-id');
+        const preset = getActivePreset();
+        if (!preset || !Array.isArray(preset.prompts)) return;
+        if (preset.prompts.length <= 1) {
+          showTavernToast('至少保留一条提示词条目');
+          return;
+        }
+        const targetIdx = preset.prompts.findIndex(p => p && p.identifier === pid);
+        if (targetIdx === -1) return;
+        const confirmed = await callGenericPopupShim('确定要删除这条提示词条目吗？', 2);
+        if (!confirmed) return;
+        const latestIdx = preset.prompts.findIndex(p => p && p.identifier === pid);
+        if (latestIdx === -1) return;
+        preset.prompts.splice(latestIdx, 1);
+        uiRuntime.editingPromptIds.delete(pid);
+        ensurePresetHasPromptOrder(preset);
+        const targetWrap = findPromptWrapElById(pid);
+        if (targetWrap) {
+          targetWrap.remove();
+          updatePromptManagerCountLabelOnly(preset);
+        } else {
+          refreshPromptManagerListOnly();
+        }
+        showTavernToast('已删除提示词条目');
+        triggerTavernSaveBackground(true);
         return;
       }
       if (action === 'trigger-import-selective-prompts') {
@@ -30344,7 +31458,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       }
       if (action === 'add-custom-prompt-item') {
         const preset = getActivePreset();
-        const newId = 'custom_' + Date.now();
+        const newId = 'custom_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5);
         const newPromptItem = {
           identifier: newId,
           name: '自定义提示词块',
@@ -30358,11 +31472,10 @@ function buildFallbackCodeFromItem(drinkObj) {
         };
         preset.prompts.push(newPromptItem);
         ensurePresetHasPromptOrder(preset);
-        uiRuntime.editingPromptId = newId;
+        uiRuntime.editingPromptIds.add(newId);
         saveTavernStore();
         const listEl = document.getElementById('completion_prompt_manager_list');
         if (listEl) {
-          closeOpenPromptEditorInDom();
           listEl.insertAdjacentHTML('beforeend', renderSinglePromptItemWrapHtml(newPromptItem, preset.prompts.length - 1));
           updatePromptManagerCountLabelOnly(preset);
           const addedEl = listEl.lastElementChild;
@@ -30381,9 +31494,9 @@ function buildFallbackCodeFromItem(drinkObj) {
         const nextSpeed = Math.max(0, Number(speedInput ? speedInput.value : (tavernState.uiSettings?.streamSpeed ?? 0)) || 0);
         tavernState.uiSettings.streamSpeed = nextSpeed;
         tavernState.uiSettings.streamSpeedUserSaved = true;
-        await saveTavernStore(true);
         refreshOpenDrawerOnly();
         showTavernToast('流式速度已保存为 ' + nextSpeed);
+        triggerTavernSaveBackground(true);
         return;
       }
       if (action === 'save-tavern-api-config') {
@@ -30419,9 +31532,9 @@ function buildFallbackCodeFromItem(drinkObj) {
           tavernState.apiConfig.savedPresets.unshift(newPreset);
           tavernState.apiConfig.activeSavedPresetId = newPreset.id;
         }
-        await saveTavernStore(true);
         refreshOpenDrawerOnly();
         showTavernToast('接口配置已保存并立即生效');
+        triggerTavernSaveBackground(true);
         return;
       }
       if (action === 'save-as-builtin-api-preset') {
@@ -30455,9 +31568,9 @@ function buildFallbackCodeFromItem(drinkObj) {
         tavernState.apiConfig.customKey = keyVal;
         tavernState.apiConfig.customModel = modVal;
         tavernState.apiConfig.useExternalPhoneApi = false;
-        await saveTavernStore(true);
         refreshOpenDrawerOnly();
         showTavernToast('已保存并切换至内置API预设: ' + nameVal);
+        triggerTavernSaveBackground(true);
         return;
       }
       if (action === 'delete-builtin-api-preset') {
@@ -30471,9 +31584,9 @@ function buildFallbackCodeFromItem(drinkObj) {
         markTavernItemDeleted('apiPresets', curId);
         tavernState.apiConfig.savedPresets = (tavernState.apiConfig.savedPresets || []).filter(x => x.id !== curId);
         tavernState.apiConfig.activeSavedPresetId = '';
-        await saveTavernStore(true);
         refreshOpenDrawerOnly();
         showTavernToast('已删除该内置API预设');
+        triggerTavernSaveBackground(true);
         return;
       }
       if (action === 'sync-and-test-external-api') {
@@ -30588,9 +31701,9 @@ function buildFallbackCodeFromItem(drinkObj) {
           tavernState.formatting.reasoningStartTag = pairs[0].start || '<think>';
           tavernState.formatting.reasoningEndTag = pairs[0].end || '</think>';
         }
-        await saveTavernStore();
-        renderTavernChatFloors(false);
         showTavernToast('文本格式化设置已保存');
+        triggerTavernSaveBackground(true);
+        requestAnimationFrame(() => setTimeout(() => renderTavernChatFloors(false), 0));
         return;
       }
 
@@ -30763,9 +31876,9 @@ function buildFallbackCodeFromItem(drinkObj) {
           const groupWeightEl = document.getElementById('wb-edit-group-weight');
           if (groupWeightEl) entry.groupWeight = Math.max(1, Number(groupWeightEl.value || 100));
           uiRuntime.editingWorldEntryUid = null;
-          await saveTavernStore();
           refreshOpenDrawerOnly();
           showTavernToast('词条已保存');
+          triggerTavernSaveBackground(true);
         }
         return;
       }
@@ -30779,8 +31892,8 @@ function buildFallbackCodeFromItem(drinkObj) {
           markTavernItemDeleted('worldEntries', `${wbId}::${uid}`);
           if (wb.name) markTavernItemDeleted('worldEntries', `${wb.name}::${uid}`);
           wb.entries = wb.entries.filter(e => String(e.uid) !== String(uid));
-          await saveTavernStore(true);
           refreshOpenDrawerOnly();
+          triggerTavernSaveBackground(true);
         }
         return;
       }
@@ -30807,11 +31920,11 @@ function buildFallbackCodeFromItem(drinkObj) {
           tavernState.uiSettings.enableQuoteColor = true;
           tavernState.uiSettings.enableQuoteBox = true;
           tavernState.uiSettings.enableItalicColor = true;
-          await saveTavernStore();
           applyActiveTavernTheme();
-          renderTavernChatFloors(false);
           refreshOpenDrawerOnly();
           showTavernToast('已恢复默认文字与引号配色');
+          triggerTavernSaveBackground(true);
+          requestAnimationFrame(() => setTimeout(() => renderTavernChatFloors(false), 0));
         }
         return;
       }
@@ -30822,9 +31935,9 @@ function buildFallbackCodeFromItem(drinkObj) {
           t.quote_text_color = document.getElementById('theme-quote-color-input')?.value || t.quote_text_color;
           t.italics_text_color = document.getElementById('theme-italic-color-input')?.value || t.italics_text_color;
           t.main_text_color = document.getElementById('theme-main-color-input')?.value || t.main_text_color;
-          await saveTavernStore();
           applyActiveTavernTheme();
           showTavernToast('已实时应用主题CSS与颜色');
+          triggerTavernSaveBackground(true);
         }
         return;
       }
@@ -31226,10 +32339,10 @@ function buildFallbackCodeFromItem(drinkObj) {
           }
           unmarkRegexScriptsDeleted([item]);
           uiRuntime.editingRegexId = null;
-          await saveTavernStore(true);
           refreshOpenDrawerOnly();
-          renderTavernChatFloors(false, { forceFullRebuild: true });
           showTavernToast('正则脚本已保存');
+          triggerTavernSaveBackground(true);
+          requestAnimationFrame(() => setTimeout(() => renderTavernChatFloors(false, { forceFullRebuild: true }), 0));
         }
         return;
       }
@@ -31257,10 +32370,10 @@ function buildFallbackCodeFromItem(drinkObj) {
         if (uiRuntime.editingRegexId === rxId) {
           uiRuntime.editingRegexId = null;
         }
-        await saveTavernStore(true);
         refreshOpenDrawerOnly();
-        renderTavernChatFloors(false, { forceFullRebuild: true });
         showTavernToast('已删除正则脚本');
+        triggerTavernSaveBackground(true);
+        requestAnimationFrame(() => setTimeout(() => renderTavernChatFloors(false, { forceFullRebuild: true }), 0));
         return;
       }
       if (action === 'save-author-note') {
@@ -31268,8 +32381,8 @@ function buildFallbackCodeFromItem(drinkObj) {
         tavernState.authorNote.depth = Number(document.getElementById('an-depth-input')?.value ?? 4);
         tavernState.authorNote.role = document.getElementById('an-role-input')?.value || 'system';
         tavernState.authorNote.frequency = Number(document.getElementById('an-freq-input')?.value ?? 1);
-        await saveTavernStore();
         showTavernToast('作者注释已保存');
+        triggerTavernSaveBackground(true);
         return;
       }
       if (action === 'save-memory-config') {
@@ -31277,8 +32390,8 @@ function buildFallbackCodeFromItem(drinkObj) {
         tavernState.memory.injectDepth = Number(document.getElementById('mem-depth-input')?.value ?? 2);
         tavernState.memory.autoInterval = Number(document.getElementById('mem-interval-input')?.value ?? 20);
         tavernState.memory.summaryText = document.getElementById('mem-summary-textarea')?.value || '';
-        await saveTavernStore();
         showTavernToast('剧情摘要设置已保存');
+        triggerTavernSaveBackground(true);
         return;
       }
       if (action === 'trigger-import-plugins') {
@@ -31376,6 +32489,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       // Drawer 8 (Smile Persona) Actions
       if (action === 'sync-persona-from-phone') {
         const activeP = getActivePersona();
+        const prevPersonaName = activeP ? activeP.name : '';
         try {
           if (typeof state !== 'undefined' && state.chats) {
             const firstChat = Object.values(state.chats)[0];
@@ -31385,11 +32499,17 @@ function buildFallbackCodeFromItem(drinkObj) {
               activeP.description = firstChat.settings.myPersona || activeP.description;
             }
           }
-          await saveTavernStore();
+          if (activeP && activeP.name !== prevPersonaName) {
+            document.querySelectorAll('#chat .mes[is_user="true"] .name_text').forEach(el => {
+              el.textContent = activeP.name;
+            });
+          }
           refreshOpenDrawerOnly();
-          renderTavernChatFloors(false);
           showTavernToast('已同步手机外部玩家人设');
-        } catch (_) {}
+          triggerTavernSaveBackground(true);
+        } catch (syncErr) {
+          showTavernToast('同步玩家人设失败: ' + (syncErr && syncErr.message ? syncErr.message : '未知错误'));
+        }
         return;
       }
       if (action === 'create-new-persona') {
@@ -31405,8 +32525,8 @@ function buildFallbackCodeFromItem(drinkObj) {
         };
         tavernState.personas.push(newP);
         tavernState.activePersonaId = newP.id;
-        await saveTavernStore();
         refreshOpenDrawerOnly();
+        triggerTavernSaveBackground(true);
         return;
       }
       if (action === 'trigger-upload-persona-avatar') {
@@ -31417,7 +32537,9 @@ function buildFallbackCodeFromItem(drinkObj) {
         const activeP = getActivePersona();
         const card = getActiveCard();
         if (activeP) {
-          activeP.name = document.getElementById('persona-name-input')?.value?.trim() || '旅人';
+          const prevName = activeP.name;
+          const nextName = document.getElementById('persona-name-input')?.value?.trim() || '旅人';
+          activeP.name = nextName;
           activeP.position = Number(document.getElementById('persona-pos-input')?.value || 0);
           activeP.description = document.getElementById('persona-desc-input')?.value || '';
           const lockChecked = Boolean(document.getElementById('persona-lock-card-check')?.checked);
@@ -31433,10 +32555,14 @@ function buildFallbackCodeFromItem(drinkObj) {
               activeP.lockedCardIds.push(card.id);
             }
           }
-          await saveTavernStore();
+          if (nextName !== prevName) {
+            document.querySelectorAll('#chat .mes[is_user="true"] .name_text').forEach(el => {
+              el.textContent = nextName;
+            });
+          }
           refreshOpenDrawerOnly();
-          renderTavernChatFloors(false);
           showTavernToast('玩家人设已保存');
+          triggerTavernSaveBackground(true);
         }
         return;
       }
@@ -31924,6 +33050,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       if (action === 'save-card-edits') {
         const card = getActiveCard();
         if (card) {
+          const prevCardName = card.name;
           const newName = document.getElementById('card-edit-name')?.value?.trim() || card.name;
           card.name = newName;
           card.worldBookId = document.getElementById('card-edit-wb')?.value || null;
@@ -31947,10 +33074,14 @@ function buildFallbackCodeFromItem(drinkObj) {
               if (!m.is_user) m.name = newName;
             });
           }
-          await saveTavernStore();
+          if (newName !== prevCardName) {
+            document.querySelectorAll('#chat .mes[is_user="false"] .name_text').forEach(el => {
+              el.textContent = newName;
+            });
+          }
           refreshOpenDrawerOnly();
-          renderTavernChatFloors(false);
           showTavernToast('角色卡设定与世界书绑定已同步保存');
+          triggerTavernSaveBackground(true);
         }
         return;
       }
@@ -32054,6 +33185,7 @@ function buildFallbackCodeFromItem(drinkObj) {
 
       if (changeType === 'switch-preset') {
         tavernState.activePresetId = target.value;
+        uiRuntime.editingPromptIds.clear();
         await saveTavernStore(true);
         refreshOpenDrawerOnly();
         const curP = getActivePreset();
@@ -33508,11 +34640,12 @@ function buildFallbackCodeFromItem(drinkObj) {
     // 2. Check Tavern helper script, confirm popup, or plugin modal
     const allBackdrops = Array.from(document.querySelectorAll('.tavern-modal-backdrop')).filter(isTrulyVisibleOverlay);
     const modalBackdrop = allBackdrops.length > 0 ? allBackdrops[allBackdrops.length - 1] : null;
-    if (modalBackdrop || uiRuntime.activeHelperScriptId || uiRuntime.activePluginModalId) {
+    if (modalBackdrop || uiRuntime.activeHelperScriptId || uiRuntime.activePluginModalId || uiRuntime.showPromptTranslitModal) {
       uiRuntime.activeHelperScriptId = null;
       uiRuntime.activePluginModalId = null;
+      uiRuntime.showPromptTranslitModal = false;
       if (modalBackdrop) {
-        const cancelOrCloseBtn = modalBackdrop.querySelector('[data-popup-cancel], [data-action="close-helper-script"], [data-action="close-plugin-modal"], [data-popup-ok]');
+        const cancelOrCloseBtn = modalBackdrop.querySelector('[data-popup-cancel], [data-action="close-helper-script"], [data-action="close-plugin-modal"], [data-action="close-prompt-transliteration-modal"], [data-popup-ok]');
         if (cancelOrCloseBtn && typeof cancelOrCloseBtn.click === 'function') {
           cancelOrCloseBtn.click();
         }
@@ -33545,9 +34678,9 @@ function buildFallbackCodeFromItem(drinkObj) {
         refreshOpenDrawerOnly();
         return markSubLayerClosed();
       }
-      if (uiRuntime.editingPromptId) {
-        uiRuntime.editingPromptId = null;
-        refreshOpenDrawerOnly();
+      if (uiRuntime.editingPromptIds && uiRuntime.editingPromptIds.size > 0) {
+        uiRuntime.editingPromptIds.clear();
+        closeOpenPromptEditorInDom();
         return markSubLayerClosed();
       }
       if (uiRuntime.showAdvancedSamplers) {

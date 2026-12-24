@@ -51,7 +51,7 @@
       <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
       <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
     </noscript>
-    <link rel="stylesheet" href="style.css?ver=44.8" />
+    <link rel="stylesheet" href="style.css?ver=45.1" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script>
@@ -149,24 +149,24 @@
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js" defer></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?ver=44.8" defer></script>
-    <script src="forum.js?ver=44.8" defer></script>
+    <script src="game-hall.js?ver=45.1" defer></script>
+    <script src="forum.js?ver=45.1" defer></script>
     <script src="lovers-space.js" defer></script>
-    <script src="taobao.js?ver=44.8" defer></script>
+    <script src="taobao.js?ver=45.1" defer></script>
     <script src="weibo.js" defer></script>
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
     <script src="studio.js" defer></script>
-    <script src="tukey-accounting.js?ver=44.8" defer></script>
-    <script src="kk-checkin.js?ver=44.8" defer></script>
+    <script src="tukey-accounting.js?ver=45.1" defer></script>
+    <script src="kk-checkin.js?ver=45.1" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js" defer></script>
-    <script src="avatar-frames.js?ver=44.8" defer></script>
-    <script src="coc-panel.js?ver=44.8" defer></script>
-    <script src="dice-engine.js?v=44.8" defer></script>
-    <script src="module-manager.js?ver=44.8" defer></script>
-    <script src="inventory-manager.js?ver=44.8" defer></script>
-    <script src="combat-engine.js?ver=44.8" defer></script>
-    <script src="peer-manager.js?ver=44.8" defer></script>
+    <script src="avatar-frames.js?ver=45.1" defer></script>
+    <script src="coc-panel.js?ver=45.1" defer></script>
+    <script src="dice-engine.js?v=45.1" defer></script>
+    <script src="module-manager.js?ver=45.1" defer></script>
+    <script src="inventory-manager.js?ver=45.1" defer></script>
+    <script src="combat-engine.js?ver=45.1" defer></script>
+    <script src="peer-manager.js?ver=45.1" defer></script>
 
     <style></style>
 
@@ -2395,6 +2395,14 @@
                   更新
                 </button>
               </div>
+              <div class="moe-btn-group" style="margin-top: 8px;">
+                <button class="moe-btn-secondary" id="export-tavern-backup-btn">
+                  导出酒馆
+                </button>
+                <button class="moe-btn-secondary" id="import-tavern-backup-btn">
+                  导入酒馆
+                </button>
+              </div>
 
               <!-- 定时导出设置 -->
               <div style="margin-top: 10px; padding: 10px; background: var(--secondary-bg); border: 1px solid var(--border-color); border-radius: 8px; display: flex; flex-direction: column; gap: 8px;">
@@ -2845,7 +2853,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v44.8</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v45.1</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -2856,6 +2864,12 @@
         <!-- 隐藏的 input -->
         <input
           id="import-data-input"
+          type="file"
+          accept=".json,application/json,text/plain,application/octet-stream,*/*"
+          hidden
+        />
+        <input
+          id="import-tavern-backup-input"
           type="file"
           accept=".json,application/json,text/plain,application/octet-stream,*/*"
           hidden
@@ -43412,7 +43426,20 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
                 await resolveRowVaultUrlsLowMem(tvBackup);
                 await writeField("tavernStateBackup", tvBackup);
               }
-            } catch (_) {}
+            } catch (tvErr) {
+              console.error("全量备份打包酒馆数据时出错:", tvErr);
+            }
+          }
+          if (typeof window.collectTavernStandaloneExtrasForBackup === "function") {
+            try {
+              const tvExtras = window.collectTavernStandaloneExtrasForBackup();
+              if (tvExtras && Object.keys(tvExtras).length > 0) {
+                await resolveRowVaultUrlsLowMem(tvExtras);
+                await writeField("tavernExtras", tvExtras);
+              }
+            } catch (tvExtErr) {
+              console.error("全量备份打包酒馆附加配置时出错:", tvExtErr);
+            }
           }
           sharedVaultDataUrlCache.clear();
 
@@ -43496,6 +43523,207 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
         async function exportBackup(customFileName = null, customDirHandle = null) {
           return await exportFullBackupUnified(customFileName, customDirHandle);
         }
+
+        function summarizeTavernBackupCounts(tvState) {
+          if (!tvState || typeof tvState !== "object") {
+            return { cards: 0, chats: 0, presets: 0, worldBooks: 0, regexes: 0 };
+          }
+          const cards = Array.isArray(tvState.cards)
+            ? tvState.cards.filter((c) => c && c.id && c.id !== "card_default_starter").length
+            : 0;
+          let chats = 0;
+          if (tvState.chatsByCardId && typeof tvState.chatsByCardId === "object") {
+            Object.entries(tvState.chatsByCardId).forEach(([cid, sess]) => {
+              if (!sess || !Array.isArray(sess.messages)) return;
+              if (cid !== "card_default_starter" || sess.messages.length > 1) chats += 1;
+            });
+          }
+          if (tvState.chatArchivesByCardId && typeof tvState.chatArchivesByCardId === "object") {
+            Object.values(tvState.chatArchivesByCardId).forEach((arr) => {
+              if (Array.isArray(arr)) chats += arr.length;
+            });
+          }
+          const presets = Array.isArray(tvState.presets)
+            ? tvState.presets.filter((p) => p && p.id && p.id !== "preset_default").length
+            : 0;
+          const worldBooks = Array.isArray(tvState.worldBooks)
+            ? tvState.worldBooks.filter((w) => w && w.id !== "wb_default_starter").length
+            : 0;
+          const regexes = Array.isArray(tvState.globalRegexScripts)
+            ? tvState.globalRegexScripts.length
+            : Array.isArray(tvState.regexScripts)
+            ? tvState.regexScripts.length
+            : 0;
+          return { cards, chats, presets, worldBooks, regexes };
+        }
+
+        async function exportTavernFullBackup() {
+          if (window._isExportingTavernBackup) {
+            if (typeof window.showDownloadToast === "function") {
+              window.showDownloadToast("正在导出酒馆备份，请稍候...");
+            }
+            return;
+          }
+          window._isExportingTavernBackup = true;
+          try {
+            if (typeof window.showDownloadToast === "function") {
+              window.showDownloadToast("正在读取并打包酒馆全量数据，请稍候...");
+            }
+            if (typeof window.getTavernStateForFullBackup !== "function") {
+              throw new Error("酒馆模块尚未加载完成，请稍后重试");
+            }
+            let tvBackup = await window.getTavernStateForFullBackup();
+            if (!tvBackup || typeof tvBackup !== "object") {
+              throw new Error("未读取到可导出的酒馆数据");
+            }
+            let tvExtras =
+              typeof window.collectTavernStandaloneExtrasForBackup === "function"
+                ? window.collectTavernStandaloneExtrasForBackup()
+                : {};
+
+            const counts = summarizeTavernBackupCounts(tvBackup);
+            const localVaultCache = new Map();
+            try {
+              if (typeof window.resolveAllVaultUrlsDeepForBackup === "function") {
+                await window.resolveAllVaultUrlsDeepForBackup(tvBackup, localVaultCache, null);
+                if (tvExtras && Object.keys(tvExtras).length > 0) {
+                  await window.resolveAllVaultUrlsDeepForBackup(tvExtras, localVaultCache, null);
+                }
+              }
+            } finally {
+              localVaultCache.clear();
+            }
+
+            const writer = createLowMemoryJsonBlobWriter(false);
+            writer.appendRaw("{\n");
+            writer.appendRaw(
+              `"__ephoneTavernBackup":true,\n"backupType":"tavern_full",\n"version":"v45.1",\n"timestamp":${Date.now()}`
+            );
+            writer.appendRaw(',\n"tavernStateBackup":');
+            writer.appendValue(tvBackup, 0);
+            writer.flush();
+            writer.appendRaw(',\n"tavernExtras":');
+            writer.appendValue(tvExtras, 0);
+            writer.flush();
+            writer.appendRaw("\n}");
+            tvBackup = null;
+            tvExtras = null;
+
+            const blob = writer.finish("application/json");
+            const now = new Date();
+            const pad2 = (n) => String(n).padStart(2, "0");
+            const fileName = `tavern-backup-${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(
+              now.getDate()
+            )}-${pad2(now.getHours())}${pad2(now.getMinutes())}${pad2(now.getSeconds())}.json`;
+
+            const url = URL.createObjectURL(blob);
+            const link = Object.assign(document.createElement("a"), {
+              href: url,
+              download: fileName,
+            });
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            setTimeout(() => URL.revokeObjectURL(url), 15000);
+
+            if (typeof hideCustomModal === "function") hideCustomModal();
+            await showCustomAlert(
+              "导出成功",
+              `酒馆全量备份已开始下载：${fileName}\n包含角色卡 ${counts.cards} 张、对话存档 ${counts.chats} 份、预设 ${counts.presets} 个、世界书 ${counts.worldBooks} 本、全局正则 ${counts.regexes} 条`
+            );
+          } catch (error) {
+            console.error("导出酒馆全量备份失败:", error);
+            if (typeof hideCustomModal === "function") hideCustomModal();
+            await showCustomAlert("导出失败", `导出酒馆备份出错：${error && error.message ? error.message : String(error)}`);
+          } finally {
+            window._isExportingTavernBackup = false;
+          }
+        }
+        window.exportTavernFullBackup = exportTavernFullBackup;
+
+        async function importTavernFullBackup(file) {
+          if (!file) return;
+          if (window._isImportingTavernBackup) {
+            if (typeof window.showDownloadToast === "function") {
+              window.showDownloadToast("正在导入酒馆备份，请稍候...");
+            }
+            return;
+          }
+          window._isImportingTavernBackup = true;
+          try {
+            if (typeof window.restoreTavernStateFromFullBackup !== "function") {
+              throw new Error("酒馆模块尚未加载完成，请稍后重试");
+            }
+            if (typeof window.showDownloadToast === "function") {
+              window.showDownloadToast("正在解析酒馆备份文件，请稍候...");
+            }
+            const parsed = await parseBackupBlobOrFileLowMemory(file);
+            if (!parsed || typeof parsed !== "object") {
+              throw new Error("备份文件内容为空或无法解析");
+            }
+
+            let tvData = null;
+            let tvExtras = null;
+            if (parsed.tavernStateBackup && typeof parsed.tavernStateBackup === "object") {
+              tvData = parsed.tavernStateBackup;
+              tvExtras = parsed.tavernExtras && typeof parsed.tavernExtras === "object" ? parsed.tavernExtras : null;
+            } else if (parsed.data && parsed.data.tavernStateBackup && typeof parsed.data.tavernStateBackup === "object") {
+              tvData = parsed.data.tavernStateBackup;
+              tvExtras =
+                parsed.data.tavernExtras && typeof parsed.data.tavernExtras === "object"
+                  ? parsed.data.tavernExtras
+                  : null;
+            } else if (
+              Array.isArray(parsed.cards) ||
+              (parsed.chatsByCardId && typeof parsed.chatsByCardId === "object") ||
+              Array.isArray(parsed.presets) ||
+              Array.isArray(parsed.worldBooks)
+            ) {
+              tvData = parsed;
+            }
+
+            if (!tvData || typeof tvData !== "object") {
+              throw new Error("该文件不包含有效的酒馆备份数据");
+            }
+
+            const counts = summarizeTavernBackupCounts(tvData);
+            const confirmed = await showCustomConfirm(
+              "确认导入酒馆备份",
+              `即将覆盖恢复酒馆全量数据，不影响手机其他功能。\n角色卡 ${counts.cards} 张、对话存档 ${counts.chats} 份、预设 ${counts.presets} 个、世界书 ${counts.worldBooks} 本、全局正则 ${counts.regexes} 条。\n是否继续导入？`
+            );
+            if (!confirmed) return;
+
+            if (typeof window.showDownloadToast === "function") {
+              window.showDownloadToast("正在导入酒馆数据并同步本地存储，请稍候...");
+            }
+
+            if (typeof window.offloadBackupObjectToVaultIfEnabled === "function") {
+              await window.offloadBackupObjectToVaultIfEnabled(tvData);
+              if (tvExtras) {
+                await window.offloadBackupObjectToVaultIfEnabled(tvExtras);
+              }
+            }
+
+            if (tvExtras && typeof window.restoreTavernStandaloneExtrasFromBackup === "function") {
+              window.restoreTavernStandaloneExtrasFromBackup(tvExtras);
+            }
+
+            await window.restoreTavernStateFromFullBackup(tvData, true, { replaceAll: true });
+
+            if (typeof hideCustomModal === "function") hideCustomModal();
+            await showCustomAlert(
+              "导入成功",
+              `酒馆全量数据已恢复完成。\n已恢复角色卡 ${counts.cards} 张、对话存档 ${counts.chats} 份、预设 ${counts.presets} 个、世界书 ${counts.worldBooks} 本、全局正则 ${counts.regexes} 条`
+            );
+          } catch (error) {
+            console.error("导入酒馆全量备份失败:", error);
+            if (typeof hideCustomModal === "function") hideCustomModal();
+            await showCustomAlert("导入失败", `导入酒馆备份出错：${error && error.message ? error.message : String(error)}`);
+          } finally {
+            window._isImportingTavernBackup = false;
+          }
+        }
+        window.importTavernFullBackup = importTavernFullBackup;
 
         let githubBackupTimer = null;
 
@@ -44342,10 +44570,22 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
               } catch (_) {}
 
               try {
+                if (data.tavernExtras && typeof window.restoreTavernStandaloneExtrasFromBackup === "function") {
+                  window.restoreTavernStandaloneExtrasFromBackup(data.tavernExtras);
+                }
                 if (data.tavernStateBackup && typeof window.restoreTavernStateFromFullBackup === "function") {
+                  if (typeof window.offloadBackupObjectToVaultIfEnabled === "function") {
+                    try {
+                      await window.offloadBackupObjectToVaultIfEnabled(data.tavernStateBackup);
+                    } catch (offErr) {
+                      console.warn("全量导入时酒馆图片分离到本地存储失败:", offErr);
+                    }
+                  }
                   await window.restoreTavernStateFromFullBackup(data.tavernStateBackup);
                 }
-              } catch (_) {}
+              } catch (tvRestoreErr) {
+                console.error("全量导入恢复酒馆数据时出错:", tvRestoreErr);
+              }
 
               try {
                 if (data.modulePromptPresets && Array.isArray(data.modulePromptPresets)) {
@@ -127023,6 +127263,22 @@ ${specificRules}`;
               }
               e.target.value = "";
             });
+          const exportTavernBackupBtn = document.getElementById("export-tavern-backup-btn");
+          if (exportTavernBackupBtn) {
+            exportTavernBackupBtn.addEventListener("click", () => exportTavernFullBackup());
+          }
+          const importTavernBackupBtn = document.getElementById("import-tavern-backup-btn");
+          const importTavernBackupInput = document.getElementById("import-tavern-backup-input");
+          if (importTavernBackupBtn && importTavernBackupInput) {
+            importTavernBackupBtn.addEventListener("click", () => importTavernBackupInput.click());
+            importTavernBackupInput.addEventListener("change", (e) => {
+              const file = e.target.files && e.target.files[0];
+              if (file) {
+                importTavernFullBackup(file);
+              }
+              e.target.value = "";
+            });
+          }
           document
             .getElementById("back-to-list-btn")
             .addEventListener("click", () => {
@@ -148870,6 +149126,42 @@ ${specificRules}`;
             }
             return modified;
           }
+
+          async function offloadBackupObjectToVaultIfEnabled(targetObj) {
+            if (!targetObj || typeof targetObj !== "object") return false;
+            const cfg = loadVaultConfig();
+            if (!cfg) return false;
+            const mode = normalizeVaultMode(cfg.mode);
+            const hasActiveVault =
+              Boolean(cfg.enabled) ||
+              mode === "apk" ||
+              (mode === "server" && Boolean(cfg.url));
+            if (!hasActiveVault) return false;
+
+            if (mode === "server") {
+              const baseUrl = (cfg.url || "http://127.0.0.1:8765").replace(/\/+$/, "");
+              const reachable = await checkTermuxEndpointReachable(baseUrl);
+              if (!reachable) return false;
+              await ensureTermuxMediaListSynced(cfg.url, false);
+            }
+
+            let sharedMediaDir = null;
+            if (mode === "folder") {
+              try {
+                const handle = await getEffectiveDirectoryHandle();
+                if (!handle) return false;
+                await writeNoMediaFileInDir(handle);
+                sharedMediaDir = await handle.getDirectoryHandle("media", { create: true });
+                await writeNoMediaFileInDir(sharedMediaDir);
+              } catch (_) {
+                return false;
+              }
+            }
+
+            const counter = { count: 0, savedBytes: 0, uniqueFiles: new Set() };
+            return await offloadObjectImagesDeep(targetObj, cfg, counter, sharedMediaDir, true);
+          }
+          window.offloadBackupObjectToVaultIfEnabled = offloadBackupObjectToVaultIfEnabled;
 
           let _isVaultHeavyTaskRunning = false;
           async function runVaultImageOffload() {
