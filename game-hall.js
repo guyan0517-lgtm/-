@@ -1613,9 +1613,92 @@ code, pre {
     }
   }
 
-  function enhanceBookExcerptFloatBar(bar) {
+  const BOOK_EXCERPT_COPY_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
+
+  function getActiveBookExcerptSelectionText() {
+    try {
+      const mainSel = window.getSelection ? String(window.getSelection().toString() || '') : '';
+      if (mainSel.trim()) return mainSel;
+    } catch (_) {}
+    try {
+      const frames = document.querySelectorAll('#tavern-stage-root iframe');
+      for (let i = 0; i < frames.length; i++) {
+        try {
+          const fw = frames[i].contentWindow;
+          const fs = fw && fw.getSelection ? String(fw.getSelection().toString() || '') : '';
+          if (fs.trim()) return fs;
+        } catch (_) {}
+      }
+    } catch (_) {}
+    return _lastBookExcerptSelectionText || '';
+  }
+
+  function clearActiveBookExcerptSelection(frameEl) {
+    try { window.getSelection()?.removeAllRanges(); } catch (_) {}
+    if (frameEl) {
+      try { frameEl.contentWindow?.getSelection()?.removeAllRanges(); } catch (_) {}
+    }
+  }
+
+  function registerBookExcerptCopyAction() {
+    try {
+      if (!window.__bookExcerptActions || typeof window.__bookExcerptActions !== 'object') {
+        window.__bookExcerptActions = {};
+      }
+      window.__bookExcerptActions['tavern-copy'] = {
+        id: 'tavern-copy',
+        label: '复制',
+        where: 'all',
+        onClick: (detail) => {
+          const targetText = (detail && typeof detail.text === 'string' && detail.text.trim())
+            ? detail.text
+            : getActiveBookExcerptSelectionText();
+          if (!targetText || !targetText.trim()) {
+            showTavernToast('未检测到选中文字');
+            return;
+          }
+          copyTextToClipboardWithFallback(targetText).then(ok => {
+            showTavernToast(ok ? '已复制选中文字' : '复制失败，请重试');
+          });
+          clearActiveBookExcerptSelection(detail && detail.frame);
+        }
+      };
+    } catch (_) {}
+  }
+
+  function decorateBookExcerptCopyButtons(bar) {
     if (!bar || bar.nodeType !== 1 || bar.id !== 'be-float-bar') return;
-    if (bar.querySelector('[data-tavern-be-copy="1"]')) return;
+    if (bar.style && bar.style.display === 'none') {
+      bar.style.removeProperty('display');
+    }
+    const customBtns = bar.querySelectorAll('.be-fbtn-custom');
+    let hasNativeCustomCopy = false;
+    for (let i = 0; i < customBtns.length; i++) {
+      const cb = customBtns[i];
+      const lbl = cb.querySelector('span');
+      if (lbl && lbl.textContent && lbl.textContent.trim() === '复制') {
+        hasNativeCustomCopy = true;
+        if (!cb.querySelector('svg')) {
+          const wrap = document.createElement('span');
+          wrap.innerHTML = BOOK_EXCERPT_COPY_SVG;
+          const svg = wrap.firstElementChild;
+          if (svg) cb.insertBefore(svg, lbl);
+        }
+      }
+    }
+    const legacyBtn = bar.querySelector('[data-tavern-be-copy="1"]');
+    const legacyDiv = bar.querySelector('[data-tavern-be-copy-div="1"]');
+    if (hasNativeCustomCopy) {
+      if (legacyBtn) legacyBtn.remove();
+      if (legacyDiv) legacyDiv.remove();
+      return;
+    }
+    if (!bar.classList.contains('show')) return;
+    if (legacyBtn) {
+      if (legacyDiv) bar.appendChild(legacyDiv);
+      bar.appendChild(legacyBtn);
+      return;
+    }
     const div = document.createElement('span');
     div.className = 'be-fbtn-divider';
     div.setAttribute('data-tavern-be-copy-div', '1');
@@ -1624,18 +1707,16 @@ code, pre {
     btn.type = 'button';
     btn.setAttribute('data-act', 'tavern-copy');
     btn.setAttribute('data-tavern-be-copy', '1');
-    btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span>复制</span>';
+    btn.innerHTML = BOOK_EXCERPT_COPY_SVG + '<span>复制</span>';
 
     let snappedText = '';
     let lastCopyTs = 0;
     const captureNow = () => {
-      try {
-        const live = window.getSelection ? String(window.getSelection().toString() || '') : '';
-        if (live.trim()) {
-          snappedText = live;
-          _lastBookExcerptSelectionText = live;
-        }
-      } catch (_) {}
+      const live = getActiveBookExcerptSelectionText();
+      if (live && live.trim()) {
+        snappedText = live;
+        _lastBookExcerptSelectionText = live;
+      }
     };
     const triggerCopy = (ev) => {
       ev.preventDefault();
@@ -1651,15 +1732,10 @@ code, pre {
         return;
       }
       copyTextToClipboardWithFallback(targetText).then(ok => {
-        if (ok) {
-          showTavernToast('已复制选中文字');
-        } else {
-          showTavernToast('复制失败，请重试');
-        }
+        showTavernToast(ok ? '已复制选中文字' : '复制失败，请重试');
       });
       bar.classList.remove('show');
-      bar.style.display = 'none';
-      try { window.getSelection()?.removeAllRanges(); } catch (_) {}
+      clearActiveBookExcerptSelection(null);
     };
 
     btn.addEventListener('pointerdown', (ev) => {
@@ -1675,7 +1751,21 @@ code, pre {
     bar.appendChild(btn);
   }
 
+  function observeBookExcerptFloatBar(bar) {
+    if (!bar || bar.nodeType !== 1 || bar.id !== 'be-float-bar') return;
+    decorateBookExcerptCopyButtons(bar);
+    if (bar._tavernBeCopyObserved) return;
+    bar._tavernBeCopyObserved = true;
+    try {
+      const barObs = new MutationObserver(() => {
+        decorateBookExcerptCopyButtons(bar);
+      });
+      barObs.observe(bar, { childList: true, attributes: true, attributeFilter: ['class', 'style'] });
+    } catch (_) {}
+  }
+
   function ensureBookExcerptCopyWatcher() {
+    registerBookExcerptCopyAction();
     if (_bookExcerptCopyWatcherBound) return;
     _bookExcerptCopyWatcherBound = true;
     document.addEventListener('selectionchange', () => {
@@ -1685,7 +1775,7 @@ code, pre {
       } catch (_) {}
     }, { passive: true });
     const existing = document.getElementById('be-float-bar');
-    if (existing) enhanceBookExcerptFloatBar(existing);
+    if (existing) observeBookExcerptFloatBar(existing);
     try {
       const obs = new MutationObserver((mutations) => {
         for (let i = 0; i < mutations.length; i++) {
@@ -1694,7 +1784,8 @@ code, pre {
           for (let j = 0; j < added.length; j++) {
             const n = added[j];
             if (n && n.nodeType === 1 && n.id === 'be-float-bar') {
-              enhanceBookExcerptFloatBar(n);
+              registerBookExcerptCopyAction();
+              observeBookExcerptFloatBar(n);
             }
           }
         }
@@ -2175,11 +2266,12 @@ code, pre {
   let _tavernStorePending = false;
   let _tavernFullSaveDeferredOnHidden = false;
   let _tavernLoadedFromFallbackOnly = false;
+  let _tavernLoadedSyntheticDefaults = false;
   let _lastTermuxSaveWarnTs = 0;
 
   async function saveActiveTavernCardLightweightOnly(useKeepalive = false) {
     try {
-      if (!hasLoadedTavernStoreOnce || !hasNonStarterCardsOrChats(tavernState) || _tavernLoadedFromFallbackOnly) return;
+      if (!hasLoadedTavernStoreOnce || !hasNonStarterCardsOrChats(tavernState) || _tavernLoadedFromFallbackOnly || _tavernLoadedSyntheticDefaults) return;
       const cid = tavernState.activeCardId;
       const activeSessNow = cid && tavernState.chatsByCardId ? tavernState.chatsByCardId[cid] : null;
       if (!cid || !activeSessNow) return;
@@ -2222,14 +2314,6 @@ code, pre {
       if (!hasLoadedTavernStoreOnce) {
         return;
       }
-      const activeSessNow = tavernState.activeCardId && tavernState.chatsByCardId ? tavernState.chatsByCardId[tavernState.activeCardId] : null;
-      const nowStamp = Date.now();
-      if (activeSessNow && typeof activeSessNow === 'object') {
-        activeSessNow.updatedAt = nowStamp;
-      }
-      tavernState.updatedAt = nowStamp;
-      tavernState.deletedIds = serializeTavernDeletedIdsLedger(getTavernDeletedIdsLedger());
-      syncAllCardSessionsAndArchives();
       const baseUrl = getTermuxBaseUrl();
       // Never write an empty/starter-only state to disk so accidental empty loads can never wipe real saves
       if (isDefaultStarterOnlyState(tavernState)) {
@@ -2239,9 +2323,10 @@ code, pre {
       const useInternal = isTavernInternalStorageEnabled();
       const rawFetch = window.__ephoneOrigWindowFetch || (typeof window.fetch === 'function' ? window.fetch.bind(window) : null);
 
-      // If previous load could not reach Termux and fell back to local/cache, re-check & merge with Termux before overwriting it
+      // If previous load could not reach Termux and fell back to local/cache or synthetic defaults,
+      // re-check Termux FIRST (before stamping updatedAt) and ALWAYS preserve Termux's authoritative settings!
       let blockTermuxOverwrite = false;
-      if (!useInternal && _tavernLoadedFromFallbackOnly && rawFetch) {
+      if (!useInternal && (_tavernLoadedFromFallbackOnly || _tavernLoadedSyntheticDefaults) && rawFetch) {
         let chkTimer = null;
         try {
           const chkCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -2257,20 +2342,34 @@ code, pre {
             if (chkTxt && chkTxt.trim().startsWith('{') && !isHostAppHtmlFallback(chkTxt)) {
               const diskObj = JSON.parse(chkTxt);
               if (diskObj && hasNonStarterCardsOrChats(diskObj)) {
-                const mergedBeforeSave = mergeTavernStoreCandidates([diskObj, tavernState]);
+                const mergedBeforeSave = mergeTavernStoreCandidates([diskObj, tavernState], { authoritativeBase: diskObj });
                 if (mergedBeforeSave) {
                   applyLoadedTavernStateToMemory(mergedBeforeSave, tavernState.chatsByCardId || {}, tavernState.chatArchivesByCardId || {}, {});
                   syncAllCardSessionsAndArchives();
+                  try { applyActiveTavernTheme(); } catch (_) {}
                 }
+                _tavernLoadedFromFallbackOnly = false;
+                _tavernLoadedSyntheticDefaults = false;
+              } else if (_tavernLoadedSyntheticDefaults) {
+                blockTermuxOverwrite = true;
+              } else {
+                _tavernLoadedFromFallbackOnly = false;
               }
+            } else if (_tavernLoadedSyntheticDefaults) {
+              blockTermuxOverwrite = true;
             }
-            _tavernLoadedFromFallbackOnly = false;
-          } else if (chkRes && chkRes.status !== 404) {
+          } else if (chkRes && chkRes.status === 404) {
+            if (_tavernLoadedSyntheticDefaults) {
+              blockTermuxOverwrite = true;
+            } else {
+              _tavernLoadedFromFallbackOnly = false;
+            }
+          } else {
             blockTermuxOverwrite = true;
             const nowWarn = Date.now();
             if (isTavernActive() && nowWarn - _lastTermuxSaveWarnTs > 30000) {
               _lastTermuxSaveWarnTs = nowWarn;
-              try { showTavernToast('未连上Termux或读取异常，当前修改已暂存本地，未覆盖原存档'); } catch (_) {}
+              try { showTavernToast('未连上Termux或读取异常，已阻止覆盖原存档'); } catch (_) {}
             }
           }
         } catch (_) {
@@ -2279,10 +2378,23 @@ code, pre {
           const nowWarn = Date.now();
           if (isTavernActive() && nowWarn - _lastTermuxSaveWarnTs > 30000) {
             _lastTermuxSaveWarnTs = nowWarn;
-            try { showTavernToast('未连上Termux或读取超时，当前修改已暂存本地，未覆盖原存档'); } catch (_) {}
+            try { showTavernToast('未连上Termux或读取超时，已阻止覆盖原存档'); } catch (_) {}
           }
         }
       }
+
+      if (_tavernLoadedSyntheticDefaults && blockTermuxOverwrite) {
+        return;
+      }
+
+      const activeSessNow = tavernState.activeCardId && tavernState.chatsByCardId ? tavernState.chatsByCardId[tavernState.activeCardId] : null;
+      const nowStamp = Date.now();
+      if (activeSessNow && typeof activeSessNow === 'object') {
+        activeSessNow.updatedAt = nowStamp;
+      }
+      tavernState.updatedAt = nowStamp;
+      tavernState.deletedIds = serializeTavernDeletedIdsLedger(getTavernDeletedIdsLedger());
+      syncAllCardSessionsAndArchives();
 
       const copy = Object.assign({}, tavernState);
       delete copy.activeDrawerId;
@@ -2379,17 +2491,19 @@ code, pre {
             } catch (_) {}
           }
         }
-        if (typeof window.__ephoneAppLocalWriteText === 'function') {
-          try {
-            wrotePrimary = Boolean(await window.__ephoneAppLocalWriteText('tavern_store.json', serialized));
-          } catch (localErr) {
-            console.error('本地存储写入酒馆数据失败:', localErr);
+        if (!blockTermuxOverwrite) {
+          if (typeof window.__ephoneAppLocalWriteText === 'function') {
+            try {
+              wrotePrimary = Boolean(await window.__ephoneAppLocalWriteText('tavern_store.json', serialized));
+            } catch (localErr) {
+              console.error('本地存储写入酒馆数据失败:', localErr);
+            }
           }
+          if (!wrotePrimary && !termuxWriteFailed) {
+            await idbSet(TAVERN_STORE_KEY, serialized);
+          }
+          hasLoadedFromExternalOrIdb = true;
         }
-        if (!wrotePrimary) {
-          await idbSet(TAVERN_STORE_KEY, serialized);
-        }
-        hasLoadedFromExternalOrIdb = true;
       }
       _tavernFullSaveDeferredOnHidden = false;
     } catch (err) {
@@ -2408,12 +2522,14 @@ code, pre {
 
   let savePendingImmediateTimer = null;
   async function saveTavernStore(immediate = false) {
-    const activeSessNow = tavernState.activeCardId && tavernState.chatsByCardId ? tavernState.chatsByCardId[tavernState.activeCardId] : null;
-    const nowStamp = Date.now();
-    if (activeSessNow && typeof activeSessNow === 'object') {
-      activeSessNow.updatedAt = nowStamp;
+    if (!_tavernLoadedFromFallbackOnly && !_tavernLoadedSyntheticDefaults) {
+      const activeSessNow = tavernState.activeCardId && tavernState.chatsByCardId ? tavernState.chatsByCardId[tavernState.activeCardId] : null;
+      const nowStamp = Date.now();
+      if (activeSessNow && typeof activeSessNow === 'object') {
+        activeSessNow.updatedAt = nowStamp;
+      }
+      tavernState.updatedAt = nowStamp;
     }
-    tavernState.updatedAt = nowStamp;
     if (saveTimer) {
       clearTimeout(saveTimer);
       saveTimer = null;
@@ -2425,12 +2541,35 @@ code, pre {
     if (immediate) {
       return await performTavernStoreSaveNow();
     }
+    _tavernFullSaveDeferredOnHidden = true;
     saveTimer = setTimeout(() => {
       saveTimer = null;
       performTavernStoreSaveNow();
-    }, 1500);
+    }, 500);
   }
   const saveTavernState = saveTavernStore;
+
+  window.__flushTavernStoreBeforeUpdate = async function () {
+    const hasPending = Boolean(saveTimer || savePendingImmediateTimer || _tavernFullSaveDeferredOnHidden || _tavernStoreSaving);
+    if (!hasPending) return;
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+    if (savePendingImmediateTimer) {
+      clearTimeout(savePendingImmediateTimer);
+      savePendingImmediateTimer = null;
+    }
+    await withTavernTimeout((async () => {
+      const waitStart = Date.now();
+      while (_tavernStoreSaving && Date.now() - waitStart < 1500) {
+        await new Promise(r => setTimeout(r, 40));
+      }
+      if (!_tavernLoadedFromFallbackOnly && !_tavernLoadedSyntheticDefaults && hasLoadedTavernStoreOnce && !isDefaultStarterOnlyState(tavernState)) {
+        await performTavernStoreSaveNow();
+      }
+    })(), 2500, null);
+  };
 
   let _tavernBgSaveKickTimer = null;
   function triggerTavernSaveBackground(immediate = true) {
@@ -2532,13 +2671,21 @@ code, pre {
     return scoreWholeTavernState(st).maxSessionFloors || 0;
   }
 
-  function mergeTavernStoreCandidates(candidates) {
+  function mergeTavernStoreCandidates(candidates, mergeOpts = {}) {
     const valid = (Array.isArray(candidates) ? candidates : []).filter(c => c && typeof c === 'object');
     if (valid.length === 0) return null;
+
+    const authoritativeBase = (mergeOpts && mergeOpts.authoritativeBase && typeof mergeOpts.authoritativeBase === 'object')
+      ? mergeOpts.authoritativeBase
+      : null;
 
     const delLedger = getTavernDeletedIdsLedger(...valid);
 
     const sorted = valid.slice().sort((a, b) => {
+      if (authoritativeBase) {
+        if (a === authoritativeBase && b !== authoritativeBase) return -1;
+        if (b === authoritativeBase && a !== authoritativeBase) return 1;
+      }
       const sa = scoreWholeTavernState(a);
       const sb = scoreWholeTavernState(b);
       if (sa.isStarter !== sb.isStarter) return sa.isStarter ? 1 : -1;
@@ -2560,10 +2707,40 @@ code, pre {
     const themeMap = new Map();
     const pluginMap = new Map();
 
+    const mergeExtSettingsSafely = (prevExt, candExt, isAuthCand) => {
+      const out = Object.assign({}, prevExt || {});
+      if (!candExt || typeof candExt !== 'object') return out;
+      Object.keys(candExt).forEach((k) => {
+        const nextVal = candExt[k];
+        const prevVal = out[k];
+        if (isAuthCand || prevVal === undefined || prevVal === null) {
+          out[k] = nextVal;
+          return;
+        }
+        if (
+          prevVal && nextVal &&
+          typeof prevVal === 'object' && typeof nextVal === 'object' &&
+          !Array.isArray(prevVal) && !Array.isArray(nextVal)
+        ) {
+          let prevLen = 0;
+          let nextLen = 0;
+          try { prevLen = JSON.stringify(prevVal).length; } catch (_) {}
+          try { nextLen = JSON.stringify(nextVal).length; } catch (_) {}
+          if (nextLen < prevLen * 0.5 && prevLen > 120) {
+            out[k] = Object.assign({}, nextVal, prevVal);
+            return;
+          }
+        }
+        out[k] = nextVal;
+      });
+      return out;
+    };
+
     // Process from lowest priority to highest priority for top-level settings,
     // while using richness checks for cards, chat sessions, archives, worldbooks, and presets
     for (let i = sorted.length - 1; i >= 0; i--) {
       const cand = sorted[i];
+      const isAuthCand = Boolean(authoritativeBase && cand === authoritativeBase);
       if (cand.uiSettings && typeof cand.uiSettings === 'object') {
         merged.uiSettings = Object.assign({}, merged.uiSettings || {}, cand.uiSettings);
       }
@@ -2580,11 +2757,19 @@ code, pre {
       if (cand.background && typeof cand.background === 'object') {
         const prevGal = Array.isArray(merged.background?.gallery) ? merged.background.gallery : [];
         const candGal = Array.isArray(cand.background?.gallery) ? cand.background.gallery : [];
+        const prevBgUrl = String(merged.background?.url || '').trim();
+        const candBgUrl = String(cand.background?.url || '').trim();
         merged.background = Object.assign({}, merged.background || {}, cand.background);
+        if (!isAuthCand && !candBgUrl && prevBgUrl) {
+          merged.background.url = prevBgUrl;
+        }
         merged.background.gallery = Array.from(new Set([...candGal, ...prevGal]));
       }
       if (cand.extensionSettings && typeof cand.extensionSettings === 'object') {
-        merged.extensionSettings = Object.assign({}, merged.extensionSettings || {}, cand.extensionSettings);
+        merged.extensionSettings = mergeExtSettingsSafely(merged.extensionSettings, cand.extensionSettings, isAuthCand);
+      }
+      if (Array.isArray(cand.sendTransliterationRules) && (isAuthCand || cand.sendTransliterationRules.length > 0)) {
+        merged.sendTransliterationRules = cand.sendTransliterationRules;
       }
     }
 
@@ -3153,43 +3338,49 @@ code, pre {
             baseUrl + '/tavern_store.json',
             'http://127.0.0.1:8765/tavern_store.json'
           ]));
-          const connTimeoutMs = fastFallback ? 1200 : 3500;
-          const bodyTimeoutMs = fastFallback ? 3000 : 12000;
-          for (const tUrl of termuxUrls) {
-            let connTimerId = null;
-            let bodyTimerId = null;
-            try {
-              const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-              connTimerId = ctrl ? setTimeout(() => ctrl.abort(), connTimeoutMs) : null;
-              const res = await rawFetch(tUrl, {
-                method: 'GET',
-                cache: 'no-store',
-                signal: ctrl ? ctrl.signal : undefined
-              });
-              if (connTimerId) {
-                clearTimeout(connTimerId);
-                connTimerId = null;
-              }
-              if (res && res.ok) {
-                termuxReachableForChats = true;
-                bodyTimerId = ctrl ? setTimeout(() => ctrl.abort(), bodyTimeoutMs) : null;
-                const text = await res.text();
-                if (bodyTimerId) {
-                  clearTimeout(bodyTimerId);
-                  bodyTimerId = null;
+          const connTimeoutMs = fastFallback ? 1500 : 4500;
+          const bodyTimeoutMs = fastFallback ? 4000 : 15000;
+          const maxAttempts = fastFallback ? 1 : 2;
+          for (let attempt = 0; attempt < maxAttempts; attempt++) {
+            if (attempt > 0) {
+              await new Promise(r => setTimeout(r, 350));
+            }
+            for (const tUrl of termuxUrls) {
+              let connTimerId = null;
+              let bodyTimerId = null;
+              try {
+                const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                connTimerId = ctrl ? setTimeout(() => ctrl.abort(), connTimeoutMs) : null;
+                const res = await rawFetch(tUrl, {
+                  method: 'GET',
+                  cache: 'no-store',
+                  signal: ctrl ? ctrl.signal : undefined
+                });
+                if (connTimerId) {
+                  clearTimeout(connTimerId);
+                  connTimerId = null;
                 }
-                if (text && text.trim().startsWith('{') && !isHostAppHtmlFallback(text)) {
-                  return text;
+                if (res && res.ok) {
+                  termuxReachableForChats = true;
+                  bodyTimerId = ctrl ? setTimeout(() => ctrl.abort(), bodyTimeoutMs) : null;
+                  const text = await res.text();
+                  if (bodyTimerId) {
+                    clearTimeout(bodyTimerId);
+                    bodyTimerId = null;
+                  }
+                  if (text && text.trim().startsWith('{') && !isHostAppHtmlFallback(text)) {
+                    return text;
+                  }
+                  continue;
                 }
-                continue;
+              } catch (_) {
+                if (connTimerId) clearTimeout(connTimerId);
+                if (bodyTimerId) clearTimeout(bodyTimerId);
               }
-            } catch (_) {
-              if (connTimerId) clearTimeout(connTimerId);
-              if (bodyTimerId) clearTimeout(bodyTimerId);
             }
           }
           return null;
-        })(), fastFallback ? 3500 : 12500, null);
+        })(), fastFallback ? 4500 : 16000, null);
 
         const fetchAppLocalStoreText = () => withTavernTimeout((async () => {
           if (typeof window.__ephoneAppLocalReadText !== 'function') return null;
@@ -3203,12 +3394,16 @@ code, pre {
 
         const hasRichUserData = (st) => Boolean(st && hasNonStarterCardsOrChats(st));
         let primaryStoreWasStarterOnly = false;
+        _tavernLoadedSyntheticDefaults = false;
         if (useInternal) {
           let appLocalTxt = await fetchAppLocalStoreText();
           if (appLocalTxt) {
             addCandidate(appLocalTxt);
             if (!hasRichUserData(bestCandidate)) primaryStoreWasStarterOnly = true;
-            else _tavernLoadedFromFallbackOnly = false;
+            else {
+              _tavernLoadedFromFallbackOnly = false;
+              _tavernLoadedSyntheticDefaults = false;
+            }
             appLocalTxt = null;
           }
           if (!hasRichUserData(bestCandidate)) {
@@ -3226,6 +3421,7 @@ code, pre {
               primaryStoreWasStarterOnly = true;
             } else {
               _tavernLoadedFromFallbackOnly = false;
+              _tavernLoadedSyntheticDefaults = false;
             }
             termuxTxt = null;
           } else {
@@ -3349,7 +3545,10 @@ code, pre {
             if (typeof window.__ephoneAppLocalListFiles === 'function') {
               const chatFiles = await withTavernTimeout(window.__ephoneAppLocalListFiles('tavern_chats'), 2500, []);
               if (Array.isArray(chatFiles) && chatFiles.length > 0) {
-                if (!bestCandidate) bestCandidate = createDefaultTavernState();
+                if (!bestCandidate) {
+                  bestCandidate = createDefaultTavernState();
+                  _tavernLoadedSyntheticDefaults = true;
+                }
                 if (!Array.isArray(bestCandidate.cards)) bestCandidate.cards = [];
                 if (!bestCandidate.chatsByCardId || typeof bestCandidate.chatsByCardId !== 'object') bestCandidate.chatsByCardId = {};
                 if (!bestCandidate.chatArchivesByCardId || typeof bestCandidate.chatArchivesByCardId !== 'object') bestCandidate.chatArchivesByCardId = {};
@@ -3474,7 +3673,11 @@ code, pre {
     if (!Array.isArray(tavernState.sendTransliterationRules)) {
       tavernState.sendTransliterationRules = [];
     }
-    tavernState.extensionSettings = Object.assign({}, prevBootExtSettings, loaded.extensionSettings || {});
+    const prevWinExtSettings = (window.extension_settings && typeof window.extension_settings === 'object' && window.extension_settings !== tavernState.extensionSettings)
+      ? Object.assign({}, window.extension_settings)
+      : {};
+    tavernState.extensionSettings = Object.assign({}, prevWinExtSettings, prevBootExtSettings, loaded.extensionSettings || {});
+    window.extension_settings = tavernState.extensionSettings;
 
     if (!Array.isArray(tavernState.cards) || tavernState.cards.length === 0) {
       tavernState.cards = [DEFAULT_STARTER_CARD];
@@ -7281,10 +7484,16 @@ code, pre {
       },
       saveMetadata: async () => saveTavernStore(true),
       saveMetadataDebounced: () => {
-        if (hasLoadedTavernStoreOnce && !isDefaultStarterOnlyState(tavernState)) saveTavernStore(false);
+        if (hasLoadedTavernStoreOnce && !_tavernLoadedFromFallbackOnly && !_tavernLoadedSyntheticDefaults && !isDefaultStarterOnlyState(tavernState)) {
+          _tavernFullSaveDeferredOnHidden = true;
+          saveTavernStore(false);
+        }
       },
       saveSettingsDebounced: () => {
-        if (hasLoadedTavernStoreOnce && !isDefaultStarterOnlyState(tavernState)) saveTavernStore(false);
+        if (hasLoadedTavernStoreOnce && !_tavernLoadedFromFallbackOnly && !_tavernLoadedSyntheticDefaults && !isDefaultStarterOnlyState(tavernState)) {
+          _tavernFullSaveDeferredOnHidden = true;
+          saveTavernStore(false);
+        }
       },
       getRequestHeaders: (opts) => (opts && opts.omitContentType ? {} : { 'Content-Type': 'application/json' }),
       updateMessageBlock: async (mesId) => {
@@ -8956,10 +9165,16 @@ code, pre {
     window.POPUP_TYPE = { TEXT: 1, CONFIRM: 2, INPUT: 3, DISPLAY: 4 };
     window.POPUP_RESULT = { AFFIRMATIVE: 1, NEGATIVE: 0, CANCELLED: null };
     window.saveSettingsDebounced = () => {
-      if (hasLoadedTavernStoreOnce && !isDefaultStarterOnlyState(tavernState)) saveTavernStore();
+      if (hasLoadedTavernStoreOnce && !_tavernLoadedFromFallbackOnly && !_tavernLoadedSyntheticDefaults && !isDefaultStarterOnlyState(tavernState)) {
+        _tavernFullSaveDeferredOnHidden = true;
+        saveTavernStore(false);
+      }
     };
     window.saveMetadataDebounced = () => {
-      if (hasLoadedTavernStoreOnce && !isDefaultStarterOnlyState(tavernState)) saveTavernStore();
+      if (hasLoadedTavernStoreOnce && !_tavernLoadedFromFallbackOnly && !_tavernLoadedSyntheticDefaults && !isDefaultStarterOnlyState(tavernState)) {
+        _tavernFullSaveDeferredOnHidden = true;
+        saveTavernStore(false);
+      }
     };
     window.getRequestHeaders = (opts) => (opts && opts.omitContentType ? {} : { 'Content-Type': 'application/json' });
     window.getThumbnailUrl = (type, file) => resolvePluginThumbnailUrlSync('/thumbnail?type=' + encodeURIComponent(type || 'avatar') + '&file=' + encodeURIComponent(file || ''));
@@ -11318,6 +11533,7 @@ code, pre {
           return undefined;
         }
         if (prop === '__esModule') return true;
+        if (prop === 'extension_settings' || prop === 'extensionSettings') return tavernState.extensionSettings;
         if (prop in window) return window[prop];
         const ctx = buildSillyTavernContextObject();
         if (prop in ctx) return ctx[prop];
@@ -14227,7 +14443,9 @@ code, pre {
                 ? `try{const s=document.createElement('style');s.setAttribute('data-tavern-plugin-style','1');s.textContent=${JSON.stringify(cssTxt)};document.head.appendChild(s);}catch(_){}\n`
                 : '';
               plugin.code = cssPrefix + jsTxt;
-              await saveTavernStore();
+              if (hasLoadedTavernStoreOnce && !_tavernLoadedFromFallbackOnly && !_tavernLoadedSyntheticDefaults) {
+                await saveTavernStore();
+              }
               executeUserPluginScript(plugin, { forceRerun: true });
             }
           })
@@ -14248,19 +14466,21 @@ code, pre {
       plugin.uiHtml = '';
       plugin.repoBaseUrl = 'https://raw.githubusercontent.com/Mshiyuan/book-excerpt/main';
       plugin.jsEntryPath = 'index.js';
-      if ((!plugin.code || !String(plugin.code).includes('scanForStatusBarFrames')) && !window._bookExcerptUpgradeInFlight) {
+      if ((!plugin.code || !String(plugin.code).includes('scanForStatusBarFrames') || !String(plugin.code).includes('handlePickStepMain')) && !window._bookExcerptUpgradeInFlight) {
         window._bookExcerptUpgradeInFlight = true;
         fetchGithubRawWithMirrors('Mshiyuan', 'book-excerpt', 'main', 'index.js', { noStore: true })
           .then(async jsTxt => {
             if (jsTxt && jsTxt.includes('scanForStatusBarFrames')) {
               plugin.code = jsTxt;
-              await saveTavernStore();
+              if (hasLoadedTavernStoreOnce && !_tavernLoadedFromFallbackOnly && !_tavernLoadedSyntheticDefaults) {
+                await saveTavernStore();
+              }
               executeUserPluginScript(plugin, { forceRerun: true });
             }
           })
           .catch(() => {})
           .finally(() => { window._bookExcerptUpgradeInFlight = false; });
-        return;
+        if (!plugin.code) return;
       }
       if (window.BookExcerpt && document.getElementById('be-menu-entry') && !execOpts.forceRerun) {
         return;
@@ -14316,7 +14536,9 @@ code, pre {
             if (jsTxt && jsTxt.includes('bbi-app-host')) {
               plugin.code = jsTxt;
               plugin.content = jsTxt;
-              await saveTavernStore();
+              if (hasLoadedTavernStoreOnce && !_tavernLoadedFromFallbackOnly && !_tavernLoadedSyntheticDefaults) {
+                await saveTavernStore();
+              }
               executeUserPluginScript(plugin);
             }
           })
@@ -14343,7 +14565,9 @@ code, pre {
             if (cssTxt) cachedBaiBaiBookShadowCss = cssTxt;
             if (jsTxt && jsTxt.includes('bbs-app-host')) {
               plugin.code = jsTxt;
-              await saveTavernStore();
+              if (hasLoadedTavernStoreOnce && !_tavernLoadedFromFallbackOnly && !_tavernLoadedSyntheticDefaults) {
+                await saveTavernStore();
+              }
               executeUserPluginScript(plugin);
             }
           })
@@ -18569,190 +18793,24 @@ function buildFallbackCodeFromItem(drinkObj) {
       return false;
     }
   };
-  var getCaretPointInFrame = function(x, y) {
-    try {
-      if (typeof document.caretRangeFromPoint === 'function') {
-        var r = document.caretRangeFromPoint(x, y);
-        if (r && r.startContainer) return { node: r.startContainer, offset: r.startOffset };
-      }
-      if (typeof document.caretPositionFromPoint === 'function') {
-        var p = document.caretPositionFromPoint(x, y);
-        if (p && p.offsetNode) return { node: p.offsetNode, offset: p.offset };
-      }
-    } catch (e) {}
-    return null;
-  };
-  var buildClauseRangeInFrame = function(caret) {
-    if (!caret || !caret.node) return null;
-    var textNode = caret.node;
-    var offset = caret.offset || 0;
-    if (textNode.nodeType !== 3) {
-      var walker = document.createTreeWalker(textNode, NodeFilter.SHOW_TEXT, null);
-      var firstTxt = walker.nextNode();
-      if (!firstTxt) return null;
-      textNode = firstTxt;
-      offset = 0;
-    }
-    var raw = textNode.nodeValue || '';
-    if (!raw.trim()) return null;
-    var stopRx = /[，。！？；：、“”‘’「」『』【】《》\\r\\n]/;
-    var s = Math.max(0, Math.min(offset, raw.length - 1));
-    var e = s;
-    while (s > 0 && !stopRx.test(raw[s - 1]) && (offset - s) < 18) s--;
-    while (e < raw.length && !stopRx.test(raw[e]) && (e - offset) < 18) e++;
-    if (e <= s) {
-      s = Math.max(0, offset - 2);
-      e = Math.min(raw.length, offset + 4);
-    }
-    if (e <= s) return null;
-    var range = document.createRange();
-    range.setStart(textNode, s);
-    range.setEnd(textNode, e);
-    return range;
-  };
-  var notifyFrameBookExcerptSelection = function() {
-    try {
-      document.dispatchEvent(new Event('selectionchange', { bubbles: true }));
-      document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
-      document.dispatchEvent(new Event('touchend', { bubbles: true }));
-    } catch (e) {}
-  };
-  var lpFrameTimer = null;
-  var lpFrameActive = false;
-  var lpFrameStartCaret = null;
-  var lpFrameStartX = 0;
-  var lpFrameStartY = 0;
-  var suppressNextClickUntil = 0;
-  var clearLpFrameTimer = function() {
-    if (lpFrameTimer) {
-      clearTimeout(lpFrameTimer);
-      lpFrameTimer = null;
-    }
-  };
   document.addEventListener('contextmenu', function(e) {
     var t = e.target && e.target.nodeType === 1 ? e.target : (e.target && e.target.parentElement);
     if (t && t.closest && t.closest('input, textarea, select, [contenteditable="true"]')) return;
+    if (isParentBookExcerptActive() && (!t || !t.closest || !t.closest('button, img, svg, canvas, video, audio, a'))) {
+      return;
+    }
     e.preventDefault();
     e.stopPropagation();
-    if (isParentBookExcerptActive()) {
-      var sel = window.getSelection ? window.getSelection() : null;
-      if (sel && sel.isCollapsed && typeof e.clientX === 'number' && typeof e.clientY === 'number') {
-        var caret = getCaretPointInFrame(e.clientX, e.clientY);
-        var clauseRange = buildClauseRangeInFrame(caret);
-        if (clauseRange) {
-          try {
-            sel.removeAllRanges();
-            sel.addRange(clauseRange);
-            suppressNextClickUntil = Date.now() + 450;
-            notifyFrameBookExcerptSelection();
-          } catch (err) {}
-        }
-      } else if (sel && !sel.isCollapsed) {
-        suppressNextClickUntil = Date.now() + 450;
-        notifyFrameBookExcerptSelection();
-      }
-    }
   }, true);
-  document.addEventListener('touchstart', function(e) {
-    clearLpFrameTimer();
-    lpFrameActive = false;
-    lpFrameStartCaret = null;
-    if (!isParentBookExcerptActive()) return;
-    if (!e.touches || e.touches.length !== 1) return;
-    var t = e.target && e.target.nodeType === 1 ? e.target : (e.target && e.target.parentElement);
-    if (!t || !t.closest) return;
-    if (t.closest('button, input, textarea, select, .be-highlight')) return;
-    lpFrameStartX = e.touches[0].clientX;
-    lpFrameStartY = e.touches[0].clientY;
-    lpFrameTimer = setTimeout(function() {
-      lpFrameTimer = null;
-      var sel = window.getSelection ? window.getSelection() : null;
-      if (sel && !sel.isCollapsed) {
-        lpFrameActive = true;
-        suppressNextClickUntil = Date.now() + 500;
-        notifyFrameBookExcerptSelection();
-        return;
-      }
-      var caret = getCaretPointInFrame(lpFrameStartX, lpFrameStartY);
-      if (!caret) return;
-      lpFrameStartCaret = caret;
-      lpFrameActive = true;
-      var clauseRange = buildClauseRangeInFrame(caret);
-      if (clauseRange && sel) {
-        try {
-          sel.removeAllRanges();
-          sel.addRange(clauseRange);
-          suppressNextClickUntil = Date.now() + 500;
-          notifyFrameBookExcerptSelection();
-        } catch (err) {}
-      }
-    }, 380);
-  }, { passive: true });
-  document.addEventListener('touchmove', function(e) {
-    if (!e.touches || e.touches.length !== 1) {
-      clearLpFrameTimer();
-      return;
-    }
-    var curX = e.touches[0].clientX;
-    var curY = e.touches[0].clientY;
-    if (lpFrameTimer) {
-      if (Math.abs(curX - lpFrameStartX) > 10 || Math.abs(curY - lpFrameStartY) > 10) {
-        clearLpFrameTimer();
-      }
-      return;
-    }
-    if (lpFrameActive && lpFrameStartCaret) {
-      var endCaret = getCaretPointInFrame(curX, curY);
-      if (endCaret && endCaret.node) {
-        try {
-          var dragRange = document.createRange();
-          var cmp = lpFrameStartCaret.node === endCaret.node
-            ? (lpFrameStartCaret.offset - endCaret.offset)
-            : (lpFrameStartCaret.node.compareDocumentPosition(endCaret.node) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
-          if (cmp <= 0) {
-            dragRange.setStart(lpFrameStartCaret.node, lpFrameStartCaret.offset);
-            dragRange.setEnd(endCaret.node, endCaret.offset);
-          } else {
-            dragRange.setStart(endCaret.node, endCaret.offset);
-            dragRange.setEnd(lpFrameStartCaret.node, lpFrameStartCaret.offset);
-          }
-          if (!dragRange.collapsed) {
-            if (e.cancelable) e.preventDefault();
-            var sel = window.getSelection();
-            sel.removeAllRanges();
-            sel.addRange(dragRange);
-            suppressNextClickUntil = Date.now() + 500;
-            notifyFrameBookExcerptSelection();
-          }
-        } catch (err) {}
-      }
-    }
-  }, { passive: false });
-  var finishLpFrameTouch = function() {
-    clearLpFrameTimer();
-    if (lpFrameActive) {
-      lpFrameActive = false;
-      lpFrameStartCaret = null;
-      suppressNextClickUntil = Date.now() + 450;
-      setTimeout(notifyFrameBookExcerptSelection, 30);
-    }
-  };
   document.addEventListener('touchend', function() {
-    finishLpFrameTouch();
     try {
       if (window.parent && typeof window.parent.replenishMobileBackGuard === 'function') {
         window.parent.replenishMobileBackGuard();
       }
     } catch (e) {}
   }, true);
-  document.addEventListener('touchcancel', finishLpFrameTouch, true);
   var iframeImgClickState = { count: 0, lastTime: 0, lastTarget: null };
   document.addEventListener('click', function(ev) {
-    if (Date.now() < suppressNextClickUntil) {
-      ev.preventDefault();
-      ev.stopPropagation();
-      return;
-    }
     try {
       var rawTarget = ev && ev.target;
       var imgTarget = rawTarget && (rawTarget.tagName === 'IMG' ? rawTarget : (rawTarget.closest ? rawTarget.closest('img') : null));
@@ -22763,7 +22821,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       .be-quote * {
         -webkit-user-select: text !important;
         user-select: text !important;
-        -webkit-touch-callout: none !important;
+        -webkit-touch-callout: default !important;
       }
       #tavern-stage-root img,
       #tavern-stage-root svg,
@@ -24206,6 +24264,16 @@ function buildFallbackCodeFromItem(drinkObj) {
 
   function runTavernPluginsAsync() {
     const runToken = ++tavernPluginStartupRunToken;
+    if (!hasLoadedTavernStoreOnce || inflightTavernLoadPromise) {
+      if (inflightTavernLoadPromise) {
+        Promise.resolve(inflightTavernLoadPromise).then(() => {
+          if (runToken === tavernPluginStartupRunToken && isTavernActive() && hasLoadedTavernStoreOnce) {
+            runTavernPluginsAsync();
+          }
+        }).catch(() => {});
+      }
+      return;
+    }
     const activeCard = getActiveCard();
     if (activeCard) {
       try {
@@ -29576,57 +29644,8 @@ function buildFallbackCodeFromItem(drinkObj) {
     if (!document._tavernBookExcerptTouchBound) {
       document._tavernBookExcerptTouchBound = true;
 
-      const getCaretPoint = (doc, x, y) => {
-        try {
-          if (typeof doc.caretRangeFromPoint === 'function') {
-            const r = doc.caretRangeFromPoint(x, y);
-            if (r && r.startContainer) return { node: r.startContainer, offset: r.startOffset };
-          }
-          if (typeof doc.caretPositionFromPoint === 'function') {
-            const p = doc.caretPositionFromPoint(x, y);
-            if (p && p.offsetNode) return { node: p.offsetNode, offset: p.offset };
-          }
-        } catch (_) {}
-        return null;
-      };
-
-      const buildClauseRangeAtCaret = (doc, caret) => {
-        if (!caret || !caret.node) return null;
-        let textNode = caret.node;
-        let offset = caret.offset || 0;
-        if (textNode.nodeType !== 3) {
-          const walker = doc.createTreeWalker(textNode, NodeFilter.SHOW_TEXT, null);
-          const firstTxt = walker.nextNode();
-          if (!firstTxt) return null;
-          textNode = firstTxt;
-          offset = 0;
-        }
-        const raw = textNode.nodeValue || '';
-        if (!raw.trim()) return null;
-        const stopRx = /[，。！？；：、“”‘’「」『』【】《》\r\n]/;
-        let s = Math.max(0, Math.min(offset, raw.length - 1));
-        let e = s;
-        while (s > 0 && !stopRx.test(raw[s - 1]) && (offset - s) < 18) s--;
-        while (e < raw.length && !stopRx.test(raw[e]) && (e - offset) < 18) e++;
-        if (e <= s) {
-          s = Math.max(0, offset - 2);
-          e = Math.min(raw.length, offset + 4);
-        }
-        if (e <= s) return null;
-        const range = doc.createRange();
-        range.setStart(textNode, s);
-        range.setEnd(textNode, e);
-        return range;
-      };
-
-      const notifyBookExcerptSelection = (doc) => {
-        try {
-          doc.dispatchEvent(new Event('selectionchange', { bubbles: true }));
-          doc.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
-        } catch (_) {}
-      };
-
-      // Suppress native browser long-press context menu while preserving or creating selection for BookExcerpt
+      // Preserve native mobile selection handles (start & end handles) inside .mes_text and .be-quote when BookExcerpt is active,
+      // while still blocking native long-press menus on non-text Tavern buttons, images, and chrome.
       document.addEventListener('contextmenu', e => {
         if (!isTavernActive()) return;
         const t = e.target && e.target.nodeType === 1 ? e.target : (e.target && e.target.parentElement);
@@ -29634,166 +29653,19 @@ function buildFallbackCodeFromItem(drinkObj) {
         if (t.closest('input, textarea, select, [contenteditable="true"]')) return;
         const inTavernOrBe = t.closest('#tavern-stage-root, #be-mask, #be-panel, #be-float-bar, #be-hl-bar, #be-card-hl-bar');
         if (!inTavernOrBe) return;
-        e.preventDefault();
-        e.stopPropagation();
-        if (isTextSelectionPluginEnabled() && t.closest('.mes_text, .be-quote')) {
-          const sel = window.getSelection ? window.getSelection() : null;
-          if (sel && sel.isCollapsed && typeof e.clientX === 'number' && typeof e.clientY === 'number') {
-            const caret = getCaretPoint(document, e.clientX, e.clientY);
-            const clauseRange = buildClauseRangeAtCaret(document, caret);
-            if (clauseRange) {
-              try {
-                sel.removeAllRanges();
-                sel.addRange(clauseRange);
-                notifyBookExcerptSelection(document);
-              } catch (_) {}
-            }
-          } else if (sel && !sel.isCollapsed) {
-            notifyBookExcerptSelection(document);
-          }
+        if (
+          isTextSelectionPluginEnabled() &&
+          t.closest('.mes_text, .be-quote') &&
+          !t.closest('button, img, svg, canvas, video, audio, a, .mes_buttons, .extraMesButtons')
+        ) {
           return;
         }
+        e.preventDefault();
+        e.stopPropagation();
         try {
           if (window.getSelection) window.getSelection().removeAllRanges();
         } catch (_) {}
       }, true);
-
-      // Long-press + slide finger selection inside .mes_text and .be-quote so long-pressing always pops up BookExcerpt without the browser native menu
-      let lpTimer = null;
-      let lpActive = false;
-      let lpStartCaret = null;
-      let lpStartX = 0;
-      let lpStartY = 0;
-
-      const clearLpTimer = () => {
-        if (lpTimer) {
-          clearTimeout(lpTimer);
-          lpTimer = null;
-        }
-      };
-
-      const onLpPassiveMove = e => {
-        if (!lpTimer) return;
-        if (!isTavernActive() || !e.touches || e.touches.length !== 1) {
-          clearLpTimer();
-          return;
-        }
-        const curX = e.touches[0].clientX;
-        const curY = e.touches[0].clientY;
-        if (Math.abs(curX - lpStartX) > 10 || Math.abs(curY - lpStartY) > 10) {
-          clearLpTimer();
-        }
-      };
-
-      const onLpDragMove = e => {
-        if (!isTavernActive() || !e.touches || e.touches.length !== 1) {
-          clearLpTimer();
-          return;
-        }
-        const curX = e.touches[0].clientX;
-        const curY = e.touches[0].clientY;
-        if (lpActive && lpStartCaret) {
-          const endCaret = getCaretPoint(document, curX, curY);
-          if (endCaret && endCaret.node) {
-            try {
-              const dragRange = document.createRange();
-              const cmp = lpStartCaret.node === endCaret.node
-                ? (lpStartCaret.offset - endCaret.offset)
-                : (lpStartCaret.node.compareDocumentPosition(endCaret.node) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
-              if (cmp <= 0) {
-                dragRange.setStart(lpStartCaret.node, lpStartCaret.offset);
-                dragRange.setEnd(endCaret.node, endCaret.offset);
-              } else {
-                dragRange.setStart(endCaret.node, endCaret.offset);
-                dragRange.setEnd(lpStartCaret.node, lpStartCaret.offset);
-              }
-              if (!dragRange.collapsed) {
-                if (e.cancelable) e.preventDefault();
-                const sel = window.getSelection();
-                sel.removeAllRanges();
-                sel.addRange(dragRange);
-                notifyBookExcerptSelection(document);
-              }
-            } catch (_) {}
-          }
-        }
-      };
-
-      let lpDragMoveBound = false;
-      const attachLpDragMove = () => {
-        if (lpDragMoveBound) return;
-        lpDragMoveBound = true;
-        document.addEventListener('touchmove', onLpDragMove, { passive: false });
-      };
-      const detachLpDragMove = () => {
-        if (!lpDragMoveBound) return;
-        lpDragMoveBound = false;
-        document.removeEventListener('touchmove', onLpDragMove);
-      };
-
-      document.addEventListener('touchstart', e => {
-        if (!isTavernActive()) {
-          if (lpTimer || lpActive) {
-            clearLpTimer();
-            detachLpDragMove();
-            lpActive = false;
-            lpStartCaret = null;
-          }
-          return;
-        }
-        clearLpTimer();
-        detachLpDragMove();
-        lpActive = false;
-        lpStartCaret = null;
-        if (!isTextSelectionPluginEnabled()) return;
-        if (!e.touches || e.touches.length !== 1) return;
-        const t = e.target && e.target.nodeType === 1 ? e.target : (e.target && e.target.parentElement);
-        if (!t || !t.closest) return;
-        if (t.closest('button, input, textarea, select, a, summary, #be-float-bar, #be-hl-bar, #be-card-hl-bar, #be-card-hl-pop, .be-highlight, .mes_buttons, .extraMesButtons')) {
-          return;
-        }
-        const selectableHost = t.closest('#tavern-stage-root .mes_text, .be-quote');
-        if (!selectableHost) return;
-        lpStartX = e.touches[0].clientX;
-        lpStartY = e.touches[0].clientY;
-        lpTimer = setTimeout(() => {
-          lpTimer = null;
-          const sel = window.getSelection ? window.getSelection() : null;
-          if (sel && !sel.isCollapsed) {
-            lpActive = true;
-            notifyBookExcerptSelection(document);
-            return;
-          }
-          const caret = getCaretPoint(document, lpStartX, lpStartY);
-          if (!caret) return;
-          lpStartCaret = caret;
-          lpActive = true;
-          attachLpDragMove();
-          const clauseRange = buildClauseRangeAtCaret(document, caret);
-          if (clauseRange && sel) {
-            try {
-              sel.removeAllRanges();
-              sel.addRange(clauseRange);
-              notifyBookExcerptSelection(document);
-            } catch (_) {}
-          }
-        }, 380);
-      }, { passive: true });
-
-      document.addEventListener('touchmove', onLpPassiveMove, { passive: true });
-
-      const finishLpTouch = () => {
-        if (!lpTimer && !lpActive && !lpDragMoveBound) return;
-        clearLpTimer();
-        detachLpDragMove();
-        if (lpActive) {
-          lpActive = false;
-          lpStartCaret = null;
-          setTimeout(() => notifyBookExcerptSelection(document), 30);
-        }
-      };
-      document.addEventListener('touchend', finishLpTouch, { passive: true });
-      document.addEventListener('touchcancel', finishLpTouch, { passive: true });
     }
 
     if (chatEl && !chatEl._tavernImgFallbackBound) {
@@ -33512,7 +33384,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       if (target.hasAttribute('data-ui-bool')) {
         const k = target.getAttribute('data-ui-bool');
         tavernState.uiSettings[k] = Boolean(target.checked);
-        await saveTavernStore();
+        triggerTavernSaveBackground(true);
         if (k === 'enableTavernKeepAlive') {
           syncTavernKeepAliveAudio();
           return;
@@ -34561,7 +34433,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       }
       injectTavernShellCss();
       if (!hasLoadedTavernStoreOnce || inflightTavernLoadPromise || !hasNonStarterCardsOrChats(tavernState)) {
-        await withTavernTimeout(loadTavernStore(!hasNonStarterCardsOrChats(tavernState)), 2500, null);
+        await loadTavernStore(!hasNonStarterCardsOrChats(tavernState));
       } else {
         await withTavernTimeout(preloadActiveTavernScreenVaultAssets(), 400, null);
       }
