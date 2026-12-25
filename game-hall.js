@@ -1156,11 +1156,159 @@ code, pre {
 
   const BBI_TRANSPARENT_PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
+  function isLiveVaultBlobUrl(url) {
+    if (!url || typeof url !== 'string') return false;
+    if (!url.startsWith('blob:')) return true;
+    if (typeof window.__ephoneIsLiveVaultBlobUrl === 'function') {
+      return window.__ephoneIsLiveVaultBlobUrl(url);
+    }
+    return true;
+  }
+
+  function lookupVaultRefFromBlobUrl(url) {
+    if (!url || typeof url !== 'string' || !url.startsWith('blob:')) return '';
+    if (typeof window.__ephoneLookupVaultRefByBlobUrl === 'function') {
+      const hit = window.__ephoneLookupVaultRefByBlobUrl(url);
+      if (hit && hit.startsWith('vault://')) return hit;
+    }
+    for (const [k, v] of resolvedVaultBlobMap.entries()) {
+      if (v === url && k && k.startsWith('vault://')) return k;
+    }
+    return '';
+  }
+
+  function resolveLiveCachedVaultUrl(vRef) {
+    if (!vRef || !vRef.startsWith('vault://')) return null;
+    if (resolvedVaultBlobMap.has(vRef)) {
+      const mapped = resolvedVaultBlobMap.get(vRef);
+      if (mapped && isLiveVaultBlobUrl(mapped)) return mapped;
+      resolvedVaultBlobMap.delete(vRef);
+    }
+    const fastCached = typeof window.getCachedVaultBlobUrl === 'function' ? window.getCachedVaultBlobUrl(vRef) : null;
+    if (fastCached && isLiveVaultBlobUrl(fastCached)) {
+      resolvedVaultBlobMap.set(vRef, fastCached);
+      return fastCached;
+    }
+    return null;
+  }
+
+  function hydrateSingleBaiBaiImgFast(img, pendingList) {
+    if (!img || img.tagName !== 'IMG') return;
+    if (!img.getAttribute('decoding')) img.decoding = 'async';
+    if (!img.getAttribute('loading')) img.loading = 'lazy';
+    const attrSrc = img.getAttribute('src') || '';
+    let trackedRef = img.getAttribute('data-vault-ref') || '';
+    if (!trackedRef && attrSrc.startsWith('blob:')) {
+      const mappedRef = lookupVaultRefFromBlobUrl(attrSrc);
+      if (mappedRef) {
+        trackedRef = mappedRef;
+        img.setAttribute('data-vault-ref', mappedRef);
+      }
+    }
+    const vRef = attrSrc.startsWith('vault://') ? attrSrc : (trackedRef.startsWith('vault://') ? trackedRef : '');
+    if (vRef) {
+      if (img.getAttribute('data-vault-ref') !== vRef) {
+        img.setAttribute('data-vault-ref', vRef);
+      }
+      const isDeadCurrentBlob = attrSrc.startsWith('blob:') && (!isLiveVaultBlobUrl(attrSrc) || (img.complete && img.naturalWidth === 0));
+      if (isDeadCurrentBlob) {
+        if (resolvedVaultBlobMap.get(vRef) === attrSrc) {
+          resolvedVaultBlobMap.delete(vRef);
+        }
+        if (typeof window.evictVaultBlobCacheByRef === 'function') {
+          try { window.evictVaultBlobCacheByRef(vRef); } catch (_) {}
+        }
+        if (typeof window.__ephoneClearVaultResolveCooldown === 'function') {
+          window.__ephoneClearVaultResolveCooldown(vRef);
+        }
+      } else {
+        const liveUrl = resolveLiveCachedVaultUrl(vRef);
+        if (liveUrl) {
+          if (img.getAttribute('src') !== liveUrl) {
+            img.src = liveUrl;
+          }
+          return;
+        }
+      }
+      if (attrSrc.startsWith('vault://') || isDeadCurrentBlob) {
+        img.src = BBI_TRANSPARENT_PIXEL;
+      }
+      if (typeof window.resolveVaultRefToUrl === 'function' && img._bbiResolvingRef !== vRef) {
+        if (pendingList) {
+          pendingList.push({ img, vRef, forceFresh: isDeadCurrentBlob });
+        } else {
+          hydrateSingleBaiBaiImgAsync(img, vRef, isDeadCurrentBlob, 0);
+        }
+      }
+      return;
+    }
+    if (attrSrc.includes('user/files/')) {
+      const fName = decodeURIComponent(attrSrc.split('user/files/').pop().split('?')[0] || '');
+      const b64Store = tavernState.extensionSettings && tavernState.extensionSettings._userFilesB64;
+      if (fName && b64Store && b64Store[fName]) {
+        const rawB64 = String(b64Store[fName]);
+        const ext = (fName.split('.').pop() || 'jpg').toLowerCase();
+        const mime = ext === 'png' ? 'image/png' : (ext === 'webp' ? 'image/webp' : 'image/jpeg');
+        const dataUrl = rawB64.startsWith('data:') ? rawB64 : `data:${mime};base64,${rawB64}`;
+        img.src = dataUrl;
+        offloadImageToVault(dataUrl, fName).then(newRef => {
+          if (newRef && String(newRef).startsWith('vault://')) {
+            img.setAttribute('data-vault-ref', newRef);
+            delete b64Store[fName];
+          }
+        }).catch(() => {});
+      }
+    }
+  }
+
+  async function hydrateSingleBaiBaiImgAsync(img, vRef, forceFresh = false, retryAttempt = 0) {
+    if (!img || !img.isConnected || !vRef || !vRef.startsWith('vault://')) return;
+    if (!isTavernActive()) return;
+    if (img._bbiResolvingRef === vRef) return;
+    img._bbiResolvingRef = vRef;
+    try {
+      if (forceFresh || retryAttempt > 0) {
+        resolvedVaultBlobMap.delete(vRef);
+        if (typeof window.__ephoneClearVaultResolveCooldown === 'function') {
+          window.__ephoneClearVaultResolveCooldown(vRef);
+        }
+      }
+      const resolved = await window.resolveVaultRefToUrl(vRef);
+      if (resolved && typeof resolved === 'string' && resolved !== vRef && !resolved.startsWith('vault://') && isLiveVaultBlobUrl(resolved)) {
+        resolvedVaultBlobMap.set(vRef, resolved);
+        if (isTavernActive() && img.isConnected && img.getAttribute('data-vault-ref') === vRef) {
+          img._bbiErrorRetryCount = 0;
+          if (img.getAttribute('src') !== resolved) {
+            img.src = resolved;
+          }
+        }
+      } else if (retryAttempt < 2 && img.isConnected && img.getAttribute('data-vault-ref') === vRef) {
+        const delayMs = retryAttempt === 0 ? 350 : 1100;
+        setTimeout(() => {
+          if (!isTavernActive() || !img.isConnected || img.getAttribute('data-vault-ref') !== vRef) return;
+          hydrateSingleBaiBaiImgAsync(img, vRef, true, retryAttempt + 1);
+        }, delayMs);
+      }
+    } catch (_) {
+      if (retryAttempt < 2 && img.isConnected && img.getAttribute('data-vault-ref') === vRef) {
+        const delayMs = retryAttempt === 0 ? 350 : 1100;
+        setTimeout(() => {
+          if (!isTavernActive() || !img.isConnected || img.getAttribute('data-vault-ref') !== vRef) return;
+          hydrateSingleBaiBaiImgAsync(img, vRef, true, retryAttempt + 1);
+        }, delayMs);
+      }
+    } finally {
+      if (img._bbiResolvingRef === vRef) {
+        img._bbiResolvingRef = null;
+      }
+    }
+  }
+
   function hydrateSingleBaiBaiShadowRoot(sr, specificVaultRef = null, specificBlobUrl = null) {
     if (!sr || typeof sr.querySelectorAll !== 'function') return;
     if (!isTavernActive()) return;
     try {
-      if (specificVaultRef && specificBlobUrl) {
+      if (specificVaultRef && specificBlobUrl && isLiveVaultBlobUrl(specificBlobUrl)) {
         sr.querySelectorAll('img').forEach(img => {
           const attrSrc = img.getAttribute('src') || '';
           const trackedRef = img.getAttribute('data-vault-ref') || '';
@@ -1177,55 +1325,7 @@ code, pre {
       }
       const pendingBbiTasks = [];
       sr.querySelectorAll('img').forEach(img => {
-        if (!img.getAttribute('decoding')) img.decoding = 'async';
-        if (!img.getAttribute('loading')) img.loading = 'lazy';
-        const attrSrc = img.getAttribute('src') || '';
-        const trackedRef = img.getAttribute('data-vault-ref') || '';
-        const vRef = attrSrc.startsWith('vault://') ? attrSrc : (trackedRef.startsWith('vault://') ? trackedRef : '');
-        if (vRef) {
-          if (img.getAttribute('data-vault-ref') !== vRef) {
-            img.setAttribute('data-vault-ref', vRef);
-          }
-          if (resolvedVaultBlobMap.has(vRef)) {
-            const resolvedUrl = resolvedVaultBlobMap.get(vRef);
-            if (resolvedUrl && img.getAttribute('src') !== resolvedUrl) {
-              img.src = resolvedUrl;
-            }
-            return;
-          }
-          const fastCached = typeof window.getCachedVaultBlobUrl === 'function' ? window.getCachedVaultBlobUrl(vRef) : null;
-          if (fastCached) {
-            resolvedVaultBlobMap.set(vRef, fastCached);
-            if (img.getAttribute('src') !== fastCached) {
-              img.src = fastCached;
-            }
-            return;
-          }
-          if (attrSrc.startsWith('vault://')) {
-            img.src = BBI_TRANSPARENT_PIXEL;
-          }
-          if (typeof window.resolveVaultRefToUrl === 'function' && img._bbiResolvingRef !== vRef) {
-            pendingBbiTasks.push({ img, vRef });
-          }
-          return;
-        }
-        if (attrSrc.includes('user/files/')) {
-          const fName = decodeURIComponent(attrSrc.split('user/files/').pop().split('?')[0] || '');
-          const b64Store = tavernState.extensionSettings && tavernState.extensionSettings._userFilesB64;
-          if (fName && b64Store && b64Store[fName]) {
-            const rawB64 = String(b64Store[fName]);
-            const ext = (fName.split('.').pop() || 'jpg').toLowerCase();
-            const mime = ext === 'png' ? 'image/png' : (ext === 'webp' ? 'image/webp' : 'image/jpeg');
-            const dataUrl = rawB64.startsWith('data:') ? rawB64 : `data:${mime};base64,${rawB64}`;
-            img.src = dataUrl;
-            offloadImageToVault(dataUrl, fName).then(newRef => {
-              if (newRef && String(newRef).startsWith('vault://')) {
-                img.setAttribute('data-vault-ref', newRef);
-                delete b64Store[fName];
-              }
-            }).catch(() => {});
-          }
-        }
+        hydrateSingleBaiBaiImgFast(img, pendingBbiTasks);
       });
       if (pendingBbiTasks.length > 0) {
         let cursor = 0;
@@ -1233,24 +1333,8 @@ code, pre {
           while (cursor < pendingBbiTasks.length) {
             if (!isTavernActive()) return;
             const item = pendingBbiTasks[cursor++];
-            const { img, vRef } = item;
-            if (!img || !img.isConnected || img._bbiResolvingRef === vRef) continue;
-            img._bbiResolvingRef = vRef;
-            try {
-              const resolved = await window.resolveVaultRefToUrl(vRef);
-              if (resolved && typeof resolved === 'string' && resolved !== vRef && !resolved.startsWith('vault://')) {
-                resolvedVaultBlobMap.set(vRef, resolved);
-                if (isTavernActive() && img.getAttribute('data-vault-ref') === vRef && img.getAttribute('src') !== resolved) {
-                  img.src = resolved;
-                }
-              } else {
-                img.removeAttribute('data-vault-ref');
-                img.src = '/user/images/missing_' + encodeURIComponent(vRef) + '.jpg';
-              }
-            } catch (_) {
-            } finally {
-              img._bbiResolvingRef = null;
-            }
+            if (!item || !item.img || !item.img.isConnected) continue;
+            await hydrateSingleBaiBaiImgAsync(item.img, item.vRef, !!item.forceFresh, 0);
           }
         };
         const workerCount = Math.min(2, pendingBbiTasks.length);
@@ -1908,23 +1992,80 @@ code, pre {
     hydrateSingleBaiBaiShadowRoot(sr);
     injectBaiBaiImageExtractButton(sr);
     try {
+      sr.addEventListener('load', (ev) => {
+        const img = ev && ev.target;
+        if (img && img.tagName === 'IMG' && img.naturalWidth > 1) {
+          img._bbiErrorRetryCount = 0;
+        }
+      }, true);
+      sr.addEventListener('error', (ev) => {
+        if (!isTavernActive()) return;
+        const img = ev && ev.target;
+        if (!img || img.tagName !== 'IMG') return;
+        const attrSrc = img.getAttribute('src') || '';
+        let vRef = img.getAttribute('data-vault-ref') || '';
+        if (!vRef && attrSrc.startsWith('vault://')) {
+          vRef = attrSrc;
+        } else if (!vRef && attrSrc.startsWith('blob:')) {
+          vRef = lookupVaultRefFromBlobUrl(attrSrc);
+        }
+        if (!vRef || !vRef.startsWith('vault://')) return;
+        img.setAttribute('data-vault-ref', vRef);
+        const retries = img._bbiErrorRetryRef === vRef ? (img._bbiErrorRetryCount || 0) : 0;
+        if (retries >= 2) return;
+        img._bbiErrorRetryRef = vRef;
+        img._bbiErrorRetryCount = retries + 1;
+        try { ev.stopPropagation(); } catch (_) {}
+        if (attrSrc.startsWith('blob:')) {
+          if (resolvedVaultBlobMap.get(vRef) === attrSrc) {
+            resolvedVaultBlobMap.delete(vRef);
+          }
+          if (typeof window.evictVaultBlobCacheByRef === 'function') {
+            try { window.evictVaultBlobCacheByRef(vRef); } catch (_) {}
+          }
+        }
+        img.src = BBI_TRANSPARENT_PIXEL;
+        const delayMs = retries === 0 ? 280 : 1100;
+        setTimeout(() => {
+          if (!isTavernActive() || !img.isConnected || img.getAttribute('data-vault-ref') !== vRef) return;
+          hydrateSingleBaiBaiImgAsync(img, vRef, true, retries);
+        }, delayMs);
+      }, true);
+    } catch (_) {}
+    try {
       let hydrateTimer = null;
       const obs = new MutationObserver((mutations) => {
         if (!isTavernActive()) return;
         let hasElementChange = false;
+        let hasSrcVaultChange = false;
         for (let i = 0; i < mutations.length; i++) {
           const m = mutations[i];
+          if (m.type === 'attributes' && m.attributeName === 'src' && m.target && m.target.tagName === 'IMG') {
+            const curSrc = m.target.getAttribute('src') || '';
+            if (curSrc.startsWith('vault://')) {
+              hasSrcVaultChange = true;
+              hydrateSingleBaiBaiImgFast(m.target, null);
+            } else if (curSrc.startsWith('blob:') && !m.target.getAttribute('data-vault-ref')) {
+              const mappedRef = lookupVaultRefFromBlobUrl(curSrc);
+              if (mappedRef) m.target.setAttribute('data-vault-ref', mappedRef);
+            }
+            continue;
+          }
           if (m.addedNodes && m.addedNodes.length > 0) {
             for (let j = 0; j < m.addedNodes.length; j++) {
-              if (m.addedNodes[j] && m.addedNodes[j].nodeType === 1) {
+              const node = m.addedNodes[j];
+              if (node && node.nodeType === 1) {
                 hasElementChange = true;
-                break;
+                if (node.tagName === 'IMG') {
+                  hydrateSingleBaiBaiImgFast(node, null);
+                } else if (typeof node.querySelectorAll === 'function') {
+                  node.querySelectorAll('img').forEach(childImg => hydrateSingleBaiBaiImgFast(childImg, null));
+                }
               }
             }
           }
-          if (hasElementChange) break;
         }
-        if (!hasElementChange) return;
+        if (!hasElementChange && !hasSrcVaultChange) return;
         if (hydrateTimer) return;
         hydrateTimer = setTimeout(() => {
           hydrateTimer = null;
@@ -1932,7 +2073,7 @@ code, pre {
           injectBaiBaiImageExtractButton(sr);
         }, 120);
       });
-      obs.observe(sr, { childList: true, subtree: true });
+      obs.observe(sr, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
     } catch (_) {}
   }
 
@@ -1963,18 +2104,37 @@ code, pre {
   }
   window.__hydrateAllBbiShadowRoots = hydrateAllBaiBaiShadowRoots;
 
+  window.__recoverTavernBbiBlobUrl = async function (rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string') return '';
+    let vRef = rawUrl.startsWith('vault://') ? rawUrl : '';
+    if (!vRef && rawUrl.startsWith('blob:')) {
+      vRef = lookupVaultRefFromBlobUrl(rawUrl);
+    }
+    if (!vRef || !vRef.startsWith('vault://') || typeof window.resolveVaultRefToUrl !== 'function') return '';
+    try {
+      resolvedVaultBlobMap.delete(vRef);
+      if (typeof window.evictVaultBlobCacheByRef === 'function') {
+        try { window.evictVaultBlobCacheByRef(vRef); } catch (_) {}
+      }
+      if (typeof window.__ephoneClearVaultResolveCooldown === 'function') {
+        window.__ephoneClearVaultResolveCooldown(vRef);
+      }
+      const resolved = await window.resolveVaultRefToUrl(vRef);
+      if (resolved && typeof resolved === 'string' && resolved !== vRef && !resolved.startsWith('vault://') && isLiveVaultBlobUrl(resolved)) {
+        resolvedVaultBlobMap.set(vRef, resolved);
+        hydrateAllBaiBaiShadowRoots(vRef, resolved);
+        return resolved;
+      }
+    } catch (_) {}
+    return '';
+  };
+
   window.__resolveTavernBbiPath = function (rawPath) {
     if (!rawPath || typeof rawPath !== 'string') return '';
     const trimmed = rawPath.trim();
     if (trimmed.startsWith('vault://')) {
-      if (resolvedVaultBlobMap.has(trimmed)) {
-        return resolvedVaultBlobMap.get(trimmed);
-      }
-      const fastCached = typeof window.getCachedVaultBlobUrl === 'function' ? window.getCachedVaultBlobUrl(trimmed) : null;
-      if (fastCached) {
-        resolvedVaultBlobMap.set(trimmed, fastCached);
-        return fastCached;
-      }
+      const liveUrl = resolveLiveCachedVaultUrl(trimmed);
+      if (liveUrl) return liveUrl;
       triggerAsyncVaultResolution(trimmed);
       scheduleHydrateAllBaiBaiShadowRoots();
       return trimmed;
@@ -8965,15 +9125,41 @@ code, pre {
                 }
                 return new Response(JSON.stringify({ ok: true, path: 'user/files/' + fileName }), { status: 200, headers: { 'Content-Type': 'application/json' } });
               }
+              const rawStr = String(rawData || '').trim();
+              if (!rawStr) {
+                return new Response(JSON.stringify({ ok: false, error: '生图返回数据为空' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+              }
               const extHint = (bodyObj.format || fileName.split('.').pop() || 'png').toLowerCase();
               const mime = 'image/' + (extHint === 'jpg' ? 'jpeg' : (extHint || 'png'));
-              const dataUrl = String(rawData).startsWith('data:') ? rawData : `data:${mime};base64,${rawData}`;
+              let dataUrl = rawStr;
+              if (!/^https?:\/\//i.test(rawStr) && !rawStr.startsWith('vault://')) {
+                if (rawStr.startsWith('data:')) {
+                  const commaIdx = rawStr.indexOf(',');
+                  dataUrl = commaIdx > 0 ? (rawStr.slice(0, commaIdx + 1) + rawStr.slice(commaIdx + 1).replace(/\s+/g, '')) : rawStr;
+                } else {
+                  dataUrl = `data:${mime};base64,${rawStr.replace(/\s+/g, '')}`;
+                }
+                const commaIdx2 = dataUrl.indexOf(',');
+                const b64Payload = commaIdx2 > 0 ? dataUrl.slice(commaIdx2 + 1) : '';
+                if (!b64Payload || b64Payload.length < 32) {
+                  return new Response(JSON.stringify({ ok: false, error: '生图返回内容不完整' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+                }
+                try {
+                  const headStr = atob(b64Payload.slice(0, 64)).trim().toLowerCase();
+                  if (headStr.startsWith('<!doctype') || headStr.startsWith('<html') || headStr.startsWith('{"error"')) {
+                    return new Response(JSON.stringify({ ok: false, error: '生图接口返回的不是有效图片数据' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+                  }
+                } catch (_) {}
+              }
               let savedUrl = await offloadImageToVault(dataUrl, fileName);
+              let resolvedNow = null;
               if (savedUrl && String(savedUrl).startsWith('vault://') && typeof window.resolveVaultRefToUrl === 'function') {
                 try {
-                  const resolvedNow = await window.resolveVaultRefToUrl(savedUrl);
-                  if (resolvedNow && !String(resolvedNow).startsWith('vault://')) {
+                  resolvedNow = await window.resolveVaultRefToUrl(savedUrl);
+                  if (resolvedNow && !String(resolvedNow).startsWith('vault://') && isLiveVaultBlobUrl(resolvedNow)) {
                     resolvedVaultBlobMap.set(savedUrl, resolvedNow);
+                  } else {
+                    resolvedNow = null;
                   }
                 } catch (_) {}
               }
@@ -8987,7 +9173,14 @@ code, pre {
               if (tavernState.extensionSettings._uploadedGallery.length > 60) {
                 tavernState.extensionSettings._uploadedGallery.length = 60;
               }
-              setTimeout(() => hydrateAllBaiBaiShadowRoots(), 50);
+              if (resolvedNow) {
+                hydrateAllBaiBaiShadowRoots(savedUrl, resolvedNow);
+                setTimeout(() => hydrateAllBaiBaiShadowRoots(savedUrl, resolvedNow), 80);
+                setTimeout(() => hydrateAllBaiBaiShadowRoots(savedUrl, resolvedNow), 280);
+              } else {
+                setTimeout(() => hydrateAllBaiBaiShadowRoots(), 50);
+                setTimeout(() => hydrateAllBaiBaiShadowRoots(), 250);
+              }
               return new Response(JSON.stringify({ ok: true, path: savedUrl }), { status: 200, headers: { 'Content-Type': 'application/json' } });
             }
             if (cleanPath === 'api/files/delete' || cleanPath === 'api/images/delete') {
@@ -14497,9 +14690,13 @@ code, pre {
         .replace(/Me=V\(\(\)=>_e\.value\?\.path\?\?""\)/g, 'Me=V(()=>typeof window.__resolveTavernBbiPath==="function"?window.__resolveTavernBbiPath(_e.value?.path??""):(_e.value?.path??""))')
         .replace(/Bh\(\{src:j\.path,/g, 'Bh({src:typeof window.__resolveTavernBbiPath==="function"?window.__resolveTavernBbiPath(j.path):j.path,')
         .replace(/function ([a-zA-Z0-9_$]+)\(e,t\)\{if\(!e\)return;const n=document\.createElement\("a"\);/g, 'async function $1(e,t){if(!e)return;if(String(e).startsWith("vault://")){if(typeof window.__handleVaultAnchorDownload==="function"){await window.__handleVaultAnchorDownload(e,t||"");return}if(typeof window.downloadImage==="function"){await window.downloadImage(e,t||("柏宝绘_"+Date.now()+".png"),null,"四半世纪");return}if(typeof window.resolveVaultRefToUrl==="function"){try{const r=await window.resolveVaultRefToUrl(e);if(r&&!String(r).startsWith("vault://"))e=r;else return}catch(_){return}}else return}const n=document.createElement("a");')
-        .replace(/async function T4\(e\)\{if\(!e\|\|!\/\^\\\/\?user\\\/images\\\/\/\.test\(Ei\(e\)\)\)return!1;const t=Ei\(e\);if\(fr\.has\(t\)\)return!0;if\(Pl\.has\(t\)\)return!1;Pl\.add\(t\);try\{const n=await j\$\(e\);return n&&!n\.exists\?\(fr\.add\(t\),!0\):!1\}finally\{Pl\.delete\(t\)\}\}/g, 'async function T4(e){if(!e||String(e).startsWith("data:"))return!1;if(String(e).startsWith("vault://")){if(typeof window.resolveVaultRefToUrl==="function"){try{const r=await window.resolveVaultRefToUrl(e);if(r&&r!==e&&!String(r).startsWith("vault://")){if(typeof window.__hydrateAllBbiShadowRoots==="function")window.__hydrateAllBbiShadowRoots(e,r);return!1}}catch(_){}}fr.add(Ei(e));return!0}const t=Ei(e);if(fr.has(t))return!0;if(/^\\/?user\\/files\\//.test(t)){const fn=t.split("user/files/").pop().split("?")[0];if(window.extension_settings&&window.extension_settings._userFilesB64&&window.extension_settings._userFilesB64[fn]){if(typeof window.__hydrateAllBbiShadowRoots==="function")window.__hydrateAllBbiShadowRoots();return!1}fr.add(t);return!0}if(String(e).startsWith("blob:")){fr.add(t);return!0}if(!/^\\/?user\\/images\\//.test(t))return!1;if(Pl.has(t))return!1;Pl.add(t);try{const n=await j$(e);return n&&!n.exists?(fr.add(t),!0):!1}finally{Pl.delete(t)}}')
+        .replace(/async function T4\(e\)\{if\(!e\|\|!\/\^\\\/\?user\\\/images\\\/\/\.test\(Ei\(e\)\)\)return!1;const t=Ei\(e\);if\(fr\.has\(t\)\)return!0;if\(Pl\.has\(t\)\)return!1;Pl\.add\(t\);try\{const n=await j\$\(e\);return n&&!n\.exists\?\(fr\.add\(t\),!0\):!1\}finally\{Pl\.delete\(t\)\}\}/g, 'async function T4(e){if(!e||String(e).startsWith("data:"))return!1;if(String(e).startsWith("vault://")||String(e).startsWith("blob:")){if(typeof window.__recoverTavernBbiBlobUrl==="function"){try{const r=await window.__recoverTavernBbiBlobUrl(e);if(r)return!1}catch(_){}}if(String(e).startsWith("vault://")&&typeof window.resolveVaultRefToUrl==="function"){try{const r=await window.resolveVaultRefToUrl(e);if(r&&r!==e&&!String(r).startsWith("vault://")){if(typeof window.__hydrateAllBbiShadowRoots==="function")window.__hydrateAllBbiShadowRoots(e,r);return!1}}catch(_){}}return!1}const t=Ei(e);if(fr.has(t))return!0;if(/^\\/?user\\/files\\//.test(t)){const fn=t.split("user/files/").pop().split("?")[0];if(window.extension_settings&&window.extension_settings._userFilesB64&&window.extension_settings._userFilesB64[fn]){if(typeof window.__hydrateAllBbiShadowRoots==="function")window.__hydrateAllBbiShadowRoots();return!1}fr.add(t);return!0}if(!/^\\/?user\\/images\\//.test(t))return!1;if(Pl.has(t))return!1;Pl.add(t);try{const n=await j$(e);return n&&!n.exists?(fr.add(t),!0):!1}finally{Pl.delete(t)}}')
         .replace(/const i=jl\(s\.mes\?\?""\);if\(!\(i&&!await ai\(\{[\s\S]*?\}\)\)\)\{af\(e,!0\);try\{await wh\(t,\{replace:i\}\)\}finally\{af\(e,!1\)\}\}/g, 'e._bbiHandledTs=Date.now();const i=jl(s.mes??"");const ok=typeof n.callGenericPopup==="function"?(await n.callGenericPopup(i?"<div style=\\"font-weight:700;font-size:15px;margin-bottom:8px;\\">重新生成插图</div><div style=\\"line-height:1.6;\\">本楼已有柏宝绘生图内容，确定重新调用柏宝绘生成并覆盖当前插图吗？</div>":"<div style=\\"font-weight:700;font-size:15px;margin-bottom:8px;\\">调用柏宝绘生图</div><div style=\\"line-height:1.6;\\">确定调用柏宝绘为本层楼单独生成插图吗？</div>",2))===1:await ai(i?{title:"重新生成插图",text:"本楼已有生图内容，确定重新调用柏宝绘生成并覆盖当前插图吗？",confirmText:"确定覆盖"}:{title:"调用柏宝绘生图",text:"确定调用柏宝绘为本层楼单独生成插图吗？",confirmText:"确定调用"});if(ok){toastr.info("正在调用柏宝绘为本楼生成插图，请稍候...","柏宝绘");af(e,!0);try{await wh(t,{replace:i})}finally{af(e,!1)}}')
-        .replace(/const Ge=s\.swipe_id\?\?0,Ve=ye\.images\.length>0&&\(w\.autoTag\.autoGenerate\|\|!!r\);if\(Ve\)if\(r\)Jl\(u,e,Ge,r\.seq,"force"\);else for\(let z=0;z<ye\.images\.length;z\+\+\)Jl\(u,e,Ge,z\);/g, 'const Ge=s.swipe_id??0,Ve=ye.images.length>0&&(w.autoTag.autoGenerate||!!t.manual||!!r);if(Ve)if(r)Jl(u,e,Ge,r.seq,"force");else for(let z=0;z<ye.images.length;z++)Jl(u,e,Ge,z,t.manual?"force":"auto");');
+        .replace(/const Ge=s\.swipe_id\?\?0,Ve=ye\.images\.length>0&&\(w\.autoTag\.autoGenerate\|\|!!r\);if\(Ve\)if\(r\)Jl\(u,e,Ge,r\.seq,"force"\);else for\(let z=0;z<ye\.images\.length;z\+\+\)Jl\(u,e,Ge,z\);/g, 'const Ge=s.swipe_id??0,Ve=ye.images.length>0&&(w.autoTag.autoGenerate||!!t.manual||!!r);if(Ve)if(r)Jl(u,e,Ge,r.seq,"force");else for(let z=0;z<ye.images.length;z++)Jl(u,e,Ge,z,t.manual?"force":"auto");')
+        .replace(
+          /function AO\(e,t\)\{const n=\[\.\.\.hi\(e,Vg\),\.\.\.hi\(e,\/<!--\[\\s\\S\]\+\?-->\/g\),\.\.\.hi\(e,\/<horae\[\\s\\S\]\*\?>\[\\s\\S\]\*\?<\\\/horae\[\\s\\S\]\*\?>\/gi\)\];/,
+          'function AO(e,t){const n=[...hi(e,Vg),...hi(e,/<!--[\\s\\S]+?-->/g),...hi(e,/<horae[\\s\\S]*?>[\\s\\S]*?<\\/horae[\\s\\S]*?>/gi),...hi(e,/<style\\b[^>]*>[\\s\\S]*?<\\/style>/gi),...hi(e,/<script\\b[^>]*>[\\s\\S]*?<\\/script>/gi),...hi(e,/```(?:html|HTML|xml|css)?[ \\t]*\\r?\\n?[\\s\\S]*?```/g)];'
+        );
     }
     return relaxTopLevelConstLetDeclarations(transpiled);
   }
@@ -17120,7 +17317,7 @@ code, pre {
     const presetScripts = (preset && Array.isArray(preset.regexScripts)) ? preset.regexScripts : [];
     const globalScripts = Array.isArray(tavernState.globalRegexScripts) ? tavernState.globalRegexScripts : [];
     const extScripts = Array.isArray(tavernState.extensionSettings?.regex) ? tavernState.extensionSettings.regex : [];
-    const combined = [...globalScripts, ...presetScripts, ...cardScripts, ...extScripts];
+    const combined = [...globalScripts, ...extScripts, ...presetScripts, ...cardScripts];
     const seenKeys = new Set();
     const deduped = [];
     for (const s of combined) {
@@ -19062,7 +19259,19 @@ function buildFallbackCodeFromItem(drinkObj) {
       .trim();
     if (!cleanedForDisplay) return '';
     cleanedForDisplay = applyStptRenderWorldbookEntries(cleanedForDisplay, options);
-    const afterRegex = applyTavernRegexPipeline(cleanedForDisplay, { ...options, isPrompt: false });
+    let afterRegex = applyTavernRegexPipeline(cleanedForDisplay, { ...options, isPrompt: false });
+    if (afterRegex.includes('data-bbi-slot')) {
+      const bbiSlotTagRx = /<div\s+data-bbi-slot=""\s*><\/div>/gi;
+      afterRegex = afterRegex.replace(/<(style|script)\b([^>]*)>([\s\S]*?)<\/\1>/gi, (full, tagName, attrs, body) => {
+        const extracted = body.match(bbiSlotTagRx);
+        if (!extracted || extracted.length === 0) return full;
+        const cleanBody = body.replace(bbiSlotTagRx, '');
+        return `<${tagName}${attrs}>${cleanBody}</${tagName}>\n${extracted.join('\n')}\n`;
+      });
+      afterRegex = afterRegex.replace(/<([a-zA-Z][a-zA-Z0-9-]*)(\s+[^<>]*?)<div\s+data-bbi-slot=""\s*><\/div>([^<>]*?)>/gi, (full, tagName, beforeAttr, afterAttr) => {
+        return `<${tagName}${beforeAttr}${afterAttr}>\n<div data-bbi-slot=""></div>\n`;
+      });
+    }
 
     // 1. JS-Slash-Runner / SillyTavern 1-to-1: Extract fenced HTML blocks (```html ... ``` or ``` ... ```) into isolated sandboxed iframes using non-bridging (?:(?!```)[\s\S])*? so unclosed fences never swallow story text
     const isLastFloor = options && options.isLastFloor !== undefined ? Boolean(options.isLastFloor) : true;
@@ -19082,7 +19291,10 @@ function buildFallbackCodeFromItem(drinkObj) {
     };
     const protectedBlocks = [];
     const handleFencedHtmlCandidate = (full, inner) => {
-      const trimmed = String(inner || '').trim();
+      const bbiSlotRx = /<div\s+data-bbi-slot=""\s*><\/div>/gi;
+      const hoistedSlots = String(inner || '').match(bbiSlotRx) || [];
+      const hoistedSuffix = hoistedSlots.length > 0 ? ('\n' + hoistedSlots.join('\n') + '\n') : '\n';
+      const trimmed = String(inner || '').replace(bbiSlotRx, '').trim();
       const leadStripped = trimmed.replace(/^(?:<!--[\s\S]*?-->\s*)+/, '').trim();
       const singleIframeMatch = leadStripped.match(/^<iframe\b([^>]*?)srcdoc=(['"])([\s\S]*?)\2([^>]*?)>\s*<\/iframe>$/i);
       if (singleIframeMatch) {
@@ -19094,24 +19306,24 @@ function buildFallbackCodeFromItem(drinkObj) {
           .replace(/&amp;/g, '&');
         const token = '___TAVERN_PROTECTED_BLOCK_' + protectedBlocks.length + '___';
         protectedBlocks.push(buildSmartIframeOrPlaceholder(unescapedSrcdoc));
-        return '\n' + token + '\n';
+        return '\n' + token + hoistedSuffix;
       }
       const isFullHtmlBlock = /^(?:<!DOCTYPE\s+html|<html\b|<head\b|<body\b|<style\b|<script\b)/i.test(leadStripped) ||
         ['html>', '<head>', '<body'].some(tag => leadStripped.toLowerCase().includes(tag));
       if (isFullHtmlBlock) {
         const token = '___TAVERN_PROTECTED_BLOCK_' + protectedBlocks.length + '___';
         protectedBlocks.push(buildSmartIframeOrPlaceholder(trimmed));
-        return '\n' + token + '\n';
+        return '\n' + token + hoistedSuffix;
       }
       if (/^(?:<div\b|<section\b|<main\b|<table\b|<form\b|<details\b|<svg\b|<iframe\b)/i.test(leadStripped)) {
         if (/<script\b|<style\b|<link\b/i.test(leadStripped) || leadStripped.length > 600) {
           const token = '___TAVERN_PROTECTED_BLOCK_' + protectedBlocks.length + '___';
           protectedBlocks.push(buildSmartIframeOrPlaceholder(trimmed));
-          return '\n' + token + '\n';
+          return '\n' + token + hoistedSuffix;
         }
         const token = '___TAVERN_PROTECTED_BLOCK_' + protectedBlocks.length + '___';
         protectedBlocks.push(trimmed);
-        return '\n' + token + '\n';
+        return '\n' + token + hoistedSuffix;
       }
       return full;
     };
@@ -19155,6 +19367,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     working = working.replace(/<style\b[^>]*>[\s\S]*?<\/style>\s*<(?:div|section|main|article|table|form|details)\b[\s\S]*?<script\b[^>]*>[\s\S]*?<\/script>(?:\s*<\/(?:div|section|main|article|table|form|details)>)*/gi, match => {
       if (match.length < 180) return match;
       if (match.includes('___TAVERN_PROTECTED_BLOCK_')) return match;
+      if (/data-bbi-slot/i.test(match)) return match;
       if (/<\/(?:div|section|main|article|table|form|details)>\s*\r?\n\s*\r?\n[^<\s]/i.test(match)) return match;
       const token = '___TAVERN_PROTECTED_BLOCK_' + protectedBlocks.length + '___';
       protectedBlocks.push(buildSmartIframeOrPlaceholder(match));
@@ -28752,6 +28965,9 @@ function buildFallbackCodeFromItem(drinkObj) {
     const oldBbiSlots = oldNode.querySelectorAll ? oldNode.querySelectorAll('[data-bbi-slot]') : [];
     const newBbiSlots = newNode.querySelectorAll ? newNode.querySelectorAll('[data-bbi-slot]') : [];
     if (oldBbiSlots.length > 0 && oldBbiSlots.length === newBbiSlots.length) {
+      if ((oldNode.className || '') !== (newNode.className || '') || (oldNode.getAttribute('style') || '') !== (newNode.getAttribute('style') || '')) {
+        return false;
+      }
       for (let i = 0; i < oldBbiSlots.length; i++) {
         if ((oldBbiSlots[i].getAttribute('data-payload') || '') !== (newBbiSlots[i].getAttribute('data-payload') || '')) {
           return false;
@@ -28806,8 +29022,16 @@ function buildFallbackCodeFromItem(drinkObj) {
           continue;
         }
         const hasMediaInside = oldChild.querySelector('iframe, img, [data-bbi-slot]') || newChild.querySelector('iframe, img, [data-bbi-slot]') || oldChild.tagName === 'IFRAME' || newChild.tagName === 'IFRAME' || oldChild.tagName === 'IMG' || newChild.tagName === 'IMG' || oldChild.hasAttribute('data-bbi-slot') || newChild.hasAttribute('data-bbi-slot');
-        if (!hasMediaInside && oldChild.tagName === newChild.tagName && oldChild.className === newChild.className) {
-          oldChild.innerHTML = newChild.innerHTML;
+        if (!hasMediaInside && oldChild.tagName === newChild.tagName && oldChild.className === newChild.className && oldChild.tagName !== 'STYLE' && oldChild.tagName !== 'SCRIPT') {
+          Array.from(oldChild.attributes).forEach(attr => {
+            if (!newChild.hasAttribute(attr.name)) oldChild.removeAttribute(attr.name);
+          });
+          Array.from(newChild.attributes).forEach(attr => {
+            if (oldChild.getAttribute(attr.name) !== attr.value) oldChild.setAttribute(attr.name, attr.value);
+          });
+          if (oldChild.innerHTML !== newChild.innerHTML) {
+            oldChild.innerHTML = newChild.innerHTML;
+          }
           continue;
         }
       }

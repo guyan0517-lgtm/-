@@ -51,7 +51,7 @@
       <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
       <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
     </noscript>
-    <link rel="stylesheet" href="style.css?ver=45.5" />
+    <link rel="stylesheet" href="style.css?ver=45.7" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script>
@@ -149,24 +149,24 @@
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js" defer></script>
     <script src="https://phoebeboo.github.io/mewoooo/pp.js" defer></script>
     <script src="main-app.js" defer></script>
-    <script src="game-hall.js?ver=45.5" defer></script>
-    <script src="forum.js?ver=45.5" defer></script>
+    <script src="game-hall.js?ver=45.7" defer></script>
+    <script src="forum.js?ver=45.7" defer></script>
     <script src="lovers-space.js" defer></script>
-    <script src="taobao.js?ver=45.5" defer></script>
+    <script src="taobao.js?ver=45.7" defer></script>
     <script src="weibo.js" defer></script>
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
     <script src="studio.js" defer></script>
-    <script src="tukey-accounting.js?ver=45.5" defer></script>
-    <script src="kk-checkin.js?ver=45.5" defer></script>
+    <script src="tukey-accounting.js?ver=45.7" defer></script>
+    <script src="kk-checkin.js?ver=45.7" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js" defer></script>
-    <script src="avatar-frames.js?ver=45.5" defer></script>
-    <script src="coc-panel.js?ver=45.5" defer></script>
-    <script src="dice-engine.js?v=45.5" defer></script>
-    <script src="module-manager.js?ver=45.5" defer></script>
-    <script src="inventory-manager.js?ver=45.5" defer></script>
-    <script src="combat-engine.js?ver=45.5" defer></script>
-    <script src="peer-manager.js?ver=45.5" defer></script>
+    <script src="avatar-frames.js?ver=45.7" defer></script>
+    <script src="coc-panel.js?ver=45.7" defer></script>
+    <script src="dice-engine.js?v=45.7" defer></script>
+    <script src="module-manager.js?ver=45.7" defer></script>
+    <script src="inventory-manager.js?ver=45.7" defer></script>
+    <script src="combat-engine.js?ver=45.7" defer></script>
+    <script src="peer-manager.js?ver=45.7" defer></script>
 
     <style></style>
 
@@ -2853,7 +2853,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v45.5</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v45.7</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -43597,7 +43597,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             const writer = createLowMemoryJsonBlobWriter(false);
             writer.appendRaw("{\n");
             writer.appendRaw(
-              `"__ephoneTavernBackup":true,\n"backupType":"tavern_full",\n"version":"v45.5",\n"timestamp":${Date.now()}`
+              `"__ephoneTavernBackup":true,\n"backupType":"tavern_full",\n"version":"v45.7",\n"timestamp":${Date.now()}`
             );
             writer.appendRaw(',\n"tavernStateBackup":');
             writer.appendValue(tvBackup, 0);
@@ -146332,6 +146332,23 @@ ${specificRules}`;
                   if (bm) bm.forEach((u) => set.add(u));
                 }
               }
+              const gameHallScr = document.getElementById("game-hall-screen");
+              if (gameHallScr && gameHallScr.classList.contains("active")) {
+                const collectFromShadow = (sr) => {
+                  if (!sr || typeof sr.querySelectorAll !== "function") return;
+                  const sImgs = sr.querySelectorAll('img[src^="blob:"]');
+                  for (let k = 0; k < sImgs.length; k++) {
+                    const su = sImgs[k].getAttribute("src");
+                    if (su && su.startsWith("blob:")) set.add(su);
+                  }
+                };
+                const bbiHostEl = document.getElementById("bbi-app-host");
+                if (bbiHostEl && bbiHostEl.shadowRoot) collectFromShadow(bbiHostEl.shadowRoot);
+                const bbiSlots = document.querySelectorAll("[data-bbi-slot]");
+                for (let bi = 0; bi < bbiSlots.length; bi++) {
+                  if (bbiSlots[bi] && bbiSlots[bi].shadowRoot) collectFromShadow(bbiSlots[bi].shadowRoot);
+                }
+              }
             } catch (_) {}
             return set;
           }
@@ -146351,6 +146368,23 @@ ${specificRules}`;
                   (el.getAttribute("style") || "").includes(targetUrl)
                 ) {
                   return true;
+                }
+              }
+              const gameHallScr = document.getElementById("game-hall-screen");
+              if (gameHallScr && gameHallScr.classList.contains("active")) {
+                const hasInShadow = (sr) => {
+                  if (!sr || typeof sr.querySelectorAll !== "function") return false;
+                  const sImgs = sr.querySelectorAll('img[src^="blob:"]');
+                  for (let k = 0; k < sImgs.length; k++) {
+                    if (sImgs[k].getAttribute("src") === targetUrl) return true;
+                  }
+                  return false;
+                };
+                const bbiHostEl = document.getElementById("bbi-app-host");
+                if (bbiHostEl && bbiHostEl.shadowRoot && hasInShadow(bbiHostEl.shadowRoot)) return true;
+                const bbiSlots = document.querySelectorAll("[data-bbi-slot]");
+                for (let bi = 0; bi < bbiSlots.length; bi++) {
+                  if (bbiSlots[bi] && bbiSlots[bi].shadowRoot && hasInShadow(bbiSlots[bi].shadowRoot)) return true;
                 }
               }
             } catch (_) {}
@@ -146521,6 +146555,23 @@ ${specificRules}`;
               revokeVaultBlobUrlSafely(bUrl);
             }
             return true;
+          };
+
+          window.__ephoneIsLiveVaultBlobUrl = function (bUrl) {
+            if (!bUrl || typeof bUrl !== "string") return false;
+            if (!bUrl.startsWith("blob:")) return true;
+            return liveSessionBlobUrls.has(bUrl);
+          };
+
+          window.__ephoneLookupVaultRefByBlobUrl = function (bUrl) {
+            if (!bUrl || typeof bUrl !== "string") return "";
+            return blobUrlToVaultRefMap.get(bUrl) || "";
+          };
+
+          window.__ephoneClearVaultResolveCooldown = function (vaultRef) {
+            if (!vaultRef || typeof vaultRef !== "string") return;
+            const clean = vaultRef.startsWith("vault://") ? vaultRef.slice("vault://".length).split("?")[0].trim() : vaultRef.trim();
+            if (clean) failedVaultResolveTimestamps.delete(clean);
           };
 
           window.blobUrlToVaultRefMap = blobUrlToVaultRefMap;
@@ -147154,29 +147205,32 @@ ${specificRules}`;
 
           function parseDataUrlToParts(dataUrl, propKey = "") {
             if (typeof dataUrl !== "string") return null;
-            const imgMatch = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/i.exec(dataUrl);
+            const imgMatch = /^data:(image\/[a-zA-Z0-9.+-]+);base64,([\s\S]+)$/i.exec(dataUrl);
             if (imgMatch) {
               const mime = imgMatch[1].toLowerCase();
-              const b64 = imgMatch[2];
+              const b64 = imgMatch[2].replace(/\s+/g, "");
+              if (!b64) return null;
               let ext = "png";
               if (mime.includes("jpeg") || mime.includes("jpg")) ext = "jpg";
               else if (mime.includes("webp")) ext = "webp";
               else if (mime.includes("gif")) ext = "gif";
               return { mime, b64, ext, prefix: "img_" };
             }
-            const audMatch = /^data:(audio\/[a-zA-Z0-9.+-]+);base64,(.+)$/i.exec(dataUrl);
+            const audMatch = /^data:(audio\/[a-zA-Z0-9.+-]+);base64,([\s\S]+)$/i.exec(dataUrl);
             if (audMatch) {
               const mime = audMatch[1].toLowerCase();
-              const b64 = audMatch[2];
+              const b64 = audMatch[2].replace(/\s+/g, "");
+              if (!b64) return null;
               let ext = "mp3";
               if (mime.includes("wav")) ext = "wav";
               else if (mime.includes("ogg")) ext = "ogg";
               return { mime, b64, ext, prefix: "aud_" };
             }
-            const fontMatch = /^data:((?:font\/[a-zA-Z0-9.+-]+|application\/(?:x-font-[a-zA-Z0-9.+-]+|font-[a-zA-Z0-9.+-]+|vnd\.ms-fontobject|octet-stream)));base64,(.+)$/i.exec(dataUrl);
+            const fontMatch = /^data:((?:font\/[a-zA-Z0-9.+-]+|application\/(?:x-font-[a-zA-Z0-9.+-]+|font-[a-zA-Z0-9.+-]+|vnd\.ms-fontobject|octet-stream)));base64,([\s\S]+)$/i.exec(dataUrl);
             if (fontMatch && (propKey === "fontUrl" || propKey === "url" || fontMatch[1].toLowerCase() !== "application/octet-stream" || dataUrl.length > 32768)) {
               const mime = fontMatch[1].toLowerCase();
-              const b64 = fontMatch[2];
+              const b64 = fontMatch[2].replace(/\s+/g, "");
+              if (!b64) return null;
               let ext = "ttf";
               if (mime.includes("otf") || mime.includes("opentype")) ext = "otf";
               else if (mime.includes("woff2")) ext = "woff2";
@@ -147202,7 +147256,8 @@ ${specificRules}`;
           }
 
           function base64ToUint8Array(b64) {
-            const bin = atob(b64);
+            const cleanB64 = String(b64 || "").replace(/\s+/g, "");
+            const bin = atob(cleanB64);
             const arr = new Uint8Array(bin.length);
             for (let i = 0; i < bin.length; i++) {
               arr[i] = bin.charCodeAt(i);
