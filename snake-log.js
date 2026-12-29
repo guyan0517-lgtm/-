@@ -5,22 +5,39 @@
   const DB_VERSION = 1;
   const STORE_NAME = "kv";
   const PAGE_SIZE = 8;
+  const MAX_POST_MEDIA = 20;
 
   const THEME_STORAGE_KEY = "sl_theme_pref_v1";
+  const APPLE_REMOTE_URLS = [
+    "https://iili.io/Ceme7yJ.jpg",
+    "https://iili.io/C16NZzJ.png",
+    "https://iili.io/CeS6ZVj.png",
+    "https://iili.io/C1rL3xI.png",
+    "https://iili.io/C1rLKiX.png",
+    "https://iili.io/CebImSj.png",
+    "https://iili.io/CeLzNta.png",
+    "https://iili.io/C4GbHCB.png",
+    "https://iili.io/CeuZb2f.png",
+    "https://iili.io/C4MDtRa.png",
+    "https://iili.io/CjO7Ndg.jpg",
+    "https://iili.io/CjO6yMv.webp",
+  ];
+
+  let useRemoteAppleAssets = false;
+  let appleAssetProbed = false;
+
   const THEME_CONFIG = {
     crimson: {
       className: "sl-theme-crimson",
-      kicker: "CRIMSON MIRROR",
-      epigraph: "[ 鳞光初拭拂尘埃，静候归来。]",
-      cover: "assets/serpent/crimson/hero_collage.jpg?v=460",
-      emptyPlate: "assets/serpent/crimson/empty_art.jpg?v=460",
+      cover: "assets/serpent/crimson/hero_collage.jpg?v=461",
+      emptyPlate: "assets/serpent/crimson/empty_art.jpg?v=461",
     },
     apple: {
       className: "sl-theme-apple",
-      kicker: "RING · GREEN APPLE",
-      epigraph: "Ring · 青苹果与你正在投递",
-      cover: "assets/serpent/apple/hero_collage.jpg?v=460",
-      emptyPlate: "assets/serpent/apple/empty_art.jpg?v=460",
+      cover: "assets/serpent/apple/C16NZzJ.png?v=461",
+      coverRemote: "https://iili.io/C16NZzJ.png",
+      emptyPlate: "assets/serpent/apple/C4GbHCB.png?v=461",
+      emptyPlateRemote: "https://iili.io/C4GbHCB.png",
     },
   };
 
@@ -36,15 +53,15 @@
 
   const SVG_ICONS = {
     trash: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>',
-    edit: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>',
-    play: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>',
+    edit: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>',
+    play: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>',
     prev: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>',
     next: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>',
     feed: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21c4.5 0 8-3.2 8-7.5S16.5 6 12 6 4 9.2 4 13.5 7.5 21 12 21z"></path><path d="M12 6V3"></path></svg>',
     shed: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2C7 7 5 11 5 15a7 7 0 0 0 14 0c0-4-2-8-7-13z"></path></svg>',
     weight: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 17 9 11 13 15 21 7"></polyline></svg>',
     post: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"></rect><path d="M8 9h8"></path><path d="M8 14h5"></path></svg>',
-    plus: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>',
+    plus: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>',
     close: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>',
   };
 
@@ -62,9 +79,10 @@
 
   let state = {
     meta: {
-      title: "绯笺手账",
+      title: "我的空间",
       theme: "crimson",
       coverRef: "",
+      ownerAvatarRef: "",
       snakes: [],
     },
     posts: [],
@@ -74,6 +92,7 @@
   };
 
   let composeDraftMedia = [];
+  let editingPostId = null;
   let editingSnakeId = null;
   let editingSnakeAvatarRef = "";
   let editingSnakePreviewBlob = "";
@@ -81,7 +100,15 @@
   let mediaObserver = null;
   let activeVaultRefs = new Set();
   let viewerActiveVaultRef = "";
+  let viewerMediaList = [];
+  let viewerMediaIdx = 0;
+  let viewerTouchStartX = 0;
+  let viewerTouchStartY = 0;
   let isLoadingMore = false;
+  let draftDragFromIdx = -1;
+  let draftDragTimer = null;
+  let draftDragStartX = 0;
+  let draftDragStartY = 0;
 
   function normalizeThemeId(id) {
     return id === "apple" ? "apple" : "crimson";
@@ -89,27 +116,63 @@
 
   function getActiveThemeConfig(themeOverride) {
     const id = normalizeThemeId(themeOverride || (state.meta && state.meta.theme));
-    return THEME_CONFIG[id];
+    const base = THEME_CONFIG[id];
+    if (id === "apple" && useRemoteAppleAssets) {
+      return {
+        className: base.className,
+        cover: base.coverRemote,
+        emptyPlate: base.emptyPlateRemote,
+      };
+    }
+    return base;
   }
 
-  function applyThemeToDom(themeId) {
-    const id = normalizeThemeId(themeId);
-    const cfg = THEME_CONFIG[id];
-    const targets = [
+  function getThemeTargetEls() {
+    return [
       document.getElementById("snake-log-screen"),
       document.getElementById("sl-compose-modal"),
       document.getElementById("sl-snake-modal"),
       document.getElementById("sl-settings-modal"),
     ];
-    targets.forEach((el) => {
+  }
+
+  function applyThemeToDom(themeId) {
+    const id = normalizeThemeId(themeId);
+    const cfg = THEME_CONFIG[id];
+    getThemeTargetEls().forEach((el) => {
       if (!el) return;
       el.classList.remove("sl-theme-crimson", "sl-theme-apple");
       el.classList.add(cfg.className);
+      el.classList.toggle("sl-apple-remote", useRemoteAppleAssets);
     });
-    const kickerEl = document.getElementById("sl-topbar-kicker");
-    if (kickerEl) kickerEl.textContent = cfg.kicker;
-    const epiEl = document.getElementById("sl-cover-epigraph");
-    if (epiEl) epiEl.textContent = cfg.epigraph;
+  }
+
+  function probeAppleLocalAssetsOnce() {
+    if (appleAssetProbed) return;
+    appleAssetProbed = true;
+    const img = new Image();
+    img.onload = () => {
+      useRemoteAppleAssets = false;
+    };
+    img.onerror = () => {
+      useRemoteAppleAssets = true;
+      getThemeTargetEls().forEach((el) => {
+        if (el) el.classList.add("sl-apple-remote");
+      });
+      try {
+        if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+          navigator.serviceWorker.controller.postMessage({
+            type: "CACHE_THEME_IMAGE_URLS",
+            urls: APPLE_REMOTE_URLS,
+          });
+        }
+      } catch (_) {}
+      if (isScreenOpen && normalizeThemeId(state.meta.theme) === "apple") {
+        renderHeaderAndFilter();
+        renderActiveTab();
+      }
+    };
+    img.src = "assets/serpent/apple/C4MDtRa.png?v=461";
   }
 
   function uid(prefix) {
@@ -252,6 +315,12 @@
 
     if (savedMeta && Array.isArray(savedMeta.snakes) && savedMeta.snakes.length > 0) {
       state.meta = savedMeta;
+      if (!state.meta.title || state.meta.title === "绯笺手账") {
+        state.meta.title = "我的空间";
+      }
+      if (typeof state.meta.ownerAvatarRef !== "string") {
+        state.meta.ownerAvatarRef = "";
+      }
       if (!state.meta.theme) {
         let pref = "crimson";
         try {
@@ -268,9 +337,10 @@
         pref = localStorage.getItem(THEME_STORAGE_KEY) || "crimson";
       } catch (_) {}
       state.meta = {
-        title: "绯笺手账",
+        title: "我的空间",
         theme: normalizeThemeId(pref),
         coverRef: "",
+        ownerAvatarRef: "",
         snakes: [
           {
             id: "snake_1",
@@ -379,6 +449,25 @@
     activeVaultRefs.clear();
   }
 
+  async function readFileToArrayBufferSafe(file) {
+    if (!file) throw new Error("未选择有效文件");
+    if (typeof file.arrayBuffer === "function") {
+      try {
+        const ab = await file.arrayBuffer();
+        if (ab && ab.byteLength > 0) return ab;
+      } catch (_) {}
+    }
+    return await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (reader.result && reader.result.byteLength > 0) resolve(reader.result);
+        else reject(new Error("所选文件内容为空"));
+      };
+      reader.onerror = () => reject(reader.error || new Error("读取文件权限失败，请重新选择"));
+      reader.readAsArrayBuffer(file);
+    });
+  }
+
   function canvasToBlobAsync(canvas, mime, quality) {
     return new Promise((resolve, reject) => {
       canvas.toBlob(
@@ -392,8 +481,8 @@
     });
   }
 
-  async function renderFileToResizedBlob(file, maxEdge, quality) {
-    const tempUrl = URL.createObjectURL(file);
+  async function renderBlobToResizedBlob(blob, maxEdge, quality) {
+    const tempUrl = URL.createObjectURL(blob);
     try {
       const img = await new Promise((resolve, reject) => {
         const el = new Image();
@@ -411,39 +500,40 @@
       canvas.height = targetH;
       const ctx = canvas.getContext("2d");
       ctx.drawImage(img, 0, 0, origW, origH, 0, 0, targetW, targetH);
-      let blob = null;
+      let outBlob = null;
       try {
-        blob = await canvasToBlobAsync(canvas, "image/webp", quality);
-        if (!blob || blob.type !== "image/webp") {
-          blob = await canvasToBlobAsync(canvas, "image/jpeg", quality);
+        outBlob = await canvasToBlobAsync(canvas, "image/webp", quality);
+        if (!outBlob || outBlob.type !== "image/webp") {
+          outBlob = await canvasToBlobAsync(canvas, "image/jpeg", quality);
         }
       } catch (_) {
-        blob = await canvasToBlobAsync(canvas, "image/jpeg", quality);
+        outBlob = await canvasToBlobAsync(canvas, "image/jpeg", quality);
       }
       canvas.width = 0;
       canvas.height = 0;
-      return blob;
+      return outBlob;
     } finally {
       URL.revokeObjectURL(tempUrl);
     }
   }
 
-  async function saveImageFileWithThumb(file, fullMaxEdge, thumbMaxEdge) {
+  async function saveImageBlobWithThumb(safeBlob, fileName, fullMaxEdge, thumbMaxEdge) {
     if (typeof window.storeLocalMediaBlobInVault !== "function") {
       throw new Error("本机媒体写入接口未就绪");
     }
-    const fullBlob = await renderFileToResizedBlob(file, fullMaxEdge || 1440, 0.84);
-    const fullRef = await window.storeLocalMediaBlobInVault(fullBlob, "img", file.name || "photo.webp", true);
+    const safeName = fileName || "photo.webp";
+    const fullBlob = await renderBlobToResizedBlob(safeBlob, fullMaxEdge || 1440, 0.84);
+    const fullRef = await window.storeLocalMediaBlobInVault(fullBlob, "img", safeName, true);
     if (!thumbMaxEdge) {
       return { ref: fullRef, thumbRef: fullRef };
     }
-    const thumbBlob = await renderFileToResizedBlob(file, thumbMaxEdge, 0.76);
-    const thumbRef = await window.storeLocalMediaBlobInVault(thumbBlob, "img", "thumb_" + (file.name || "photo.webp"), true);
+    const thumbBlob = await renderBlobToResizedBlob(safeBlob, thumbMaxEdge, 0.76);
+    const thumbRef = await window.storeLocalMediaBlobInVault(thumbBlob, "img", "thumb_" + safeName, true);
     return { ref: fullRef, thumbRef: thumbRef };
   }
 
-  async function captureVideoPosterBlob(file) {
-    const tempUrl = URL.createObjectURL(file);
+  async function captureVideoPosterBlob(safeBlob) {
+    const tempUrl = URL.createObjectURL(safeBlob);
     const video = document.createElement("video");
     video.muted = true;
     video.playsInline = true;
@@ -502,14 +592,26 @@
     }
   }
 
-  async function saveVideoFileWithPoster(file) {
+  async function saveVideoBytesWithPoster(rawBytes, mimeType, fileName) {
     if (typeof window.storeLocalMediaBlobInVault !== "function") {
       throw new Error("本机视频写入接口未就绪");
     }
-    const { posterBlob, duration } = await captureVideoPosterBlob(file);
-    const posterRef = await window.storeLocalMediaBlobInVault(posterBlob, "img", "vposter.webp", true);
-    const videoRef = await window.storeLocalMediaBlobInVault(file, "vid", file.name || "clip.mp4", true);
-    return { ref: videoRef, thumbRef: posterRef, duration: Math.round(duration) };
+    const videoRef = await window.storeLocalMediaBlobInVault(rawBytes, "vid", fileName || "clip.mp4", true);
+    let posterRef = "";
+    let duration = 0;
+    let previewUrl = "";
+    try {
+      const safeBlob = new Blob([rawBytes], { type: mimeType || "video/mp4" });
+      const res = await captureVideoPosterBlob(safeBlob);
+      duration = Math.round(res.duration || 0);
+      if (res.posterBlob) {
+        posterRef = await window.storeLocalMediaBlobInVault(res.posterBlob, "img", "vposter.webp", true);
+        previewUrl = URL.createObjectURL(res.posterBlob);
+      }
+    } catch (posterErr) {
+      console.warn("视频缩略图截取失败，已保留原视频:", posterErr);
+    }
+    return { ref: videoRef, thumbRef: posterRef, duration, previewUrl };
   }
 
   function hydrateDirectImg(imgEl, vaultRef, fallbackSrc) {
@@ -647,29 +749,11 @@
     const coverImg = document.getElementById("sl-cover-img");
     hydrateDirectImg(coverImg, state.meta.coverRef, themeCfg.cover);
 
-    const titleEl = document.getElementById("sl-journal-title");
-    if (titleEl) titleEl.textContent = state.meta.title || "绯笺手账";
+    const ownerAvatarImg = document.getElementById("sl-owner-avatar-img");
+    hydrateDirectImg(ownerAvatarImg, state.meta.ownerAvatarRef, DEFAULT_AVATARS[0]);
 
-    const sumEl = document.getElementById("sl-journal-summary");
-    if (sumEl) {
-      const now = new Date();
-      const ym = now.getFullYear() + "." + pad2(now.getMonth() + 1);
-      const snakeCount = state.meta.snakes.length;
-      const postCount = state.posts.length;
-      sumEl.innerHTML =
-        '<span class="sl-meta-chip"><span class="sl-meta-apple-dot"></span>' +
-        escapeHtml(ym) +
-        "</span>" +
-        '<span class="sl-meta-chip"><span class="sl-meta-apple-dot"></span>' +
-        snakeCount +
-        " 条个体</span>" +
-        '<span class="sl-meta-chip"><span class="sl-meta-apple-dot"></span>' +
-        postCount +
-        " 篇随笔</span>" +
-        '<span class="sl-meta-chip"><span class="sl-meta-apple-dot"></span>' +
-        state.feedings.length +
-        " 次喂食</span>";
-    }
+    const titleEl = document.getElementById("sl-journal-title");
+    if (titleEl) titleEl.textContent = state.meta.title || "我的空间";
 
     const filterBar = document.getElementById("sl-snake-filter-bar");
     if (!filterBar) return;
@@ -763,36 +847,45 @@
   }
 
   function buildPostCardElement(post) {
-    const d = new Date(post.timestamp);
-    const dayStr = pad2(d.getDate());
-    const monStr = MONTH_SHORT[d.getMonth()] || "LOG";
     const timeStr = formatReadableTime(post.timestamp);
     const media = Array.isArray(post.media) ? post.media : [];
-    const colCls = media.length === 1 ? "cols-1" : media.length === 2 || media.length === 4 ? "cols-2" : "cols-3";
+    const displayMedia = media.slice(0, 9);
+    const extraCount = media.length > 9 ? media.length - 9 : 0;
+    const colCls =
+      displayMedia.length === 1
+        ? "cols-1"
+        : displayMedia.length === 2 || displayMedia.length === 4
+          ? "cols-2"
+          : "cols-3";
 
     let mediaHtml = "";
-    if (media.length > 0) {
-      const tiles = media
+    if (displayMedia.length > 0) {
+      const tiles = displayMedia
         .map((m, idx) => {
-          const thumbRef = m.thumbRef || m.ref || "";
+          const thumbRef = m.thumbRef || (m.type === "video" ? "" : m.ref) || "";
           const isVideo = m.type === "video";
           const imgTag = thumbRef.startsWith("vault://")
-            ? '<img data-vault-ref="' + escapeHtml(thumbRef) + '" data-loaded="0" alt="记录画面" />'
-            : '<img src="' + escapeHtml(thumbRef) + '" data-loaded="1" alt="记录画面" />';
+            ? '<img data-vault-ref="' + escapeHtml(thumbRef) + '" data-loaded="0" alt="画面" />'
+            : thumbRef
+              ? '<img src="' + escapeHtml(thumbRef) + '" data-loaded="1" alt="画面" />'
+              : '<div style="width:100%;height:100%;background:#1e1e1e;"></div>';
           const videoOverlay = isVideo
             ? '<div class="sl-video-play-badge"><span class="sl-video-play-circle">' +
               SVG_ICONS.play +
               "</span></div>" +
               (m.duration ? '<span class="sl-video-duration-tag">' + escapeHtml(formatDuration(m.duration)) + "</span>" : "")
             : "";
+          const moreMask =
+            extraCount > 0 && idx === 8
+              ? '<div class="sl-media-more-mask">+' + extraCount + "</div>"
+              : "";
           return (
-            '<div class="sl-media-tile" data-open-media-post="' +
-            escapeHtml(post.id) +
-            '" data-open-media-idx="' +
+            '<div class="sl-media-tile" data-open-media-idx="' +
             idx +
             '">' +
             imgTag +
             videoOverlay +
+            moreMask +
             "</div>"
           );
         })
@@ -801,11 +894,13 @@
     }
 
     const snakeIds = Array.isArray(post.snakeIds) ? post.snakeIds : [];
+    const linkedSnakes = [];
     const tagsHtml = snakeIds
       .map((sid) => {
         const idx = state.meta.snakes.findIndex((s) => s.id === sid);
         const s = idx >= 0 ? state.meta.snakes[idx] : null;
         if (!s) return "";
+        linkedSnakes.push({ snake: s, idx });
         const fallback = getSnakeDefaultAvatar(s, idx);
         return (
           '<span class="sl-snake-tag">' +
@@ -823,38 +918,51 @@
       })
       .join("");
 
+    const primarySnake = linkedSnakes[0] || null;
+    const bubbleTitle = primarySnake
+      ? linkedSnakes.map((x) => x.snake.name).join(" · ")
+      : state.meta.title || "我的空间";
+    const bubbleAvatarFallback = primarySnake
+      ? getSnakeDefaultAvatar(primarySnake.snake, primarySnake.idx)
+      : DEFAULT_AVATARS[0];
+    const bubbleAvatarRef = primarySnake ? primarySnake.snake.avatarRef : state.meta.ownerAvatarRef;
+
     const card = document.createElement("article");
     card.className = "sl-post-card";
     card.setAttribute("data-post-id", post.id);
     card.innerHTML =
+      '<div class="sl-post-apple-avatar"><img data-apple-post-avatar="1" src="' +
+      escapeHtml(bubbleAvatarFallback) +
+      '" alt="头像" /></div>' +
+      '<div class="sl-post-apple-cap" aria-hidden="true"></div>' +
       '<div class="sl-post-head">' +
-      '<div class="sl-post-date-badge"><span class="sl-post-day">' +
-      dayStr +
-      '</span><span class="sl-post-mon">' +
-      monStr +
-      "</span></div>" +
       '<div class="sl-post-meta">' +
+      '<div class="sl-post-title-line">' +
+      escapeHtml(bubbleTitle) +
+      "</div>" +
       '<div class="sl-post-time-line">' +
       escapeHtml(timeStr) +
       "</div>" +
-      '<div class="sl-post-sub-line">' +
-      (media.length > 0 ? media.length + " 项影像记录" : "文字随笔") +
       "</div>" +
-      "</div>" +
-      '<button type="button" class="sl-btn icon-sq" data-del-post="' +
+      '<button type="button" class="sl-post-edit-btn" data-edit-post="' +
       escapeHtml(post.id) +
-      '" title="删除" aria-label="删除">' +
-      SVG_ICONS.trash +
+      '" title="编辑" aria-label="编辑">' +
+      SVG_ICONS.edit +
       "</button>" +
       "</div>" +
+      '<div class="sl-post-body-wrap">' +
       (post.text ? '<div class="sl-post-text">' + escapeHtml(post.text) + "</div>" : "") +
       mediaHtml +
-      '<div class="sl-post-footer">' +
-      '<div class="sl-tag-list">' +
-      (tagsHtml || '<span class="sl-post-sub-line">未关联个体</span>') +
-      "</div>" +
+      (tagsHtml
+        ? '<div class="sl-post-footer"><div class="sl-tag-list">' + tagsHtml + "</div></div>"
+        : "") +
       "</div>" +
       '<div class="sl-post-ornament" aria-hidden="true"></div>';
+
+    const appleAvatarImg = card.querySelector('img[data-apple-post-avatar="1"]');
+    if (appleAvatarImg && bubbleAvatarRef) {
+      hydrateDirectImg(appleAvatarImg, bubbleAvatarRef, bubbleAvatarFallback);
+    }
 
     state.meta.snakes.forEach((s, idx) => {
       if (!s.avatarRef) return;
@@ -863,23 +971,17 @@
       });
     });
 
-    card.querySelectorAll("[data-open-media-post]").forEach((tile) => {
+    card.querySelectorAll("[data-open-media-idx]").forEach((tile) => {
       tile.addEventListener("click", () => {
         const idx = Number(tile.getAttribute("data-open-media-idx")) || 0;
-        const m = media[idx];
-        if (m) openMediaViewer(m);
+        if (media.length > 0) openMediaViewer(media, idx);
       });
     });
 
-    const delBtn = card.querySelector("[data-del-post]");
-    if (delBtn) {
-      delBtn.addEventListener("click", async () => {
-        const ok = await askConfirm("删除随笔", "确定删除这条随笔记录吗？");
-        if (!ok) return;
-        state.posts = state.posts.filter((p) => p.id !== post.id);
-        await dbSet("posts", state.posts);
-        renderHeaderAndFilter();
-        renderActiveTab();
+    const editBtn = card.querySelector("[data-edit-post]");
+    if (editBtn) {
+      editBtn.addEventListener("click", () => {
+        openComposeModal(null, post.id);
       });
     }
 
@@ -896,9 +998,9 @@
         '<div class="sl-empty-plate">' +
         '<img src="' +
         getActiveThemeConfig().emptyPlate +
-        '" alt="手账插页" />' +
-        '<div class="sl-empty-title">还没有这一页的随笔</div>' +
-        '<div class="sl-empty-sub">点右上角发布，记录今天看蛇的瞬间与画面</div>' +
+        '" alt="空页" />' +
+        '<div class="sl-empty-title">还没有记录</div>' +
+        '<div class="sl-empty-sub">点击右上角发布，记录今天的瞬间与画面</div>' +
         '<button type="button" class="sl-btn primary" id="sl-empty-compose-btn">' +
         SVG_ICONS.plus +
         "<span>发布</span></button>" +
@@ -1877,9 +1979,24 @@
     });
   }
 
+  function resetDraftDragState() {
+    if (draftDragTimer) {
+      clearTimeout(draftDragTimer);
+      draftDragTimer = null;
+    }
+    draftDragFromIdx = -1;
+    const grid = document.getElementById("sl-draft-media-grid");
+    if (grid) {
+      grid.querySelectorAll(".is-dragging, .is-drag-target").forEach((el) => {
+        el.classList.remove("is-dragging", "is-drag-target");
+      });
+    }
+  }
+
   function clearComposeDraftPreviewUrls() {
+    resetDraftDragState();
     composeDraftMedia.forEach((m) => {
-      if (m.previewUrl && m.previewUrl.startsWith("blob:")) {
+      if (m.previewUrl && m.previewUrl.startsWith("blob:") && m.ownsPreviewBlob) {
         try {
           URL.revokeObjectURL(m.previewUrl);
         } catch (_) {}
@@ -1891,23 +2008,23 @@
   function renderComposeDraftMediaGrid() {
     const grid = document.getElementById("sl-draft-media-grid");
     if (!grid) return;
-    if (composeDraftMedia.length === 0) {
-      grid.style.display = "none";
-      grid.innerHTML = "";
-      return;
-    }
-    grid.style.display = "grid";
-    grid.innerHTML = composeDraftMedia
-      .map(
-        (m, idx) =>
-          '<div class="sl-draft-media-item">' +
-          '<img src="' +
-          escapeHtml(m.previewUrl) +
-          '" alt="待发画面" />' +
+
+    const tilesHtml = composeDraftMedia
+      .map((m, idx) => {
+        const imgTag = m.previewUrl
+          ? '<img src="' + escapeHtml(m.previewUrl) + '" alt="画面" draggable="false" />'
+          : m.thumbRef && m.thumbRef.startsWith("vault://")
+            ? '<img data-draft-thumb="' + idx + '" alt="画面" draggable="false" />'
+            : '<div style="width:100%;height:100%;background:#1e1e1e;"></div>';
+        return (
+          '<div class="sl-draft-media-item' +
+          (draftDragFromIdx === idx ? " is-dragging" : "") +
+          '" data-draft-idx="' +
+          idx +
+          '">' +
+          imgTag +
           (m.type === "video"
-            ? '<div class="sl-video-play-badge"><span class="sl-video-play-circle" style="width:32px;height:32px;">' +
-              SVG_ICONS.play +
-              "</span></div>"
+            ? '<span class="sl-draft-video-mark">' + SVG_ICONS.play + "</span>"
             : "") +
           '<button type="button" class="sl-draft-remove-btn" data-rm-draft="' +
           idx +
@@ -1915,14 +2032,54 @@
           SVG_ICONS.close +
           "</button>" +
           "</div>"
-      )
+        );
+      })
       .join("");
 
+    const addTileHtml =
+      composeDraftMedia.length < MAX_POST_MEDIA
+        ? '<button type="button" class="sl-draft-add-tile" id="sl-draft-add-btn" aria-label="添加照片视频">' +
+          SVG_ICONS.plus +
+          "<span>" +
+          composeDraftMedia.length +
+          "/" +
+          MAX_POST_MEDIA +
+          "</span></button>"
+        : "";
+
+    grid.innerHTML = tilesHtml + addTileHtml;
+
+    composeDraftMedia.forEach((m, idx) => {
+      if (!m.previewUrl && m.thumbRef && m.thumbRef.startsWith("vault://")) {
+        const img = grid.querySelector('img[data-draft-thumb="' + idx + '"]');
+        if (img) {
+          resolveVaultRefTracked(m.thumbRef)
+            .then((url) => {
+              if (url && document.body.contains(img)) {
+                m.previewUrl = url;
+                img.src = url;
+              }
+            })
+            .catch(() => {});
+        }
+      }
+    });
+
+    const addBtn = document.getElementById("sl-draft-add-btn");
+    if (addBtn) {
+      addBtn.addEventListener("click", () => {
+        const input = document.getElementById("sl-media-file-input");
+        if (input) input.click();
+      });
+    }
+
     grid.querySelectorAll("[data-rm-draft]").forEach((btn) => {
-      btn.addEventListener("click", () => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        resetDraftDragState();
         const idx = Number(btn.getAttribute("data-rm-draft"));
         const removed = composeDraftMedia.splice(idx, 1)[0];
-        if (removed && removed.previewUrl && removed.previewUrl.startsWith("blob:")) {
+        if (removed && removed.previewUrl && removed.previewUrl.startsWith("blob:") && removed.ownsPreviewBlob) {
           try {
             URL.revokeObjectURL(removed.previewUrl);
           } catch (_) {}
@@ -1932,28 +2089,58 @@
     });
   }
 
-  function openComposeModal(presetDateKey) {
+  function openComposeModal(presetDateKey, postIdToEdit) {
     clearComposeDraftPreviewUrls();
-    renderComposeDraftMediaGrid();
+    editingPostId = postIdToEdit || null;
+    const existingPost = editingPostId ? state.posts.find((p) => p.id === editingPostId) || null : null;
+
+    const modalTitle = document.getElementById("sl-compose-modal-title");
+    if (modalTitle) modalTitle.textContent = existingPost ? "编辑随笔" : "发布随笔";
+
+    const delBtn = document.getElementById("sl-compose-delete-btn");
+    const footerEl = document.getElementById("sl-compose-footer");
+    if (delBtn) delBtn.style.display = existingPost ? "" : "none";
+    if (footerEl) footerEl.classList.toggle("has-delete", Boolean(existingPost));
+
     const dateInput = document.getElementById("sl-post-date-input");
     const textInput = document.getElementById("sl-post-text-input");
-    if (dateInput) {
-      if (presetDateKey) {
-        const now = new Date();
-        dateInput.value = presetDateKey + "T" + pad2(now.getHours()) + ":" + pad2(now.getMinutes());
-      } else {
-        dateInput.value = formatDateTimeLocalValue(new Date());
+    if (existingPost) {
+      if (dateInput) dateInput.value = formatDateTimeLocalValue(new Date(existingPost.timestamp));
+      if (textInput) textInput.value = existingPost.text || "";
+      const existingMedia = Array.isArray(existingPost.media) ? existingPost.media : [];
+      composeDraftMedia = existingMedia.map((m) => ({
+        type: m.type || "image",
+        ref: m.ref || "",
+        thumbRef: m.thumbRef || (m.type === "video" ? "" : m.ref) || "",
+        duration: m.duration || 0,
+        previewUrl: "",
+        ownsPreviewBlob: false,
+      }));
+    } else {
+      if (dateInput) {
+        if (presetDateKey) {
+          const now = new Date();
+          dateInput.value = presetDateKey + "T" + pad2(now.getHours()) + ":" + pad2(now.getMinutes());
+        } else {
+          dateInput.value = formatDateTimeLocalValue(new Date());
+        }
       }
+      if (textInput) textInput.value = "";
     }
-    if (textInput) textInput.value = "";
+
+    renderComposeDraftMediaGrid();
+
+    const selectedSet = existingPost
+      ? new Set(Array.isArray(existingPost.snakeIds) ? existingPost.snakeIds : [])
+      : new Set(selectedSnakeId === "all" ? [] : [selectedSnakeId]);
 
     const checksBox = document.getElementById("sl-compose-snake-checks");
     if (checksBox) {
       checksBox.innerHTML = state.meta.snakes
         .map((s) => {
-          const checked = selectedSnakeId === "all" ? false : selectedSnakeId === s.id;
+          const checked = selectedSet.has(s.id);
           return (
-            '<label class="sl-check-pill' +
+            '<label class="sl-check-chip' +
             (checked ? " is-checked" : "") +
             '">' +
             '<input type="checkbox" value="' +
@@ -1970,7 +2157,7 @@
 
       checksBox.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
         cb.addEventListener("change", () => {
-          const lbl = cb.closest(".sl-check-pill");
+          const lbl = cb.closest(".sl-check-chip");
           if (lbl) lbl.classList.toggle("is-checked", cb.checked);
         });
       });
@@ -1981,6 +2168,7 @@
   }
 
   function closeComposeModal() {
+    editingPostId = null;
     clearComposeDraftPreviewUrls();
     renderComposeDraftMediaGrid();
     const modal = document.getElementById("sl-compose-modal");
@@ -2029,7 +2217,7 @@
     const themeSel = document.getElementById("sl-setting-theme");
     const titleInput = document.getElementById("sl-setting-title");
     if (themeSel) themeSel.value = settingsOriginTheme;
-    if (titleInput) titleInput.value = state.meta.title || "绯笺手账";
+    if (titleInput) titleInput.value = state.meta.title || "我的空间";
     const modal = document.getElementById("sl-settings-modal");
     if (modal) modal.classList.add("visible");
   }
@@ -2044,13 +2232,39 @@
     }
   }
 
-  async function openMediaViewer(mediaItem) {
+  async function renderViewerAtCurrentIndex() {
     const overlay = document.getElementById("sl-viewer-overlay");
     const box = document.getElementById("sl-viewer-media-box");
-    if (!overlay || !box) return;
-    closeViewer();
-    overlay.classList.add("is-open");
-    box.innerHTML = '<div style="color:#ffffff;font-size:13px;">正在读取本机影像</div>';
+    const counter = document.getElementById("sl-viewer-counter");
+    const prevBtn = document.getElementById("sl-viewer-prev-btn");
+    const nextBtn = document.getElementById("sl-viewer-next-btn");
+    if (!overlay || !box || !viewerMediaList.length) return;
+
+    const total = viewerMediaList.length;
+    viewerMediaIdx = ((viewerMediaIdx % total) + total) % total;
+    const mediaItem = viewerMediaList[viewerMediaIdx];
+
+    if (counter) {
+      counter.textContent = total > 1 ? viewerMediaIdx + 1 + " / " + total : "";
+      counter.style.display = total > 1 ? "" : "none";
+    }
+    if (prevBtn) prevBtn.classList.toggle("is-visible", total > 1);
+    if (nextBtn) nextBtn.classList.toggle("is-visible", total > 1);
+
+    const oldVid = box.querySelector("video");
+    if (oldVid) {
+      try {
+        oldVid.pause();
+        oldVid.removeAttribute("src");
+        oldVid.load();
+      } catch (_) {}
+    }
+    if (viewerActiveVaultRef) {
+      releaseVaultRefSafe(viewerActiveVaultRef);
+      viewerActiveVaultRef = "";
+    }
+
+    box.innerHTML = '<div style="color:rgba(255,255,255,0.75);font-size:13px;">正在读取</div>';
     try {
       const ref = mediaItem.ref || mediaItem.thumbRef;
       const url = await resolveVaultRefTracked(ref);
@@ -2072,12 +2286,24 @@
         box.innerHTML = "";
         const img = document.createElement("img");
         img.src = url;
-        img.alt = "大图预览";
+        img.alt = "大图";
+        img.addEventListener("click", () => closeViewer());
         box.appendChild(img);
       }
     } catch (err) {
-      box.innerHTML = '<div style="color:#ffffff;font-size:13px;">' + escapeHtml(err.message || "影像加载失败") + "</div>";
+      box.innerHTML = '<div style="color:#ffffff;font-size:13px;">' + escapeHtml(err.message || "加载失败") + "</div>";
     }
+  }
+
+  async function openMediaViewer(mediaOrList, startIdx) {
+    const overlay = document.getElementById("sl-viewer-overlay");
+    if (!overlay) return;
+    closeViewer();
+    viewerMediaList = Array.isArray(mediaOrList) ? mediaOrList.slice() : mediaOrList ? [mediaOrList] : [];
+    if (!viewerMediaList.length) return;
+    viewerMediaIdx = Number(startIdx) || 0;
+    overlay.classList.add("is-open");
+    await renderViewerAtCurrentIndex();
   }
 
   function closeViewer() {
@@ -2099,6 +2325,8 @@
       releaseVaultRefSafe(viewerActiveVaultRef);
       viewerActiveVaultRef = "";
     }
+    viewerMediaList = [];
+    viewerMediaIdx = 0;
   }
 
   function bindEventsOnce() {
@@ -2146,23 +2374,11 @@
       });
     }
 
-    const resetCoverBtn = document.getElementById("sl-setting-reset-cover-btn");
-    if (resetCoverBtn) {
-      resetCoverBtn.addEventListener("click", async () => {
-        const previewTheme = state.meta.theme;
-        state.meta.coverRef = "";
-        await dbSet("meta", Object.assign({}, state.meta, { theme: settingsOriginTheme }));
-        state.meta.theme = previewTheme;
-        renderHeaderAndFilter();
-        await notifyMessage("提示", "已还原为当前外观默认封面");
-      });
-    }
-
     const settingsSaveBtn = document.getElementById("sl-settings-save-btn");
     if (settingsSaveBtn) {
       settingsSaveBtn.addEventListener("click", async () => {
         const nextTheme = normalizeThemeId(document.getElementById("sl-setting-theme").value);
-        const nextTitle = document.getElementById("sl-setting-title").value.trim() || "绯笺手账";
+        const nextTitle = document.getElementById("sl-setting-title").value.trim() || "我的空间";
         state.meta.theme = nextTheme;
         state.meta.title = nextTitle;
         settingsOriginTheme = nextTheme;
@@ -2205,21 +2421,52 @@
       );
     }
 
-    const changeCoverBtn = document.getElementById("sl-change-cover-btn");
+    // 点击封面直接更换背景
+    const coverWrap = document.getElementById("sl-cover-media-wrap");
     const coverInput = document.getElementById("sl-cover-file-input");
-    if (changeCoverBtn && coverInput) {
-      changeCoverBtn.addEventListener("click", () => coverInput.click());
+    if (coverWrap && coverInput) {
+      coverWrap.addEventListener("click", (ev) => {
+        if (ev.target === coverInput) return;
+        coverInput.click();
+      });
       coverInput.addEventListener("change", async () => {
         const file = coverInput.files && coverInput.files[0];
-        coverInput.value = "";
         if (!file) return;
         try {
-          const saved = await saveImageFileWithThumb(file, 1600, 0);
+          const ab = await readFileToArrayBufferSafe(file);
+          const safeBlob = new Blob([ab], { type: file.type || "image/jpeg" });
+          const saved = await saveImageBlobWithThumb(safeBlob, file.name, 1600, 0);
           state.meta.coverRef = saved.ref;
           await dbSet("meta", state.meta);
           renderHeaderAndFilter();
         } catch (err) {
-          await notifyMessage("换图失败", err.message || "保存封面失败");
+          await notifyMessage("换图失败", err.message || "保存背景失败");
+        } finally {
+          coverInput.value = "";
+        }
+      });
+    }
+
+    // 点击左侧我的头像直接更换个人头像
+    const ownerAvatarBtn = document.getElementById("sl-owner-avatar-btn");
+    const ownerAvatarInput = document.getElementById("sl-owner-avatar-input");
+    if (ownerAvatarBtn && ownerAvatarInput) {
+      ownerAvatarBtn.addEventListener("click", () => ownerAvatarInput.click());
+      ownerAvatarInput.addEventListener("change", async () => {
+        const file = ownerAvatarInput.files && ownerAvatarInput.files[0];
+        if (!file) return;
+        try {
+          const ab = await readFileToArrayBufferSafe(file);
+          const safeBlob = new Blob([ab], { type: file.type || "image/jpeg" });
+          const saved = await saveImageBlobWithThumb(safeBlob, file.name, 520, 0);
+          state.meta.ownerAvatarRef = saved.ref;
+          await dbSet("meta", state.meta);
+          renderHeaderAndFilter();
+          if (activeTab === "space") renderActiveTab();
+        } catch (err) {
+          await notifyMessage("换图失败", err.message || "保存头像失败");
+        } finally {
+          ownerAvatarInput.value = "";
         }
       });
     }
@@ -2227,68 +2474,152 @@
     document.getElementById("sl-compose-close-x").addEventListener("click", closeComposeModal);
     document.getElementById("sl-compose-cancel-btn").addEventListener("click", closeComposeModal);
 
-    const photoInput = document.getElementById("sl-photo-file-input");
-    const videoInput = document.getElementById("sl-video-file-input");
-    document.getElementById("sl-pick-photos-btn").addEventListener("click", () => photoInput.click());
-    document.getElementById("sl-pick-videos-btn").addEventListener("click", () => videoInput.click());
-
-    photoInput.addEventListener("change", async () => {
-      const files = Array.from(photoInput.files || []);
-      photoInput.value = "";
-      if (!files.length) return;
-      for (let i = 0; i < files.length; i++) {
-        if (composeDraftMedia.length >= 9) break;
-        const f = files[i];
-        try {
-          const saved = await saveImageFileWithThumb(f, 1440, 420);
-          const previewBlob = await renderFileToResizedBlob(f, 260, 0.72);
-          composeDraftMedia.push({
-            type: "image",
-            ref: saved.ref,
-            thumbRef: saved.thumbRef,
-            previewUrl: URL.createObjectURL(previewBlob),
-          });
-          renderComposeDraftMediaGrid();
-        } catch (err) {
-          await notifyMessage("上传失败", err.message || "图片保存到本机失败");
-          break;
+    // 持久化在容器与窗口上的长按拖拽换位，重绘宫格不中断触摸手势
+    const draftGrid = document.getElementById("sl-draft-media-grid");
+    if (draftGrid) {
+      draftGrid.addEventListener("contextmenu", (ev) => {
+        if (ev.target && ev.target.closest(".sl-draft-media-item")) {
+          ev.preventDefault();
         }
-      }
-    });
+      });
+      draftGrid.addEventListener("pointerdown", (ev) => {
+        const tile = ev.target && ev.target.closest ? ev.target.closest(".sl-draft-media-item") : null;
+        if (!tile || (ev.target && ev.target.closest && ev.target.closest("[data-rm-draft]"))) return;
+        const idx = Number(tile.getAttribute("data-draft-idx"));
+        if (Number.isNaN(idx) || idx < 0 || idx >= composeDraftMedia.length) return;
+        resetDraftDragState();
+        draftDragStartX = ev.clientX;
+        draftDragStartY = ev.clientY;
+        draftDragTimer = setTimeout(() => {
+          draftDragTimer = null;
+          draftDragFromIdx = idx;
+          const curTile = draftGrid.querySelector('.sl-draft-media-item[data-draft-idx="' + idx + '"]');
+          if (curTile) curTile.classList.add("is-dragging");
+          try {
+            if (navigator.vibrate) navigator.vibrate(15);
+          } catch (_) {}
+        }, 230);
+      });
+      draftGrid.addEventListener(
+        "touchmove",
+        (ev) => {
+          if (draftDragFromIdx >= 0) {
+            ev.preventDefault();
+          }
+        },
+        { passive: false }
+      );
+      window.addEventListener("pointermove", (ev) => {
+        if (draftDragFromIdx < 0) {
+          if (
+            draftDragTimer &&
+            (Math.abs(ev.clientX - draftDragStartX) > 10 || Math.abs(ev.clientY - draftDragStartY) > 10)
+          ) {
+            clearTimeout(draftDragTimer);
+            draftDragTimer = null;
+          }
+          return;
+        }
+        const overEl = document.elementFromPoint(ev.clientX, ev.clientY);
+        const targetTile = overEl && overEl.closest ? overEl.closest("#sl-draft-media-grid .sl-draft-media-item") : null;
+        draftGrid.querySelectorAll(".is-drag-target").forEach((el) => el.classList.remove("is-drag-target"));
+        if (targetTile) {
+          const toIdx = Number(targetTile.getAttribute("data-draft-idx"));
+          if (!Number.isNaN(toIdx) && toIdx !== draftDragFromIdx && toIdx >= 0 && toIdx < composeDraftMedia.length) {
+            const moved = composeDraftMedia.splice(draftDragFromIdx, 1)[0];
+            composeDraftMedia.splice(toIdx, 0, moved);
+            draftDragFromIdx = toIdx;
+            renderComposeDraftMediaGrid();
+          } else if (toIdx !== draftDragFromIdx) {
+            targetTile.classList.add("is-drag-target");
+          }
+        }
+      });
+      window.addEventListener("pointerup", () => {
+        if (draftDragTimer || draftDragFromIdx >= 0) resetDraftDragState();
+      });
+      window.addEventListener("pointercancel", () => {
+        if (draftDragTimer || draftDragFromIdx >= 0) resetDraftDragState();
+      });
+    }
 
-    videoInput.addEventListener("change", async () => {
-      const file = videoInput.files && videoInput.files[0];
-      videoInput.value = "";
-      if (!file) return;
-      if (composeDraftMedia.length >= 9) {
-        await notifyMessage("提示", "单条随笔最多添加 9 项画面");
-        return;
-      }
-      const saveBtn = document.getElementById("sl-compose-save-btn");
-      if (saveBtn) {
-        saveBtn.disabled = true;
-        saveBtn.textContent = "处理中";
-      }
-      try {
-        const saved = await saveVideoFileWithPoster(file);
-        const posterUrl = await resolveVaultRefTracked(saved.thumbRef);
-        composeDraftMedia.push({
-          type: "video",
-          ref: saved.ref,
-          thumbRef: saved.thumbRef,
-          duration: saved.duration,
-          previewUrl: posterUrl || getActiveThemeConfig().emptyPlate,
-        });
-        renderComposeDraftMediaGrid();
-      } catch (err) {
-        await notifyMessage("上传失败", err.message || "视频保存到本机失败");
-      } finally {
+    // 统一照片与视频选择器，单条最多 20 项，先安全读入内存字节防安卓权限失效
+    const mediaInput = document.getElementById("sl-media-file-input");
+    if (mediaInput) {
+      mediaInput.addEventListener("change", async () => {
+        const files = Array.from(mediaInput.files || []);
+        if (!files.length) return;
+        const saveBtn = document.getElementById("sl-compose-save-btn");
         if (saveBtn) {
-          saveBtn.disabled = false;
-          saveBtn.textContent = "保存";
+          saveBtn.disabled = true;
+          saveBtn.textContent = "处理中";
         }
-      }
-    });
+        try {
+          for (let i = 0; i < files.length; i++) {
+            if (composeDraftMedia.length >= MAX_POST_MEDIA) {
+              await notifyMessage("提示", "单条随笔最多添加 " + MAX_POST_MEDIA + " 项");
+              break;
+            }
+            const f = files[i];
+            const isVideo =
+              (f.type && f.type.startsWith("video/")) ||
+              /\.(mp4|mov|webm|m4v|3gp|mkv)$/i.test(f.name || "");
+            try {
+              const ab = await readFileToArrayBufferSafe(f);
+              const bytes = new Uint8Array(ab);
+              if (isVideo) {
+                const saved = await saveVideoBytesWithPoster(bytes, f.type || "video/mp4", f.name);
+                composeDraftMedia.push({
+                  type: "video",
+                  ref: saved.ref,
+                  thumbRef: saved.thumbRef,
+                  duration: saved.duration,
+                  previewUrl: saved.previewUrl || "",
+                  ownsPreviewBlob: Boolean(saved.previewUrl && saved.previewUrl.startsWith("blob:")),
+                });
+              } else {
+                const safeBlob = new Blob([bytes], { type: f.type || "image/jpeg" });
+                const saved = await saveImageBlobWithThumb(safeBlob, f.name, 1440, 420);
+                const previewBlob = await renderBlobToResizedBlob(safeBlob, 260, 0.74);
+                composeDraftMedia.push({
+                  type: "image",
+                  ref: saved.ref,
+                  thumbRef: saved.thumbRef,
+                  duration: 0,
+                  previewUrl: URL.createObjectURL(previewBlob),
+                  ownsPreviewBlob: true,
+                });
+              }
+              renderComposeDraftMediaGrid();
+            } catch (err) {
+              await notifyMessage("上传失败", err.message || "保存到本机失败");
+              break;
+            }
+          }
+        } finally {
+          mediaInput.value = "";
+          if (saveBtn) {
+            saveBtn.disabled = false;
+            saveBtn.textContent = "保存";
+          }
+        }
+      });
+    }
+
+    const composeDeleteBtn = document.getElementById("sl-compose-delete-btn");
+    if (composeDeleteBtn) {
+      composeDeleteBtn.addEventListener("click", async () => {
+        if (!editingPostId) return;
+        const ok = await askConfirm("删除随笔", "确定删除这条随笔记录吗？");
+        if (!ok) return;
+        const targetId = editingPostId;
+        state.posts = state.posts.filter((p) => p.id !== targetId);
+        await dbSet("posts", state.posts);
+        closeComposeModal();
+        renderHeaderAndFilter();
+        renderActiveTab();
+      });
+    }
 
     document.getElementById("sl-compose-save-btn").addEventListener("click", async () => {
       const text = document.getElementById("sl-post-text-input").value.trim();
@@ -2307,18 +2638,29 @@
       const cleanMedia = composeDraftMedia.map((m) => ({
         type: m.type,
         ref: m.ref,
-        thumbRef: m.thumbRef,
+        thumbRef: m.thumbRef || "",
         duration: m.duration || 0,
       }));
 
-      state.posts.push({
-        id: uid("post"),
-        text,
-        media: cleanMedia,
-        snakeIds: checkedSnakes,
-        timestamp: ts,
-        dateKey: formatDateKey(ts),
-      });
+      if (editingPostId) {
+        const target = state.posts.find((p) => p.id === editingPostId);
+        if (target) {
+          target.text = text;
+          target.media = cleanMedia;
+          target.snakeIds = checkedSnakes;
+          target.timestamp = ts;
+          target.dateKey = formatDateKey(ts);
+        }
+      } else {
+        state.posts.push({
+          id: uid("post"),
+          text,
+          media: cleanMedia,
+          snakeIds: checkedSnakes,
+          timestamp: ts,
+          dateKey: formatDateKey(ts),
+        });
+      }
       await dbSet("posts", state.posts);
       closeComposeModal();
       spaceLoadedCount = Math.max(PAGE_SIZE, spaceLoadedCount);
@@ -2336,12 +2678,13 @@
 
     avatarInput.addEventListener("change", async () => {
       const file = avatarInput.files && avatarInput.files[0];
-      avatarInput.value = "";
       if (!file) return;
       try {
-        const saved = await saveImageFileWithThumb(file, 520, 0);
+        const ab = await readFileToArrayBufferSafe(file);
+        const safeBlob = new Blob([ab], { type: file.type || "image/jpeg" });
+        const saved = await saveImageBlobWithThumb(safeBlob, file.name, 520, 0);
         editingSnakeAvatarRef = saved.ref;
-        const previewBlob = await renderFileToResizedBlob(file, 260, 0.8);
+        const previewBlob = await renderBlobToResizedBlob(safeBlob, 260, 0.8);
         if (editingSnakePreviewBlob && editingSnakePreviewBlob.startsWith("blob:")) {
           try {
             URL.revokeObjectURL(editingSnakePreviewBlob);
@@ -2351,6 +2694,8 @@
         document.getElementById("sl-snake-avatar-preview").src = editingSnakePreviewBlob;
       } catch (err) {
         await notifyMessage("头像保存失败", err.message || "无法写入本机存储");
+      } finally {
+        avatarInput.value = "";
       }
     });
 
@@ -2392,15 +2737,56 @@
       renderActiveTab();
     });
 
+    const viewerOverlay = document.getElementById("sl-viewer-overlay");
+    const viewerBox = document.getElementById("sl-viewer-media-box");
     document.getElementById("sl-viewer-close-btn").addEventListener("click", closeViewer);
-    document.getElementById("sl-viewer-overlay").addEventListener("click", (ev) => {
-      if (ev.target && ev.target.id === "sl-viewer-overlay") closeViewer();
+    document.getElementById("sl-viewer-prev-btn").addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      if (viewerMediaList.length > 1) {
+        viewerMediaIdx -= 1;
+        renderViewerAtCurrentIndex();
+      }
     });
+    document.getElementById("sl-viewer-next-btn").addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      if (viewerMediaList.length > 1) {
+        viewerMediaIdx += 1;
+        renderViewerAtCurrentIndex();
+      }
+    });
+    if (viewerOverlay) {
+      viewerOverlay.addEventListener("click", (ev) => {
+        if (ev.target === viewerOverlay || ev.target === viewerBox) closeViewer();
+      });
+      viewerOverlay.addEventListener(
+        "touchstart",
+        (ev) => {
+          if (!ev.touches || !ev.touches[0]) return;
+          viewerTouchStartX = ev.touches[0].clientX;
+          viewerTouchStartY = ev.touches[0].clientY;
+        },
+        { passive: true }
+      );
+      viewerOverlay.addEventListener(
+        "touchend",
+        (ev) => {
+          if (viewerMediaList.length <= 1 || !ev.changedTouches || !ev.changedTouches[0]) return;
+          const dx = ev.changedTouches[0].clientX - viewerTouchStartX;
+          const dy = ev.changedTouches[0].clientY - viewerTouchStartY;
+          if (Math.abs(dx) > 46 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+            viewerMediaIdx += dx < 0 ? 1 : -1;
+            renderViewerAtCurrentIndex();
+          }
+        },
+        { passive: true }
+      );
+    }
   }
 
   async function openScreen() {
     isScreenOpen = true;
     spaceLoadedCount = PAGE_SIZE;
+    probeAppleLocalAssetsOnce();
     let initTheme = "crimson";
     try {
       initTheme = normalizeThemeId(localStorage.getItem(THEME_STORAGE_KEY) || "crimson");

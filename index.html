@@ -51,7 +51,7 @@
       <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
       <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
     </noscript>
-    <link rel="stylesheet" href="style.css?ver=46.0" />
+    <link rel="stylesheet" href="style.css?ver=46.1" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script>
@@ -152,7 +152,7 @@
     <script src="game-hall.js?ver=45.7" defer></script>
     <script src="forum.js?ver=45.7" defer></script>
     <script src="lovers-space.js" defer></script>
-    <script src="taobao.js?ver=46.0" defer></script>
+    <script src="taobao.js?ver=46.1" defer></script>
     <script src="weibo.js" defer></script>
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
@@ -167,7 +167,7 @@
     <script src="inventory-manager.js?ver=45.7" defer></script>
     <script src="combat-engine.js?ver=45.7" defer></script>
     <script src="peer-manager.js?ver=45.7" defer></script>
-    <script src="snake-log.js?ver=46.0" defer></script>
+    <script src="snake-log.js?ver=46.1" defer></script>
 
     <style></style>
 
@@ -2854,7 +2854,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v46.0</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v46.1</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -17245,7 +17245,6 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
         </button>
         <div class="sl-topbar-center">
           <span class="sl-topbar-title" id="sl-topbar-title">记录</span>
-          <span class="sl-topbar-kicker" id="sl-topbar-kicker">CRIMSON MIRROR</span>
         </div>
         <div class="sl-topbar-right">
           <button type="button" class="sl-top-btn is-icon-only" id="sl-settings-btn" title="设置" aria-label="设置">
@@ -17266,29 +17265,22 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
 
       <div id="snake-log-scroll" class="sl-scroll-area">
         <div class="sl-container">
-          <!-- 顶部酒馆画报拼贴封面与按蛇筛选 -->
+          <!-- 顶部空间背景与个人头像区，点击背景或头像直接替换 -->
           <div class="sl-cover-card" id="sl-cover-card">
-            <div class="sl-cover-media-wrap" id="sl-cover-media-wrap">
-              <img id="sl-cover-img" class="sl-cover-img" src="assets/serpent/crimson/hero_collage.jpg?v=460" alt="空间封面" />
-              <div class="sl-cover-actions">
-                <button type="button" class="sl-cover-chip-btn" id="sl-change-cover-btn">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="3" y="3" width="18" height="18" rx="3" ry="3"></rect>
-                    <circle cx="8.5" cy="8.5" r="1.5"></circle>
-                    <polyline points="21 15 16 10 5 21"></polyline>
-                  </svg>
-                  <span>换图</span>
-                </button>
-              </div>
+            <div class="sl-cover-media-wrap" id="sl-cover-media-wrap" role="button" tabindex="0" aria-label="更换背景">
+              <img id="sl-cover-img" class="sl-cover-img" src="assets/serpent/crimson/hero_collage.jpg?v=461" alt="空间背景" />
               <input type="file" id="sl-cover-file-input" accept="image/*" style="display: none;" />
             </div>
-            <div class="sl-cover-editorial">
-              <div class="sl-cover-epigraph" id="sl-cover-epigraph">[ 鳞光初拭拂尘埃，静候归来。]</div>
-              <div class="sl-cover-name" id="sl-journal-title">绯笺手账</div>
-              <div class="sl-cover-meta-strip" id="sl-journal-summary"></div>
-              <div class="sl-snake-filter-bar" id="sl-snake-filter-bar"></div>
+            <div class="sl-qzone-profile">
+              <button type="button" class="sl-owner-avatar-btn" id="sl-owner-avatar-btn" aria-label="更换头像">
+                <img id="sl-owner-avatar-img" src="assets/serpent/avatar_01.jpg?v=459" alt="我的头像" />
+              </button>
+              <input type="file" id="sl-owner-avatar-input" accept="image/*" style="display: none;" />
+              <div class="sl-qzone-identity">
+                <div class="sl-cover-name" id="sl-journal-title">我的空间</div>
+              </div>
             </div>
-            <div class="sl-cover-ornament-strip" aria-hidden="true"></div>
+            <div class="sl-snake-filter-bar" id="sl-snake-filter-bar"></div>
           </div>
 
           <!-- 当前激活标签的主内容区 -->
@@ -17358,34 +17350,17 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             <textarea id="sl-post-text-input" class="sl-textarea" rows="4" placeholder="写下今天看蛇的心情或状态"></textarea>
           </div>
           <div class="sl-field">
-            <span class="sl-label">照片与视频</span>
-            <div class="sl-btn-row even">
-              <button type="button" class="sl-btn soft" id="sl-pick-photos-btn">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="3" y="3" width="18" height="18" rx="3"></rect>
-                  <circle cx="8.5" cy="8.5" r="1.5"></circle>
-                  <polyline points="21 15 16 10 5 21"></polyline>
-                </svg>
-                <span>照片</span>
-              </button>
-              <button type="button" class="sl-btn soft" id="sl-pick-videos-btn">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <polygon points="23 7 16 12 23 17 23 7"></polygon>
-                  <rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect>
-                </svg>
-                <span>视频</span>
-              </button>
-            </div>
-            <input type="file" id="sl-photo-file-input" accept="image/*" multiple style="display: none;" />
-            <input type="file" id="sl-video-file-input" accept="video/*" style="display: none;" />
-            <div id="sl-draft-media-grid" class="sl-draft-media-grid" style="display: none;"></div>
+            <span class="sl-label">照片视频</span>
+            <input type="file" id="sl-media-file-input" accept="image/*,video/*" multiple style="display: none;" />
+            <div id="sl-draft-media-grid" class="sl-draft-media-grid"></div>
           </div>
           <div class="sl-field">
             <span class="sl-label">关联个体</span>
             <div id="sl-compose-snake-checks" class="sl-check-row"></div>
           </div>
         </div>
-        <div class="sl-modal-footer">
+        <div class="sl-modal-footer" id="sl-compose-footer">
+          <button type="button" class="sl-btn danger" id="sl-compose-delete-btn" style="display: none;">删除</button>
           <button type="button" class="sl-btn" id="sl-compose-cancel-btn">取消</button>
           <button type="button" class="sl-btn primary" id="sl-compose-save-btn">保存</button>
         </div>
@@ -17453,11 +17428,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           </div>
           <div class="sl-field">
             <label class="sl-label" for="sl-setting-title">名称</label>
-            <input type="text" id="sl-setting-title" class="sl-input" placeholder="输入手账名称" maxlength="20" />
-          </div>
-          <div class="sl-field">
-            <span class="sl-label">封面</span>
-            <button type="button" class="sl-btn soft" id="sl-setting-reset-cover-btn">还原</button>
+            <input type="text" id="sl-setting-title" class="sl-input" placeholder="输入空间名称" maxlength="20" />
           </div>
         </div>
         <div class="sl-modal-footer">
@@ -17469,14 +17440,26 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
 
     <!-- 全屏原图与视频查看器 -->
     <div id="sl-viewer-overlay" class="sl-viewer-overlay">
-      <button type="button" class="sl-viewer-close-btn" id="sl-viewer-close-btn">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="18" y1="6" x2="6" y2="18"></line>
-          <line x1="6" y1="6" x2="18" y2="18"></line>
+      <div class="sl-viewer-topbar">
+        <span class="sl-viewer-counter" id="sl-viewer-counter"></span>
+        <button type="button" class="sl-viewer-close-btn" id="sl-viewer-close-btn" aria-label="关闭">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <button type="button" class="sl-viewer-nav-btn is-prev" id="sl-viewer-prev-btn" aria-label="上一张">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="15 18 9 12 15 6"></polyline>
         </svg>
-        <span>关闭</span>
       </button>
       <div id="sl-viewer-media-box" class="sl-viewer-media-box"></div>
+      <button type="button" class="sl-viewer-nav-btn is-next" id="sl-viewer-next-btn" aria-label="下一张">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="9 18 15 12 9 6"></polyline>
+        </svg>
+      </button>
     </div>
 
     <div id="product-detail-modal" class="modal">
@@ -43845,7 +43828,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             const writer = createLowMemoryJsonBlobWriter(false);
             writer.appendRaw("{\n");
             writer.appendRaw(
-              `"__ephoneTavernBackup":true,\n"backupType":"tavern_full",\n"version":"v46.0",\n"timestamp":${Date.now()}`
+              `"__ephoneTavernBackup":true,\n"backupType":"tavern_full",\n"version":"v46.1",\n"timestamp":${Date.now()}`
             );
             writer.appendRaw(',\n"tavernStateBackup":');
             writer.appendValue(tvBackup, 0);
