@@ -102,8 +102,14 @@
   let viewerActiveVaultRef = "";
   let viewerMediaList = [];
   let viewerMediaIdx = 0;
-  let viewerTouchStartX = 0;
-  let viewerTouchStartY = 0;
+  let viewerScale = 1;
+  let viewerTx = 0;
+  let viewerTy = 0;
+  let viewerLastTapTime = 0;
+  let viewerLastTapX = 0;
+  let viewerLastTapY = 0;
+  let viewerSingleTapTimer = null;
+  let viewerLastTouchEndTime = 0;
   let isLoadingMore = false;
   let draftDragFromIdx = -1;
   let draftDragTimer = null;
@@ -133,6 +139,7 @@
       document.getElementById("sl-compose-modal"),
       document.getElementById("sl-snake-modal"),
       document.getElementById("sl-settings-modal"),
+      document.getElementById("sl-viewer-overlay"),
     ];
   }
 
@@ -894,13 +901,11 @@
     }
 
     const snakeIds = Array.isArray(post.snakeIds) ? post.snakeIds : [];
-    const linkedSnakes = [];
     const tagsHtml = snakeIds
       .map((sid) => {
         const idx = state.meta.snakes.findIndex((s) => s.id === sid);
         const s = idx >= 0 ? state.meta.snakes[idx] : null;
         if (!s) return "";
-        linkedSnakes.push({ snake: s, idx });
         const fallback = getSnakeDefaultAvatar(s, idx);
         return (
           '<span class="sl-snake-tag">' +
@@ -918,14 +923,9 @@
       })
       .join("");
 
-    const primarySnake = linkedSnakes[0] || null;
-    const bubbleTitle = primarySnake
-      ? linkedSnakes.map((x) => x.snake.name).join(" · ")
-      : state.meta.title || "我的空间";
-    const bubbleAvatarFallback = primarySnake
-      ? getSnakeDefaultAvatar(primarySnake.snake, primarySnake.idx)
-      : DEFAULT_AVATARS[0];
-    const bubbleAvatarRef = primarySnake ? primarySnake.snake.avatarRef : state.meta.ownerAvatarRef;
+    const bubbleTitle = state.meta.title || "我的空间";
+    const bubbleAvatarFallback = DEFAULT_AVATARS[0];
+    const bubbleAvatarRef = state.meta.ownerAvatarRef;
 
     const card = document.createElement("article");
     card.className = "sl-post-card";
@@ -1266,7 +1266,7 @@
     card.className = "sl-card";
     card.innerHTML =
       '<div class="sl-card-head">' +
-      '<div class="sl-card-title-group"><span class="sl-card-index">DAY</span><span class="sl-card-title">' +
+      '<div class="sl-card-title-group"><span class="sl-card-title">' +
       escapeHtml(dk) +
       "</span></div>" +
       '<button type="button" class="sl-btn mini soft" id="sl-cal-add-post-btn">补录</button>' +
@@ -1353,7 +1353,7 @@
     const formCardHtml =
       feedSubMode === "feed"
         ? '<div class="sl-card">' +
-          '<div class="sl-card-head"><div class="sl-card-title-group"><span class="sl-card-index">01</span><span class="sl-card-title">喂食登记</span></div></div>' +
+          '<div class="sl-card-head"><div class="sl-card-title-group"><span class="sl-card-title">喂食登记</span></div></div>' +
           '<div class="sl-form-grid">' +
           '<div class="sl-field"><label class="sl-label" for="sl-feed-snake">个体</label><select id="sl-feed-snake" class="sl-select">' +
           snakeOptions +
@@ -1373,7 +1373,7 @@
           '<button type="button" class="sl-btn primary" id="sl-save-feed-btn" style="width:100%;">保存</button>' +
           "</div>"
         : '<div class="sl-card">' +
-          '<div class="sl-card-head"><div class="sl-card-title-group"><span class="sl-card-index">02</span><span class="sl-card-title">蜕皮登记</span></div></div>' +
+          '<div class="sl-card-head"><div class="sl-card-title-group"><span class="sl-card-title">蜕皮登记</span></div></div>' +
           '<div class="sl-form-grid">' +
           '<div class="sl-field"><label class="sl-label" for="sl-shed-snake">个体</label><select id="sl-shed-snake" class="sl-select">' +
           snakeOptions +
@@ -1424,7 +1424,7 @@
         .join("");
       historyHtml =
         '<div class="sl-card">' +
-        '<div class="sl-card-head"><div class="sl-card-title-group"><span class="sl-card-index">LOG</span><span class="sl-card-title">喂食明细</span></div><span class="sl-load-hint">' +
+        '<div class="sl-card-head"><div class="sl-card-title-group"><span class="sl-card-title">喂食明细</span></div><span class="sl-load-hint">' +
         list.length +
         " 条</span></div>" +
         (rows ? '<div class="sl-list">' + rows + "</div>" : '<div class="sl-load-hint" style="padding:10px 0;">暂无喂食记录</div>') +
@@ -1460,7 +1460,7 @@
         .join("");
       historyHtml =
         '<div class="sl-card">' +
-        '<div class="sl-card-head"><div class="sl-card-title-group"><span class="sl-card-index">LOG</span><span class="sl-card-title">蜕皮明细</span></div><span class="sl-load-hint">' +
+        '<div class="sl-card-head"><div class="sl-card-title-group"><span class="sl-card-title">蜕皮明细</span></div><span class="sl-load-hint">' +
         list.length +
         " 条</span></div>" +
         (rows ? '<div class="sl-list">' + rows + "</div>" : '<div class="sl-load-hint" style="padding:10px 0;">暂无蜕皮记录</div>') +
@@ -1780,7 +1780,7 @@
     root.innerHTML =
       '<div class="sl-card">' +
       '<div class="sl-card-head">' +
-      '<div class="sl-card-title-group"><span class="sl-card-index">CURVE</span><span class="sl-card-title">' +
+      '<div class="sl-card-title-group"><span class="sl-card-title">' +
       escapeHtml((activeSnake ? activeSnake.name : "个体") + " · 体重变化") +
       "</span></div>" +
       '<span class="sl-badge-soft">' +
@@ -1795,7 +1795,7 @@
       "</div>" +
       "</div>" +
       '<div class="sl-card">' +
-      '<div class="sl-card-head"><div class="sl-card-title-group"><span class="sl-card-index">01</span><span class="sl-card-title">称重登记</span></div></div>' +
+      '<div class="sl-card-head"><div class="sl-card-title-group"><span class="sl-card-title">称重登记</span></div></div>' +
       '<div class="sl-form-grid">' +
       '<div class="sl-field"><label class="sl-label" for="sl-weight-snake">个体</label><select id="sl-weight-snake" class="sl-select">' +
       snakeOptions +
@@ -1809,7 +1809,7 @@
       '<button type="button" class="sl-btn primary" id="sl-save-weight-btn" style="width:100%;">保存</button>' +
       "</div>" +
       '<div class="sl-card">' +
-      '<div class="sl-card-head"><div class="sl-card-title-group"><span class="sl-card-index">LOG</span><span class="sl-card-title">体重明细</span></div><span class="sl-load-hint">' +
+      '<div class="sl-card-head"><div class="sl-card-title-group"><span class="sl-card-title">体重明细</span></div><span class="sl-load-hint">' +
       allFilteredDesc.length +
       " 条</span></div>" +
       (historyRows ? '<div class="sl-list">' + historyRows + "</div>" : '<div class="sl-load-hint" style="padding:10px 0;">暂无体重记录</div>') +
@@ -1936,7 +1936,7 @@
     root.innerHTML =
       '<div class="sl-card">' +
       '<div class="sl-card-head">' +
-      '<div class="sl-card-title-group"><span class="sl-card-index">ARCHIVE</span><span class="sl-card-title">我的蛇档案</span></div>' +
+      '<div class="sl-card-title-group"><span class="sl-card-title">我的蛇档案</span></div>' +
       '<button type="button" class="sl-btn mini primary" id="sl-add-snake-btn">' +
       SVG_ICONS.plus +
       "<span>新增</span></button>" +
@@ -2038,7 +2038,7 @@
 
     const addTileHtml =
       composeDraftMedia.length < MAX_POST_MEDIA
-        ? '<button type="button" class="sl-draft-add-tile" id="sl-draft-add-btn" aria-label="添加照片视频">' +
+        ? '<button type="button" class="sl-draft-add-tile" id="sl-draft-add-btn" aria-label="打开相册">' +
           SVG_ICONS.plus +
           "<span>" +
           composeDraftMedia.length +
@@ -2068,6 +2068,8 @@
     const addBtn = document.getElementById("sl-draft-add-btn");
     if (addBtn) {
       addBtn.addEventListener("click", () => {
+        const saveBtn = document.getElementById("sl-compose-save-btn");
+        if (saveBtn && saveBtn.disabled) return;
         const input = document.getElementById("sl-media-file-input");
         if (input) input.click();
       });
@@ -2232,6 +2234,64 @@
     }
   }
 
+  function getViewerActiveImg() {
+    const box = document.getElementById("sl-viewer-media-box");
+    return box ? box.querySelector("img") : null;
+  }
+
+  function applyViewerTransform(imgEl, animate) {
+    const img = imgEl || getViewerActiveImg();
+    if (!img) return;
+    if (viewerScale <= 1.01) {
+      viewerScale = 1;
+      viewerTx = 0;
+      viewerTy = 0;
+    } else {
+      const vw = window.innerWidth || 360;
+      const vh = window.innerHeight || 640;
+      const baseW = img.offsetWidth || vw;
+      const baseH = img.offsetHeight || vh;
+      const maxX = Math.max(0, (baseW * viewerScale - vw) / 2);
+      const maxY = Math.max(0, (baseH * viewerScale - vh) / 2);
+      if (viewerTx > maxX) viewerTx = maxX;
+      if (viewerTx < -maxX) viewerTx = -maxX;
+      if (viewerTy > maxY) viewerTy = maxY;
+      if (viewerTy < -maxY) viewerTy = -maxY;
+    }
+    img.style.transition = animate ? "transform 0.2s ease" : "none";
+    img.style.transform =
+      "translate3d(" + viewerTx.toFixed(1) + "px, " + viewerTy.toFixed(1) + "px, 0) scale(" + viewerScale.toFixed(3) + ")";
+  }
+
+  function resetViewerZoom(animate) {
+    if (viewerSingleTapTimer) {
+      clearTimeout(viewerSingleTapTimer);
+      viewerSingleTapTimer = null;
+    }
+    viewerScale = 1;
+    viewerTx = 0;
+    viewerTy = 0;
+    applyViewerTransform(null, Boolean(animate));
+  }
+
+  function toggleViewerZoomAt(clientX, clientY) {
+    const img = getViewerActiveImg();
+    if (!img) return;
+    if (viewerScale > 1.05) {
+      resetViewerZoom(true);
+      return;
+    }
+    const vw = window.innerWidth || 360;
+    const vh = window.innerHeight || 640;
+    const targetScale = 2.5;
+    const relX = clientX - vw / 2;
+    const relY = clientY - vh / 2;
+    viewerTx = relX - relX * targetScale;
+    viewerTy = relY - relY * targetScale;
+    viewerScale = targetScale;
+    applyViewerTransform(img, true);
+  }
+
   async function renderViewerAtCurrentIndex() {
     const overlay = document.getElementById("sl-viewer-overlay");
     const box = document.getElementById("sl-viewer-media-box");
@@ -2240,6 +2300,7 @@
     const nextBtn = document.getElementById("sl-viewer-next-btn");
     if (!overlay || !box || !viewerMediaList.length) return;
 
+    resetViewerZoom(false);
     const total = viewerMediaList.length;
     viewerMediaIdx = ((viewerMediaIdx % total) + total) % total;
     const mediaItem = viewerMediaList[viewerMediaIdx];
@@ -2264,7 +2325,7 @@
       viewerActiveVaultRef = "";
     }
 
-    box.innerHTML = '<div style="color:rgba(255,255,255,0.75);font-size:13px;">正在读取</div>';
+    box.innerHTML = '<div style="color:var(--sl-ink-soft, #5c5856);font-size:13px;">正在读取</div>';
     try {
       const ref = mediaItem.ref || mediaItem.thumbRef;
       const url = await resolveVaultRefTracked(ref);
@@ -2287,11 +2348,13 @@
         const img = document.createElement("img");
         img.src = url;
         img.alt = "大图";
-        img.addEventListener("click", () => closeViewer());
+        img.draggable = false;
         box.appendChild(img);
+        applyViewerTransform(img, false);
       }
     } catch (err) {
-      box.innerHTML = '<div style="color:#ffffff;font-size:13px;">' + escapeHtml(err.message || "加载失败") + "</div>";
+      box.innerHTML =
+        '<div style="color:var(--sl-ink, #2b2928);font-size:13px;">' + escapeHtml(err.message || "加载失败") + "</div>";
     }
   }
 
@@ -2302,11 +2365,13 @@
     viewerMediaList = Array.isArray(mediaOrList) ? mediaOrList.slice() : mediaOrList ? [mediaOrList] : [];
     if (!viewerMediaList.length) return;
     viewerMediaIdx = Number(startIdx) || 0;
+    applyThemeToDom(state.meta.theme);
     overlay.classList.add("is-open");
     await renderViewerAtCurrentIndex();
   }
 
   function closeViewer() {
+    resetViewerZoom(false);
     const overlay = document.getElementById("sl-viewer-overlay");
     const box = document.getElementById("sl-viewer-media-box");
     if (box) {
@@ -2462,7 +2527,7 @@
           state.meta.ownerAvatarRef = saved.ref;
           await dbSet("meta", state.meta);
           renderHeaderAndFilter();
-          if (activeTab === "space") renderActiveTab();
+          if (activeTab === "space" || activeTab === "calendar") renderActiveTab();
         } catch (err) {
           await notifyMessage("换图失败", err.message || "保存头像失败");
         } finally {
@@ -2543,67 +2608,81 @@
       });
     }
 
-    // 统一照片与视频选择器，单条最多 20 项，先安全读入内存字节防安卓权限失效
+    // 统一相册入口同时选择照片和视频，单条最多 20 项，先安全读入内存字节防安卓权限失效
+    let isPickingMedia = false;
+    const handlePickedMediaFiles = async (inputEl) => {
+      if (!inputEl || isPickingMedia) return;
+      const files = Array.from(inputEl.files || []);
+      if (!files.length) return;
+      isPickingMedia = true;
+      const saveBtn = document.getElementById("sl-compose-save-btn");
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = "处理中";
+      }
+      try {
+        for (let i = 0; i < files.length; i++) {
+          const composeModal = document.getElementById("sl-compose-modal");
+          if (composeModal && !composeModal.classList.contains("visible")) {
+            break;
+          }
+          if (composeDraftMedia.length >= MAX_POST_MEDIA) {
+            await notifyMessage("提示", "单条随笔最多添加 " + MAX_POST_MEDIA + " 项");
+            break;
+          }
+          const f = files[i];
+          const isVideo =
+            (f.type && f.type.startsWith("video/")) ||
+            /\.(mp4|mov|webm|m4v|3gp|mkv)$/i.test(f.name || "");
+          try {
+            const ab = await readFileToArrayBufferSafe(f);
+            const bytes = new Uint8Array(ab);
+            if (isVideo) {
+              const saved = await saveVideoBytesWithPoster(bytes, f.type || "video/mp4", f.name);
+              const modalNow = document.getElementById("sl-compose-modal");
+              if (modalNow && !modalNow.classList.contains("visible")) break;
+              composeDraftMedia.push({
+                type: "video",
+                ref: saved.ref,
+                thumbRef: saved.thumbRef,
+                duration: saved.duration,
+                previewUrl: saved.previewUrl || "",
+                ownsPreviewBlob: Boolean(saved.previewUrl && saved.previewUrl.startsWith("blob:")),
+              });
+            } else {
+              const safeBlob = new Blob([bytes], { type: f.type || "image/jpeg" });
+              const saved = await saveImageBlobWithThumb(safeBlob, f.name, 1440, 420);
+              const previewBlob = await renderBlobToResizedBlob(safeBlob, 260, 0.74);
+              const modalNow = document.getElementById("sl-compose-modal");
+              if (modalNow && !modalNow.classList.contains("visible")) break;
+              composeDraftMedia.push({
+                type: "image",
+                ref: saved.ref,
+                thumbRef: saved.thumbRef,
+                duration: 0,
+                previewUrl: URL.createObjectURL(previewBlob),
+                ownsPreviewBlob: true,
+              });
+            }
+            renderComposeDraftMediaGrid();
+          } catch (err) {
+            await notifyMessage("上传失败", err.message || "保存到本机失败");
+            break;
+          }
+        }
+      } finally {
+        isPickingMedia = false;
+        inputEl.value = "";
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = "保存";
+        }
+      }
+    };
+
     const mediaInput = document.getElementById("sl-media-file-input");
     if (mediaInput) {
-      mediaInput.addEventListener("change", async () => {
-        const files = Array.from(mediaInput.files || []);
-        if (!files.length) return;
-        const saveBtn = document.getElementById("sl-compose-save-btn");
-        if (saveBtn) {
-          saveBtn.disabled = true;
-          saveBtn.textContent = "处理中";
-        }
-        try {
-          for (let i = 0; i < files.length; i++) {
-            if (composeDraftMedia.length >= MAX_POST_MEDIA) {
-              await notifyMessage("提示", "单条随笔最多添加 " + MAX_POST_MEDIA + " 项");
-              break;
-            }
-            const f = files[i];
-            const isVideo =
-              (f.type && f.type.startsWith("video/")) ||
-              /\.(mp4|mov|webm|m4v|3gp|mkv)$/i.test(f.name || "");
-            try {
-              const ab = await readFileToArrayBufferSafe(f);
-              const bytes = new Uint8Array(ab);
-              if (isVideo) {
-                const saved = await saveVideoBytesWithPoster(bytes, f.type || "video/mp4", f.name);
-                composeDraftMedia.push({
-                  type: "video",
-                  ref: saved.ref,
-                  thumbRef: saved.thumbRef,
-                  duration: saved.duration,
-                  previewUrl: saved.previewUrl || "",
-                  ownsPreviewBlob: Boolean(saved.previewUrl && saved.previewUrl.startsWith("blob:")),
-                });
-              } else {
-                const safeBlob = new Blob([bytes], { type: f.type || "image/jpeg" });
-                const saved = await saveImageBlobWithThumb(safeBlob, f.name, 1440, 420);
-                const previewBlob = await renderBlobToResizedBlob(safeBlob, 260, 0.74);
-                composeDraftMedia.push({
-                  type: "image",
-                  ref: saved.ref,
-                  thumbRef: saved.thumbRef,
-                  duration: 0,
-                  previewUrl: URL.createObjectURL(previewBlob),
-                  ownsPreviewBlob: true,
-                });
-              }
-              renderComposeDraftMediaGrid();
-            } catch (err) {
-              await notifyMessage("上传失败", err.message || "保存到本机失败");
-              break;
-            }
-          }
-        } finally {
-          mediaInput.value = "";
-          if (saveBtn) {
-            saveBtn.disabled = false;
-            saveBtn.textContent = "保存";
-          }
-        }
-      });
+      mediaInput.addEventListener("change", () => handlePickedMediaFiles(mediaInput));
     }
 
     const composeDeleteBtn = document.getElementById("sl-compose-delete-btn");
@@ -2755,31 +2834,299 @@
       }
     });
     if (viewerOverlay) {
-      viewerOverlay.addEventListener("click", (ev) => {
-        if (ev.target === viewerOverlay || ev.target === viewerBox) closeViewer();
-      });
+      const vGesture = {
+        mode: "none",
+        startX: 0,
+        startY: 0,
+        startTx: 0,
+        startTy: 0,
+        startDist: 0,
+        startScale: 1,
+        startMidX: 0,
+        startMidY: 0,
+        moved: false,
+      };
+      const vMouse = {
+        active: false,
+        startX: 0,
+        startY: 0,
+        startTx: 0,
+        startTy: 0,
+        moved: false,
+      };
+
+      const isViewerControlTarget = (target) => {
+        if (!target || !target.closest) return false;
+        return Boolean(target.closest("button") || target.closest("video"));
+      };
+
       viewerOverlay.addEventListener(
         "touchstart",
         (ev) => {
-          if (!ev.touches || !ev.touches[0]) return;
-          viewerTouchStartX = ev.touches[0].clientX;
-          viewerTouchStartY = ev.touches[0].clientY;
+          if (isViewerControlTarget(ev.target)) {
+            vGesture.mode = "none";
+            return;
+          }
+          const img = getViewerActiveImg();
+          if (ev.touches.length === 2 && img) {
+            ev.preventDefault();
+            if (viewerSingleTapTimer) {
+              clearTimeout(viewerSingleTapTimer);
+              viewerSingleTapTimer = null;
+            }
+            const t0 = ev.touches[0];
+            const t1 = ev.touches[1];
+            const vw = window.innerWidth || 360;
+            const vh = window.innerHeight || 640;
+            vGesture.mode = "pinch";
+            vGesture.moved = true;
+            vGesture.startDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY) || 1;
+            vGesture.startScale = viewerScale;
+            vGesture.startTx = viewerTx;
+            vGesture.startTy = viewerTy;
+            vGesture.startMidX = (t0.clientX + t1.clientX) / 2 - vw / 2;
+            vGesture.startMidY = (t0.clientY + t1.clientY) / 2 - vh / 2;
+            return;
+          }
+          if (ev.touches.length === 1) {
+            const t = ev.touches[0];
+            vGesture.startX = t.clientX;
+            vGesture.startY = t.clientY;
+            vGesture.startTx = viewerTx;
+            vGesture.startTy = viewerTy;
+            vGesture.moved = false;
+            vGesture.mode = img && viewerScale > 1.02 ? "pan" : "swipe";
+          }
         },
-        { passive: true }
+        { passive: false }
       );
+
+      viewerOverlay.addEventListener(
+        "touchmove",
+        (ev) => {
+          if (vGesture.mode === "none") return;
+          const img = getViewerActiveImg();
+          if (vGesture.mode === "pinch" && ev.touches.length === 2 && img) {
+            ev.preventDefault();
+            const t0 = ev.touches[0];
+            const t1 = ev.touches[1];
+            const vw = window.innerWidth || 360;
+            const vh = window.innerHeight || 640;
+            const curDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+            const curMidX = (t0.clientX + t1.clientX) / 2 - vw / 2;
+            const curMidY = (t0.clientY + t1.clientY) / 2 - vh / 2;
+            const nextScale = Math.max(1, Math.min(4, vGesture.startScale * (curDist / Math.max(10, vGesture.startDist))));
+            viewerTx = curMidX - ((vGesture.startMidX - vGesture.startTx) / vGesture.startScale) * nextScale;
+            viewerTy = curMidY - ((vGesture.startMidY - vGesture.startTy) / vGesture.startScale) * nextScale;
+            viewerScale = nextScale;
+            applyViewerTransform(img, false);
+            return;
+          }
+          if (vGesture.mode === "pan" && ev.touches.length === 1 && img) {
+            ev.preventDefault();
+            const t = ev.touches[0];
+            const dx = t.clientX - vGesture.startX;
+            const dy = t.clientY - vGesture.startY;
+            if (Math.abs(dx) > 4 || Math.abs(dy) > 4) vGesture.moved = true;
+            viewerTx = vGesture.startTx + dx;
+            viewerTy = vGesture.startTy + dy;
+            applyViewerTransform(img, false);
+            return;
+          }
+          if (vGesture.mode === "swipe" && ev.touches.length === 1) {
+            const t = ev.touches[0];
+            const dx = t.clientX - vGesture.startX;
+            const dy = t.clientY - vGesture.startY;
+            if (Math.abs(dx) > 8 || Math.abs(dy) > 8) vGesture.moved = true;
+            if (img && viewerMediaList.length > 1 && Math.abs(dx) > Math.abs(dy)) {
+              ev.preventDefault();
+              img.style.transition = "none";
+              img.style.transform = "translate3d(" + (dx * 0.35).toFixed(1) + "px, 0, 0) scale(1)";
+            }
+          }
+        },
+        { passive: false }
+      );
+
       viewerOverlay.addEventListener(
         "touchend",
         (ev) => {
-          if (viewerMediaList.length <= 1 || !ev.changedTouches || !ev.changedTouches[0]) return;
-          const dx = ev.changedTouches[0].clientX - viewerTouchStartX;
-          const dy = ev.changedTouches[0].clientY - viewerTouchStartY;
-          if (Math.abs(dx) > 46 && Math.abs(dx) > Math.abs(dy) * 1.3) {
-            viewerMediaIdx += dx < 0 ? 1 : -1;
-            renderViewerAtCurrentIndex();
+          viewerLastTouchEndTime = Date.now();
+          const img = getViewerActiveImg();
+          if (vGesture.mode === "pinch") {
+            if (ev.touches.length === 1 && img && viewerScale > 1.02) {
+              vGesture.mode = "pan";
+              vGesture.startX = ev.touches[0].clientX;
+              vGesture.startY = ev.touches[0].clientY;
+              vGesture.startTx = viewerTx;
+              vGesture.startTy = viewerTy;
+              vGesture.moved = true;
+              return;
+            }
+            if (viewerScale <= 1.02) resetViewerZoom(true);
+            vGesture.mode = "none";
+            return;
+          }
+
+          if (vGesture.mode === "pan") {
+            if (!vGesture.moved && ev.changedTouches && ev.changedTouches[0] && img) {
+              const t = ev.changedTouches[0];
+              const now = Date.now();
+              const isDoubleTap =
+                now - viewerLastTapTime < 280 &&
+                Math.hypot(t.clientX - viewerLastTapX, t.clientY - viewerLastTapY) < 38;
+              if (isDoubleTap) {
+                viewerLastTapTime = 0;
+                toggleViewerZoomAt(t.clientX, t.clientY);
+              } else {
+                viewerLastTapTime = now;
+                viewerLastTapX = t.clientX;
+                viewerLastTapY = t.clientY;
+              }
+            }
+            vGesture.mode = "none";
+            return;
+          }
+
+          if (vGesture.mode === "swipe") {
+            vGesture.mode = "none";
+            const t = ev.changedTouches && ev.changedTouches[0];
+            if (!t) return;
+            const dx = t.clientX - vGesture.startX;
+            const dy = t.clientY - vGesture.startY;
+            if (vGesture.moved) {
+              if (viewerMediaList.length > 1 && Math.abs(dx) > 46 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+                viewerMediaIdx += dx < 0 ? 1 : -1;
+                renderViewerAtCurrentIndex();
+              } else if (img) {
+                applyViewerTransform(img, true);
+              }
+              return;
+            }
+            if (isViewerControlTarget(ev.target)) return;
+            const now = Date.now();
+            const isDoubleTap =
+              img &&
+              now - viewerLastTapTime < 280 &&
+              Math.hypot(t.clientX - viewerLastTapX, t.clientY - viewerLastTapY) < 38;
+            if (isDoubleTap) {
+              viewerLastTapTime = 0;
+              if (viewerSingleTapTimer) {
+                clearTimeout(viewerSingleTapTimer);
+                viewerSingleTapTimer = null;
+              }
+              toggleViewerZoomAt(t.clientX, t.clientY);
+              return;
+            }
+            viewerLastTapTime = now;
+            viewerLastTapX = t.clientX;
+            viewerLastTapY = t.clientY;
+            if (viewerSingleTapTimer) clearTimeout(viewerSingleTapTimer);
+            viewerSingleTapTimer = setTimeout(() => {
+              viewerSingleTapTimer = null;
+              if (viewerScale <= 1.02) closeViewer();
+            }, 250);
           }
         },
         { passive: true }
       );
+
+      viewerOverlay.addEventListener(
+        "touchcancel",
+        () => {
+          vGesture.mode = "none";
+          if (viewerScale <= 1.02) resetViewerZoom(true);
+        },
+        { passive: true }
+      );
+
+      viewerOverlay.addEventListener(
+        "wheel",
+        (ev) => {
+          const img = getViewerActiveImg();
+          if (!img) return;
+          ev.preventDefault();
+          const factor = ev.deltaY < 0 ? 1.18 : 0.85;
+          const nextScale = Math.max(1, Math.min(4, viewerScale * factor));
+          if (nextScale <= 1.01) {
+            resetViewerZoom(false);
+          } else {
+            const vw = window.innerWidth || 360;
+            const vh = window.innerHeight || 640;
+            const relX = ev.clientX - vw / 2;
+            const relY = ev.clientY - vh / 2;
+            viewerTx = relX - ((relX - viewerTx) / viewerScale) * nextScale;
+            viewerTy = relY - ((relY - viewerTy) / viewerScale) * nextScale;
+            viewerScale = nextScale;
+            applyViewerTransform(img, false);
+          }
+        },
+        { passive: false }
+      );
+
+      viewerOverlay.addEventListener("mousedown", (ev) => {
+        if (ev.button !== 0 || isViewerControlTarget(ev.target)) return;
+        const img = getViewerActiveImg();
+        if (!img || viewerScale <= 1.02) return;
+        ev.preventDefault();
+        vMouse.active = true;
+        vMouse.moved = false;
+        vMouse.startX = ev.clientX;
+        vMouse.startY = ev.clientY;
+        vMouse.startTx = viewerTx;
+        vMouse.startTy = viewerTy;
+      });
+
+      window.addEventListener("mousemove", (ev) => {
+        if (!vMouse.active) return;
+        const img = getViewerActiveImg();
+        if (!img) return;
+        const dx = ev.clientX - vMouse.startX;
+        const dy = ev.clientY - vMouse.startY;
+        if (Math.abs(dx) > 4 || Math.abs(dy) > 4) vMouse.moved = true;
+        viewerTx = vMouse.startTx + dx;
+        viewerTy = vMouse.startTy + dy;
+        applyViewerTransform(img, false);
+      });
+
+      window.addEventListener("mouseup", () => {
+        if (vMouse.active) {
+          vMouse.active = false;
+          setTimeout(() => {
+            vMouse.moved = false;
+          }, 40);
+        }
+      });
+
+      viewerOverlay.addEventListener("dblclick", (ev) => {
+        if (Date.now() - viewerLastTouchEndTime < 500) return;
+        if (isViewerControlTarget(ev.target)) return;
+        const img = getViewerActiveImg();
+        if (!img) return;
+        ev.preventDefault();
+        if (viewerSingleTapTimer) {
+          clearTimeout(viewerSingleTapTimer);
+          viewerSingleTapTimer = null;
+        }
+        toggleViewerZoomAt(ev.clientX, ev.clientY);
+      });
+
+      viewerOverlay.addEventListener("click", (ev) => {
+        if (Date.now() - viewerLastTouchEndTime < 500) return;
+        if (vMouse.moved || isViewerControlTarget(ev.target)) return;
+        if (ev.target === viewerOverlay || ev.target === viewerBox) {
+          closeViewer();
+          return;
+        }
+        const img = getViewerActiveImg();
+        if (img && ev.target === img && viewerScale <= 1.02) {
+          if (viewerSingleTapTimer) clearTimeout(viewerSingleTapTimer);
+          viewerSingleTapTimer = setTimeout(() => {
+            viewerSingleTapTimer = null;
+            if (viewerScale <= 1.02) closeViewer();
+          }, 250);
+        }
+      });
     }
   }
 
@@ -2809,6 +3156,7 @@
   function onLeaveScreen() {
     if (!isScreenOpen) return;
     isScreenOpen = false;
+    closeViewer();
     closeComposeModal();
     closeSnakeModal();
     const settingsModal = document.getElementById("sl-settings-modal");

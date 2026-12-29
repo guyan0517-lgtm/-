@@ -51,7 +51,7 @@
       <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
       <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
     </noscript>
-    <link rel="stylesheet" href="style.css?ver=46.1" />
+    <link rel="stylesheet" href="style.css?ver=46.6" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script>
@@ -152,7 +152,7 @@
     <script src="game-hall.js?ver=45.7" defer></script>
     <script src="forum.js?ver=45.7" defer></script>
     <script src="lovers-space.js" defer></script>
-    <script src="taobao.js?ver=46.1" defer></script>
+    <script src="taobao.js?ver=46.6" defer></script>
     <script src="weibo.js" defer></script>
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
@@ -167,7 +167,7 @@
     <script src="inventory-manager.js?ver=45.7" defer></script>
     <script src="combat-engine.js?ver=45.7" defer></script>
     <script src="peer-manager.js?ver=45.7" defer></script>
-    <script src="snake-log.js?ver=46.1" defer></script>
+    <script src="snake-log.js?ver=46.6" defer></script>
 
     <style></style>
 
@@ -2854,7 +2854,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v46.1</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v46.6</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -17350,7 +17350,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             <textarea id="sl-post-text-input" class="sl-textarea" rows="4" placeholder="写下今天看蛇的心情或状态"></textarea>
           </div>
           <div class="sl-field">
-            <span class="sl-label">照片视频</span>
+            <span class="sl-label">相册</span>
             <input type="file" id="sl-media-file-input" accept="image/*,video/*" multiple style="display: none;" />
             <div id="sl-draft-media-grid" class="sl-draft-media-grid"></div>
           </div>
@@ -43828,7 +43828,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             const writer = createLowMemoryJsonBlobWriter(false);
             writer.appendRaw("{\n");
             writer.appendRaw(
-              `"__ephoneTavernBackup":true,\n"backupType":"tavern_full",\n"version":"v46.1",\n"timestamp":${Date.now()}`
+              `"__ephoneTavernBackup":true,\n"backupType":"tavern_full",\n"version":"v46.6",\n"timestamp":${Date.now()}`
             );
             writer.appendRaw(',\n"tavernStateBackup":');
             writer.appendValue(tvBackup, 0);

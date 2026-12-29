@@ -1255,12 +1255,81 @@ async function clearTaobaoProducts() {
 /**
  * 打开“桃宝”App，并渲染默认视图
  */
+let _snakeLogHydrating = false;
+
 async function openTaobaoApp() {
   if (window.SnakeLogApp && typeof window.SnakeLogApp.openScreen === "function") {
     await window.SnakeLogApp.openScreen();
     return;
   }
-  showScreen("snake-log-screen");
+  if (_snakeLogHydrating) return;
+  _snakeLogHydrating = true;
+  try {
+    if (typeof window.showDownloadToast === "function") {
+      window.showDownloadToast("正在加载记录模块...", "info");
+    }
+    let scriptCode = "";
+    try {
+      const localRes = await fetch("snake-log.js?t=" + Date.now(), { cache: "no-store" });
+      if (localRes && localRes.ok) {
+        const txt = await localRes.text();
+        if (txt && txt.includes("window.SnakeLogApp")) {
+          scriptCode = txt;
+        }
+      }
+    } catch (_) {}
+
+    if (!scriptCode && typeof window.fetchSingleFileFromGithubRepo === "function" && typeof window.getConfiguredGithubCreds === "function") {
+      const creds = window.getConfiguredGithubCreds() || {};
+      const owner = (localStorage.getItem("ephone_update_gh_user") || creds.user || "").trim();
+      const repo = (localStorage.getItem("ephone_update_gh_repo") || creds.repo || "").trim();
+      const token = (creds.token || "").trim();
+      if (owner && repo) {
+        const remoteTxt = await window.fetchSingleFileFromGithubRepo(owner, repo, "", "snake-log.js", token);
+        if (remoteTxt && remoteTxt.includes("window.SnakeLogApp")) {
+          scriptCode = remoteTxt;
+          const hasNativeHotDir = Boolean(
+            window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.applyHotUpdate === "function"
+          );
+          if (!hasNativeHotDir && window.caches && typeof window.caches.open === "function") {
+            try {
+              const hotCache = await window.caches.open("ephone-hot-update-bundle-v1");
+              await hotCache.put(
+                "/snake-log.js",
+                new Response(remoteTxt, {
+                  status: 200,
+                  headers: {
+                    "Content-Type": "application/javascript; charset=utf-8",
+                    "Cache-Control": "no-store",
+                  },
+                })
+              );
+            } catch (_) {}
+          }
+        }
+      }
+    }
+
+    if (scriptCode) {
+      const s = document.createElement("script");
+      s.textContent = scriptCode;
+      document.head.appendChild(s);
+    }
+
+    if (window.SnakeLogApp && typeof window.SnakeLogApp.openScreen === "function") {
+      await window.SnakeLogApp.openScreen();
+      return;
+    }
+
+    if (typeof window.showCustomAlert === "function") {
+      await window.showCustomAlert(
+        "模块未同步完成",
+        "当前热更新缺少记录模块文件，请再点击一次热更新或安装最新压缩包即可正常使用。"
+      );
+    }
+  } finally {
+    _snakeLogHydrating = false;
+  }
 }
 
 /**

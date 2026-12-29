@@ -41276,26 +41276,28 @@ input[type="search"]::-webkit-search-results-decoration {
 }
 
 /* ============================================================
-   记录模块 · 极简空间与双外观体系 v46.1
-   外观一 sl-theme-crimson 绯镜 极简红白黑 ins 空间风
+   记录模块 · 极简 ins 空间与双外观体系 v46.3
+   外观一 sl-theme-crimson 绯镜 极简红白炭灰 ins 空间风
    外观二 sl-theme-apple   青苹果 电话苹果与你原版素材还原
    ============================================================ */
 #snake-log-screen,
-.sl-modal {
-  --sl-canvas: #ffffff;
+.sl-modal,
+.sl-viewer-overlay {
+  --sl-canvas: #f7f6f4;
   --sl-card-bg: #ffffff;
-  --sl-surface-soft: #f7f6f6;
-  --sl-accent: #a80f18;
-  --sl-accent-deep: #7a0910;
-  --sl-accent-soft: #faf3f3;
-  --sl-ink: #1b1b1b;
-  --sl-ink-soft: #3a3838;
-  --sl-muted: #8a8686;
-  --sl-hairline: rgba(24, 24, 24, 0.075);
-  --sl-hairline-strong: rgba(24, 24, 24, 0.14);
+  --sl-surface-soft: #f3f2ef;
+  --sl-accent: #a62b33;
+  --sl-accent-deep: #822027;
+  --sl-accent-soft: #f8efef;
+  --sl-ink: #2b2928;
+  --sl-ink-soft: #5c5856;
+  --sl-muted: #9a9592;
+  --sl-hairline: rgba(43, 41, 40, 0.06);
+  --sl-hairline-strong: rgba(43, 41, 40, 0.11);
   --sl-on-accent: #ffffff;
-  --sl-radius-card: 14px;
-  --sl-radius-btn: 10px;
+  --sl-radius-card: 18px;
+  --sl-radius-btn: 12px;
+  --sl-shadow-soft: 0 4px 20px rgba(34, 32, 30, 0.04);
   --sl-serif: "Playfair Display", "Noto Serif SC", "Songti SC", "SimSun", Georgia, serif;
   --sl-mono: "Courier New", Consolas, monospace;
 
@@ -41331,21 +41333,23 @@ input[type="search"]::-webkit-search-results-decoration {
 }
 
 #snake-log-screen.sl-theme-apple,
-.sl-modal.sl-theme-apple {
+.sl-modal.sl-theme-apple,
+.sl-viewer-overlay.sl-theme-apple {
   --sl-canvas: #f7f8f3;
   --sl-card-bg: rgba(255, 255, 255, 0.86);
-  --sl-surface-soft: rgba(255, 255, 255, 0.72);
+  --sl-surface-soft: rgba(244, 247, 238, 0.86);
   --sl-accent: #6da075;
   --sl-accent-deep: #4c7054;
   --sl-accent-soft: #e7edd3;
   --sl-ink: #45464b;
   --sl-ink-soft: #566459;
   --sl-muted: #7c9ea5;
-  --sl-hairline: rgba(140, 165, 124, 0.24);
-  --sl-hairline-strong: rgba(140, 165, 124, 0.42);
+  --sl-hairline: rgba(140, 165, 124, 0.16);
+  --sl-hairline-strong: rgba(140, 165, 124, 0.3);
   --sl-on-accent: #ffffff;
-  --sl-radius-card: 18px;
+  --sl-radius-card: 20px;
   --sl-radius-btn: 12px;
+  --sl-shadow-soft: 0 6px 22px rgba(140, 165, 124, 0.12);
 }
 
 #snake-log-screen {
@@ -41370,7 +41374,7 @@ input[type="search"]::-webkit-search-results-decoration {
 }
 
 /* ============================================================
-   极简顶部导航栏
+   极简毛玻璃顶部栏 无厚重外框
    ============================================================ */
 .sl-topbar {
   flex-shrink: 0;
@@ -41380,18 +41384,18 @@ input[type="search"]::-webkit-search-results-decoration {
   justify-content: space-between;
   gap: 8px;
   padding: calc(10px + env(safe-area-inset-top)) 14px 10px 14px;
-  background-color: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background-color: rgba(247, 246, 244, 0.88);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   border-bottom: 1px solid var(--sl-hairline);
   z-index: 20;
   touch-action: none;
 }
 
 .sl-theme-apple .sl-topbar {
-  background-color: rgba(255, 255, 255, 0.8);
-  border-bottom: 1.5px solid #ffffff;
-  box-shadow: 0 2px 12px rgba(140, 165, 124, 0.1);
+  background-color: rgba(255, 255, 255, 0.78);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 2px 12px rgba(140, 165, 124, 0.08);
 }
 
 .sl-topbar-center {
@@ -41405,13 +41409,13 @@ input[type="search"]::-webkit-search-results-decoration {
 .sl-topbar-title {
   font-size: 16px;
   font-weight: 700;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.14em;
   line-height: 1.2;
 }
 
 .sl-theme-crimson .sl-topbar-title {
   font-family: var(--sl-serif);
-  background: linear-gradient(125deg, #1b1b1b 0%, #3a3535 55%, #b5111d 100%);
+  background: linear-gradient(125deg, #2b2928 0%, #4b4544 58%, #a62b33 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -41444,16 +41448,17 @@ input[type="search"]::-webkit-search-results-decoration {
   gap: 4px;
   min-width: 34px;
   height: 34px;
-  padding: 0 12px;
+  padding: 0 13px;
   border-radius: 999px;
-  border: 1px solid var(--sl-hairline-strong);
-  background-color: rgba(255, 255, 255, 0.9);
+  border: none;
+  background-color: rgba(255, 255, 255, 0.92);
   color: var(--sl-ink);
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
   flex-shrink: 0;
   box-sizing: border-box;
+  box-shadow: 0 1px 6px rgba(34, 32, 30, 0.06);
   transition: transform 0.14s ease, opacity 0.15s ease, background-color 0.16s ease;
 }
 
@@ -41467,26 +41472,24 @@ input[type="search"]::-webkit-search-results-decoration {
 }
 
 .sl-theme-crimson .sl-top-btn.is-rose {
-  background-color: #1b1b1b;
-  border-color: #1b1b1b;
+  background-color: #2b2928;
   color: #ffffff;
+  box-shadow: 0 3px 10px rgba(43, 41, 40, 0.14);
 }
 
 .sl-theme-apple .sl-top-btn {
-  border: 1.5px solid #ffffff;
   background-color: #e7edd3;
   color: #4a5c4c;
-  box-shadow: 0 2px 6px rgba(140, 165, 124, 0.16);
+  box-shadow: 0 2px 8px rgba(140, 165, 124, 0.14);
 }
 
 .sl-theme-apple .sl-top-btn.is-rose {
   background-color: #6da075;
-  border-color: #ffffff;
   color: #ffffff;
 }
 
 /* ============================================================
-   主滚动画布
+   主滚动画布 纯净留白 无厚重侧边框
    ============================================================ */
 .sl-scroll-area {
   flex: 1 1 0%;
@@ -41500,27 +41503,23 @@ input[type="search"]::-webkit-search-results-decoration {
 }
 
 .sl-container {
-  max-width: 680px;
+  max-width: 660px;
   margin: 0 auto;
-  padding: 0 14px 26px 14px;
+  padding: 0 14px 28px 14px;
   display: flex;
   flex-direction: column;
   gap: 14px;
   box-sizing: border-box;
 }
 
-/* 绯镜极简纯白画卷 配痴人之爱细红黑侧边 */
-.sl-theme-crimson .sl-container {
-  background-color: #ffffff;
-  min-height: 100%;
-  padding: 0 14px 30px 14px;
-  border-left: 2.5px solid #a80f18;
-  border-right: 2.5px solid #a80f18;
-  box-shadow: inset 1px 0 0 #1b1b1b, inset -1px 0 0 #1b1b1b;
+#sl-view-root {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 /* ============================================================
-   顶部 QQ 空间式封面与左侧个人头像 点击直接替换
+   顶部空间封面与左下角重叠个人头像 点击直接换图
    ============================================================ */
 .sl-cover-card {
   position: relative;
@@ -41531,14 +41530,14 @@ input[type="search"]::-webkit-search-results-decoration {
 }
 
 .sl-theme-apple .sl-cover-card {
-  margin: 10px 0 2px 0;
+  margin: 10px 0 0 0;
 }
 
 .sl-cover-media-wrap {
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
-  max-height: 220px;
+  max-height: 215px;
   overflow: hidden;
   cursor: pointer;
   background-color: #ffffff;
@@ -41556,21 +41555,20 @@ input[type="search"]::-webkit-search-results-decoration {
   display: block;
 }
 
-/* 绯镜默认无缝红黑白拼贴封面 */
 .sl-theme-crimson .sl-cover-media-wrap {
   background-color: #ffffff;
-  border-bottom: 1px solid rgba(24, 24, 24, 0.06);
+  border-radius: 0 0 22px 22px;
+  box-shadow: 0 4px 18px rgba(34, 32, 30, 0.05);
 }
 
-/* 青苹果默认封面 直接展示原版绿色波点电话苹果顶栏横幅 + 淡绿格纹纸底 */
+/* 青苹果默认封面 展示原版绿色波点电话苹果顶栏横幅 + 淡绿格纹底 */
 .sl-theme-apple .sl-cover-media-wrap {
-  border-radius: 18px;
-  border: 2px solid #ffffff;
+  border-radius: 20px;
   background-color: #eef3e5;
   background-image: var(--sl-ap-plaid);
   background-size: 260px auto;
   background-repeat: repeat;
-  box-shadow: 0 6px 20px rgba(140, 165, 124, 0.16);
+  box-shadow: 0 6px 20px rgba(140, 165, 124, 0.14);
 }
 
 .sl-theme-apple .sl-cover-media-wrap:not(.is-custom-cover) .sl-cover-img {
@@ -41579,14 +41577,14 @@ input[type="search"]::-webkit-search-results-decoration {
   box-sizing: border-box;
 }
 
-/* QQ 空间经典左下角重叠头像 + 空间名 */
+/* 空间经典左下角重叠圆形头像 + 空间名 */
 .sl-qzone-profile {
   position: relative;
   z-index: 4;
   display: flex;
   align-items: flex-end;
   gap: 12px;
-  padding: 0 16px;
+  padding: 0 18px;
   margin-top: -30px;
 }
 
@@ -41605,7 +41603,7 @@ input[type="search"]::-webkit-search-results-decoration {
   cursor: pointer;
   border: 3px solid #ffffff;
   background-color: #ffffff;
-  box-shadow: 0 4px 14px rgba(24, 24, 24, 0.14);
+  box-shadow: 0 4px 14px rgba(34, 32, 30, 0.12);
   transition: transform 0.15s ease;
 }
 
@@ -41621,8 +41619,7 @@ input[type="search"]::-webkit-search-results-decoration {
 }
 
 .sl-theme-apple .sl-owner-avatar-btn {
-  border: 3px solid #ffffff;
-  box-shadow: 0 4px 14px rgba(109, 160, 117, 0.24);
+  box-shadow: 0 4px 14px rgba(109, 160, 117, 0.22);
 }
 
 .sl-qzone-identity {
@@ -41632,9 +41629,9 @@ input[type="search"]::-webkit-search-results-decoration {
 }
 
 .sl-cover-name {
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
   line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -41643,10 +41640,7 @@ input[type="search"]::-webkit-search-results-decoration {
 
 .sl-theme-crimson .sl-cover-name {
   font-family: var(--sl-serif);
-  background: linear-gradient(125deg, #1b1b1b 0%, #3b3535 55%, #b5111d 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--sl-ink);
 }
 
 .sl-theme-apple .sl-cover-name {
@@ -41663,19 +41657,19 @@ input[type="search"]::-webkit-search-results-decoration {
   color: transparent;
 }
 
-/* 顶部极简按蛇筛选栏 */
+/* 顶部极简按蛇筛选栏 无边框柔光胶囊 */
 .sl-snake-filter-bar {
   display: flex;
   align-items: center;
   gap: 8px;
   overflow-x: auto;
-  padding: 12px 16px 4px 16px;
+  padding: 12px 16px 2px 16px;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
 }
 
 .sl-theme-apple .sl-snake-filter-bar {
-  padding: 12px 4px 2px 4px;
+  padding: 12px 2px 2px 2px;
 }
 
 .sl-snake-filter-bar::-webkit-scrollbar {
@@ -41689,19 +41683,24 @@ input[type="search"]::-webkit-search-results-decoration {
   height: 32px;
   padding: 0 13px 0 4px;
   border-radius: 999px;
-  border: 1px solid var(--sl-hairline-strong);
-  background-color: rgba(255, 255, 255, 0.92);
+  border: none;
+  background-color: #ffffff;
   color: var(--sl-ink-soft);
   font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
   flex-shrink: 0;
   box-sizing: border-box;
-  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+  box-shadow: 0 2px 8px rgba(34, 32, 30, 0.045);
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.14s ease;
+}
+
+.sl-snake-pill:active {
+  transform: scale(0.96);
 }
 
 .sl-snake-pill.is-all {
-  padding: 0 14px;
+  padding: 0 15px;
 }
 
 .sl-snake-pill-avatar {
@@ -41713,53 +41712,44 @@ input[type="search"]::-webkit-search-results-decoration {
 }
 
 .sl-theme-crimson .sl-snake-pill.is-active {
-  background-color: #1b1b1b;
-  border-color: #1b1b1b;
+  background-color: #2b2928;
   color: #ffffff;
   font-weight: 600;
+  box-shadow: 0 3px 10px rgba(43, 41, 40, 0.15);
 }
 
 .sl-theme-apple .sl-snake-pill {
-  border: 1.5px solid #ffffff;
-  background-color: rgba(255, 255, 255, 0.82);
+  background-color: rgba(255, 255, 255, 0.86);
   color: #4a5c4c;
   box-shadow: 0 2px 8px rgba(140, 165, 124, 0.12);
 }
 
 .sl-theme-apple .sl-snake-pill.is-active {
   background-color: #6da075;
-  border-color: #ffffff;
   color: #ffffff;
   font-weight: 600;
 }
 
 /* ============================================================
-   极简通用卡片 彻底消除厚重黑条与丑陋方框
+   极简无边框柔光卡片 彻底告别丑陋方框
    ============================================================ */
 .sl-card {
   position: relative;
   background-color: var(--sl-card-bg);
-  border: 1px solid var(--sl-hairline);
+  border: none;
   border-radius: var(--sl-radius-card);
   padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 14px;
   box-sizing: border-box;
-}
-
-.sl-theme-crimson .sl-card {
-  background-color: #ffffff;
-  border: 1px solid rgba(24, 24, 24, 0.08);
-  box-shadow: 0 4px 20px rgba(24, 24, 24, 0.035);
+  box-shadow: var(--sl-shadow-soft);
 }
 
 .sl-theme-apple .sl-card {
-  background-color: rgba(255, 255, 255, 0.84);
+  background-color: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  border: 1.5px solid #ffffff;
-  box-shadow: 0 6px 22px rgba(140, 165, 124, 0.13);
 }
 
 .sl-card-head {
@@ -41769,18 +41759,10 @@ input[type="search"]::-webkit-search-results-decoration {
   gap: 10px;
 }
 
-.sl-theme-crimson .sl-card-head {
-  padding-bottom: 10px;
-  border-bottom: 1px solid rgba(24, 24, 24, 0.06);
-}
-
-/* 青苹果抬头 复刻原版 JSON #E7EDD3 双白边 + 真青苹果切半图标 CebImSj.png */
 .sl-theme-apple .sl-card-head {
   padding: 7px 12px;
   border-radius: 12px;
   background-color: #e7edd3;
-  border: 2px solid #ffffff;
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.04), inset 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 
 .sl-card-title-group {
@@ -41793,16 +41775,16 @@ input[type="search"]::-webkit-search-results-decoration {
 .sl-theme-crimson .sl-card-title-group::before {
   content: "";
   width: 3px;
-  height: 14px;
+  height: 13px;
   border-radius: 99px;
-  background-color: #a80f18;
+  background-color: var(--sl-accent);
   flex-shrink: 0;
 }
 
 .sl-theme-apple .sl-card-title-group::before {
   content: "";
-  width: 18px;
-  height: 18px;
+  width: 17px;
+  height: 17px;
   flex-shrink: 0;
   background-image: var(--sl-ap-half-apple);
   background-size: contain;
@@ -41814,7 +41796,7 @@ input[type="search"]::-webkit-search-results-decoration {
   font-size: 14.5px;
   font-weight: 700;
   color: var(--sl-ink);
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -41825,7 +41807,7 @@ input[type="search"]::-webkit-search-results-decoration {
 }
 
 /* ============================================================
-   统一极简按钮与防裁切表单控件
+   统一极简圆润按钮 无硬边框
    ============================================================ */
 .sl-btn {
   display: inline-flex;
@@ -41835,8 +41817,8 @@ input[type="search"]::-webkit-search-results-decoration {
   height: 38px;
   padding: 0 16px;
   border-radius: var(--sl-radius-btn);
-  border: 1px solid var(--sl-hairline-strong);
-  background-color: #ffffff;
+  border: none;
+  background-color: var(--sl-surface-soft);
   color: var(--sl-ink);
   font-size: 13px;
   font-weight: 600;
@@ -41851,41 +41833,36 @@ input[type="search"]::-webkit-search-results-decoration {
 }
 
 .sl-btn.primary {
-  background-color: #1b1b1b;
-  border-color: #1b1b1b;
+  background-color: #2b2928;
   color: #ffffff;
 }
 
 .sl-theme-apple .sl-btn.primary {
   background-color: #6da075;
-  border: 1.5px solid #ffffff;
   color: #ffffff;
-  box-shadow: 0 3px 10px rgba(109, 160, 117, 0.24);
+  box-shadow: 0 3px 10px rgba(109, 160, 117, 0.22);
 }
 
 .sl-btn.soft {
   background-color: var(--sl-accent-soft);
-  border-color: transparent;
   color: var(--sl-accent-deep);
 }
 
 .sl-theme-apple .sl-btn.soft {
   background-color: #e7edd3;
-  border: 1.5px solid #ffffff;
   color: #4a5c4c;
 }
 
 .sl-btn.danger {
-  background-color: transparent;
-  border-color: rgba(168, 15, 24, 0.28);
-  color: #a80f18;
+  background-color: rgba(166, 43, 51, 0.08);
+  color: #a62b33;
 }
 
 .sl-btn.mini {
   height: 30px;
-  padding: 0 11px;
+  padding: 0 12px;
   font-size: 12px;
-  border-radius: 8px;
+  border-radius: 999px;
 }
 
 .sl-btn.icon-sq {
@@ -41893,7 +41870,6 @@ input[type="search"]::-webkit-search-results-decoration {
   height: 32px;
   padding: 0;
   border-radius: 50%;
-  border-color: transparent;
   background-color: transparent;
   color: var(--sl-muted);
 }
@@ -41904,9 +41880,13 @@ input[type="search"]::-webkit-search-results-decoration {
 }
 
 .sl-btn.on-banner {
-  background-color: rgba(255, 255, 255, 0.85);
-  border: 1px solid var(--sl-hairline-strong);
+  background-color: var(--sl-surface-soft);
   color: var(--sl-ink);
+}
+
+.sl-theme-apple .sl-btn.on-banner {
+  background-color: rgba(255, 255, 255, 0.85);
+  color: #4a5c4c;
 }
 
 .sl-btn-row {
@@ -41921,7 +41901,7 @@ input[type="search"]::-webkit-search-results-decoration {
 
 /* ============================================================
    空间随笔卡片
-   绯镜 极简 ins 卡片
+   绯镜 极简 ins 纯白浮卡 无框无杂饰
    青苹果 100% 还原原版三段式笔记本气泡 CeS6ZVj + C1rL3xI + C1rLKiX
    ============================================================ */
 .sl-post-card {
@@ -41932,18 +41912,18 @@ input[type="search"]::-webkit-search-results-decoration {
   box-sizing: border-box;
 }
 
-/* 绯镜极简纯白空间卡片 */
 .sl-theme-crimson .sl-post-card {
   background-color: #ffffff;
-  border: 1px solid rgba(24, 24, 24, 0.08);
-  border-radius: 14px;
-  padding: 15px 16px 14px 16px;
-  box-shadow: 0 4px 20px rgba(24, 24, 24, 0.035);
+  border: none;
+  border-radius: 18px;
+  padding: 16px 16px 15px 16px;
+  box-shadow: var(--sl-shadow-soft);
   overflow: hidden;
 }
 
 .sl-theme-crimson .sl-post-apple-avatar,
-.sl-theme-crimson .sl-post-apple-cap {
+.sl-theme-crimson .sl-post-apple-cap,
+.sl-post-ornament {
   display: none;
 }
 
@@ -42002,7 +41982,7 @@ input[type="search"]::-webkit-search-results-decoration {
   pointer-events: none;
 }
 
-/* 嵌在云朵镂空框背后的圆形头像 严格遵循原版坐标 */
+/* 嵌在云朵镂空框背后的圆形头像 */
 .sl-theme-apple .sl-post-apple-avatar {
   position: absolute;
   top: 15.6cqw;
@@ -42042,7 +42022,7 @@ input[type="search"]::-webkit-search-results-decoration {
 }
 
 .sl-post-title-line {
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--sl-ink);
   overflow: hidden;
@@ -42052,12 +42032,12 @@ input[type="search"]::-webkit-search-results-decoration {
 
 .sl-post-time-line {
   font-family: var(--sl-mono);
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--sl-muted);
   letter-spacing: 0.02em;
 }
 
-/* 青苹果气泡里的名字与时间精准落在顶部两条浅绿细线之间 */
+/* 青苹果气泡里的名字与时间落在顶部浅绿细线之间 */
 .sl-theme-apple .sl-post-head {
   position: absolute;
   top: 18cqw;
@@ -42115,7 +42095,6 @@ input[type="search"]::-webkit-search-results-decoration {
 
 .sl-theme-apple .sl-post-edit-btn {
   background-color: rgba(231, 237, 211, 0.85);
-  border: 1px solid #ffffff;
   color: #4c7054;
 }
 
@@ -42135,7 +42114,7 @@ input[type="search"]::-webkit-search-results-decoration {
   word-break: break-word;
 }
 
-/* QQ 空间九宫格照片与 +N 溢出角标 */
+/* 空间九宫格照片与 +N 溢出角标 */
 .sl-media-grid {
   display: grid;
   gap: 6px;
@@ -42156,7 +42135,7 @@ input[type="search"]::-webkit-search-results-decoration {
 .sl-media-tile {
   position: relative;
   aspect-ratio: 1 / 1;
-  border-radius: 10px;
+  border-radius: 12px;
   overflow: hidden;
   background-color: var(--sl-surface-soft);
   cursor: pointer;
@@ -42177,7 +42156,7 @@ input[type="search"]::-webkit-search-results-decoration {
 .sl-media-more-mask {
   position: absolute;
   inset: 0;
-  background-color: rgba(20, 20, 20, 0.52);
+  background-color: rgba(28, 26, 25, 0.48);
   color: #ffffff;
   font-size: 22px;
   font-weight: 700;
@@ -42194,7 +42173,7 @@ input[type="search"]::-webkit-search-results-decoration {
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: rgba(20, 20, 20, 0.22);
+  background-color: rgba(28, 26, 25, 0.2);
   pointer-events: none;
 }
 
@@ -42207,7 +42186,7 @@ input[type="search"]::-webkit-search-results-decoration {
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
 }
 
 .sl-video-duration-tag {
@@ -42216,7 +42195,7 @@ input[type="search"]::-webkit-search-results-decoration {
   bottom: 6px;
   padding: 2px 6px;
   border-radius: 6px;
-  background-color: rgba(20, 20, 20, 0.68);
+  background-color: rgba(28, 26, 25, 0.64);
   color: #ffffff;
   font-family: var(--sl-mono);
   font-size: 10px;
@@ -42242,7 +42221,7 @@ input[type="search"]::-webkit-search-results-decoration {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 2px 9px 2px 3px;
+  padding: 3px 10px 3px 4px;
   border-radius: 999px;
   background-color: var(--sl-surface-soft);
   color: var(--sl-ink-soft);
@@ -42251,8 +42230,7 @@ input[type="search"]::-webkit-search-results-decoration {
 }
 
 .sl-theme-apple .sl-snake-tag {
-  background-color: rgba(231, 237, 211, 0.72);
-  border: 1px solid #ffffff;
+  background-color: rgba(231, 237, 211, 0.78);
   color: #4c7054;
 }
 
@@ -42263,25 +42241,8 @@ input[type="search"]::-webkit-search-results-decoration {
   object-fit: cover;
 }
 
-/* 绯镜随笔底部红黑花纹细影 */
-.sl-post-ornament {
-  display: none;
-}
-
-.sl-theme-crimson .sl-post-ornament {
-  display: block;
-  height: 22px;
-  margin: 4px -16px -14px -16px;
-  background-image: url("assets/serpent/crimson/footer_ornament.jpg?v=461");
-  background-size: cover;
-  background-position: bottom center;
-  mix-blend-mode: multiply;
-  opacity: 0.44;
-  pointer-events: none;
-}
-
 /* ============================================================
-   极简空状态
+   极简空状态 无硬框
    ============================================================ */
 .sl-empty-plate {
   display: flex;
@@ -42290,22 +42251,22 @@ input[type="search"]::-webkit-search-results-decoration {
   justify-content: center;
   text-align: center;
   gap: 10px;
-  padding: 28px 18px;
+  padding: 32px 20px;
   border-radius: var(--sl-radius-card);
   background-color: var(--sl-card-bg);
-  border: 1px solid var(--sl-hairline);
+  border: none;
+  box-shadow: var(--sl-shadow-soft);
 }
 
 .sl-theme-apple .sl-empty-plate {
-  background-color: rgba(255, 255, 255, 0.8);
+  background-color: rgba(255, 255, 255, 0.84);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  border: 1.5px solid #ffffff;
 }
 
 .sl-empty-plate img {
-  width: 150px;
-  max-width: 56%;
+  width: 146px;
+  max-width: 54%;
   height: auto;
   object-fit: contain;
 }
@@ -42329,11 +42290,22 @@ input[type="search"]::-webkit-search-results-decoration {
 /* ============================================================
    日历视图 极简网格
    ============================================================ */
+.sl-card.is-calendar {
+  gap: 12px;
+}
+
+.sl-cal-banner,
 .sl-cal-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.sl-cal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .sl-cal-month-label {
@@ -42353,6 +42325,10 @@ input[type="search"]::-webkit-search-results-decoration {
   font-weight: 600;
 }
 
+.sl-cal-weekday {
+  padding: 2px 0;
+}
+
 .sl-cal-grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -42361,8 +42337,8 @@ input[type="search"]::-webkit-search-results-decoration {
 
 .sl-cal-cell {
   aspect-ratio: 1 / 1;
-  border-radius: 10px;
-  border: 1px solid transparent;
+  border-radius: 12px;
+  border: none;
   background-color: transparent;
   color: var(--sl-ink);
   display: flex;
@@ -42376,6 +42352,10 @@ input[type="search"]::-webkit-search-results-decoration {
   font-size: 13px;
   font-weight: 500;
   transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.sl-cal-num {
+  line-height: 1;
 }
 
 .sl-cal-cell.is-empty {
@@ -42406,20 +42386,25 @@ input[type="search"]::-webkit-search-results-decoration {
   width: 4.5px;
   height: 4.5px;
   border-radius: 50%;
+  display: inline-block;
 }
 
+.sl-cal-dot.dot-post,
 .sl-cal-dot.post {
   background-color: var(--sl-accent);
 }
 
+.sl-cal-dot.dot-feed,
 .sl-cal-dot.feed {
   background-color: var(--sl-ink);
 }
 
+.sl-cal-dot.dot-shed,
 .sl-cal-dot.shed {
   background-color: #7c9ea5;
 }
 
+.sl-cal-dot.dot-weight,
 .sl-cal-dot.weight {
   background-color: #9e8a6b;
 }
@@ -42436,6 +42421,7 @@ input[type="search"]::-webkit-search-results-decoration {
   gap: 14px;
   font-size: 11px;
   color: var(--sl-muted);
+  padding-top: 4px;
 }
 
 .sl-cal-legend-item {
@@ -42445,26 +42431,106 @@ input[type="search"]::-webkit-search-results-decoration {
 }
 
 /* ============================================================
-   表单与分段切换 防裁切规范
+   喂食与蜕皮顶部个体节奏卡
    ============================================================ */
+.sl-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.sl-stat-card {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 12px 14px;
+  border-radius: var(--sl-radius-card);
+  background-color: var(--sl-card-bg);
+  box-shadow: var(--sl-shadow-soft);
+  min-width: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.sl-theme-apple .sl-stat-card {
+  background-color: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.sl-stat-avatar {
+  width: 42px;
+  height: 42px;
+  min-width: 42px;
+  min-height: 42px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  display: block;
+  background-color: var(--sl-surface-soft);
+}
+
+.sl-stat-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sl-stat-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sl-ink-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sl-stat-value {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--sl-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sl-stat-hint {
+  font-size: 11px;
+  color: var(--sl-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ============================================================
+   分段切换与极简无框表单 防裁切规范
+   ============================================================ */
+.sl-seg-bar,
 .sl-seg-tabs {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
-  border-radius: 12px;
-  background-color: var(--sl-surface-soft);
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 14px;
+  background-color: rgba(43, 41, 40, 0.05);
 }
 
+.sl-theme-apple .sl-seg-bar,
 .sl-theme-apple .sl-seg-tabs {
-  background-color: rgba(231, 237, 211, 0.72);
-  border: 1.5px solid #ffffff;
+  background-color: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 2px 10px rgba(140, 165, 124, 0.12);
 }
 
 .sl-seg-btn {
   height: 34px;
   border: none;
-  border-radius: 9px;
+  border-radius: 10px;
   background-color: transparent;
   color: var(--sl-muted);
   font-size: 13px;
@@ -42476,7 +42542,7 @@ input[type="search"]::-webkit-search-results-decoration {
 .sl-seg-btn.is-active {
   background-color: #ffffff;
   color: var(--sl-ink);
-  box-shadow: 0 2px 6px rgba(24, 24, 24, 0.06);
+  box-shadow: 0 2px 8px rgba(34, 32, 30, 0.06);
 }
 
 .sl-theme-apple .sl-seg-btn.is-active {
@@ -42488,6 +42554,8 @@ input[type="search"]::-webkit-search-results-decoration {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .sl-field {
@@ -42510,30 +42578,34 @@ input[type="search"]::-webkit-search-results-decoration {
 .sl-input,
 .sl-textarea {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   box-sizing: border-box;
-  border: 1px solid var(--sl-hairline-strong);
-  border-radius: 10px;
+  border: 1px solid transparent;
+  border-radius: 12px;
   background-color: var(--sl-surface-soft);
   color: var(--sl-ink);
   font-size: 13.5px;
   font-family: inherit;
-  line-height: 1.5;
+  line-height: 1.45;
   padding: 9px 12px;
   outline: none;
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
+.sl-input {
+  min-height: 40px;
+}
+
 .sl-theme-apple .sl-input {
-  background-color: rgba(255, 255, 255, 0.72);
-  border-color: rgba(140, 165, 124, 0.3);
+  background-color: rgba(255, 255, 255, 0.88);
 }
 
 .sl-theme-apple .sl-textarea {
-  background-color: rgba(255, 255, 255, 0.78);
+  background-color: rgba(255, 255, 255, 0.88);
   background-image: var(--sl-ap-speckle);
   background-size: 260px auto;
   background-repeat: repeat;
-  border-color: rgba(140, 165, 124, 0.32);
 }
 
 .sl-input:focus,
@@ -42544,20 +42616,22 @@ input[type="search"]::-webkit-search-results-decoration {
 }
 
 .sl-textarea {
-  min-height: 82px;
+  min-height: 84px;
   resize: vertical;
 }
 
 /* 原生 select 严格防裁切规范 */
 .sl-select {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   height: 40px;
   min-height: 40px;
   line-height: 22px;
   padding: 8px 34px 8px 12px;
   box-sizing: border-box;
-  border: 1px solid var(--sl-hairline-strong);
-  border-radius: 10px;
+  border: 1px solid transparent;
+  border-radius: 12px;
   background-color: var(--sl-surface-soft);
   color: var(--sl-ink);
   font-size: 13.5px;
@@ -42566,15 +42640,14 @@ input[type="search"]::-webkit-search-results-decoration {
   outline: none;
   appearance: none;
   -webkit-appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2714%27 height=%2714%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%23555555%27 stroke-width=%272%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Cpolyline points=%276 9 12 15 18 9%27/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2714%27 height=%2714%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%235c5856%27 stroke-width=%272%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Cpolyline points=%276 9 12 15 18 9%27/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 11px center;
   background-size: 14px 14px;
 }
 
 .sl-theme-apple .sl-select {
-  background-color: rgba(255, 255, 255, 0.78);
-  border-color: rgba(140, 165, 124, 0.34);
+  background-color: rgba(255, 255, 255, 0.82);
   background-image: var(--sl-ap-slice-apple);
   background-position: right 9px center;
   background-size: 18px 18px;
@@ -42591,14 +42664,19 @@ input[type="search"]::-webkit-search-results-decoration {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 6px 12px;
+  padding: 6px 13px;
   border-radius: 999px;
-  border: 1px solid var(--sl-hairline-strong);
+  border: none;
   background-color: var(--sl-surface-soft);
   color: var(--sl-ink);
   font-size: 12.5px;
   cursor: pointer;
   user-select: none;
+}
+
+.sl-check-chip.is-checked {
+  background-color: var(--sl-accent-soft);
+  color: var(--sl-accent-deep);
 }
 
 .sl-check-chip input[type="checkbox"] {
@@ -42632,42 +42710,45 @@ input[type="search"]::-webkit-search-results-decoration {
 }
 
 /* ============================================================
-   列表条目 弹性三段结构 防崩塌
+   列表条目 弹性三段结构 防崩塌 无丑框
    ============================================================ */
+.sl-list,
 .sl-log-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
+.sl-row-item,
 .sl-log-row {
   display: flex;
   align-items: center;
   gap: 11px;
   padding: 10px 12px;
-  border-radius: 12px;
+  border-radius: 14px;
   background-color: var(--sl-surface-soft);
   box-sizing: border-box;
 }
 
+.sl-theme-apple .sl-row-item,
 .sl-theme-apple .sl-log-row {
-  background-color: rgba(255, 255, 255, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.9);
+  background-color: rgba(244, 247, 238, 0.78);
 }
 
+.sl-row-icon,
 .sl-log-icon {
   width: 34px;
   height: 34px;
-  border-radius: 10px;
+  border-radius: 50%;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   background-color: #ffffff;
   color: var(--sl-accent);
-  border: 1px solid var(--sl-hairline);
 }
 
+.sl-row-main,
 .sl-log-main {
   flex: 1;
   min-width: 0;
@@ -42676,6 +42757,7 @@ input[type="search"]::-webkit-search-results-decoration {
   gap: 2px;
 }
 
+.sl-row-title,
 .sl-log-title {
   font-size: 13.5px;
   font-weight: 600;
@@ -42685,6 +42767,7 @@ input[type="search"]::-webkit-search-results-decoration {
   white-space: nowrap;
 }
 
+.sl-row-sub,
 .sl-log-sub {
   font-size: 11.5px;
   color: var(--sl-muted);
@@ -42693,76 +42776,65 @@ input[type="search"]::-webkit-search-results-decoration {
   white-space: nowrap;
 }
 
-.sl-log-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 7px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-  margin-left: 6px;
-  background-color: var(--sl-accent-soft);
-  color: var(--sl-accent-deep);
-}
-
-.sl-log-badge.is-warn {
-  background-color: rgba(168, 15, 24, 0.1);
-  color: #a80f18;
-}
-
+.sl-row-right,
 .sl-log-actions {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   flex-shrink: 0;
 }
 
+.sl-badge-soft,
+.sl-log-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background-color: var(--sl-accent-soft);
+  color: var(--sl-accent-deep);
+  white-space: nowrap;
+}
+
+.sl-badge-ink {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background-color: #2b2928;
+  color: #ffffff;
+  white-space: nowrap;
+}
+
+.sl-theme-apple .sl-badge-ink {
+  background-color: #6da075;
+  color: #ffffff;
+}
+
 /* ============================================================
-   体重趋势图与精简统计
+   体重趋势图
    ============================================================ */
+.sl-chart-wrap,
 .sl-weight-chart-box {
   width: 100%;
-  border-radius: 12px;
+  border-radius: 14px;
   background-color: var(--sl-surface-soft);
   padding: 12px 10px 8px 10px;
   box-sizing: border-box;
 }
 
+.sl-chart-svg,
 .sl-weight-chart-box svg {
   width: 100%;
   height: 170px;
   display: block;
 }
 
-.sl-stat-strip {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.sl-stat-cell {
-  padding: 10px 8px;
-  border-radius: 12px;
-  background-color: var(--sl-surface-soft);
-  text-align: center;
-}
-
-.sl-stat-num {
-  font-family: var(--sl-serif);
-  font-size: 17px;
-  font-weight: 700;
-  color: var(--sl-accent-deep);
-  line-height: 1.2;
-}
-
-.sl-stat-lbl {
-  font-size: 11px;
-  color: var(--sl-muted);
-  margin-top: 3px;
-}
-
 /* ============================================================
-   档案卡片
+   档案卡片 极简无框
    ============================================================ */
 .sl-profile-card {
   display: flex;
@@ -42771,19 +42843,14 @@ input[type="search"]::-webkit-search-results-decoration {
   padding: 16px;
   border-radius: var(--sl-radius-card);
   background-color: var(--sl-card-bg);
-  border: 1px solid var(--sl-hairline);
-}
-
-.sl-theme-crimson .sl-profile-card {
-  box-shadow: 0 4px 20px rgba(24, 24, 24, 0.035);
+  border: none;
+  box-shadow: var(--sl-shadow-soft);
 }
 
 .sl-theme-apple .sl-profile-card {
-  background-color: rgba(255, 255, 255, 0.84);
+  background-color: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  border: 1.5px solid #ffffff;
-  box-shadow: 0 6px 20px rgba(140, 165, 124, 0.13);
 }
 
 .sl-profile-top {
@@ -42798,7 +42865,7 @@ input[type="search"]::-webkit-search-results-decoration {
   border-radius: 50%;
   overflow: hidden;
   border: 2px solid #ffffff;
-  box-shadow: 0 3px 10px rgba(24, 24, 24, 0.1);
+  box-shadow: 0 3px 10px rgba(34, 32, 30, 0.08);
   padding: 0;
   background-color: var(--sl-surface-soft);
   flex-shrink: 0;
@@ -42812,31 +42879,6 @@ input[type="search"]::-webkit-search-results-decoration {
   display: block;
 }
 
-.sl-profile-info {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.sl-profile-name {
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--sl-ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sl-profile-morph {
-  font-size: 12px;
-  color: var(--sl-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .sl-profile-metrics {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -42844,8 +42886,8 @@ input[type="search"]::-webkit-search-results-decoration {
 }
 
 .sl-metric-box {
-  padding: 8px 6px;
-  border-radius: 10px;
+  padding: 10px 6px;
+  border-radius: 12px;
   background-color: var(--sl-surface-soft);
   text-align: center;
 }
@@ -42875,9 +42917,9 @@ input[type="search"]::-webkit-search-results-decoration {
   grid-template-columns: repeat(5, minmax(0, 1fr));
   align-items: center;
   padding: 5px 8px calc(8px + env(safe-area-inset-bottom)) 8px;
-  background-color: rgba(255, 255, 255, 0.94);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background-color: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   border-top: 1px solid var(--sl-hairline);
   z-index: 20;
   touch-action: none;
@@ -42915,7 +42957,7 @@ input[type="search"]::-webkit-search-results-decoration {
 }
 
 .sl-theme-crimson .sl-nav-btn.is-active {
-  color: #a80f18;
+  color: var(--sl-accent);
   font-weight: 700;
 }
 
@@ -42926,7 +42968,7 @@ input[type="search"]::-webkit-search-results-decoration {
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background-color: #a80f18;
+  background-color: var(--sl-accent);
 }
 
 .sl-theme-apple .sl-nav-btn.is-active {
@@ -42937,12 +42979,12 @@ input[type="search"]::-webkit-search-results-decoration {
 }
 
 /* ============================================================
-   极简弹窗与 QQ 空间九宫格添加与长按拖拽排序
+   极简弹窗与空间九宫格添加及长按拖拽排序
    ============================================================ */
 .sl-modal .modal-content {
   background-color: #ffffff;
-  border: 1px solid var(--sl-hairline-strong);
-  border-radius: 18px;
+  border: none;
+  border-radius: 22px;
   color: var(--sl-ink);
   max-width: 440px;
   width: calc(100% - 28px);
@@ -42950,11 +42992,10 @@ input[type="search"]::-webkit-search-results-decoration {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 18px 42px rgba(20, 20, 20, 0.16);
+  box-shadow: 0 18px 44px rgba(34, 32, 30, 0.16);
 }
 
 .sl-modal.sl-theme-apple .modal-content {
-  border: 2px solid #ffffff;
   background-color: #fafcf7;
 }
 
@@ -42963,7 +43004,7 @@ input[type="search"]::-webkit-search-results-decoration {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 13px 16px;
+  padding: 14px 16px;
   font-size: 15px;
   font-weight: 700;
   color: var(--sl-ink);
@@ -42973,7 +43014,7 @@ input[type="search"]::-webkit-search-results-decoration {
 
 .sl-modal.sl-theme-apple .sl-modal-header {
   background-color: #e7edd3;
-  border-bottom: 2px solid #ffffff;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.9);
   color: #4a5c4c;
 }
 
@@ -42996,10 +43037,10 @@ input[type="search"]::-webkit-search-results-decoration {
 .sl-modal-body {
   flex: 1 1 auto;
   overflow-y: auto;
-  padding: 15px 16px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 13px;
+  gap: 14px;
   background-color: #ffffff;
 }
 
@@ -43022,10 +43063,10 @@ input[type="search"]::-webkit-search-results-decoration {
 
 .sl-modal.sl-theme-apple .sl-modal-footer {
   background-color: #f4f7ee;
-  border-top: 1.5px solid #ffffff;
+  border-top: 1px solid rgba(255, 255, 255, 0.9);
 }
 
-/* QQ 空间统一 + 号宫格选择器与长按拖拽排序 */
+/* 空间统一 + 号宫格选择器与长按拖拽排序 */
 .sl-draft-media-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -43035,9 +43076,8 @@ input[type="search"]::-webkit-search-results-decoration {
 .sl-draft-media-item {
   position: relative;
   aspect-ratio: 1 / 1;
-  border-radius: 10px;
+  border-radius: 12px;
   overflow: hidden;
-  border: 1px solid var(--sl-hairline);
   background-color: var(--sl-surface-soft);
   user-select: none;
   -webkit-user-select: none;
@@ -43047,16 +43087,14 @@ input[type="search"]::-webkit-search-results-decoration {
 
 .sl-draft-media-item.is-dragging {
   transform: scale(1.06);
-  box-shadow: 0 10px 24px rgba(20, 20, 20, 0.22);
-  border-color: var(--sl-accent);
+  box-shadow: 0 10px 24px rgba(34, 32, 30, 0.22);
   opacity: 0.92;
   z-index: 12;
   touch-action: none;
 }
 
 .sl-draft-media-item.is-drag-target {
-  border-color: var(--sl-accent);
-  box-shadow: 0 0 0 2px var(--sl-accent-soft);
+  box-shadow: 0 0 0 2px var(--sl-accent);
 }
 
 .sl-draft-media-item img {
@@ -43074,7 +43112,7 @@ input[type="search"]::-webkit-search-results-decoration {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background-color: rgba(20, 20, 20, 0.62);
+  background-color: rgba(28, 26, 25, 0.62);
   color: #ffffff;
   display: flex;
   align-items: center;
@@ -43090,7 +43128,7 @@ input[type="search"]::-webkit-search-results-decoration {
   height: 22px;
   border-radius: 50%;
   border: none;
-  background-color: rgba(20, 20, 20, 0.62);
+  background-color: rgba(28, 26, 25, 0.62);
   color: #ffffff;
   display: flex;
   align-items: center;
@@ -43102,8 +43140,8 @@ input[type="search"]::-webkit-search-results-decoration {
 
 .sl-draft-add-tile {
   aspect-ratio: 1 / 1;
-  border-radius: 10px;
-  border: 1px solid var(--sl-hairline-strong);
+  border-radius: 12px;
+  border: none;
   background-color: var(--sl-surface-soft);
   color: var(--sl-muted);
   display: flex;
@@ -43124,26 +43162,28 @@ input[type="search"]::-webkit-search-results-decoration {
 }
 
 .sl-theme-apple .sl-draft-add-tile {
-  background-color: rgba(231, 237, 211, 0.55);
-  border-color: rgba(140, 165, 124, 0.36);
+  background-color: rgba(231, 237, 211, 0.65);
   color: #5c7a68;
 }
 
 /* ============================================================
-   极简全屏画廊与滑动切换查看器 无丑陋红框
+   极简全屏画廊 无黑幕 自然底色 支持双指缩放与拖拽浏览
    ============================================================ */
 .sl-viewer-overlay {
   position: fixed;
   inset: 0;
   z-index: 99990;
-  background-color: rgba(14, 14, 14, 0.96);
+  background-color: var(--sl-canvas, var(--background-color, #f7f6f4));
   display: none;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding: 0;
+  overflow: hidden;
   box-sizing: border-box;
-  touch-action: pan-y;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .sl-viewer-overlay.is-open {
@@ -43167,12 +43207,13 @@ input[type="search"]::-webkit-search-results-decoration {
   font-family: var(--sl-mono);
   font-size: 13px;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.86);
-  padding: 4px 10px;
+  color: var(--sl-ink, var(--text-primary, #2b2928));
+  padding: 5px 12px;
   border-radius: 999px;
-  background-color: rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background-color: rgba(255, 255, 255, 0.86);
+  box-shadow: 0 2px 10px rgba(34, 32, 30, 0.1);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
 .sl-viewer-close-btn {
@@ -43180,11 +43221,12 @@ input[type="search"]::-webkit-search-results-decoration {
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background-color: rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  color: rgba(255, 255, 255, 0.92);
+  border: none;
+  background-color: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 2px 10px rgba(34, 32, 30, 0.12);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--sl-ink, var(--text-primary, #2b2928));
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -43199,11 +43241,12 @@ input[type="search"]::-webkit-search-results-decoration {
   width: 38px;
   height: 38px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background-color: rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  color: rgba(255, 255, 255, 0.9);
+  border: none;
+  background-color: rgba(255, 255, 255, 0.86);
+  box-shadow: 0 2px 10px rgba(34, 32, 30, 0.12);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--sl-ink, var(--text-primary, #2b2928));
   display: none;
   align-items: center;
   justify-content: center;
@@ -43225,20 +43268,34 @@ input[type="search"]::-webkit-search-results-decoration {
 }
 
 .sl-viewer-media-box {
+  width: 100%;
+  height: 100%;
   max-width: 100%;
-  max-height: 82vh;
+  max-height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
+  touch-action: none;
 }
 
 .sl-viewer-media-box img,
 .sl-viewer-media-box video {
   max-width: 100%;
-  max-height: 80vh;
-  border-radius: 10px;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  border-radius: 0;
   object-fit: contain;
-  background-color: #141414;
+  background-color: transparent;
+}
+
+.sl-viewer-media-box img {
+  transform-origin: center center;
+  will-change: transform;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-drag: none;
 }
 
 .sl-load-more-wrap {
