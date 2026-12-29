@@ -1256,10 +1256,11 @@ async function clearTaobaoProducts() {
  * 打开“桃宝”App，并渲染默认视图
  */
 async function openTaobaoApp() {
-  showScreen("taobao-screen");
-  if (window.ModuleAtlas3D && typeof window.ModuleAtlas3D.openScreen === "function") {
-    await window.ModuleAtlas3D.openScreen();
+  if (window.SnakeLogApp && typeof window.SnakeLogApp.openScreen === "function") {
+    await window.SnakeLogApp.openScreen();
+    return;
   }
+  showScreen("snake-log-screen");
 }
 
 /**

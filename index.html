@@ -51,7 +51,7 @@
       <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
       <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
     </noscript>
-    <link rel="stylesheet" href="style.css?ver=45.7" />
+    <link rel="stylesheet" href="style.css?ver=45.9" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script>
@@ -152,7 +152,7 @@
     <script src="game-hall.js?ver=45.7" defer></script>
     <script src="forum.js?ver=45.7" defer></script>
     <script src="lovers-space.js" defer></script>
-    <script src="taobao.js?ver=45.7" defer></script>
+    <script src="taobao.js?ver=45.9" defer></script>
     <script src="weibo.js" defer></script>
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
@@ -167,6 +167,7 @@
     <script src="inventory-manager.js?ver=45.7" defer></script>
     <script src="combat-engine.js?ver=45.7" defer></script>
     <script src="peer-manager.js?ver=45.7" defer></script>
+    <script src="snake-log.js?ver=45.9" defer></script>
 
     <style></style>
 
@@ -583,8 +584,8 @@
                 <div class="icon-bg-desktop">
                   <img
                     id="icon-img-taobao"
-                    src="https://i.postimg.cc/k47tXg1j/taologo.png"
-                    alt="沙盘"
+                    src="assets/serpent/app_icon.jpg?v=459"
+                    alt="记录"
                   />
                 </div>
                 <span
@@ -593,7 +594,7 @@
                     color: white;
                     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
                   "
-                  >沙盘</span
+                  >记录</span
                 >
               </div>
             </div>
@@ -2853,7 +2854,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v45.7</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v45.9</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -17232,6 +17233,225 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           </div>
         </div>
       </div>
+    </div>
+
+    <!-- 个人养蛇「记录」手账与空间独立屏幕 -->
+    <div id="snake-log-screen" class="screen">
+      <div class="sl-topbar">
+        <button type="button" class="sl-top-btn is-icon-only" id="sl-back-btn" aria-label="返回">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M15 18l-6-6 6-6"></path>
+          </svg>
+        </button>
+        <div class="sl-topbar-center">
+          <span class="sl-topbar-title-row">
+            <span class="sl-topbar-diamond"></span>
+            <span class="sl-topbar-title">记录</span>
+            <span class="sl-topbar-diamond"></span>
+          </span>
+          <span class="sl-topbar-kicker">CRIMSON SERPENT FOLIO</span>
+        </div>
+        <button type="button" class="sl-top-btn is-rose" id="sl-top-compose-btn">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="12" y1="5" x2="12" y2="19"></line>
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+          </svg>
+          <span>发布</span>
+        </button>
+      </div>
+
+      <div id="snake-log-scroll" class="sl-scroll-area">
+        <div class="sl-container">
+          <!-- 顶部空间画报封面、正红刊头带与按蛇筛选 -->
+          <div class="sl-cover-card" id="sl-cover-card">
+            <div class="sl-cover-media-wrap">
+              <img id="sl-cover-img" class="sl-cover-img" src="assets/serpent/cover_default.jpg?v=459" alt="空间封面" />
+              <div class="sl-cover-scrim"></div>
+              <div class="sl-cover-frame-inset"></div>
+              <span class="sl-corner-dot tl"></span>
+              <span class="sl-corner-dot tr"></span>
+              <span class="sl-corner-dot bl"></span>
+              <span class="sl-corner-dot br"></span>
+              <span class="sl-cover-corner-mark">FOLIO · 01</span>
+              <div class="sl-cover-actions">
+                <button type="button" class="sl-cover-chip-btn" id="sl-change-cover-btn">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="3" width="18" height="18" rx="3" ry="3"></rect>
+                    <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                    <polyline points="21 15 16 10 5 21"></polyline>
+                  </svg>
+                  <span>换图</span>
+                </button>
+              </div>
+              <input type="file" id="sl-cover-file-input" accept="image/*" style="display: none;" />
+            </div>
+            <div class="sl-cover-ribbon">
+              <div class="sl-cover-heading">
+                <div class="sl-cover-name" id="sl-journal-title">绯笺手账</div>
+                <div class="sl-cover-sub" id="sl-journal-summary">正在整理记录</div>
+              </div>
+              <span class="sl-cover-issue" id="sl-cover-issue">NO.01</span>
+            </div>
+            <div class="sl-cover-deck">
+              <div class="sl-snake-filter-bar" id="sl-snake-filter-bar"></div>
+            </div>
+          </div>
+
+          <!-- 当前激活标签的主内容区 -->
+          <div id="sl-view-root" style="display: flex; flex-direction: column; gap: 12px;"></div>
+        </div>
+      </div>
+
+      <!-- 底部五栏导航 -->
+      <div class="sl-bottom-nav" id="sl-bottom-nav">
+        <button type="button" class="sl-nav-btn is-active" data-sl-tab="space">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="4"></rect>
+            <path d="M8 9h8"></path>
+            <path d="M8 13h6"></path>
+            <path d="M8 17h4"></path>
+          </svg>
+          <span>空间</span>
+        </button>
+        <button type="button" class="sl-nav-btn" data-sl-tab="calendar">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="18" rx="3"></rect>
+            <line x1="16" y1="2" x2="16" y2="6"></line>
+            <line x1="8" y1="2" x2="8" y2="6"></line>
+            <line x1="3" y1="10" x2="21" y2="10"></line>
+          </svg>
+          <span>日历</span>
+        </button>
+        <button type="button" class="sl-nav-btn" data-sl-tab="feed">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 21c4.5 0 8-3.2 8-7.5S16.5 6 12 6 4 9.2 4 13.5 7.5 21 12 21z"></path>
+            <path d="M12 6V3"></path>
+            <path d="M9 13.5h6"></path>
+          </svg>
+          <span>喂食</span>
+        </button>
+        <button type="button" class="sl-nav-btn" data-sl-tab="weight">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 17 9 11 13 15 21 7"></polyline>
+            <polyline points="15 7 21 7 21 13"></polyline>
+          </svg>
+          <span>体重</span>
+        </button>
+        <button type="button" class="sl-nav-btn" data-sl-tab="profile">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+            <circle cx="12" cy="7" r="4"></circle>
+          </svg>
+          <span>档案</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 发布随笔弹窗 -->
+    <div id="sl-compose-modal" class="modal sl-modal">
+      <div class="modal-content">
+        <div class="sl-modal-header">
+          <span id="sl-compose-modal-title">发布随笔</span>
+          <button type="button" class="sl-btn mini" id="sl-compose-close-x">关闭</button>
+        </div>
+        <div class="sl-modal-body">
+          <div class="sl-field">
+            <label class="sl-label" for="sl-post-date-input">日期</label>
+            <input type="datetime-local" id="sl-post-date-input" class="sl-input" />
+          </div>
+          <div class="sl-field">
+            <label class="sl-label" for="sl-post-text-input">内容</label>
+            <textarea id="sl-post-text-input" class="sl-textarea" rows="4" placeholder="写下今天看蛇的心情或状态"></textarea>
+          </div>
+          <div class="sl-field">
+            <span class="sl-label">照片与视频</span>
+            <div class="sl-btn-row even">
+              <button type="button" class="sl-btn soft" id="sl-pick-photos-btn">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+                  <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                  <polyline points="21 15 16 10 5 21"></polyline>
+                </svg>
+                <span>照片</span>
+              </button>
+              <button type="button" class="sl-btn soft" id="sl-pick-videos-btn">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="23 7 16 12 23 17 23 7"></polygon>
+                  <rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect>
+                </svg>
+                <span>视频</span>
+              </button>
+            </div>
+            <input type="file" id="sl-photo-file-input" accept="image/*" multiple style="display: none;" />
+            <input type="file" id="sl-video-file-input" accept="video/*" style="display: none;" />
+            <div id="sl-draft-media-grid" class="sl-draft-media-grid" style="display: none;"></div>
+          </div>
+          <div class="sl-field">
+            <span class="sl-label">关联个体</span>
+            <div id="sl-compose-snake-checks" class="sl-check-row"></div>
+          </div>
+        </div>
+        <div class="sl-modal-footer">
+          <button type="button" class="sl-btn" id="sl-compose-cancel-btn">取消</button>
+          <button type="button" class="sl-btn primary" id="sl-compose-save-btn">保存</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 蛇档案新增与编辑弹窗 -->
+    <div id="sl-snake-modal" class="modal sl-modal">
+      <div class="modal-content">
+        <div class="sl-modal-header">
+          <span id="sl-snake-modal-title">编辑档案</span>
+          <button type="button" class="sl-btn mini" id="sl-snake-close-x">关闭</button>
+        </div>
+        <div class="sl-modal-body">
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <button type="button" class="sl-profile-avatar-btn" id="sl-snake-avatar-pick-btn" title="更换头像">
+              <img id="sl-snake-avatar-preview" src="assets/serpent/avatar_01.jpg?v=459" alt="头像" />
+            </button>
+            <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px;">
+              <span class="sl-label">头像</span>
+              <button type="button" class="sl-btn soft mini" id="sl-snake-avatar-btn" style="align-self: flex-start;">换图</button>
+              <input type="file" id="sl-snake-avatar-input" accept="image/*" style="display: none;" />
+            </div>
+          </div>
+          <div class="sl-form-grid">
+            <div class="sl-field">
+              <label class="sl-label" for="sl-snake-name-input">名字</label>
+              <input type="text" id="sl-snake-name-input" class="sl-input" placeholder="输入名字" maxlength="20" />
+            </div>
+            <div class="sl-field">
+              <label class="sl-label" for="sl-snake-morph-input">品种</label>
+              <input type="text" id="sl-snake-morph-input" class="sl-input" placeholder="如玉米蛇或球蟒" maxlength="24" />
+            </div>
+            <div class="sl-field is-full">
+              <label class="sl-label" for="sl-snake-home-input">到家日期</label>
+              <input type="date" id="sl-snake-home-input" class="sl-input" />
+            </div>
+            <div class="sl-field is-full">
+              <label class="sl-label" for="sl-snake-note-input">备注</label>
+              <textarea id="sl-snake-note-input" class="sl-textarea" rows="3" placeholder="记录性格特点或习性"></textarea>
+            </div>
+          </div>
+        </div>
+        <div class="sl-modal-footer">
+          <button type="button" class="sl-btn" id="sl-snake-cancel-btn">取消</button>
+          <button type="button" class="sl-btn primary" id="sl-snake-save-btn">保存</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 全屏原图与视频查看器 -->
+    <div id="sl-viewer-overlay" class="sl-viewer-overlay">
+      <button type="button" class="sl-viewer-close-btn" id="sl-viewer-close-btn">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+        <span>关闭</span>
+      </button>
+      <div id="sl-viewer-media-box" class="sl-viewer-media-box"></div>
     </div>
 
     <div id="product-detail-modal" class="modal">
@@ -37356,6 +37576,9 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
         window.ensureAllBackButtonsSvg = ensureAllBackButtonsSvg;
 
         function showScreen(screenId) {
+          if (screenId !== "snake-log-screen" && window.SnakeLogApp && typeof window.SnakeLogApp.onLeaveScreen === "function") {
+            try { window.SnakeLogApp.onLeaveScreen(); } catch (_) {}
+          }
           if (typeof hideLocationBubble === "function") {
             try { hideLocationBubble(); } catch (_) {}
           }
@@ -43597,7 +43820,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             const writer = createLowMemoryJsonBlobWriter(false);
             writer.appendRaw("{\n");
             writer.appendRaw(
-              `"__ephoneTavernBackup":true,\n"backupType":"tavern_full",\n"version":"v45.7",\n"timestamp":${Date.now()}`
+              `"__ephoneTavernBackup":true,\n"backupType":"tavern_full",\n"version":"v45.9",\n"timestamp":${Date.now()}`
             );
             writer.appendRaw(',\n"tavernStateBackup":');
             writer.appendValue(tvBackup, 0);
@@ -147611,7 +147834,7 @@ ${specificRules}`;
           const VAULT_MAGIC_BYTES = new Uint8Array([69, 80, 72, 86, 65, 85, 76, 84]); // "EPHVAULT"
 
           function toStealthVaultFileName(fileName) {
-            return String(fileName || "").replace(/\.(png|jpe?g|webp|gif|mp3|wav|ogg|ttf|otf|woff2?|ttc|epdat)$/i, "") + ".epdat";
+            return String(fileName || "").replace(/\.(png|jpe?g|webp|gif|mp3|wav|ogg|mp4|webm|mov|m4v|ttf|otf|woff2?|ttc|epdat)$/i, "") + ".epdat";
           }
 
           function getMimeFromVaultFileName(fileName) {
@@ -147621,6 +147844,9 @@ ${specificRules}`;
             if (lower.endsWith(".woff2")) return "font/woff2";
             if (lower.endsWith(".woff")) return "font/woff";
             if (lower.startsWith("font_")) return "font/ttf";
+            if (lower.endsWith(".webm")) return "video/webm";
+            if (lower.endsWith(".mov")) return "video/quicktime";
+            if (lower.endsWith(".mp4") || lower.endsWith(".m4v") || lower.startsWith("vid_")) return "video/mp4";
             if (lower.endsWith(".mp3") || lower.endsWith(".mpeg") || lower.startsWith("aud_")) return "audio/mpeg";
             if (lower.endsWith(".wav")) return "audio/wav";
             if (lower.endsWith(".ogg")) return "audio/ogg";
@@ -148121,6 +148347,7 @@ ${specificRules}`;
               const mode = normalizeVaultMode(cfg.mode);
               const candidates = stealthName !== fileName ? [stealthName, fileName] : [fileName];
               const isFontFile = isFontVaultKey(fileName);
+              const isVideoFile = /^vid_/i.test(fileName) || /\.(mp4|webm|mov|m4v)$/i.test(fileName);
               try {
                 // 0. APP本机存储直读快速通道：直接从 EPhoneVault/media 按完整文件名、词干、哈希前缀或扩展名读取本地 3300+ 个媒体文件，不经过网络队列或超时中断
                 if (typeof window.__ephoneReadLocalMediaByFileName === "function") {
@@ -148129,7 +148356,7 @@ ${specificRules}`;
                     if (localRawBytes && localRawBytes.byteLength > 0 && !isHtmlFallbackResponse(localRawBytes, null)) {
                       const cleanBytes = unwrapVaultBinary(localRawBytes);
                       if (cleanBytes && cleanBytes.byteLength > 0) {
-                        const detectedMime = isFontFile ? mime : detectImageMimeFromBytes(cleanBytes, mime);
+                        const detectedMime = (isFontFile || isVideoFile) ? mime : detectImageMimeFromBytes(cleanBytes, mime);
                         const objUrl = createVaultBlobUrl(new Blob([cleanBytes], { type: detectedMime }));
                         setVaultBlobCache(fileName, objUrl, cleanBytes.byteLength);
                         failedVaultResolveTimestamps.delete(fileName);
@@ -148142,7 +148369,7 @@ ${specificRules}`;
                 if (mode === "server" || mode === "folder" || mode === "apk") {
                   const baseUrl = String(cfg.url || "http://127.0.0.1:8765").replace(/\/+$/, "");
 
-                  // 1. 直接读取本地存储端点（APP模式下自动从APP本机目录 EPhoneVault/media 读取，若本机尚未有该文件则自动从Termux拉取并转存到本机目录）
+                  // 1. 直接读取本地存储端点（APP模式下自动从APP本机目录 EPhoneVault/media 读取）
                   const termuxReady = isCapacitorApkEnvironment() || cachedTermuxOk || (await checkTermuxEndpointReachable(baseUrl));
                   if (termuxReady) {
                     if (!isFontFile) {
@@ -148150,7 +148377,7 @@ ${specificRules}`;
                     }
                     try {
                       const urlPrefixes = [baseUrl + "/media/", baseUrl + "/"];
-                      const fetchTimeoutMs = isFontFile ? 20000 : 8000;
+                      const fetchTimeoutMs = (isFontFile || isVideoFile) ? 30000 : 8000;
                       for (const prefix of urlPrefixes) {
                         for (const candidate of candidates) {
                           try {
@@ -148166,7 +148393,7 @@ ${specificRules}`;
                               if (!isHtmlFallbackResponse(rawBytes, tRes)) {
                                 const cleanBytes = unwrapVaultBinary(rawBytes);
                                 if (cleanBytes && cleanBytes.byteLength > 0) {
-                                  const detectedMime = isFontFile ? mime : detectImageMimeFromBytes(cleanBytes, mime);
+                                  const detectedMime = (isFontFile || isVideoFile) ? mime : detectImageMimeFromBytes(cleanBytes, mime);
                                   const objUrl = createVaultBlobUrl(new Blob([cleanBytes], { type: detectedMime }));
                                   setVaultBlobCache(fileName, objUrl, cleanBytes.byteLength);
                                   failedVaultResolveTimestamps.delete(fileName);
@@ -148396,6 +148623,107 @@ ${specificRules}`;
             const fontBlob = new Blob([rawBytes], { type: mime });
             const blobUrl = createVaultBlobUrl(fontBlob);
             setVaultBlobCache(fileName, blobUrl, fontBlob.size);
+            return "vault://" + fileName;
+          };
+
+          window.storeLocalMediaBlobInVault = async function (blobOrFile, kindPrefix = "img", fileNameHint = "", skipBlobCache = true) {
+            let rawBytes = null;
+            if (blobOrFile instanceof Uint8Array) {
+              rawBytes = blobOrFile;
+            } else if (blobOrFile instanceof ArrayBuffer) {
+              rawBytes = new Uint8Array(blobOrFile);
+            } else if (blobOrFile && typeof blobOrFile.arrayBuffer === "function") {
+              const ab = await blobOrFile.arrayBuffer();
+              rawBytes = new Uint8Array(ab);
+            }
+            if (!rawBytes || rawBytes.byteLength === 0) {
+              throw new Error("媒体文件为空或无法读取");
+            }
+            const safePrefix = kindPrefix === "vid" ? "vid_" : "img_";
+            const mimeHint = String((blobOrFile && blobOrFile.type) || "").toLowerCase();
+            const lowerHint = String(fileNameHint || (blobOrFile && blobOrFile.name) || "").toLowerCase();
+            let ext = safePrefix === "vid_" ? "mp4" : "webp";
+            if (safePrefix === "vid_") {
+              if (mimeHint.includes("webm") || lowerHint.endsWith(".webm")) ext = "webm";
+              else if (mimeHint.includes("quicktime") || lowerHint.endsWith(".mov")) ext = "mov";
+              else ext = "mp4";
+            } else {
+              if (mimeHint.includes("webp") || lowerHint.endsWith(".webp")) ext = "webp";
+              else if (mimeHint.includes("jpeg") || mimeHint.includes("jpg") || lowerHint.endsWith(".jpg") || lowerHint.endsWith(".jpeg")) ext = "jpg";
+              else if (mimeHint.includes("gif") || lowerHint.endsWith(".gif")) ext = "gif";
+              else if (mimeHint.includes("png") || lowerHint.endsWith(".png")) ext = "png";
+            }
+
+            let h1 = 0xdeadbeef ^ rawBytes.byteLength;
+            let h2 = 0x41c6ce57 ^ rawBytes.byteLength;
+            const step = Math.max(1, Math.floor(rawBytes.byteLength / 4096));
+            for (let i = 0; i < rawBytes.byteLength; i += step) {
+              const b = rawBytes[i];
+              h1 = Math.imul(h1 ^ b, 2654435761);
+              h2 = Math.imul(h2 ^ b, 1597334677);
+            }
+            h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+            h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+            const hashStr =
+              (h2 >>> 0).toString(16).padStart(8, "0") +
+              (h1 >>> 0).toString(16).padStart(8, "0") +
+              "_" +
+              rawBytes.byteLength.toString(16);
+
+            const fileName = safePrefix + hashStr + "." + ext;
+            const stealthName = toStealthVaultFileName(fileName);
+            const wrappedBytes = wrapVaultBinary(rawBytes);
+            const cfg = loadVaultConfig();
+            const baseUrl = String(cfg.url || "http://127.0.0.1:8765").replace(/\/+$/, "");
+
+            let savedOk = false;
+            if (isCapacitorApkEnvironment() || cachedTermuxOk || (await checkTermuxEndpointReachable(baseUrl))) {
+              savedOk = await uploadToTermuxWithRetry(baseUrl, stealthName, wrappedBytes);
+            }
+            if (!savedOk) {
+              try {
+                const savedHandle = await getSavedDirectoryHandle();
+                if (savedHandle) {
+                  let perm = "granted";
+                  if (typeof savedHandle.queryPermission === "function") {
+                    perm = await savedHandle.queryPermission({ mode: "readwrite" });
+                  }
+                  if (perm === "granted") {
+                    await writeNoMediaFileInDir(savedHandle);
+                    const mediaDir = await savedHandle.getDirectoryHandle("media", { create: true });
+                    await writeNoMediaFileInDir(mediaDir);
+                    const fh = await mediaDir.getFileHandle(stealthName, { create: true });
+                    const w = await fh.createWritable();
+                    await w.write(wrappedBytes);
+                    await w.close();
+                    savedOk = true;
+                  }
+                }
+              } catch (_) {}
+            }
+            if (!savedOk) {
+              try {
+                const opfsRoot = await getAutoOpfsDirectoryHandle();
+                if (opfsRoot) {
+                  const opfsMedia = await opfsRoot.getDirectoryHandle("media", { create: true });
+                  const fh = await opfsMedia.getFileHandle(stealthName, { create: true });
+                  const w = await fh.createWritable();
+                  await w.write(wrappedBytes);
+                  await w.close();
+                  savedOk = true;
+                }
+              } catch (_) {}
+            }
+            if (!savedOk) {
+              throw new Error("无法写入本机媒体目录，请检查存储权限");
+            }
+            addStemAllVariantsToWrittenSet(fileName.replace(/\.[a-zA-Z0-9]+$/, ""), fileName);
+            if (!skipBlobCache) {
+              const mime = getMimeFromVaultFileName(fileName);
+              const blobObj = new Blob([rawBytes], { type: mime });
+              const blobUrl = createVaultBlobUrl(blobObj);
+              setVaultBlobCache(fileName, blobUrl, blobObj.size);
+            }
             return "vault://" + fileName;
           };
 
@@ -152167,6 +152495,7 @@ ${specificRules}`;
             }
             if (!(await scanStandaloneIndexedDb("EPhoneTavernDB"))) scanComplete = false;
             if (!(await scanStandaloneIndexedDb("ephone_nai_dedicated_idb_v1"))) scanComplete = false;
+            if (!(await scanStandaloneIndexedDb("EPhoneSnakeJournalDB_v1"))) scanComplete = false;
 
             // 4b. 扫描 APP 本机磁盘上的酒馆、单卡对话、生图收藏与迁移后的模组原文件目录
             if (typeof window.__ephoneAppLocalReadText === "function") {
@@ -156441,6 +156770,7 @@ ${specificRules}`;
             { path: "weibo.js", mime: "application/javascript; charset=utf-8" },
             { path: "date.js", mime: "application/javascript; charset=utf-8" },
             { path: "avatar-frames.js", mime: "application/javascript; charset=utf-8" },
+            { path: "snake-log.js", mime: "application/javascript; charset=utf-8" },
             { path: "assets/aistudio/twintail_plugin_v5.4.3.json", mime: "application/json; charset=utf-8" }
           ];
 
