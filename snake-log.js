@@ -6,12 +6,28 @@
   const STORE_NAME = "kv";
   const PAGE_SIZE = 8;
 
-  const DEFAULT_COVER = "assets/serpent/cover_default.jpg?v=459";
+  const THEME_STORAGE_KEY = "sl_theme_pref_v1";
+  const THEME_CONFIG = {
+    crimson: {
+      className: "sl-theme-crimson",
+      kicker: "CRIMSON MIRROR",
+      epigraph: "[ 鳞光初拭拂尘埃，静候归来。]",
+      cover: "assets/serpent/crimson/hero_collage.jpg?v=460",
+      emptyPlate: "assets/serpent/crimson/empty_art.jpg?v=460",
+    },
+    apple: {
+      className: "sl-theme-apple",
+      kicker: "RING · GREEN APPLE",
+      epigraph: "Ring · 青苹果与你正在投递",
+      cover: "assets/serpent/apple/hero_collage.jpg?v=460",
+      emptyPlate: "assets/serpent/apple/empty_art.jpg?v=460",
+    },
+  };
+
   const DEFAULT_AVATARS = [
     "assets/serpent/avatar_01.jpg?v=459",
     "assets/serpent/avatar_02.jpg?v=459",
   ];
-  const DEFAULT_EMPTY_PLATE = "assets/serpent/plate_empty.jpg?v=459";
   const MONTH_SHORT = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
   const PREY_OPTIONS = ["日龄乳鼠", "毛鼠", "跳鼠", "亚成鼠", "成体鼠", "大白鼠", "鹌鹑", "其他"];
@@ -47,6 +63,7 @@
   let state = {
     meta: {
       title: "绯笺手账",
+      theme: "crimson",
       coverRef: "",
       snakes: [],
     },
@@ -60,10 +77,40 @@
   let editingSnakeId = null;
   let editingSnakeAvatarRef = "";
   let editingSnakePreviewBlob = "";
+  let settingsOriginTheme = "crimson";
   let mediaObserver = null;
   let activeVaultRefs = new Set();
   let viewerActiveVaultRef = "";
   let isLoadingMore = false;
+
+  function normalizeThemeId(id) {
+    return id === "apple" ? "apple" : "crimson";
+  }
+
+  function getActiveThemeConfig(themeOverride) {
+    const id = normalizeThemeId(themeOverride || (state.meta && state.meta.theme));
+    return THEME_CONFIG[id];
+  }
+
+  function applyThemeToDom(themeId) {
+    const id = normalizeThemeId(themeId);
+    const cfg = THEME_CONFIG[id];
+    const targets = [
+      document.getElementById("snake-log-screen"),
+      document.getElementById("sl-compose-modal"),
+      document.getElementById("sl-snake-modal"),
+      document.getElementById("sl-settings-modal"),
+    ];
+    targets.forEach((el) => {
+      if (!el) return;
+      el.classList.remove("sl-theme-crimson", "sl-theme-apple");
+      el.classList.add(cfg.className);
+    });
+    const kickerEl = document.getElementById("sl-topbar-kicker");
+    if (kickerEl) kickerEl.textContent = cfg.kicker;
+    const epiEl = document.getElementById("sl-cover-epigraph");
+    if (epiEl) epiEl.textContent = cfg.epigraph;
+  }
 
   function uid(prefix) {
     return prefix + "_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
@@ -205,10 +252,24 @@
 
     if (savedMeta && Array.isArray(savedMeta.snakes) && savedMeta.snakes.length > 0) {
       state.meta = savedMeta;
+      if (!state.meta.theme) {
+        let pref = "crimson";
+        try {
+          pref = localStorage.getItem(THEME_STORAGE_KEY) || "crimson";
+        } catch (_) {}
+        state.meta.theme = normalizeThemeId(pref);
+      } else {
+        state.meta.theme = normalizeThemeId(state.meta.theme);
+      }
     } else {
       const todayStr = formatDateKey(new Date());
+      let pref = "crimson";
+      try {
+        pref = localStorage.getItem(THEME_STORAGE_KEY) || "crimson";
+      } catch (_) {}
       state.meta = {
         title: "绯笺手账",
+        theme: normalizeThemeId(pref),
         coverRef: "",
         snakes: [
           {
@@ -233,6 +294,11 @@
       };
       await dbSet("meta", state.meta);
     }
+
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, state.meta.theme);
+    } catch (_) {}
+    applyThemeToDom(state.meta.theme);
 
     state.posts = Array.isArray(savedPosts) ? savedPosts : [];
     state.feedings = Array.isArray(savedFeedings) ? savedFeedings : [];
@@ -304,7 +370,7 @@
     const filterBar = document.getElementById("sl-snake-filter-bar");
     if (filterBar) filterBar.innerHTML = "";
     const coverImg = document.getElementById("sl-cover-img");
-    if (coverImg) coverImg.src = DEFAULT_COVER;
+    if (coverImg) coverImg.src = getActiveThemeConfig().cover;
 
     const refs = Array.from(activeVaultRefs);
     for (let i = 0; i < refs.length; i++) {
@@ -570,23 +636,39 @@
   }
 
   function renderHeaderAndFilter() {
+    const themeCfg = getActiveThemeConfig();
+    applyThemeToDom(state.meta.theme);
+
+    const coverWrap = document.getElementById("sl-cover-media-wrap");
+    if (coverWrap) {
+      coverWrap.classList.toggle("is-custom-cover", Boolean(state.meta.coverRef));
+    }
+
     const coverImg = document.getElementById("sl-cover-img");
-    hydrateDirectImg(coverImg, state.meta.coverRef, DEFAULT_COVER);
+    hydrateDirectImg(coverImg, state.meta.coverRef, themeCfg.cover);
 
     const titleEl = document.getElementById("sl-journal-title");
     if (titleEl) titleEl.textContent = state.meta.title || "绯笺手账";
 
     const sumEl = document.getElementById("sl-journal-summary");
     if (sumEl) {
+      const now = new Date();
+      const ym = now.getFullYear() + "." + pad2(now.getMonth() + 1);
       const snakeCount = state.meta.snakes.length;
       const postCount = state.posts.length;
-      sumEl.textContent = snakeCount + " 条个体 · " + postCount + " 篇随笔 · " + state.feedings.length + " 次喂食";
-    }
-
-    const issueEl = document.getElementById("sl-cover-issue");
-    if (issueEl) {
-      const now = new Date();
-      issueEl.textContent = now.getFullYear() + "." + pad2(now.getMonth() + 1);
+      sumEl.innerHTML =
+        '<span class="sl-meta-chip"><span class="sl-meta-apple-dot"></span>' +
+        escapeHtml(ym) +
+        "</span>" +
+        '<span class="sl-meta-chip"><span class="sl-meta-apple-dot"></span>' +
+        snakeCount +
+        " 条个体</span>" +
+        '<span class="sl-meta-chip"><span class="sl-meta-apple-dot"></span>' +
+        postCount +
+        " 篇随笔</span>" +
+        '<span class="sl-meta-chip"><span class="sl-meta-apple-dot"></span>' +
+        state.feedings.length +
+        " 次喂食</span>";
     }
 
     const filterBar = document.getElementById("sl-snake-filter-bar");
@@ -771,7 +853,8 @@
       '<div class="sl-tag-list">' +
       (tagsHtml || '<span class="sl-post-sub-line">未关联个体</span>') +
       "</div>" +
-      "</div>";
+      "</div>" +
+      '<div class="sl-post-ornament" aria-hidden="true"></div>';
 
     state.meta.snakes.forEach((s, idx) => {
       if (!s.avatarRef) return;
@@ -812,7 +895,7 @@
       root.innerHTML =
         '<div class="sl-empty-plate">' +
         '<img src="' +
-        DEFAULT_EMPTY_PLATE +
+        getActiveThemeConfig().emptyPlate +
         '" alt="手账插页" />' +
         '<div class="sl-empty-title">还没有这一页的随笔</div>' +
         '<div class="sl-empty-sub">点右上角发布，记录今天看蛇的瞬间与画面</div>' +
@@ -935,7 +1018,7 @@
     root.innerHTML =
       '<div class="sl-card is-calendar">' +
       '<div class="sl-cal-banner">' +
-      '<button type="button" class="sl-btn icon-sq on-red" id="sl-cal-prev" aria-label="上月">' +
+      '<button type="button" class="sl-btn icon-sq on-banner" id="sl-cal-prev" aria-label="上月">' +
       SVG_ICONS.prev +
       "</button>" +
       '<span class="sl-cal-month-label">' +
@@ -944,8 +1027,8 @@
       pad2(calendarMonth + 1) +
       "</span>" +
       '<div class="sl-btn-row">' +
-      '<button type="button" class="sl-btn mini on-red" id="sl-cal-today">今天</button>' +
-      '<button type="button" class="sl-btn icon-sq on-red" id="sl-cal-next" aria-label="下月">' +
+      '<button type="button" class="sl-btn mini on-banner" id="sl-cal-today">今天</button>' +
+      '<button type="button" class="sl-btn icon-sq on-banner" id="sl-cal-next" aria-label="下月">' +
       SVG_ICONS.next +
       "</button>" +
       "</div>" +
@@ -1465,13 +1548,13 @@
           c.x.toFixed(1) +
           '" cy="' +
           c.y.toFixed(1) +
-          '" r="4" fill="var(--sl-white)" stroke="var(--sl-red)" stroke-width="2.2"></circle>' +
+          '" r="4" fill="#ffffff" stroke="var(--sl-accent)" stroke-width="2.2"></circle>' +
           (showLabel
             ? '<text x="' +
               c.x.toFixed(1) +
               '" y="' +
               (c.y - 8).toFixed(1) +
-              '" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--sl-red)">' +
+              '" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--sl-accent-deep)">' +
               c.grams +
               "g</text>" +
               '<text x="' +
@@ -1493,13 +1576,13 @@
       H +
       '" preserveAspectRatio="none">' +
       '<defs><linearGradient id="slWeightAreaGrad" x1="0" y1="0" x2="0" y2="1">' +
-      '<stop offset="0%" stop-color="var(--sl-red)" stop-opacity="0.24"></stop>' +
-      '<stop offset="100%" stop-color="var(--sl-red)" stop-opacity="0.01"></stop>' +
+      '<stop offset="0%" stop-color="var(--sl-accent)" stop-opacity="0.24"></stop>' +
+      '<stop offset="100%" stop-color="var(--sl-accent)" stop-opacity="0.01"></stop>' +
       "</linearGradient></defs>" +
       gridLines +
       (areaPath ? '<path d="' + areaPath + '" fill="url(#slWeightAreaGrad)"></path>' : "") +
       (coords.length >= 2
-        ? '<path d="' + linePath + '" fill="none" stroke="var(--sl-red)" stroke-width="2.4" stroke-linecap="round"></path>'
+        ? '<path d="' + linePath + '" fill="none" stroke="var(--sl-accent)" stroke-width="2.4" stroke-linecap="round"></path>'
         : "") +
       dots +
       "</svg>"
@@ -1751,19 +1834,10 @@
     root.innerHTML =
       '<div class="sl-card">' +
       '<div class="sl-card-head">' +
-      '<div class="sl-card-title-group"><span class="sl-card-index">SPECIMEN</span><span class="sl-card-title">我的蛇档案</span></div>' +
+      '<div class="sl-card-title-group"><span class="sl-card-index">ARCHIVE</span><span class="sl-card-title">我的蛇档案</span></div>' +
       '<button type="button" class="sl-btn mini primary" id="sl-add-snake-btn">' +
       SVG_ICONS.plus +
       "<span>新增</span></button>" +
-      "</div>" +
-      '<div class="sl-field">' +
-      '<label class="sl-label" for="sl-journal-title-input">手账名称</label>' +
-      '<div class="sl-btn-row">' +
-      '<input type="text" id="sl-journal-title-input" class="sl-input" style="flex:1;min-width:0;" value="' +
-      escapeHtml(state.meta.title || "绯笺手账") +
-      '" maxlength="20" />' +
-      '<button type="button" class="sl-btn soft" id="sl-save-title-btn">保存</button>' +
-      "</div>" +
       "</div>" +
       "</div>" +
       cardsHtml;
@@ -1776,17 +1850,6 @@
 
     const addBtn = document.getElementById("sl-add-snake-btn");
     if (addBtn) addBtn.addEventListener("click", () => openSnakeModal(null));
-
-    const saveTitleBtn = document.getElementById("sl-save-title-btn");
-    if (saveTitleBtn) {
-      saveTitleBtn.addEventListener("click", async () => {
-        const val = document.getElementById("sl-journal-title-input").value.trim() || "绯笺手账";
-        state.meta.title = val;
-        await dbSet("meta", state.meta);
-        renderHeaderAndFilter();
-        await notifyMessage("提示", "手账名称已更新");
-      });
-    }
 
     root.querySelectorAll("[data-edit-snake]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1961,6 +2024,26 @@
     if (modal) modal.classList.remove("visible");
   }
 
+  function openSettingsModal() {
+    settingsOriginTheme = normalizeThemeId(state.meta.theme);
+    const themeSel = document.getElementById("sl-setting-theme");
+    const titleInput = document.getElementById("sl-setting-title");
+    if (themeSel) themeSel.value = settingsOriginTheme;
+    if (titleInput) titleInput.value = state.meta.title || "绯笺手账";
+    const modal = document.getElementById("sl-settings-modal");
+    if (modal) modal.classList.add("visible");
+  }
+
+  function closeSettingsModal(revertPreview) {
+    const modal = document.getElementById("sl-settings-modal");
+    if (modal) modal.classList.remove("visible");
+    if (revertPreview) {
+      state.meta.theme = settingsOriginTheme;
+      renderHeaderAndFilter();
+      renderActiveTab();
+    }
+  }
+
   async function openMediaViewer(mediaItem) {
     const overlay = document.getElementById("sl-viewer-overlay");
     const box = document.getElementById("sl-viewer-media-box");
@@ -2035,6 +2118,62 @@
     const topComposeBtn = document.getElementById("sl-top-compose-btn");
     if (topComposeBtn) {
       topComposeBtn.addEventListener("click", () => openComposeModal());
+    }
+
+    const settingsBtn = document.getElementById("sl-settings-btn");
+    if (settingsBtn) {
+      settingsBtn.addEventListener("click", () => openSettingsModal());
+    }
+
+    const settingsThemeSel = document.getElementById("sl-setting-theme");
+    if (settingsThemeSel) {
+      settingsThemeSel.addEventListener("change", () => {
+        state.meta.theme = normalizeThemeId(settingsThemeSel.value);
+        renderHeaderAndFilter();
+        renderActiveTab();
+      });
+    }
+
+    const settingsCloseX = document.getElementById("sl-settings-close-x");
+    const settingsCancelBtn = document.getElementById("sl-settings-cancel-btn");
+    if (settingsCloseX) settingsCloseX.addEventListener("click", () => closeSettingsModal(true));
+    if (settingsCancelBtn) settingsCancelBtn.addEventListener("click", () => closeSettingsModal(true));
+
+    const settingsModalEl = document.getElementById("sl-settings-modal");
+    if (settingsModalEl) {
+      settingsModalEl.addEventListener("click", (ev) => {
+        if (ev.target === settingsModalEl) closeSettingsModal(true);
+      });
+    }
+
+    const resetCoverBtn = document.getElementById("sl-setting-reset-cover-btn");
+    if (resetCoverBtn) {
+      resetCoverBtn.addEventListener("click", async () => {
+        const previewTheme = state.meta.theme;
+        state.meta.coverRef = "";
+        await dbSet("meta", Object.assign({}, state.meta, { theme: settingsOriginTheme }));
+        state.meta.theme = previewTheme;
+        renderHeaderAndFilter();
+        await notifyMessage("提示", "已还原为当前外观默认封面");
+      });
+    }
+
+    const settingsSaveBtn = document.getElementById("sl-settings-save-btn");
+    if (settingsSaveBtn) {
+      settingsSaveBtn.addEventListener("click", async () => {
+        const nextTheme = normalizeThemeId(document.getElementById("sl-setting-theme").value);
+        const nextTitle = document.getElementById("sl-setting-title").value.trim() || "绯笺手账";
+        state.meta.theme = nextTheme;
+        state.meta.title = nextTitle;
+        settingsOriginTheme = nextTheme;
+        try {
+          localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
+        } catch (_) {}
+        await dbSet("meta", state.meta);
+        closeSettingsModal(false);
+        renderHeaderAndFilter();
+        renderActiveTab();
+      });
     }
 
     const nav = document.getElementById("sl-bottom-nav");
@@ -2138,7 +2277,7 @@
           ref: saved.ref,
           thumbRef: saved.thumbRef,
           duration: saved.duration,
-          previewUrl: posterUrl || DEFAULT_EMPTY_PLATE,
+          previewUrl: posterUrl || getActiveThemeConfig().emptyPlate,
         });
         renderComposeDraftMediaGrid();
       } catch (err) {
@@ -2262,6 +2401,11 @@
   async function openScreen() {
     isScreenOpen = true;
     spaceLoadedCount = PAGE_SIZE;
+    let initTheme = "crimson";
+    try {
+      initTheme = normalizeThemeId(localStorage.getItem(THEME_STORAGE_KEY) || "crimson");
+    } catch (_) {}
+    applyThemeToDom(initTheme);
     if (typeof window.showScreen === "function") {
       window.showScreen("snake-log-screen");
     }
@@ -2281,6 +2425,12 @@
     isScreenOpen = false;
     closeComposeModal();
     closeSnakeModal();
+    const settingsModal = document.getElementById("sl-settings-modal");
+    if (settingsModal && settingsModal.classList.contains("visible")) {
+      settingsModal.classList.remove("visible");
+      state.meta.theme = settingsOriginTheme;
+      applyThemeToDom(settingsOriginTheme);
+    }
     releaseAllTrackedMedia();
   }
 

@@ -51,7 +51,7 @@
       <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
       <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
     </noscript>
-    <link rel="stylesheet" href="style.css?ver=45.9" />
+    <link rel="stylesheet" href="style.css?ver=46.0" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script>
@@ -152,7 +152,7 @@
     <script src="game-hall.js?ver=45.7" defer></script>
     <script src="forum.js?ver=45.7" defer></script>
     <script src="lovers-space.js" defer></script>
-    <script src="taobao.js?ver=45.9" defer></script>
+    <script src="taobao.js?ver=46.0" defer></script>
     <script src="weibo.js" defer></script>
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
@@ -167,7 +167,7 @@
     <script src="inventory-manager.js?ver=45.7" defer></script>
     <script src="combat-engine.js?ver=45.7" defer></script>
     <script src="peer-manager.js?ver=45.7" defer></script>
-    <script src="snake-log.js?ver=45.9" defer></script>
+    <script src="snake-log.js?ver=46.0" defer></script>
 
     <style></style>
 
@@ -2854,7 +2854,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v45.9</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v46.0</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -17236,7 +17236,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
     </div>
 
     <!-- 个人养蛇「记录」手账与空间独立屏幕 -->
-    <div id="snake-log-screen" class="screen">
+    <div id="snake-log-screen" class="screen sl-theme-crimson">
       <div class="sl-topbar">
         <button type="button" class="sl-top-btn is-icon-only" id="sl-back-btn" aria-label="返回">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -17244,35 +17244,32 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           </svg>
         </button>
         <div class="sl-topbar-center">
-          <span class="sl-topbar-title-row">
-            <span class="sl-topbar-diamond"></span>
-            <span class="sl-topbar-title">记录</span>
-            <span class="sl-topbar-diamond"></span>
-          </span>
-          <span class="sl-topbar-kicker">CRIMSON SERPENT FOLIO</span>
+          <span class="sl-topbar-title" id="sl-topbar-title">记录</span>
+          <span class="sl-topbar-kicker" id="sl-topbar-kicker">CRIMSON MIRROR</span>
         </div>
-        <button type="button" class="sl-top-btn is-rose" id="sl-top-compose-btn">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="12" y1="5" x2="12" y2="19"></line>
-            <line x1="5" y1="12" x2="19" y2="12"></line>
-          </svg>
-          <span>发布</span>
-        </button>
+        <div class="sl-topbar-right">
+          <button type="button" class="sl-top-btn is-icon-only" id="sl-settings-btn" title="设置" aria-label="设置">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </button>
+          <button type="button" class="sl-top-btn is-rose" id="sl-top-compose-btn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+            <span>发布</span>
+          </button>
+        </div>
       </div>
 
       <div id="snake-log-scroll" class="sl-scroll-area">
         <div class="sl-container">
-          <!-- 顶部空间画报封面、正红刊头带与按蛇筛选 -->
+          <!-- 顶部酒馆画报拼贴封面与按蛇筛选 -->
           <div class="sl-cover-card" id="sl-cover-card">
-            <div class="sl-cover-media-wrap">
-              <img id="sl-cover-img" class="sl-cover-img" src="assets/serpent/cover_default.jpg?v=459" alt="空间封面" />
-              <div class="sl-cover-scrim"></div>
-              <div class="sl-cover-frame-inset"></div>
-              <span class="sl-corner-dot tl"></span>
-              <span class="sl-corner-dot tr"></span>
-              <span class="sl-corner-dot bl"></span>
-              <span class="sl-corner-dot br"></span>
-              <span class="sl-cover-corner-mark">FOLIO · 01</span>
+            <div class="sl-cover-media-wrap" id="sl-cover-media-wrap">
+              <img id="sl-cover-img" class="sl-cover-img" src="assets/serpent/crimson/hero_collage.jpg?v=460" alt="空间封面" />
               <div class="sl-cover-actions">
                 <button type="button" class="sl-cover-chip-btn" id="sl-change-cover-btn">
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -17285,16 +17282,13 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
               </div>
               <input type="file" id="sl-cover-file-input" accept="image/*" style="display: none;" />
             </div>
-            <div class="sl-cover-ribbon">
-              <div class="sl-cover-heading">
-                <div class="sl-cover-name" id="sl-journal-title">绯笺手账</div>
-                <div class="sl-cover-sub" id="sl-journal-summary">正在整理记录</div>
-              </div>
-              <span class="sl-cover-issue" id="sl-cover-issue">NO.01</span>
-            </div>
-            <div class="sl-cover-deck">
+            <div class="sl-cover-editorial">
+              <div class="sl-cover-epigraph" id="sl-cover-epigraph">[ 鳞光初拭拂尘埃，静候归来。]</div>
+              <div class="sl-cover-name" id="sl-journal-title">绯笺手账</div>
+              <div class="sl-cover-meta-strip" id="sl-journal-summary"></div>
               <div class="sl-snake-filter-bar" id="sl-snake-filter-bar"></div>
             </div>
+            <div class="sl-cover-ornament-strip" aria-hidden="true"></div>
           </div>
 
           <!-- 当前激活标签的主内容区 -->
@@ -17348,7 +17342,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
     </div>
 
     <!-- 发布随笔弹窗 -->
-    <div id="sl-compose-modal" class="modal sl-modal">
+    <div id="sl-compose-modal" class="modal sl-modal sl-theme-crimson">
       <div class="modal-content">
         <div class="sl-modal-header">
           <span id="sl-compose-modal-title">发布随笔</span>
@@ -17399,7 +17393,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
     </div>
 
     <!-- 蛇档案新增与编辑弹窗 -->
-    <div id="sl-snake-modal" class="modal sl-modal">
+    <div id="sl-snake-modal" class="modal sl-modal sl-theme-crimson">
       <div class="modal-content">
         <div class="sl-modal-header">
           <span id="sl-snake-modal-title">编辑档案</span>
@@ -17438,6 +17432,37 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
         <div class="sl-modal-footer">
           <button type="button" class="sl-btn" id="sl-snake-cancel-btn">取消</button>
           <button type="button" class="sl-btn primary" id="sl-snake-save-btn">保存</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 记录外观与名称设置弹窗 -->
+    <div id="sl-settings-modal" class="modal sl-modal sl-theme-crimson">
+      <div class="modal-content">
+        <div class="sl-modal-header">
+          <span>设置</span>
+          <button type="button" class="sl-btn mini" id="sl-settings-close-x">关闭</button>
+        </div>
+        <div class="sl-modal-body">
+          <div class="sl-field">
+            <label class="sl-label" for="sl-setting-theme">外观</label>
+            <select id="sl-setting-theme" class="sl-select">
+              <option value="crimson">绯镜</option>
+              <option value="apple">青苹果</option>
+            </select>
+          </div>
+          <div class="sl-field">
+            <label class="sl-label" for="sl-setting-title">名称</label>
+            <input type="text" id="sl-setting-title" class="sl-input" placeholder="输入手账名称" maxlength="20" />
+          </div>
+          <div class="sl-field">
+            <span class="sl-label">封面</span>
+            <button type="button" class="sl-btn soft" id="sl-setting-reset-cover-btn">还原</button>
+          </div>
+        </div>
+        <div class="sl-modal-footer">
+          <button type="button" class="sl-btn" id="sl-settings-cancel-btn">取消</button>
+          <button type="button" class="sl-btn primary" id="sl-settings-save-btn">保存</button>
         </div>
       </div>
     </div>
@@ -43820,7 +43845,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             const writer = createLowMemoryJsonBlobWriter(false);
             writer.appendRaw("{\n");
             writer.appendRaw(
-              `"__ephoneTavernBackup":true,\n"backupType":"tavern_full",\n"version":"v45.9",\n"timestamp":${Date.now()}`
+              `"__ephoneTavernBackup":true,\n"backupType":"tavern_full",\n"version":"v46.0",\n"timestamp":${Date.now()}`
             );
             writer.appendRaw(',\n"tavernStateBackup":');
             writer.appendValue(tvBackup, 0);
