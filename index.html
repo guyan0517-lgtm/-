@@ -51,7 +51,7 @@
       <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
       <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
     </noscript>
-    <link rel="stylesheet" href="style.css?ver=46.6" />
+    <link rel="stylesheet" href="style.css?ver=46.8" />
     <script src="/node_modules/dexie/dist/dexie.js"></script>
     <script>if (typeof Dexie === 'undefined') { document.write('<script src="https://cdn.jsdelivr.net/npm/dexie/dist/dexie.js"><\/script>'); }</script>
     <script>
@@ -152,7 +152,7 @@
     <script src="game-hall.js?ver=45.7" defer></script>
     <script src="forum.js?ver=45.7" defer></script>
     <script src="lovers-space.js" defer></script>
-    <script src="taobao.js?ver=46.6" defer></script>
+    <script src="taobao.js?ver=46.8" defer></script>
     <script src="weibo.js" defer></script>
     <script src="date.js" defer></script>
     <script src="persona-creator.js" defer></script>
@@ -167,7 +167,7 @@
     <script src="inventory-manager.js?ver=45.7" defer></script>
     <script src="combat-engine.js?ver=45.7" defer></script>
     <script src="peer-manager.js?ver=45.7" defer></script>
-    <script src="snake-log.js?ver=46.6" defer></script>
+    <script src="snake-log.js?ver=46.8" defer></script>
 
     <style></style>
 
@@ -2854,7 +2854,7 @@
         </div>
 
         <!-- 左下角版本号 -->
-        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v46.6</div>
+        <div id="api-settings-version-tag" style="position: absolute; left: 20px; bottom: 28px; z-index: 99; padding: 4px 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 12px; font-weight: 600; pointer-events: none;">v46.8</div>
 
         <!-- 悬浮保存按钮 -->
         <button id="save-api-settings-btn" class="moe-fab-save">
@@ -17347,7 +17347,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           </div>
           <div class="sl-field">
             <label class="sl-label" for="sl-post-text-input">内容</label>
-            <textarea id="sl-post-text-input" class="sl-textarea" rows="4" placeholder="写下今天看蛇的心情或状态"></textarea>
+            <textarea id="sl-post-text-input" class="sl-textarea" rows="4"></textarea>
           </div>
           <div class="sl-field">
             <span class="sl-label">相册</span>
@@ -17388,11 +17388,11 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           <div class="sl-form-grid">
             <div class="sl-field">
               <label class="sl-label" for="sl-snake-name-input">名字</label>
-              <input type="text" id="sl-snake-name-input" class="sl-input" placeholder="输入名字" maxlength="20" />
+              <input type="text" id="sl-snake-name-input" class="sl-input" maxlength="20" />
             </div>
             <div class="sl-field">
               <label class="sl-label" for="sl-snake-morph-input">品种</label>
-              <input type="text" id="sl-snake-morph-input" class="sl-input" placeholder="如玉米蛇或球蟒" maxlength="24" />
+              <input type="text" id="sl-snake-morph-input" class="sl-input" maxlength="24" />
             </div>
             <div class="sl-field is-full">
               <label class="sl-label" for="sl-snake-home-input">到家日期</label>
@@ -17400,7 +17400,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
             </div>
             <div class="sl-field is-full">
               <label class="sl-label" for="sl-snake-note-input">备注</label>
-              <textarea id="sl-snake-note-input" class="sl-textarea" rows="3" placeholder="记录性格特点或习性"></textarea>
+              <textarea id="sl-snake-note-input" class="sl-textarea" rows="3"></textarea>
             </div>
           </div>
         </div>
@@ -17428,7 +17428,7 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
           </div>
           <div class="sl-field">
             <label class="sl-label" for="sl-setting-title">名称</label>
-            <input type="text" id="sl-setting-title" class="sl-input" placeholder="输入空间名称" maxlength="20" />
+            <input type="text" id="sl-setting-title" class="sl-input" maxlength="20" />
           </div>
         </div>
         <div class="sl-modal-footer">
@@ -17438,16 +17438,10 @@ lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer
       </div>
     </div>
 
-    <!-- 全屏原图与视频查看器 -->
+    <!-- 当前页面浮层图片与视频查看器 无遮罩无叉号 点击外部或返回手势关闭 -->
     <div id="sl-viewer-overlay" class="sl-viewer-overlay">
       <div class="sl-viewer-topbar">
         <span class="sl-viewer-counter" id="sl-viewer-counter"></span>
-        <button type="button" class="sl-viewer-close-btn" id="sl-viewer-close-btn" aria-label="关闭">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="18" y1="6" x2="6" y2="18"></line>
-            <line x1="6" y1="6" x2="18" y2="18"></line>
-          </svg>
-        </button>
       </div>
       <button type="button" class="sl-viewer-nav-btn is-prev" id="sl-viewer-prev-btn" aria-label="上一张">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -43828,7 +43822,7 @@ NPC可以通过执行某项任务、带来意外消息、改变站位、隐瞒�
             const writer = createLowMemoryJsonBlobWriter(false);
             writer.appendRaw("{\n");
             writer.appendRaw(
-              `"__ephoneTavernBackup":true,\n"backupType":"tavern_full",\n"version":"v46.6",\n"timestamp":${Date.now()}`
+              `"__ephoneTavernBackup":true,\n"backupType":"tavern_full",\n"version":"v46.8",\n"timestamp":${Date.now()}`
             );
             writer.appendRaw(',\n"tavernStateBackup":');
             writer.appendValue(tvBackup, 0);
@@ -144408,6 +144402,23 @@ ${specificRules}`;
                 window.saveChatDraftRealtime(window.state.activeChatId, inp.value);
               }
 
+              // 0. 若原生视频处于系统全屏，优先退出系统全屏
+              if (document.fullscreenElement && typeof document.exitFullscreen === "function") {
+                try { document.exitFullscreen(); } catch (_) {}
+                return true;
+              }
+
+              // 0.5 若空间图片或视频浮层打开，优先关闭浮层直接回到空间页面
+              const slViewer = document.getElementById("sl-viewer-overlay");
+              if (slViewer && slViewer.classList.contains("is-open")) {
+                if (window.SnakeLogApp && typeof window.SnakeLogApp.closeViewer === "function") {
+                  window.SnakeLogApp.closeViewer();
+                } else {
+                  slViewer.classList.remove("is-open");
+                }
+                return true;
+              }
+
               // 1. 若大图预览打开，优先关闭大图预览
               const imgViewer = document.getElementById("image-viewer-modal");
               if (imgViewer && imgViewer.style.display !== "none" && imgViewer.style.display !== "") {
@@ -144437,6 +144448,14 @@ ${specificRules}`;
               const activeScreen = document.querySelector(".screen.active");
               if (activeScreen) {
                 if (activeScreen.id === "home-screen") {
+                  return true;
+                } else if (activeScreen.id === "snake-log-screen") {
+                  const slBackBtn = document.getElementById("sl-back-btn");
+                  if (slBackBtn) {
+                    slBackBtn.click();
+                  } else if (typeof window.showScreen === "function") {
+                    window.showScreen("home-screen");
+                  }
                   return true;
                 } else if (activeScreen.id === "chat-interface-screen") {
                   const chatBackBtn = document.getElementById("back-to-list-btn") || activeScreen.querySelector(".back-btn");

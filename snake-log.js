@@ -47,9 +47,8 @@
   ];
   const MONTH_SHORT = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
-  const PREY_OPTIONS = ["日龄乳鼠", "毛鼠", "跳鼠", "亚成鼠", "成体鼠", "大白鼠", "鹌鹑", "其他"];
+  const PREY_OPTIONS = ["开口", "红皮", "粉皮", "白霜", "跳跳", "小毛", "大毛", "亚成", "成体", "大白", "其他"];
   const FEED_RESULT_OPTIONS = ["正常进食", "拒食", "少量进食", "吐食"];
-  const SHED_STATE_OPTIONS = ["开始起雾", "完整蜕皮", "残皮已清"];
 
   const SVG_ICONS = {
     trash: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>',
@@ -352,7 +351,7 @@
           {
             id: "snake_1",
             name: "小一",
-            morph: "待补充品种",
+            morph: "",
             avatarRef: "",
             defaultAvatar: DEFAULT_AVATARS[0],
             homeDate: todayStr,
@@ -361,7 +360,7 @@
           {
             id: "snake_2",
             name: "小二",
-            morph: "待补充品种",
+            morph: "",
             avatarRef: "",
             defaultAvatar: DEFAULT_AVATARS[1],
             homeDate: todayStr,
@@ -999,8 +998,7 @@
         '<img src="' +
         getActiveThemeConfig().emptyPlate +
         '" alt="空页" />' +
-        '<div class="sl-empty-title">还没有记录</div>' +
-        '<div class="sl-empty-sub">点击右上角发布，记录今天的瞬间与画面</div>' +
+        '<div class="sl-empty-title">暂无记录</div>' +
         '<button type="button" class="sl-btn primary" id="sl-empty-compose-btn">' +
         SVG_ICONS.plus +
         "<span>发布</span></button>" +
@@ -1249,15 +1247,13 @@
           "</div>" +
           '<div class="sl-row-main">' +
           '<div class="sl-row-title">' +
-          escapeHtml((sn ? sn.name : "个体") + " · 蜕皮记录") +
+          escapeHtml((sn ? sn.name : "个体") + " · 蜕皮") +
           "</div>" +
           '<div class="sl-row-sub">' +
           escapeHtml(s.note || dk) +
           "</div>" +
           "</div>" +
-          '<div class="sl-row-right"><span class="sl-badge-soft">' +
-          escapeHtml(s.status) +
-          "</span></div>" +
+          '<div class="sl-row-right"><span class="sl-badge-soft">蜕皮</span></div>' +
           "</div>"
       );
     });
@@ -1274,7 +1270,7 @@
       (items.length > 0
         ? '<div class="sl-list">' + items.join("") + "</div>"
         : dayPosts.length === 0
-        ? '<div class="sl-load-hint" style="padding: 12px 0;">这一天还没有记录，点右上角可补录随笔</div>'
+        ? '<div class="sl-load-hint" style="padding: 12px 0;">暂无记录</div>'
         : "");
 
     box.innerHTML = "";
@@ -1364,27 +1360,24 @@
           '<div class="sl-field"><label class="sl-label" for="sl-feed-result">状态</label><select id="sl-feed-result" class="sl-select">' +
           FEED_RESULT_OPTIONS.map((r) => '<option value="' + escapeHtml(r) + '">' + escapeHtml(r) + "</option>").join("") +
           "</select></div>" +
-          '<div class="sl-field"><label class="sl-label" for="sl-feed-amount">数量克重</label><input type="text" id="sl-feed-amount" class="sl-input" placeholder="如 1只 或 8g" maxlength="20" /></div>' +
+          '<div class="sl-field"><label class="sl-label" for="sl-feed-amount">数量克重</label><input type="text" id="sl-feed-amount" class="sl-input" maxlength="20" /></div>' +
           '<div class="sl-field is-full"><label class="sl-label" for="sl-feed-time">喂食时间</label><input type="datetime-local" id="sl-feed-time" class="sl-input" value="' +
           nowVal +
           '" /></div>' +
-          '<div class="sl-field is-full"><label class="sl-label" for="sl-feed-note">备注</label><input type="text" id="sl-feed-note" class="sl-input" placeholder="进食反应或备忘" maxlength="80" /></div>' +
+          '<div class="sl-field is-full"><label class="sl-label" for="sl-feed-note">备注</label><input type="text" id="sl-feed-note" class="sl-input" maxlength="80" /></div>' +
           "</div>" +
           '<button type="button" class="sl-btn primary" id="sl-save-feed-btn" style="width:100%;">保存</button>' +
           "</div>"
         : '<div class="sl-card">' +
-          '<div class="sl-card-head"><div class="sl-card-title-group"><span class="sl-card-title">蜕皮登记</span></div></div>' +
+          '<div class="sl-card-head"><div class="sl-card-title-group"><span class="sl-card-title">蜕皮</span></div></div>' +
           '<div class="sl-form-grid">' +
           '<div class="sl-field"><label class="sl-label" for="sl-shed-snake">个体</label><select id="sl-shed-snake" class="sl-select">' +
           snakeOptions +
           "</select></div>" +
-          '<div class="sl-field"><label class="sl-label" for="sl-shed-status">状态</label><select id="sl-shed-status" class="sl-select">' +
-          SHED_STATE_OPTIONS.map((st) => '<option value="' + escapeHtml(st) + '">' + escapeHtml(st) + "</option>").join("") +
-          "</select></div>" +
-          '<div class="sl-field is-full"><label class="sl-label" for="sl-shed-date">日期</label><input type="date" id="sl-shed-date" class="sl-input" value="' +
+          '<div class="sl-field"><label class="sl-label" for="sl-shed-date">日期</label><input type="date" id="sl-shed-date" class="sl-input" value="' +
           todayVal +
           '" /></div>' +
-          '<div class="sl-field is-full"><label class="sl-label" for="sl-shed-note">备注</label><input type="text" id="sl-shed-note" class="sl-input" placeholder="记录蛇蜕完整度或眼罩情况" maxlength="80" /></div>' +
+          '<div class="sl-field is-full"><label class="sl-label" for="sl-shed-note">备注</label><input type="text" id="sl-shed-note" class="sl-input" maxlength="80" /></div>' +
           "</div>" +
           '<button type="button" class="sl-btn primary" id="sl-save-shed-btn" style="width:100%;">保存</button>' +
           "</div>";
@@ -1441,7 +1434,7 @@
             "</div>" +
             '<div class="sl-row-main">' +
             '<div class="sl-row-title">' +
-            escapeHtml((sn ? sn.name : "个体") + " · " + s.status) +
+            escapeHtml((sn ? sn.name : "个体") + " · 蜕皮") +
             "</div>" +
             '<div class="sl-row-sub">' +
             escapeHtml(s.dateKey + (s.note ? " · " + s.note : "")) +
@@ -1530,7 +1523,6 @@
     if (saveShedBtn) {
       saveShedBtn.addEventListener("click", async () => {
         const snakeId = document.getElementById("sl-shed-snake").value;
-        const status = document.getElementById("sl-shed-status").value;
         const dateVal = document.getElementById("sl-shed-date").value || formatDateKey(new Date());
         const note = document.getElementById("sl-shed-note").value.trim();
         if (!snakeId) {
@@ -1542,7 +1534,7 @@
         state.sheds.push({
           id: uid("shed"),
           snakeId,
-          status,
+          status: "蜕皮",
           note,
           timestamp: ts,
           dateKey: dateVal,
@@ -1791,7 +1783,7 @@
       '<div class="sl-chart-wrap">' +
       (points.length > 0
         ? buildWeightSvgChart(points.slice(-12))
-        : '<div class="sl-load-hint" style="padding:36px 0;">录入体重后这里会自动生成成长曲线</div>') +
+        : '<div class="sl-load-hint" style="padding:36px 0;">暂无数据</div>') +
       "</div>" +
       "</div>" +
       '<div class="sl-card">' +
@@ -1800,11 +1792,11 @@
       '<div class="sl-field"><label class="sl-label" for="sl-weight-snake">个体</label><select id="sl-weight-snake" class="sl-select">' +
       snakeOptions +
       "</select></div>" +
-      '<div class="sl-field"><label class="sl-label" for="sl-weight-grams">克重</label><input type="number" step="0.1" min="0" id="sl-weight-grams" class="sl-input" placeholder="输入克数" /></div>' +
+      '<div class="sl-field"><label class="sl-label" for="sl-weight-grams">克重</label><input type="number" step="0.1" min="0" id="sl-weight-grams" class="sl-input" /></div>' +
       '<div class="sl-field"><label class="sl-label" for="sl-weight-date">日期</label><input type="date" id="sl-weight-date" class="sl-input" value="' +
       formatDateKey(new Date()) +
       '" /></div>' +
-      '<div class="sl-field"><label class="sl-label" for="sl-weight-note">备注</label><input type="text" id="sl-weight-note" class="sl-input" placeholder="如空腹称重" maxlength="40" /></div>' +
+      '<div class="sl-field"><label class="sl-label" for="sl-weight-note">备注</label><input type="text" id="sl-weight-note" class="sl-input" maxlength="40" /></div>' +
       "</div>" +
       '<button type="button" class="sl-btn primary" id="sl-save-weight-btn" style="width:100%;">保存</button>' +
       "</div>" +
@@ -1898,7 +1890,7 @@
           escapeHtml(s.name) +
           "</div>" +
           '<div class="sl-row-sub">' +
-          escapeHtml((s.morph || "未填品种") + " · " + togetherText) +
+          escapeHtml((s.morph && s.morph !== "待补充品种" ? s.morph + " · " : "") + togetherText) +
           "</div>" +
           (s.note ? '<div class="sl-row-sub">' + escapeHtml(s.note) + "</div>" : "") +
           "</div>" +
@@ -2341,6 +2333,8 @@
         v.controls = true;
         v.autoplay = true;
         v.playsInline = true;
+        v.setAttribute("playsinline", "");
+        v.setAttribute("webkit-playsinline", "");
         v.src = url;
         box.appendChild(v);
       } else {
@@ -2367,6 +2361,11 @@
     viewerMediaIdx = Number(startIdx) || 0;
     applyThemeToDom(state.meta.theme);
     overlay.classList.add("is-open");
+    if (typeof window.pushMobileBackGuard === "function") {
+      try {
+        window.pushMobileBackGuard("sl-viewer");
+      } catch (_) {}
+    }
     await renderViewerAtCurrentIndex();
   }
 
@@ -2818,21 +2817,26 @@
 
     const viewerOverlay = document.getElementById("sl-viewer-overlay");
     const viewerBox = document.getElementById("sl-viewer-media-box");
-    document.getElementById("sl-viewer-close-btn").addEventListener("click", closeViewer);
-    document.getElementById("sl-viewer-prev-btn").addEventListener("click", (ev) => {
-      ev.stopPropagation();
-      if (viewerMediaList.length > 1) {
-        viewerMediaIdx -= 1;
-        renderViewerAtCurrentIndex();
-      }
-    });
-    document.getElementById("sl-viewer-next-btn").addEventListener("click", (ev) => {
-      ev.stopPropagation();
-      if (viewerMediaList.length > 1) {
-        viewerMediaIdx += 1;
-        renderViewerAtCurrentIndex();
-      }
-    });
+    const viewerPrevBtn = document.getElementById("sl-viewer-prev-btn");
+    const viewerNextBtn = document.getElementById("sl-viewer-next-btn");
+    if (viewerPrevBtn) {
+      viewerPrevBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        if (viewerMediaList.length > 1) {
+          viewerMediaIdx -= 1;
+          renderViewerAtCurrentIndex();
+        }
+      });
+    }
+    if (viewerNextBtn) {
+      viewerNextBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        if (viewerMediaList.length > 1) {
+          viewerMediaIdx += 1;
+          renderViewerAtCurrentIndex();
+        }
+      });
+    }
     if (viewerOverlay) {
       const vGesture = {
         mode: "none",
@@ -2969,19 +2973,26 @@
           }
 
           if (vGesture.mode === "pan") {
-            if (!vGesture.moved && ev.changedTouches && ev.changedTouches[0] && img) {
+            if (!vGesture.moved && ev.changedTouches && ev.changedTouches[0]) {
               const t = ev.changedTouches[0];
-              const now = Date.now();
-              const isDoubleTap =
-                now - viewerLastTapTime < 280 &&
-                Math.hypot(t.clientX - viewerLastTapX, t.clientY - viewerLastTapY) < 38;
-              if (isDoubleTap) {
-                viewerLastTapTime = 0;
-                toggleViewerZoomAt(t.clientX, t.clientY);
-              } else {
-                viewerLastTapTime = now;
-                viewerLastTapX = t.clientX;
-                viewerLastTapY = t.clientY;
+              if (ev.target === viewerOverlay || ev.target === viewerBox) {
+                vGesture.mode = "none";
+                closeViewer();
+                return;
+              }
+              if (img) {
+                const now = Date.now();
+                const isDoubleTap =
+                  now - viewerLastTapTime < 280 &&
+                  Math.hypot(t.clientX - viewerLastTapX, t.clientY - viewerLastTapY) < 38;
+                if (isDoubleTap) {
+                  viewerLastTapTime = 0;
+                  toggleViewerZoomAt(t.clientX, t.clientY);
+                } else {
+                  viewerLastTapTime = now;
+                  viewerLastTapX = t.clientX;
+                  viewerLastTapY = t.clientY;
+                }
               }
             }
             vGesture.mode = "none";
@@ -2995,6 +3006,10 @@
             const dx = t.clientX - vGesture.startX;
             const dy = t.clientY - vGesture.startY;
             if (vGesture.moved) {
+              if (Math.abs(dy) > 65 && Math.abs(dy) > Math.abs(dx) * 1.35) {
+                closeViewer();
+                return;
+              }
               if (viewerMediaList.length > 1 && Math.abs(dx) > 46 && Math.abs(dx) > Math.abs(dy) * 1.25) {
                 viewerMediaIdx += dx < 0 ? 1 : -1;
                 renderViewerAtCurrentIndex();
@@ -3004,6 +3019,14 @@
               return;
             }
             if (isViewerControlTarget(ev.target)) return;
+            if (ev.target === viewerOverlay || ev.target === viewerBox) {
+              if (viewerSingleTapTimer) {
+                clearTimeout(viewerSingleTapTimer);
+                viewerSingleTapTimer = null;
+              }
+              closeViewer();
+              return;
+            }
             const now = Date.now();
             const isDoubleTap =
               img &&
@@ -3171,5 +3194,6 @@
   window.SnakeLogApp = {
     openScreen,
     onLeaveScreen,
+    closeViewer,
   };
 })();
