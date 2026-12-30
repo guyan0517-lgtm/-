@@ -2566,6 +2566,147 @@ code, pre {
     }
   }
 
+  let _tavernRegexFastSaveDirty = false;
+  let _tavernRegexFullSaveTimer = null;
+  let _tavernRegexFloorRebuildTimer = null;
+
+  function scheduleDeferredRegexFloorRebuild() {
+    if (_tavernRegexFloorRebuildTimer) {
+      clearTimeout(_tavernRegexFloorRebuildTimer);
+      _tavernRegexFloorRebuildTimer = null;
+    }
+    _tavernRegexFloorRebuildTimer = setTimeout(() => {
+      _tavernRegexFloorRebuildTimer = null;
+      requestAnimationFrame(() => {
+        try {
+          renderTavernChatFloors(false, { forceFullRebuild: true });
+        } catch (err) {
+          console.error('[Tavern] 正则变更后刷新楼层失败:', err);
+        }
+      });
+    }, 60);
+  }
+
+  async function saveTavernRegexLightweightOnly(useKeepalive = false) {
+    try {
+      if (!hasLoadedTavernStoreOnce || _tavernLoadedFromFallbackOnly || _tavernLoadedSyntheticDefaults) return false;
+      const nowStamp = Date.now();
+      const activeCard = getActiveCard();
+      const activePreset = getActivePreset();
+      const delLedger = getTavernDeletedIdsLedger();
+      const payload = JSON.stringify({
+        updatedAt: nowStamp,
+        globalRegexScripts: Array.isArray(tavernState.globalRegexScripts) ? tavernState.globalRegexScripts : [],
+        activeCardId: activeCard && activeCard.id ? activeCard.id : null,
+        activeCardRegexScripts: activeCard && Array.isArray(activeCard.regexScripts) ? activeCard.regexScripts : null,
+        activePresetId: activePreset && activePreset.id ? activePreset.id : null,
+        activePresetRegexScripts: activePreset && Array.isArray(activePreset.regexScripts) ? activePreset.regexScripts : null,
+        deletedRegexIds: delLedger && delLedger.regexes ? Array.from(delLedger.regexes) : []
+      });
+      const rawFetch = window.__ephoneOrigWindowFetch || (typeof window.fetch === 'function' ? window.fetch.bind(window) : null);
+      if (isTavernInternalStorageEnabled() && typeof window.__ephoneAppLocalWriteText === 'function') {
+        const ok = Boolean(await window.__ephoneAppLocalWriteText('tavern_regexes.json', payload));
+        if (ok) _tavernRegexFastSaveDirty = false;
+        return ok;
+      } else if (rawFetch) {
+        const baseUrl = getTermuxBaseUrl();
+        const fetchOpts = {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: payload
+        };
+        if (useKeepalive && payload.length < 60000) {
+          fetchOpts.keepalive = true;
+        }
+        const res = await rawFetch(baseUrl + '/tavern_regexes.json', fetchOpts);
+        if (res && res.ok) {
+          _tavernRegexFastSaveDirty = false;
+          return true;
+        }
+      }
+      return false;
+    } catch (err) {
+      console.warn('[Tavern] 轻量正则保存失败:', err);
+      return false;
+    }
+  }
+
+  async function loadTavernRegexLightweightOverlay(targetState, allowTermux = true) {
+    if (!targetState || typeof targetState !== 'object') return false;
+    try {
+      const useInternal = isTavernInternalStorageEnabled();
+      const rawFetch = window.__ephoneOrigWindowFetch || (typeof window.fetch === 'function' ? window.fetch.bind(window) : null);
+      let rawTxt = null;
+      const tryLocal = async () => {
+        if (rawTxt || typeof window.__ephoneAppLocalReadText !== 'function') return;
+        try {
+          const txt = await withTavernTimeout(window.__ephoneAppLocalReadText('tavern_regexes.json'), 900, null);
+          if (txt && String(txt).trim().startsWith('{')) rawTxt = txt;
+        } catch (_) {}
+      };
+      const tryTermux = async () => {
+        if (rawTxt || !allowTermux || !rawFetch) return;
+        try {
+          const baseUrl = getTermuxBaseUrl();
+          const res = await withTavernTimeout(rawFetch(baseUrl + '/tavern_regexes.json', { method: 'GET', cache: 'no-store' }), 1000, null);
+          if (res && res.ok) {
+            const txt = await res.text();
+            if (txt && String(txt).trim().startsWith('{') && !isHostAppHtmlFallback(txt)) rawTxt = txt;
+          }
+        } catch (_) {}
+      };
+      if (useInternal) {
+        await tryLocal();
+        await tryTermux();
+      } else {
+        await tryTermux();
+        await tryLocal();
+      }
+      if (!rawTxt) return false;
+      const rxDoc = JSON.parse(rawTxt);
+      if (!rxDoc || typeof rxDoc !== 'object') return false;
+      const rxTs = Number(rxDoc.updatedAt || 0);
+      const baseTs = Number(targetState.updatedAt || 0);
+      if (!(rxTs > baseTs)) return false;
+      if (Array.isArray(rxDoc.globalRegexScripts)) {
+        targetState.globalRegexScripts = rxDoc.globalRegexScripts;
+      }
+      if (rxDoc.activeCardId && Array.isArray(rxDoc.activeCardRegexScripts) && Array.isArray(targetState.cards)) {
+        const cardHit = targetState.cards.find(c => c && c.id === rxDoc.activeCardId);
+        if (cardHit) cardHit.regexScripts = rxDoc.activeCardRegexScripts;
+      }
+      if (rxDoc.activePresetId && Array.isArray(rxDoc.activePresetRegexScripts) && Array.isArray(targetState.presets)) {
+        const presetHit = targetState.presets.find(p => p && p.id === rxDoc.activePresetId);
+        if (presetHit) presetHit.regexScripts = rxDoc.activePresetRegexScripts;
+      }
+      if (Array.isArray(rxDoc.deletedRegexIds) && rxDoc.deletedRegexIds.length > 0) {
+        if (!targetState.deletedIds || typeof targetState.deletedIds !== 'object') targetState.deletedIds = {};
+        const mergedDel = new Set(Array.isArray(targetState.deletedIds.regexes) ? targetState.deletedIds.regexes : []);
+        rxDoc.deletedRegexIds.forEach(id => { if (id) mergedDel.add(String(id)); });
+        targetState.deletedIds.regexes = Array.from(mergedDel);
+      }
+      targetState.updatedAt = rxTs;
+      return true;
+    } catch (err) {
+      console.warn('[Tavern] 读取轻量正则覆盖层失败:', err);
+      return false;
+    }
+  }
+
+  function scheduleDebouncedFullStoreSaveAfterRegex() {
+    _tavernRegexFastSaveDirty = true;
+    _tavernFullSaveDeferredOnHidden = true;
+    void saveTavernRegexLightweightOnly(false);
+    if (_tavernRegexFullSaveTimer) {
+      clearTimeout(_tavernRegexFullSaveTimer);
+      _tavernRegexFullSaveTimer = null;
+    }
+    _tavernRegexFullSaveTimer = setTimeout(() => {
+      _tavernRegexFullSaveTimer = null;
+      saveTavernStore(false);
+    }, 2200);
+  }
+
   const TAVERN_CARD_EXT_INLINE_LIMIT = 131072;
   const _tavernCardExtMemCache = new Map();
   const _tavernCardExtLoadInFlight = new Map();
@@ -3081,7 +3222,7 @@ code, pre {
   }
 
   function flushPendingTavernSaveOnLeave(isUnloading = false) {
-    const hasPending = Boolean(saveTimer || savePendingImmediateTimer || _tavernFullSaveDeferredOnHidden);
+    const hasPending = Boolean(saveTimer || savePendingImmediateTimer || _tavernFullSaveDeferredOnHidden || _tavernRegexFastSaveDirty || _tavernRegexFullSaveTimer);
     if (!hasPending) return;
     if (saveTimer) {
       clearTimeout(saveTimer);
@@ -3091,8 +3232,15 @@ code, pre {
       clearTimeout(savePendingImmediateTimer);
       savePendingImmediateTimer = null;
     }
+    if (_tavernRegexFullSaveTimer) {
+      clearTimeout(_tavernRegexFullSaveTimer);
+      _tavernRegexFullSaveTimer = null;
+    }
     _tavernFullSaveDeferredOnHidden = true;
     saveActiveTavernCardLightweightOnly(isUnloading);
+    if (_tavernRegexFastSaveDirty) {
+      saveTavernRegexLightweightOnly(isUnloading);
+    }
     if (!_tavernStoreSaving) {
       performTavernStoreSaveNow();
     }
@@ -4107,6 +4255,11 @@ code, pre {
               );
             }
           }
+          await withTavernTimeout(
+            loadTavernRegexLightweightOverlay(bestCandidate, !useInternal || termuxReachableForChats),
+            1000,
+            false
+          );
         }
 
         if (bestCandidate && typeof bestCandidate === 'object') {
@@ -16373,6 +16526,7 @@ code, pre {
       tavernState.cards.unshift(newCard);
     }
 
+    let pendingExtSavePromise = null;
     if (Object.keys(customExt).length > 0) {
       let extSerializedLen = 0;
       try { extSerializedLen = JSON.stringify(customExt).length; } catch (_) {}
@@ -16380,7 +16534,7 @@ code, pre {
         newCard.hasExternalExtensions = true;
         delete newCard.customExtensions;
         _tavernCardExtMemCache.set(String(newCard.id), customExt);
-        void saveCardExternalExtensions(newCard.id, customExt);
+        pendingExtSavePromise = saveCardExternalExtensions(newCard.id, customExt);
       } else {
         newCard.hasExternalExtensions = false;
         newCard.customExtensions = customExt;
@@ -16411,7 +16565,8 @@ code, pre {
       regexCount: normalizedCardRegexes.filter(r => !r.disabled).length,
       helperCount: helperScripts.length,
       helperScriptCount: helperScripts.length,
-      greetingCount: 1 + altGreetings.length
+      greetingCount: 1 + altGreetings.length,
+      pendingExtSavePromise
     };
   }
 
@@ -29207,6 +29362,7 @@ function buildFallbackCodeFromItem(drinkObj) {
                     const safeRxId = escapeHtmlSimple(rx.id || '');
                     const isFirst = scopeIdx === 0;
                     const isLast = scopeIdx === g.items.length - 1;
+                    const isEditingThisRx = uiRuntime.editingRegexId === rx.id;
                     const hasMinD = rx.minDepth !== null && rx.minDepth !== undefined && rx.minDepth !== '';
                     const hasMaxD = rx.maxDepth !== null && rx.maxDepth !== undefined && rx.maxDepth !== '';
                     const depthBadge = (hasMinD || hasMaxD) ? ` | 深度 ${hasMinD ? rx.minDepth : '0'}~${hasMaxD ? rx.maxDepth : '∞'}` : '';
@@ -29214,14 +29370,22 @@ function buildFallbackCodeFromItem(drinkObj) {
                   <div class="tavern-list-row">
                     <input type="checkbox" class="tavern-fixed-check" data-action="toggle-regex-script" data-rx-id="${safeRxId}" data-scope="${g.scope}" ${!rx.disabled ? 'checked' : ''} />
                     <div class="tavern-list-row-main">
-                      <div>${escapeHtmlSimple(rx.scriptName)}</div>
+                      <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtmlSimple(rx.scriptName)}</div>
                       <div class="tavern-list-row-sub">${g.label}${depthBadge} | ${escapeHtmlSimple(String(rx.findRegex).slice(0, 42))}</div>
                     </div>
-                    <div class="tavern-list-row-actions">
-                      <button type="button" class="tavern-btn small" data-action="move-regex-up" data-rx-id="${safeRxId}" data-rx-idx="${scopeIdx}" data-scope="${g.scope}" ${isFirst ? 'disabled style="opacity:0.4;pointer-events:none;"' : ''}>上移</button>
-                      <button type="button" class="tavern-btn small" data-action="move-regex-down" data-rx-id="${safeRxId}" data-rx-idx="${scopeIdx}" data-scope="${g.scope}" ${isLast ? 'disabled style="opacity:0.4;pointer-events:none;"' : ''}>下移</button>
-                      <button type="button" class="tavern-btn small" data-action="edit-regex-script" data-rx-id="${safeRxId}">编辑</button>
-                      <button type="button" class="tavern-btn small danger" data-action="del-regex-script" data-rx-id="${safeRxId}" data-scope="${g.scope}">删</button>
+                    <div class="tavern-list-row-actions" style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+                      <button type="button" class="tavern-btn small tavern-prompt-icon-btn" title="上移" aria-label="上移" data-action="move-regex-up" data-rx-id="${safeRxId}" data-rx-idx="${scopeIdx}" data-scope="${g.scope}" ${isFirst ? 'disabled style="opacity:0.35;pointer-events:none;"' : ''}>
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>
+                      </button>
+                      <button type="button" class="tavern-btn small tavern-prompt-icon-btn" title="下移" aria-label="下移" data-action="move-regex-down" data-rx-id="${safeRxId}" data-rx-idx="${scopeIdx}" data-scope="${g.scope}" ${isLast ? 'disabled style="opacity:0.35;pointer-events:none;"' : ''}>
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                      </button>
+                      <button type="button" class="tavern-btn small tavern-prompt-icon-btn ${isEditingThisRx ? 'primary' : ''}" title="${isEditingThisRx ? '收起' : '编辑'}" aria-label="${isEditingThisRx ? '收起' : '编辑'}" data-action="edit-regex-script" data-rx-id="${safeRxId}">
+                        ${isEditingThisRx ? TAVERN_PROMPT_CLOSE_SVG : TAVERN_PROMPT_EDIT_SVG}
+                      </button>
+                      <button type="button" class="tavern-btn small danger tavern-prompt-icon-btn" title="删除" aria-label="删除" data-action="del-regex-script" data-rx-id="${safeRxId}" data-scope="${g.scope}">
+                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path></svg>
+                      </button>
                     </div>
                   </div>
                     `;
@@ -33538,8 +33702,8 @@ function buildFallbackCodeFromItem(drinkObj) {
         }
         unmarkRegexScriptsDeleted([newRx]);
         uiRuntime.editingRegexId = newRx.id;
-        await saveTavernStore(true);
         refreshOpenDrawerOnly();
+        scheduleDebouncedFullStoreSaveAfterRegex();
         return;
       }
       if (action === 'toggle-regex-script') {
@@ -33576,8 +33740,8 @@ function buildFallbackCodeFromItem(drinkObj) {
               chk.checked = !nextDisabled;
             }
           });
-          renderTavernChatFloors(false, { forceFullRebuild: true });
-          await saveTavernStore(true);
+          scheduleDebouncedFullStoreSaveAfterRegex();
+          scheduleDeferredRegexFloorRebuild();
         }
         return;
       }
@@ -33613,13 +33777,8 @@ function buildFallbackCodeFromItem(drinkObj) {
             refreshOpenDrawerOnly();
             const scrollElAfter = document.getElementById('tavern-regex-list-scroll');
             if (scrollElAfter) scrollElAfter.scrollTop = prevListScrollTop;
-            renderTavernChatFloors(false, { forceFullRebuild: true });
-            try {
-              await saveTavernStore(true);
-            } catch (saveErr) {
-              console.error('Regex order save failed:', saveErr);
-              showTavernToast('保存正则顺序失败，请稍后重试');
-            }
+            scheduleDebouncedFullStoreSaveAfterRegex();
+            scheduleDeferredRegexFloorRebuild();
           }
         }
         return;
@@ -33706,8 +33865,8 @@ function buildFallbackCodeFromItem(drinkObj) {
           uiRuntime.editingRegexId = null;
           refreshOpenDrawerOnly();
           showTavernToast('正则脚本已保存');
-          triggerTavernSaveBackground(true);
-          requestAnimationFrame(() => setTimeout(() => renderTavernChatFloors(false, { forceFullRebuild: true }), 0));
+          scheduleDebouncedFullStoreSaveAfterRegex();
+          scheduleDeferredRegexFloorRebuild();
         }
         return;
       }
@@ -33737,8 +33896,8 @@ function buildFallbackCodeFromItem(drinkObj) {
         }
         refreshOpenDrawerOnly();
         showTavernToast('已删除正则脚本');
-        triggerTavernSaveBackground(true);
-        requestAnimationFrame(() => setTimeout(() => renderTavernChatFloors(false, { forceFullRebuild: true }), 0));
+        scheduleDebouncedFullStoreSaveAfterRegex();
+        scheduleDeferredRegexFloorRebuild();
         return;
       }
       if (action === 'save-author-note') {
@@ -35068,10 +35227,10 @@ function buildFallbackCodeFromItem(drinkObj) {
       const normalized = normalizeRegexList(list, 'global');
       unmarkRegexScriptsDeleted(normalized);
       tavernState.globalRegexScripts.unshift(...normalized);
-      await saveTavernStore(true);
       refreshOpenDrawerOnly();
-      renderTavernChatFloors(false, { forceFullRebuild: true });
       showTavernToast('成功从链接导入 ' + normalized.length + ' 条正则脚本');
+      scheduleDebouncedFullStoreSaveAfterRegex();
+      scheduleDeferredRegexFloorRebuild();
     } catch (err) {
       console.error('URL Regex import error:', err);
       showTavernToast('链接导入正则失败: ' + (err.message || '请检查是否为有效JSON直链'));
@@ -35288,6 +35447,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     let totalRegex = 0;
     let totalGreetings = 0;
     let totalScripts = 0;
+    const pendingExtSaves = [];
 
     for (const file of files) {
       try {
@@ -35296,6 +35456,7 @@ function buildFallbackCodeFromItem(drinkObj) {
           const rawJson = await extractCharacterJsonFromPngBuffer(buf);
           const avatarUrl = await offloadImageToVault(file, 'char_' + Date.now() + '_' + file.name);
           const summary = importCharacterCardFromRaw(rawJson, avatarUrl);
+          if (summary.pendingExtSavePromise) pendingExtSaves.push(summary.pendingExtSavePromise);
           if (tavernState.background?.syncCardAvatarAsBg && avatarUrl) {
             tavernState.background.url = resolveSafeAvatarUrl(avatarUrl, false);
           }
@@ -35308,6 +35469,7 @@ function buildFallbackCodeFromItem(drinkObj) {
           const text = await file.text();
           const rawJson = JSON.parse(text);
           const summary = importCharacterCardFromRaw(rawJson, DEFAULT_AVATAR_SVG);
+          if (summary.pendingExtSavePromise) pendingExtSaves.push(summary.pendingExtSavePromise);
           importedCards++;
           totalBooks += summary.worldBookCount;
           totalRegex += summary.regexCount;
@@ -35323,6 +35485,9 @@ function buildFallbackCodeFromItem(drinkObj) {
     if (importedCards > 0) {
       stopAllTavernAudioAndMedia({ hardReset: true });
       uiRuntime.openDrawerKey = null;
+      if (pendingExtSaves.length > 0) {
+        await Promise.all(pendingExtSaves);
+      }
       await saveTavernStore(true);
       renderTavernShell();
       showTavernToast(`成功导入${importedCards}张角色卡 已默认启用${totalBooks}本世界书 ${totalRegex}条正则 ${totalGreetings}个开场白${totalScripts > 0 ? ' ' + totalScripts + '个互动面板' : ''}`);
@@ -35366,10 +35531,10 @@ function buildFallbackCodeFromItem(drinkObj) {
       }
     }
     if (count > 0) {
-      await saveTavernStore(true);
       refreshOpenDrawerOnly();
-      renderTavernChatFloors(false, { forceFullRebuild: true });
       showTavernToast('成功导入 ' + count + ' 条全局正则脚本');
+      scheduleDebouncedFullStoreSaveAfterRegex();
+      scheduleDeferredRegexFloorRebuild();
     }
   }
 
