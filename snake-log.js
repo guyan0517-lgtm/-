@@ -109,6 +109,7 @@
   let viewerLastTapY = 0;
   let viewerSingleTapTimer = null;
   let viewerLastTouchEndTime = 0;
+  let viewerBlockClickUntil = 0;
   let isLoadingMore = false;
   let draftDragFromIdx = -1;
   let draftDragTimer = null;
@@ -2062,6 +2063,12 @@
       addBtn.addEventListener("click", () => {
         const saveBtn = document.getElementById("sl-compose-save-btn");
         if (saveBtn && saveBtn.disabled) return;
+        const remaining = Math.max(1, MAX_POST_MEDIA - composeDraftMedia.length);
+        if (window.EPhoneNativeBridge && typeof window.EPhoneNativeBridge.armNextVisualMediaPicker === "function") {
+          try {
+            window.EPhoneNativeBridge.armNextVisualMediaPicker(remaining);
+          } catch (_) {}
+        }
         const input = document.getElementById("sl-media-file-input");
         if (input) input.click();
       });
@@ -2372,6 +2379,10 @@
   function closeViewer() {
     resetViewerZoom(false);
     const overlay = document.getElementById("sl-viewer-overlay");
+    const wasOpen = Boolean(overlay && overlay.classList.contains("is-open"));
+    if (wasOpen) {
+      viewerBlockClickUntil = Date.now() + 450;
+    }
     const box = document.getElementById("sl-viewer-media-box");
     if (box) {
       const vid = box.querySelector("video");
@@ -2396,6 +2407,18 @@
   function bindEventsOnce() {
     if (initializedEvents) return;
     initializedEvents = true;
+
+    document.addEventListener(
+      "click",
+      (ev) => {
+        if (Date.now() < viewerBlockClickUntil) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
+        }
+      },
+      true
+    );
 
     const backBtn = document.getElementById("sl-back-btn");
     if (backBtn) {
@@ -2976,6 +2999,8 @@
             if (!vGesture.moved && ev.changedTouches && ev.changedTouches[0]) {
               const t = ev.changedTouches[0];
               if (ev.target === viewerOverlay || ev.target === viewerBox) {
+                if (ev.cancelable) ev.preventDefault();
+                ev.stopPropagation();
                 vGesture.mode = "none";
                 closeViewer();
                 return;
@@ -3007,6 +3032,8 @@
             const dy = t.clientY - vGesture.startY;
             if (vGesture.moved) {
               if (Math.abs(dy) > 65 && Math.abs(dy) > Math.abs(dx) * 1.35) {
+                if (ev.cancelable) ev.preventDefault();
+                ev.stopPropagation();
                 closeViewer();
                 return;
               }
@@ -3020,6 +3047,8 @@
             }
             if (isViewerControlTarget(ev.target)) return;
             if (ev.target === viewerOverlay || ev.target === viewerBox) {
+              if (ev.cancelable) ev.preventDefault();
+              ev.stopPropagation();
               if (viewerSingleTapTimer) {
                 clearTimeout(viewerSingleTapTimer);
                 viewerSingleTapTimer = null;
@@ -3051,7 +3080,7 @@
             }, 250);
           }
         },
-        { passive: true }
+        { passive: false }
       );
 
       viewerOverlay.addEventListener(
@@ -3135,14 +3164,23 @@
       });
 
       viewerOverlay.addEventListener("click", (ev) => {
-        if (Date.now() - viewerLastTouchEndTime < 500) return;
-        if (vMouse.moved || isViewerControlTarget(ev.target)) return;
+        if (isViewerControlTarget(ev.target)) return;
+        if (Date.now() - viewerLastTouchEndTime < 500) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          return;
+        }
+        if (vMouse.moved) return;
         if (ev.target === viewerOverlay || ev.target === viewerBox) {
+          ev.preventDefault();
+          ev.stopPropagation();
           closeViewer();
           return;
         }
         const img = getViewerActiveImg();
         if (img && ev.target === img && viewerScale <= 1.02) {
+          ev.preventDefault();
+          ev.stopPropagation();
           if (viewerSingleTapTimer) clearTimeout(viewerSingleTapTimer);
           viewerSingleTapTimer = setTimeout(() => {
             viewerSingleTapTimer = null;
