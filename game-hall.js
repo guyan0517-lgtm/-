@@ -2566,6 +2566,220 @@ code, pre {
     }
   }
 
+  const TAVERN_CARD_EXT_INLINE_LIMIT = 131072;
+  const _tavernCardExtMemCache = new Map();
+  const _tavernCardExtLoadInFlight = new Map();
+
+  function extractCustomCardExtensions(rawExt) {
+    const out = {};
+    if (!rawExt || typeof rawExt !== 'object' || Array.isArray(rawExt)) return out;
+    Object.keys(rawExt).forEach(k => {
+      if (k === 'regex_scripts' || k === 'regexScripts' || k === 'tavern_helper') return;
+      try {
+        out[k] = JSON.parse(JSON.stringify(rawExt[k]));
+      } catch (_) {
+        out[k] = rawExt[k];
+      }
+    });
+    return out;
+  }
+
+  function evictInactiveCardExtCache(keepCardId) {
+    const keepKey = keepCardId ? String(keepCardId) : '';
+    for (const k of Array.from(_tavernCardExtMemCache.keys())) {
+      if (k !== keepKey) _tavernCardExtMemCache.delete(k);
+    }
+  }
+
+  function getCardRuntimeCustomExtensions(card) {
+    if (!card || typeof card !== 'object') return {};
+    const cached = card.id ? _tavernCardExtMemCache.get(String(card.id)) : null;
+    if (cached && typeof cached === 'object') return cached;
+    if (card.customExtensions && typeof card.customExtensions === 'object' && !Array.isArray(card.customExtensions)) {
+      return card.customExtensions;
+    }
+    if (card.extensions && typeof card.extensions === 'object' && !Array.isArray(card.extensions)) {
+      return card.extensions;
+    }
+    return {};
+  }
+
+  function attachSillyTavernCardDataShape(card) {
+    if (!card || typeof card !== 'object') return card;
+    const desc = Object.getOwnPropertyDescriptor(card, 'data');
+    if (desc && typeof desc.get === 'function' && desc.enumerable === false) {
+      return card;
+    }
+    try {
+      Object.defineProperty(card, 'data', {
+        configurable: true,
+        enumerable: false,
+        get() {
+          const customExt = getCardRuntimeCustomExtensions(card);
+          const mergedExt = Object.assign({}, customExt);
+          if (!mergedExt.world && card.worldBookId && Array.isArray(tavernState.worldBooks)) {
+            const boundWb = tavernState.worldBooks.find(b => b && b.id === card.worldBookId);
+            if (boundWb && boundWb.name) mergedExt.world = boundWb.name;
+          }
+          if (!mergedExt.depth_prompt && card.depth_prompt_prompt) {
+            mergedExt.depth_prompt = {
+              prompt: card.depth_prompt_prompt,
+              depth: Number(card.depth_prompt_depth ?? 4),
+              role: card.depth_prompt_role || 'system'
+            };
+          }
+          mergedExt.regex_scripts = Array.isArray(card.regexScripts) ? card.regexScripts : [];
+          mergedExt.tavern_helper = {
+            scripts: Array.isArray(card.helperScripts) ? card.helperScripts : []
+          };
+          return {
+            name: card.name || '',
+            description: card.description || '',
+            personality: card.personality || '',
+            scenario: card.scenario || '',
+            first_mes: card.first_mes || '',
+            mes_example: card.mes_example || '',
+            creator_notes: card.creator_notes || '',
+            system_prompt: card.system_prompt || '',
+            post_history_instructions: card.post_history_instructions || '',
+            alternate_greetings: Array.isArray(card.alternate_greetings) ? card.alternate_greetings : [],
+            tags: Array.isArray(card.tags) ? card.tags : [],
+            creator: card.creator || '',
+            character_version: card.character_version || '1.0',
+            extensions: mergedExt
+          };
+        }
+      });
+    } catch (_) {}
+    return card;
+  }
+
+  async function saveCardExternalExtensions(cardId, extObj) {
+    if (!cardId || !extObj || typeof extObj !== 'object') return false;
+    const cid = String(cardId);
+    _tavernCardExtMemCache.set(cid, extObj);
+    evictInactiveCardExtCache(cid);
+    const serialized = JSON.stringify(extObj);
+    const relExtPath = 'tavern_chats/_ext_' + encodeURIComponent(cid) + '.json';
+    const idbKey = 'tavern_card_ext_' + cid;
+    const useInternal = isTavernInternalStorageEnabled();
+    const rawFetch = window.__ephoneOrigWindowFetch || (typeof window.fetch === 'function' ? window.fetch.bind(window) : null);
+    let wroteExternal = false;
+    if (useInternal && typeof window.__ephoneAppLocalWriteText === 'function') {
+      try {
+        wroteExternal = Boolean(await window.__ephoneAppLocalWriteText(relExtPath, serialized));
+      } catch (err) {
+        console.warn('[Tavern] 写入角色扩展资源到本地失败:', err);
+      }
+    }
+    if (!wroteExternal && !useInternal && rawFetch) {
+      try {
+        const baseUrl = getTermuxBaseUrl();
+        const res = await rawFetch(baseUrl + '/' + relExtPath, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          body: serialized
+        });
+        if (res && res.ok) wroteExternal = true;
+      } catch (err) {
+        console.warn('[Tavern] 写入角色扩展资源到Termux失败:', err);
+      }
+    }
+    if (wroteExternal) {
+      try { await idbSet(idbKey, ''); } catch (_) {}
+      return true;
+    }
+    if (typeof window.__ephoneAppLocalWriteText === 'function') {
+      try {
+        wroteExternal = Boolean(await window.__ephoneAppLocalWriteText(relExtPath, serialized));
+        if (wroteExternal) {
+          try { await idbSet(idbKey, ''); } catch (_) {}
+          return true;
+        }
+      } catch (_) {}
+    }
+    try {
+      await idbSet(idbKey, serialized);
+      return true;
+    } catch (err) {
+      console.warn('[Tavern] 写入角色扩展资源到IDB失败:', err);
+      return false;
+    }
+  }
+
+  async function loadCardExternalExtensions(card, allowTermux = true) {
+    if (!card || !card.id) return false;
+    const cid = String(card.id);
+    attachSillyTavernCardDataShape(card);
+    if (_tavernCardExtMemCache.has(cid)) {
+      evictInactiveCardExtCache(cid);
+      return true;
+    }
+    if (_tavernCardExtLoadInFlight.has(cid)) {
+      return await _tavernCardExtLoadInFlight.get(cid);
+    }
+    const task = (async () => {
+      const relExtPath = 'tavern_chats/_ext_' + encodeURIComponent(cid) + '.json';
+      const idbKey = 'tavern_card_ext_' + cid;
+      const useInternal = isTavernInternalStorageEnabled();
+      const rawFetch = window.__ephoneOrigWindowFetch || (typeof window.fetch === 'function' ? window.fetch.bind(window) : null);
+      let rawTxt = null;
+      const tryLocal = async () => {
+        if (rawTxt || typeof window.__ephoneAppLocalReadText !== 'function') return;
+        try {
+          const txt = await withTavernTimeout(window.__ephoneAppLocalReadText(relExtPath), 3000, null);
+          if (txt && String(txt).trim().startsWith('{')) rawTxt = txt;
+        } catch (_) {}
+      };
+      const tryTermux = async () => {
+        if (rawTxt || !allowTermux || !rawFetch) return;
+        try {
+          const baseUrl = getTermuxBaseUrl();
+          const res = await withTavernTimeout(rawFetch(baseUrl + '/' + relExtPath, { method: 'GET', cache: 'no-store' }), 3500, null);
+          if (res && res.ok) {
+            const txt = await res.text();
+            if (txt && String(txt).trim().startsWith('{') && !isHostAppHtmlFallback(txt)) rawTxt = txt;
+          }
+        } catch (_) {}
+      };
+      if (useInternal) {
+        await tryLocal();
+        await tryTermux();
+      } else {
+        await tryTermux();
+        await tryLocal();
+      }
+      if (!rawTxt) {
+        try {
+          const idbVal = await idbGet(idbKey);
+          if (typeof idbVal === 'string' && idbVal.trim().startsWith('{')) rawTxt = idbVal;
+          else if (idbVal && typeof idbVal === 'object') {
+            _tavernCardExtMemCache.set(cid, idbVal);
+            evictInactiveCardExtCache(cid);
+            return true;
+          }
+        } catch (_) {}
+      }
+      if (rawTxt) {
+        try {
+          const parsed = JSON.parse(rawTxt);
+          if (parsed && typeof parsed === 'object') {
+            _tavernCardExtMemCache.set(cid, parsed);
+            evictInactiveCardExtCache(cid);
+            return true;
+          }
+        } catch (_) {}
+      }
+      return false;
+    })();
+    _tavernCardExtLoadInFlight.set(cid, task);
+    try {
+      return await task;
+    } finally {
+      _tavernCardExtLoadInFlight.delete(cid);
+    }
+  }
+
   async function performTavernStoreSaveNow() {
     if (_tavernStoreSaving) {
       _tavernStorePending = true;
@@ -2663,6 +2877,16 @@ code, pre {
 
       const copy = Object.assign({}, tavernState);
       delete copy.activeDrawerId;
+      if (Array.isArray(copy.cards)) {
+        copy.cards = copy.cards.map(c => {
+          if (c && c.hasExternalExtensions && c.customExtensions) {
+            const lean = Object.assign({}, c);
+            delete lean.customExtensions;
+            return lean;
+          }
+          return c;
+        });
+      }
       const serialized = JSON.stringify(copy);
 
       let wrotePrimary = false;
@@ -3069,6 +3293,12 @@ code, pre {
             }
             if (!existing.worldBookId && c.worldBookId && !isTavernItemDeleted('worldBooks', c.worldBookId, delLedger)) {
               existing.worldBookId = c.worldBookId;
+            }
+            if (!existing.hasExternalExtensions && c.hasExternalExtensions) {
+              existing.hasExternalExtensions = true;
+            }
+            if ((!existing.customExtensions || Object.keys(existing.customExtensions).length === 0) && c.customExtensions && typeof c.customExtensions === 'object' && Object.keys(c.customExtensions).length > 0) {
+              existing.customExtensions = c.customExtensions;
             }
           }
         });
@@ -3821,7 +4051,7 @@ code, pre {
                 let richestRecoveredCount = -1;
                 for (const fname of chatFiles) {
                   const cleanName = String(fname || '').split('/').pop() || '';
-                  if (!cleanName.endsWith('.json')) continue;
+                  if (!cleanName.endsWith('.json') || cleanName.startsWith('_ext_')) continue;
                   const cid = cleanName.slice(0, -5);
                   if (!cid || cid === 'card_default_starter') continue;
                   await withTavernTimeout(loadSingleCardChatArchiveFile(cid, bestCandidate, true), 2000, false);
@@ -3859,7 +4089,7 @@ code, pre {
           } catch (_) {}
         }
 
-        // 2. 仅按需读取当前激活角色卡的独立对话存档 /tavern_chats/<activeCardId>.json，避免一次性并发拉取所有角色卡历史撑爆内存
+        // 2. 仅按需读取当前激活角色卡的独立对话存档 /tavern_chats/<activeCardId>.json 及大体积扩展资源，避免一次性并发拉取所有角色卡历史撑爆内存
         if (bestCandidate && Array.isArray(bestCandidate.cards) && bestCandidate.cards.length > 0) {
           const activeCid = bestCandidate.activeCardId || (bestCandidate.cards.find(c => c && c.id && c.id !== 'card_default_starter')?.id) || (bestCandidate.cards[0] && bestCandidate.cards[0].id);
           if (activeCid && activeCid !== 'card_default_starter') {
@@ -3868,6 +4098,14 @@ code, pre {
               1200,
               false
             );
+            const activeCardObj = bestCandidate.cards.find(c => c && c.id === activeCid);
+            if (activeCardObj && activeCardObj.hasExternalExtensions) {
+              await withTavernTimeout(
+                loadCardExternalExtensions(activeCardObj, !useInternal || termuxReachableForChats),
+                2000,
+                false
+              );
+            }
           }
         }
 
@@ -3960,7 +4198,14 @@ code, pre {
         if ((!Array.isArray(c.helperScripts) || c.helperScripts.length === 0) && Array.isArray(prevCard.helperScripts) && prevCard.helperScripts.length > 0) {
           c.helperScripts = prevCard.helperScripts;
         }
+        if (!c.hasExternalExtensions && prevCard.hasExternalExtensions) {
+          c.hasExternalExtensions = true;
+        }
+        if ((!c.customExtensions || Object.keys(c.customExtensions).length === 0) && prevCard.customExtensions && typeof prevCard.customExtensions === 'object' && Object.keys(prevCard.customExtensions).length > 0) {
+          c.customExtensions = prevCard.customExtensions;
+        }
       }
+      attachSillyTavernCardDataShape(c);
     });
 
     if (!Array.isArray(tavernState.personas) || tavernState.personas.length === 0) {
@@ -7594,7 +7839,7 @@ code, pre {
     return {
       chat: (useExternalPhoneChat && externalPhoneMsgs.length > 0) ? externalPhoneMsgs : (sess ? sess.messages : []),
       chatId: extChatId || ((sess && sess.chatId) ? sess.chatId : 'chat_default'),
-      characters: tavernState.cards,
+      characters: (Array.isArray(tavernState.cards) ? tavernState.cards.map(c => attachSillyTavernCardDataShape(c)) : []),
       characterId: card ? String(cardIdx >= 0 ? cardIdx : 0) : null,
       groupId: null,
       groups: [],
@@ -7608,7 +7853,7 @@ code, pre {
       chatCompletionSettings: getLiveOaiSettingsObject(),
       getChatCompletionModel: () => resolvedCreds.model || 'gpt-4o-mini',
       getPresetManager: getTavernPresetManager,
-      getCharacters: async () => tavernState.cards,
+      getCharacters: async () => (Array.isArray(tavernState.cards) ? tavernState.cards.map(c => attachSillyTavernCardDataShape(c)) : []),
       getThumbnailUrl: (type, file) => '/thumbnail?type=' + encodeURIComponent(type || 'avatar') + '&file=' + encodeURIComponent(file || ''),
       chatMetadata: sess ? sess.metadata : { integrity: 'chat_uuid_default' },
       extensionSettings: tavernState.extensionSettings,
@@ -7648,6 +7893,10 @@ code, pre {
         if (target) {
           stopAllTavernAudioAndMedia({ hardReset: true });
           tavernState.activeCardId = target.id;
+          evictInactiveCardExtCache(target.id);
+          if (target.hasExternalExtensions) {
+            await withTavernTimeout(loadCardExternalExtensions(target, true), 2500, false);
+          }
           await saveTavernStore();
           renderTavernShell();
         }
@@ -7669,10 +7918,25 @@ code, pre {
       },
       substituteParams: (str) => replaceTavernMacros(String(str || ''), card),
       messageFormatting: (mes, ch_name, is_system, is_user, message_id) => {
+        const curMsgs = Array.isArray(sess?.messages) ? sess.messages : [];
+        const hasMid = typeof message_id === 'number' && !Number.isNaN(message_id);
+        let calcDepth = undefined;
+        if (hasMid && curMsgs.length > 0) {
+          const usable = [];
+          for (let i = 0; i < curMsgs.length; i++) {
+            if (curMsgs[i] && !curMsgs[i].is_system) usable.push(i);
+          }
+          const pos = usable.indexOf(message_id);
+          calcDepth = pos !== -1
+            ? (usable.length - pos - 1)
+            : curMsgs.slice(message_id + 1).filter(x => x && !x.is_system).length;
+        }
         return renderTavernMessageHtml(String(mes || ''), {
           isUser: Boolean(is_user),
-          mesId: typeof message_id === 'number' ? message_id : undefined,
-          isLastFloor: true
+          mesId: hasMid ? message_id : undefined,
+          floorIndex: hasMid ? message_id : undefined,
+          depth: calcDepth,
+          isLastFloor: hasMid && curMsgs.length > 0 ? (message_id === curMsgs.length - 1) : true
         });
       },
       getRegexedString: (rawStr, placement, options = {}) => {
@@ -7761,9 +8025,9 @@ code, pre {
         }
       },
       getRequestHeaders: (opts) => (opts && opts.omitContentType ? {} : { 'Content-Type': 'application/json' }),
-      updateMessageBlock: async (mesId) => {
+      updateMessageBlock: async (mesId, _msgObj, opts) => {
         if (typeof mesId === 'number' && mesId >= 0) {
-          appendOrUpdateSingleFloorDom(mesId);
+          appendOrUpdateSingleFloorDom(mesId, Object.assign({ skipMessageUpdatedEvent: true }, opts || {}));
         }
       },
       reloadCurrentChat: async () => {
@@ -9875,6 +10139,20 @@ code, pre {
           if (k in obj) out[k] = obj[k];
         });
         return out;
+      },
+      toPath: (path) => {
+        if (Array.isArray(path)) return path.map(String);
+        const s = String(path || '').trim();
+        if (!s) return [];
+        const out = [];
+        const rx = /[^.[\]]+|\[(?:(-?\d+(?:\.\d+)?)|(["'])((?:(?!\2)[^\\]|\\.)*?)\2)\]/g;
+        let m;
+        while ((m = rx.exec(s)) !== null) {
+          if (m[3] !== undefined) out.push(m[3].replace(/\\(\\)?/g, '$1'));
+          else if (m[1] !== undefined) out.push(m[1]);
+          else out.push(m[0]);
+        }
+        return out;
       }
     };
     if (!window._) {
@@ -10095,6 +10373,36 @@ code, pre {
       }
     };
 
+    const getMvuMessageTextSig = (txt) => {
+      const s = String(txt || '');
+      if (!s) return '0';
+      return s.length + ':' + s.slice(0, 64) + ':' + s.slice(-64);
+    };
+    const hasMvuPatchInMessageText = (mText) => {
+      if (!mText) return false;
+      return Boolean(
+        /<(?:UpdateVariable|updatevariable|Update|update_variable|JSONPatch|json_patch)>/i.test(mText) ||
+        (/["'“”]?op["'“”]?\s*:/i.test(mText) && /["'“”]?path["'“”]?\s*:\s*["'“”]\//i.test(mText)) ||
+        /_\.(?:set|assign|insert|merge|add|remove|unset|delete)\s*\(/i.test(mText)
+      );
+    };
+    const stampFloorMvuSig = (targetMsg, swipeIdx) => {
+      if (!targetMsg || typeof targetMsg !== 'object') return;
+      if (!targetMsg.extra || typeof targetMsg.extra !== 'object') targetMsg.extra = {};
+      if (!targetMsg.extra._mvuSigBySwipe || typeof targetMsg.extra._mvuSigBySwipe !== 'object') {
+        targetMsg.extra._mvuSigBySwipe = {};
+      }
+      const sIdx = Math.max(0, Number(swipeIdx ?? targetMsg.swipe_id ?? 0));
+      const swipes = Array.isArray(targetMsg.swipes) && targetMsg.swipes.length > 0 ? targetMsg.swipes : [targetMsg.mes || ''];
+      const curText = swipes[sIdx] !== undefined ? swipes[sIdx] : (targetMsg.mes || '');
+      targetMsg.extra._mvuSigBySwipe[sIdx] = getMvuMessageTextSig(curText);
+    };
+    const getFloorMvuSig = (targetMsg, swipeIdx) => {
+      if (!targetMsg || !targetMsg.extra || !targetMsg.extra._mvuSigBySwipe) return '';
+      const sIdx = Math.max(0, Number(swipeIdx ?? targetMsg.swipe_id ?? 0));
+      return String(targetMsg.extra._mvuSigBySwipe[sIdx] || '');
+    };
+
     const resolveVarStoreByOpts = (opts) => {
       ensureCardStptPreloadAndInitialVars();
       if (opts && opts.type === 'global') return getGlobalVariablesStore();
@@ -10108,92 +10416,104 @@ code, pre {
           }
         });
       };
+      const mergeMissingDefaultsIntoStat = (statDst) => {
+        if (!statDst || typeof statDst !== 'object') return;
+        if (window.__mvuDefaultStatData && typeof window.__mvuDefaultStatData === 'object') {
+          const defaultsClone = deepCloneSafe(window.__mvuDefaultStatData);
+          const mergeMissingDefaults = (dst, src) => {
+            Object.keys(src).forEach(k => {
+              if (dst[k] === undefined) {
+                dst[k] = src[k];
+              } else if (src[k] && typeof src[k] === 'object' && !Array.isArray(src[k]) && dst[k] && typeof dst[k] === 'object' && !Array.isArray(dst[k])) {
+                mergeMissingDefaults(dst[k], src[k]);
+              }
+            });
+          };
+          mergeMissingDefaults(statDst, defaultsClone);
+        }
+        applyActiveMvuSchemaToStatData(statDst);
+      };
+
       if (opts && opts.type === 'message') {
         const rawId = opts.message_id !== undefined && opts.message_id !== null && opts.message_id !== 'latest' ? Number(opts.message_id) : (msgs.length - 1);
         const idx = (Number.isNaN(rawId) || rawId < 0) ? Math.max(0, msgs.length + (Number.isNaN(rawId) ? -1 : rawId)) : rawId;
         const targetMsg = msgs[idx];
         if (targetMsg) {
           const swipeIdx = Math.max(0, Number(targetMsg.swipe_id || 0));
+          const swipes = Array.isArray(targetMsg.swipes) && targetMsg.swipes.length > 0 ? targetMsg.swipes : [targetMsg.mes || ''];
+          const activeMesText = swipes[swipeIdx] !== undefined ? swipes[swipeIdx] : (targetMsg.mes || '');
+          const curSig = getMvuMessageTextSig(activeMesText);
+
           if (!targetMsg.data || typeof targetMsg.data !== 'object') targetMsg.data = {};
-          if (!targetMsg.data.variables || typeof targetMsg.data.variables !== 'object') targetMsg.data.variables = {};
           if (!Array.isArray(targetMsg.variables)) targetMsg.variables = [];
-          if (!targetMsg.variables[swipeIdx] || typeof targetMsg.variables[swipeIdx] !== 'object') {
-            targetMsg.variables[swipeIdx] = targetMsg.data.variables;
-          }
-          const hasStatData = targetMsg.data.variables.stat_data && typeof targetMsg.data.variables.stat_data === 'object' && Object.keys(targetMsg.data.variables.stat_data).length > 0;
-          if (Object.keys(targetMsg.data.variables).length === 0 || !hasStatData) {
-            let inherited = null;
-            for (let p = idx - 1; p >= 0; p--) {
-              const prevVars = msgs[p] && msgs[p].data && msgs[p].data.variables;
-              if (prevVars && typeof prevVars === 'object' && Object.keys(prevVars).length > 0) {
-                inherited = deepCloneSafe(prevVars);
-                break;
-              }
+
+          // Keep each swipe's variable store isolated; mirror active swipe onto targetMsg.data.variables
+          let swipeVars = targetMsg.variables[swipeIdx];
+          if (!swipeVars || typeof swipeVars !== 'object') {
+            if (swipeIdx === 0 && targetMsg.data.variables && typeof targetMsg.data.variables === 'object' && Object.keys(targetMsg.data.variables).length > 0) {
+              swipeVars = targetMsg.data.variables;
+            } else {
+              swipeVars = {};
             }
-            if (!inherited) {
-              const chatStore = getChatVariablesStore();
-              if (chatStore && Object.keys(chatStore).length > 0) {
-                inherited = deepCloneSafe(chatStore);
+            targetMsg.variables[swipeIdx] = swipeVars;
+          }
+          targetMsg.data.variables = swipeVars;
+
+          const storedSig = getFloorMvuSig(targetMsg, swipeIdx);
+          const hasStatData = swipeVars.stat_data && typeof swipeVars.stat_data === 'object' && Object.keys(swipeVars.stat_data).length > 0;
+
+          if (!hasStatData) {
+            let inherited = null;
+            let replayStart = 0;
+            if (idx > 0) {
+              for (let p = idx - 1; p >= 0; p--) {
+                const prevMsg = msgs[p];
+                const prevSwipe = Math.max(0, Number(prevMsg && prevMsg.swipe_id || 0));
+                const prevVars = (prevMsg && Array.isArray(prevMsg.variables) && prevMsg.variables[prevSwipe] && typeof prevMsg.variables[prevSwipe] === 'object' && Object.keys(prevMsg.variables[prevSwipe]).length > 0)
+                  ? prevMsg.variables[prevSwipe]
+                  : (prevMsg && prevMsg.data && prevMsg.data.variables && Object.keys(prevMsg.data.variables).length > 0 ? prevMsg.data.variables : null);
+                if (prevVars && prevVars.stat_data && Object.keys(prevVars.stat_data).length > 0) {
+                  inherited = deepCloneSafe(prevVars);
+                  replayStart = p + 1;
+                  break;
+                }
               }
             }
             if (inherited) {
-              deepMergeVariables(targetMsg.data.variables, inherited);
+              deepMergeVariables(swipeVars, inherited);
+            }
+            if (!swipeVars.stat_data || typeof swipeVars.stat_data !== 'object') {
+              swipeVars.stat_data = {};
+            }
+            mergeMissingDefaultsIntoStat(swipeVars.stat_data);
+            for (let p = replayStart; p <= idx; p++) {
+              const pm = msgs[p];
+              const pSwipes = pm && Array.isArray(pm.swipes) && pm.swipes.length > 0 ? pm.swipes : [pm ? pm.mes : ''];
+              const pSwipeIdx = Math.max(0, Number(pm && pm.swipe_id || 0));
+              const mText = p === idx ? activeMesText : (pSwipes[pSwipeIdx] !== undefined ? pSwipes[pSwipeIdx] : (pm && pm.mes));
+              if (hasMvuPatchInMessageText(mText)) {
+                applyMvuUpdateVariableBlock(mText, swipeVars.stat_data);
+              }
+            }
+            stampFloorMvuSig(targetMsg, swipeIdx);
+          } else {
+            mergeMissingDefaultsIntoStat(swipeVars.stat_data);
+            // Only apply this floor's own <UpdateVariable> once when message text changed or wasn't yet applied
+            if (storedSig !== curSig) {
+              if (hasMvuPatchInMessageText(activeMesText)) {
+                applyMvuUpdateVariableBlock(activeMesText, swipeVars.stat_data);
+              }
+              stampFloorMvuSig(targetMsg, swipeIdx);
             }
           }
-          if (!targetMsg.data.variables.stat_data || typeof targetMsg.data.variables.stat_data !== 'object') {
-            targetMsg.data.variables.stat_data = {};
-          }
-          if (window.__mvuDefaultStatData && typeof window.__mvuDefaultStatData === 'object') {
-            const defaultsClone = deepCloneSafe(window.__mvuDefaultStatData);
-            const mergeMissingDefaults = (dst, src) => {
-              Object.keys(src).forEach(k => {
-                if (dst[k] === undefined) {
-                  dst[k] = src[k];
-                } else if (src[k] && typeof src[k] === 'object' && !Array.isArray(src[k]) && dst[k] && typeof dst[k] === 'object' && !Array.isArray(dst[k])) {
-                  mergeMissingDefaults(dst[k], src[k]);
-                }
-              });
-            };
-            mergeMissingDefaults(targetMsg.data.variables.stat_data, defaultsClone);
-          }
-          applyActiveMvuSchemaToStatData(targetMsg.data.variables.stat_data);
-          for (let p = 0; p <= idx; p++) {
-            const mText = msgs[p] && msgs[p].mes;
-            if (mText && (/<(?:UpdateVariable|updatevariable|Update|update_variable|JSONPatch|json_patch)>/i.test(mText) || (/["'“”]?op["'“”]?\s*:/i.test(mText) && /["'“”]?path["'“”]?\s*:\s*["'“”]\//i.test(mText)) || /_\.(?:set|assign|insert|merge|add|remove|unset|delete)\s*\(/i.test(mText))) {
-              applyMvuUpdateVariableBlock(mText, targetMsg.data.variables.stat_data);
-            }
-          }
-          syncTopLevelStatKeys(targetMsg.data.variables);
-          targetMsg.variables[swipeIdx] = targetMsg.data.variables;
-          return targetMsg.data.variables;
+          syncTopLevelStatKeys(swipeVars);
+          targetMsg.variables[swipeIdx] = swipeVars;
+          targetMsg.data.variables = swipeVars;
+          return swipeVars;
         }
       }
-      const chatStore = getChatVariablesStore();
-      if (!chatStore.stat_data || typeof chatStore.stat_data !== 'object') {
-        chatStore.stat_data = {};
-      }
-      if (window.__mvuDefaultStatData && typeof window.__mvuDefaultStatData === 'object') {
-        const defaultsClone = deepCloneSafe(window.__mvuDefaultStatData);
-        const mergeMissingDefaults = (dst, src) => {
-          Object.keys(src).forEach(k => {
-            if (dst[k] === undefined) {
-              dst[k] = src[k];
-            } else if (src[k] && typeof src[k] === 'object' && !Array.isArray(src[k]) && dst[k] && typeof dst[k] === 'object' && !Array.isArray(dst[k])) {
-              mergeMissingDefaults(dst[k], src[k]);
-            }
-          });
-        };
-        mergeMissingDefaults(chatStore.stat_data, defaultsClone);
-      }
-      applyActiveMvuSchemaToStatData(chatStore.stat_data);
-      for (let p = 0; p < msgs.length; p++) {
-        const mText = msgs[p] && msgs[p].mes;
-        if (mText && (/<(?:UpdateVariable|updatevariable|Update|update_variable|JSONPatch|json_patch)>/i.test(mText) || (/["'“”]?op["'“”]?\s*:/i.test(mText) && /["'“”]?path["'“”]?\s*:\s*["'“”]\//i.test(mText)) || /_\.(?:set|assign|insert|merge|add|remove|unset|delete)\s*\(/i.test(mText))) {
-          applyMvuUpdateVariableBlock(mText, chatStore.stat_data);
-        }
-      }
-      syncTopLevelStatKeys(chatStore);
-      return chatStore;
+      // Native JS-Slash-Runner behavior: chat-scoped variables live strictly in chat_metadata.variables and are never overwritten by message-scoped variables
+      return getChatVariablesStore();
     };
     window.getVariables = (opts) => {
       return resolveVarStoreByOpts(opts);
@@ -10211,6 +10531,15 @@ code, pre {
       deepMergeVariables(out, msgVars);
       return out;
     };
+    const markMessageVarEditCommitted = (opts) => {
+      const sess = getActiveChatSession();
+      const msgs = sess && Array.isArray(sess.messages) ? sess.messages : [];
+      if (opts && opts.type === 'message' && msgs.length > 0) {
+        const rawId = opts.message_id !== undefined && opts.message_id !== null && opts.message_id !== 'latest' ? Number(opts.message_id) : (msgs.length - 1);
+        const idx = (Number.isNaN(rawId) || rawId < 0) ? Math.max(0, msgs.length + (Number.isNaN(rawId) ? -1 : rawId)) : rawId;
+        if (msgs[idx]) stampFloorMvuSig(msgs[idx], msgs[idx].swipe_id);
+      }
+    };
     window.insertVariables = async (varsObj, opts) => {
       const target = resolveVarStoreByOpts(opts);
       if (varsObj && typeof varsObj === 'object') {
@@ -10224,10 +10553,7 @@ code, pre {
           });
         };
         fillMissing(target, varsObj);
-        if (opts && opts.type === 'message') {
-          const chatStore = getChatVariablesStore();
-          fillMissing(chatStore, varsObj);
-        }
+        markMessageVarEditCommitted(opts);
         await saveTavernStore(true);
       }
       return target;
@@ -10245,10 +10571,7 @@ code, pre {
       const target = resolveVarStoreByOpts(opts);
       if (varsObj && typeof varsObj === 'object') {
         deepMergeVariables(target, varsObj);
-        if (opts && opts.type === 'message') {
-          const chatStore = getChatVariablesStore();
-          deepMergeVariables(chatStore, varsObj);
-        }
+        markMessageVarEditCommitted(opts);
         await saveTavernStore(true);
       }
       return target;
@@ -10261,13 +10584,7 @@ code, pre {
         const target = resolveVarStoreByOpts(opts);
         Object.keys(target).forEach(k => delete target[k]);
         Object.assign(target, varsObj || {});
-        const chatStore = getChatVariablesStore();
-        if (varsObj && typeof varsObj === 'object') {
-          deepMergeVariables(chatStore, varsObj);
-          if (varsObj.stat_data && typeof varsObj.stat_data === 'object') {
-            chatStore.stat_data = deepCloneSafe(varsObj.stat_data);
-          }
-        }
+        markMessageVarEditCommitted(opts);
       } else if (sess) {
         if (!sess.metadata) sess.metadata = {};
         sess.metadata.variables = Object.assign({}, varsObj || {});
@@ -10281,6 +10598,7 @@ code, pre {
       if (next && typeof next === 'object') {
         return await window.replaceVariables(next, opts);
       }
+      markMessageVarEditCommitted(opts);
       await saveTavernStore(true);
       return cur;
     };
@@ -10288,6 +10606,7 @@ code, pre {
       const target = window.getVariables(opts);
       if (target && key) {
         deleteDeepVarByPath(target, key);
+        markMessageVarEditCommitted(opts);
         await saveTavernStore(true);
       }
     };
@@ -10581,10 +10900,227 @@ code, pre {
       } catch (_) {}
     };
 
+    const parseMvuCommandsFromMessageText = (rawText) => {
+      const commands = [];
+      if (!rawText || typeof rawText !== 'string') return commands;
+      const blocks = [];
+      const rx = /<(?:UpdateVariable|updatevariable|Update|update_variable|JSONPatch|json_patch)>([\s\S]*?)<\/(?:UpdateVariable|updatevariable|Update|update_variable|JSONPatch|json_patch)>/gi;
+      let m;
+      while ((m = rx.exec(rawText)) !== null) {
+        if (m[1] && m[1].trim()) blocks.push(m[1]);
+      }
+      if (blocks.length === 0 && /"op"\s*:\s*"(?:replace|add|remove|move|copy|test|delta|insert)"/i.test(rawText) && /"path"\s*:\s*"\//i.test(rawText)) {
+        blocks.push(rawText);
+      }
+      if (blocks.length === 0) return commands;
+
+      const splitTopLevelArgs = (argStr) => {
+        const res = [];
+        let cur = '';
+        let depthParen = 0, depthBracket = 0, depthBrace = 0;
+        let quoteChar = '', escaped = false;
+        for (let i = 0; i < argStr.length; i++) {
+          const ch = argStr[i];
+          if (escaped) { cur += ch; escaped = false; continue; }
+          if (ch === '\\') { cur += ch; escaped = true; continue; }
+          if (quoteChar) { cur += ch; if (ch === quoteChar) quoteChar = ''; continue; }
+          if (ch === '"' || ch === "'" || ch === '`') { quoteChar = ch; cur += ch; continue; }
+          if (ch === '(') depthParen++;
+          else if (ch === ')') depthParen = Math.max(0, depthParen - 1);
+          else if (ch === '[') depthBracket++;
+          else if (ch === ']') depthBracket = Math.max(0, depthBracket - 1);
+          else if (ch === '{') depthBrace++;
+          else if (ch === '}') depthBrace = Math.max(0, depthBrace - 1);
+          if (ch === ',' && depthParen === 0 && depthBracket === 0 && depthBrace === 0) {
+            res.push(cur.trim());
+            cur = '';
+          } else {
+            cur += ch;
+          }
+        }
+        if (cur.trim()) res.push(cur.trim());
+        return res;
+      };
+      const parseArgVal = (rawVal) => {
+        const s = String(rawVal ?? '').trim();
+        if (!s) return undefined;
+        try { return JSON.parse(s); } catch (_) {}
+        if ((s.startsWith("'") && s.endsWith("'")) || (s.startsWith('`') && s.endsWith('`'))) return s.slice(1, -1);
+        if (s === 'true') return true;
+        if (s === 'false') return false;
+        if (s === 'null') return null;
+        if (/^-?\d+(?:\.\d+)?$/.test(s)) return Number(s);
+        return s;
+      };
+      const jsonPointerToDotPath = (ptr) => {
+        const parts = String(ptr || '').replace(/^\/+/, '').split('/').filter(Boolean).map(seg => seg.replace(/~1/g, '/').replace(/~0/g, '~'));
+        return parts.join('.');
+      };
+
+      for (const block of blocks) {
+        if (/<(?:JSONPatch|json_patch)>/i.test(block) || (/["'“”]?op["'“”]?\s*:/i.test(block) && /["'“”]?path["'“”]?\s*:\s*["'“”]\//i.test(block))) {
+          const candidates = extractRawJsonPatchArraysFromText(block);
+          for (const rawBlock of candidates) {
+            const inner = normalizeJsonPatchTextQuotes(rawBlock)
+              .replace(/```(?:json|js|javascript|jsonpatch|json5)?/gi, '')
+              .replace(/^\s*\/\/.*$/gm, '')
+              .replace(/,\s*([\]}])/g, '$1')
+              .trim();
+            if (!inner) continue;
+            const fb = inner.indexOf('[');
+            const lb = inner.lastIndexOf(']');
+            const jsonSlice = (fb !== -1 && lb > fb) ? inner.slice(fb, lb + 1) : inner;
+            let parsedArr = null;
+            try {
+              const p = JSON.parse(jsonSlice);
+              parsedArr = Array.isArray(p) ? p : [p];
+            } catch (_) {
+              try {
+                const p2 = new Function(`return (${jsonSlice});`)();
+                parsedArr = Array.isArray(p2) ? p2 : [p2];
+              } catch (_2) {}
+            }
+            if (Array.isArray(parsedArr)) {
+              for (const opObj of parsedArr) {
+                if (!opObj || typeof opObj !== 'object' || !opObj.op || !opObj.path) continue;
+                const opName = String(opObj.op).toLowerCase();
+                const dotPath = jsonPointerToDotPath(opObj.path);
+                if (opName === 'replace' || (opName === 'add' && !String(opObj.path).endsWith('/-'))) {
+                  commands.push({
+                    type: 'set',
+                    reason: 'json_patch',
+                    args: [dotPath, opObj.value],
+                    _jsonPatchOp: opObj
+                  });
+                } else if (opName === 'remove' || opName === 'delete' || opName === 'unset') {
+                  commands.push({
+                    type: 'unset',
+                    reason: 'json_patch',
+                    args: [dotPath],
+                    _jsonPatchOp: opObj
+                  });
+                } else {
+                  commands.push({
+                    type: opName,
+                    reason: 'json_patch',
+                    args: [dotPath, opObj.value],
+                    _jsonPatchOp: opObj
+                  });
+                }
+              }
+            }
+          }
+        }
+        const callRx = /_\.(set|assign|insert|merge|add|remove|unset|delete)\s*\(([\s\S]*?)\)\s*;?/g;
+        let cm;
+        while ((cm = callRx.exec(block)) !== null) {
+          const op = cm[1];
+          const rawArgs = splitTopLevelArgs(cm[2] || '');
+          if (rawArgs.length === 0) continue;
+          const parsedArgs = rawArgs.map(parseArgVal);
+          parsedArgs[0] = normalizeMvuPath(parsedArgs[0]);
+          if (!parsedArgs[0]) continue;
+          commands.push({
+            type: op,
+            reason: 'lodash',
+            args: parsedArgs
+          });
+        }
+      }
+      return commands;
+    };
+
+    const applyParsedMvuCommandsToStatData = (commands, statDataTarget) => {
+      if (!Array.isArray(commands) || commands.length === 0 || !statDataTarget || typeof statDataTarget !== 'object') return false;
+      let mutated = false;
+      const toJsonPointer = (dotOrPath) => {
+        const parts = (window._ && typeof window._.toPath === 'function')
+          ? window._.toPath(dotOrPath)
+          : String(dotOrPath || '').split('.').filter(Boolean);
+        return '/' + parts.map(p => String(p).replace(/~/g, '~0').replace(/\//g, '~1')).join('/');
+      };
+      for (const cmd of commands) {
+        if (!cmd || typeof cmd !== 'object') continue;
+        if (cmd._jsonPatchOp) {
+          const opObj = Object.assign({}, cmd._jsonPatchOp);
+          if (Array.isArray(cmd.args) && cmd.args[0]) {
+            const origDot = String(cmd._jsonPatchOp.path || '').replace(/^\/+/, '').split('/').filter(Boolean).map(s => s.replace(/~1/g, '/').replace(/~0/g, '~')).join('.');
+            const curDot = Array.isArray(cmd.args[0]) ? cmd.args[0].join('.') : String(cmd.args[0]);
+            if (curDot && curDot !== origDot) {
+              opObj.path = toJsonPointer(cmd.args[0]);
+            }
+            if (cmd.args.length >= 2 && 'value' in opObj) {
+              opObj.value = cmd.args[1];
+            }
+          }
+          if (applyJsonPatchOperationsToTarget([opObj], statDataTarget)) {
+            mutated = true;
+          }
+          continue;
+        }
+        const op = cmd.type;
+        const args = Array.isArray(cmd.args) ? cmd.args : [];
+        const path = normalizeMvuPath(args[0]);
+        if (!path) continue;
+        if (op === 'set') {
+          const val = args.length >= 3 ? args[2] : args[1];
+          setDeepVarByPath(statDataTarget, path, val);
+          mutated = true;
+        } else if (op === 'add') {
+          const delta = Number(args.length >= 3 ? args[2] : args[1]) || 0;
+          const cur = Number(getDeepVarByPath(statDataTarget, path)) || 0;
+          setDeepVarByPath(statDataTarget, path, cur + delta);
+          mutated = true;
+        } else if (op === 'assign' || op === 'insert' || op === 'merge') {
+          const curTarget = getDeepVarByPath(statDataTarget, path);
+          if (Array.isArray(curTarget)) {
+            const itemVal = args.length >= 3 ? args[2] : args[1];
+            curTarget.push(itemVal);
+            mutated = true;
+          } else {
+            const baseObj = (curTarget && typeof curTarget === 'object') ? curTarget : {};
+            if (args.length >= 3) {
+              const subKey = String(args[1] ?? '').trim();
+              if (subKey) {
+                baseObj[subKey] = args[2];
+                setDeepVarByPath(statDataTarget, path, baseObj);
+                mutated = true;
+              }
+            } else if (args.length === 2 && args[1] && typeof args[1] === 'object') {
+              deepMergeVariables(baseObj, args[1]);
+              setDeepVarByPath(statDataTarget, path, baseObj);
+              mutated = true;
+            }
+          }
+        } else if (op === 'remove' || op === 'unset' || op === 'delete') {
+          if (args.length >= 2) {
+            const curTarget = getDeepVarByPath(statDataTarget, path);
+            const targetKey = args[1];
+            if (Array.isArray(curTarget)) {
+              const idx = typeof targetKey === 'number' ? targetKey : curTarget.indexOf(targetKey);
+              if (idx >= 0) curTarget.splice(idx, 1);
+              mutated = true;
+            } else if (curTarget && typeof curTarget === 'object' && targetKey !== undefined) {
+              delete curTarget[String(targetKey)];
+              mutated = true;
+            } else {
+              deleteDeepVarByPath(statDataTarget, path);
+              mutated = true;
+            }
+          } else {
+            deleteDeepVarByPath(statDataTarget, path);
+            mutated = true;
+          }
+        }
+      }
+      return mutated;
+    };
+
     window.Mvu = {
       events: {
         VARIABLE_INITIALIZED: 'mag_variable_initialized',
-        COMMAND_PARSED: 'mag_command_parsed_for_zod',
+        COMMAND_PARSED: 'mag_command_parsed',
+        COMMAND_PARSED_FOR_ZOD: 'mag_command_parsed_for_zod',
         BEFORE_MESSAGE_UPDATE: 'mag_before_message_update',
         SINGLE_VARIABLE_UPDATED: 'mag_single_variable_updated',
         VARIABLE_UPDATE_ENDED: 'mag_variable_update_ended',
@@ -10630,15 +11166,102 @@ code, pre {
         return category === 'display' ? mvuData?.display_data : (category === 'delta' ? mvuData?.delta_data : mvuData?.stat_data);
       },
       parseMessage: async (msgText, oldVars) => {
-        const nextVars = deepCloneSafe(oldVars || { stat_data: {} });
+        const beforeVars = deepCloneSafe(oldVars || { stat_data: {} });
+        const nextVars = deepCloneSafe(beforeVars);
         if (!nextVars.stat_data || typeof nextVars.stat_data !== 'object') nextVars.stat_data = {};
         applyActiveMvuSchemaToStatData(nextVars.stat_data);
-        applyMvuUpdateVariableBlock(msgText, nextVars.stat_data);
+        const commands = parseMvuCommandsFromMessageText(String(msgText || ''));
+        try {
+          await tavernEventSource.emit(window.Mvu.events.VARIABLE_UPDATE_STARTED, nextVars, beforeVars);
+        } catch (_) {}
+        if (commands.length > 0) {
+          try {
+            await tavernEventSource.emit(window.Mvu.events.COMMAND_PARSED, nextVars, commands);
+            await tavernEventSource.emit(window.Mvu.events.COMMAND_PARSED_FOR_ZOD, nextVars, commands);
+          } catch (_) {}
+          applyParsedMvuCommandsToStatData(commands, nextVars.stat_data);
+        }
         applyActiveMvuSchemaToStatData(nextVars.stat_data);
         try {
-          await tavernEventSource.emit(window.Mvu.events.VARIABLE_UPDATE_ENDED, nextVars, deepCloneSafe(oldVars || {}));
+          await tavernEventSource.emit(window.Mvu.events.VARIABLE_UPDATE_ENDED, nextVars, beforeVars);
         } catch (_) {}
         return nextVars;
+      },
+      settleFloorFromMessage: async (floorIdx, rawReplyText, opts = {}) => {
+        const sess = getActiveChatSession();
+        const msgs = sess && Array.isArray(sess.messages) ? sess.messages : [];
+        const targetMsg = msgs[floorIdx];
+        if (!targetMsg) return null;
+        ensureCardStptPreloadAndInitialVars();
+        const swipeIdx = Math.max(0, Number(targetMsg.swipe_id || 0));
+        const isContinue = Boolean(opts && opts.isContinue);
+
+        let baseVars = null;
+        if (isContinue && Array.isArray(targetMsg.variables) && targetMsg.variables[swipeIdx] && targetMsg.variables[swipeIdx].stat_data) {
+          baseVars = deepCloneSafe(targetMsg.variables[swipeIdx]);
+        } else if (floorIdx > 0) {
+          const prevVars = resolveVarStoreByOpts({ type: 'message', message_id: floorIdx - 1 });
+          baseVars = deepCloneSafe(prevVars || { stat_data: {} });
+        } else {
+          baseVars = { stat_data: window.__mvuDefaultStatData ? deepCloneSafe(window.__mvuDefaultStatData) : {} };
+        }
+        if (!baseVars.stat_data || typeof baseVars.stat_data !== 'object') {
+          baseVars.stat_data = {};
+        }
+        if (window.__mvuDefaultStatData && typeof window.__mvuDefaultStatData === 'object') {
+          const fillDef = (dst, src) => {
+            Object.keys(src).forEach(k => {
+              if (dst[k] === undefined) dst[k] = deepCloneSafe(src[k]);
+              else if (src[k] && typeof src[k] === 'object' && !Array.isArray(src[k]) && dst[k] && typeof dst[k] === 'object' && !Array.isArray(dst[k])) fillDef(dst[k], src[k]);
+            });
+          };
+          fillDef(baseVars.stat_data, window.__mvuDefaultStatData);
+        }
+        applyActiveMvuSchemaToStatData(baseVars.stat_data);
+
+        const beforeVars = deepCloneSafe(baseVars);
+        const workingVars = deepCloneSafe(baseVars);
+        const replyText = String(rawReplyText || targetMsg.mes || '');
+        const commands = parseMvuCommandsFromMessageText(replyText);
+
+        try {
+          await tavernEventSource.emit(window.Mvu.events.VARIABLE_UPDATE_STARTED, workingVars, beforeVars);
+        } catch (_) {}
+        if (commands.length > 0) {
+          try {
+            await tavernEventSource.emit(window.Mvu.events.COMMAND_PARSED, workingVars, commands);
+            await tavernEventSource.emit(window.Mvu.events.COMMAND_PARSED_FOR_ZOD, workingVars, commands);
+          } catch (_) {}
+          applyParsedMvuCommandsToStatData(commands, workingVars.stat_data);
+        }
+        applyActiveMvuSchemaToStatData(workingVars.stat_data);
+
+        if (!targetMsg.is_user && !targetMsg.is_system) {
+          const updateCtx = {
+            variables: workingVars,
+            message_id: floorIdx,
+            swipe_id: swipeIdx,
+            message_content: String(targetMsg.mes || replyText)
+          };
+          try {
+            await tavernEventSource.emit(window.Mvu.events.BEFORE_MESSAGE_UPDATE, updateCtx);
+          } catch (_) {}
+        }
+        try {
+          await tavernEventSource.emit(window.Mvu.events.VARIABLE_UPDATE_ENDED, workingVars, beforeVars);
+        } catch (_) {}
+
+        Object.keys(workingVars.stat_data).forEach(k => {
+          if (k !== 'stat_data' && k !== 'display_data' && k !== 'delta_data' && k !== 'schema') {
+            workingVars[k] = workingVars.stat_data[k];
+          }
+        });
+        if (!Array.isArray(targetMsg.variables)) targetMsg.variables = [];
+        if (!targetMsg.data || typeof targetMsg.data !== 'object') targetMsg.data = {};
+        targetMsg.variables[swipeIdx] = workingVars;
+        targetMsg.data.variables = workingVars;
+        stampFloorMvuSig(targetMsg, swipeIdx);
+        return workingVars;
       },
       reloadInitVar: async () => {
         const store = window.Mvu.getMvuData({ type: 'message', message_id: 0 });
@@ -10841,6 +11464,165 @@ code, pre {
       });
     }
 
+    const TH_WB_POS_TO_TYPE = {
+      0: 'before_character_definition',
+      1: 'after_character_definition',
+      2: 'before_author_note',
+      3: 'after_author_note',
+      4: 'at_depth',
+      5: 'before_example_messages',
+      6: 'after_example_messages'
+    };
+    const TH_WB_TYPE_TO_POS = {
+      before_character_definition: 0,
+      after_character_definition: 1,
+      before_author_note: 2,
+      after_author_note: 3,
+      at_depth: 4,
+      before_example_messages: 5,
+      after_example_messages: 6
+    };
+    const TH_WB_ROLE_TO_STR = { 0: 'system', 1: 'user', 2: 'assistant' };
+    const TH_WB_STR_TO_ROLE = { system: 0, user: 1, assistant: 2 };
+    const TH_WB_LOGIC_TO_STR = { 0: 'and_any', 1: 'not_all', 2: 'not_any', 3: 'and_all' };
+    const TH_WB_STR_TO_LOGIC = { and_any: 0, not_all: 1, not_any: 2, and_all: 3 };
+
+    const toTavernHelperWorldbookEntry = (ent, idx = 0, usedUids = null) => {
+      if (!ent || typeof ent !== 'object') return null;
+      let uidNum = Number(ent.uid);
+      if (!Number.isInteger(uidNum)) uidNum = idx;
+      if (usedUids) {
+        while (usedUids.has(uidNum)) uidNum += 1;
+        usedUids.add(uidNum);
+      }
+      const keys = Array.isArray(ent.keys) ? [...ent.keys] : [];
+      const secondaryKeys = Array.isArray(ent.secondaryKeys) ? [...ent.secondaryKeys] : [];
+      const strategyType = ent.constant ? 'constant' : (ent.vectorized ? 'vectorized' : 'selective');
+      const posNum = Number(ent.position ?? 0);
+      const roleNum = Number(ent.role ?? 0);
+      const logicNum = Number(ent.selectiveLogic ?? 0);
+      const entryName = String(ent.comment || ent.name || ('词条 #' + idx));
+      return {
+        uid: uidNum,
+        name: entryName,
+        comment: entryName,
+        enabled: !ent.disable,
+        content: String(ent.content || ''),
+        strategy: {
+          type: strategyType,
+          keys,
+          keys_secondary: {
+            logic: TH_WB_LOGIC_TO_STR[logicNum] || 'and_any',
+            keys: secondaryKeys
+          },
+          scan_depth: (ent.scanDepth === null || ent.scanDepth === undefined) ? 'same_as_global' : Number(ent.scanDepth)
+        },
+        position: {
+          type: TH_WB_POS_TO_TYPE[posNum] || 'before_character_definition',
+          role: TH_WB_ROLE_TO_STR[roleNum] || 'system',
+          depth: Number(ent.depth ?? 4),
+          order: Number(ent.order ?? 100)
+        },
+        probability: Number(ent.probability ?? 100),
+        recursion: {
+          prevent_incoming: Boolean(ent.excludeRecursion),
+          prevent_outgoing: Boolean(ent.preventRecursion),
+          delay_until: ent.delayUntilRecursion ? (Number(ent.delayUntilRecursion) || 1) : null
+        },
+        effect: {
+          sticky: Number(ent.sticky ?? 0) || null,
+          cooldown: Number(ent.cooldown ?? 0) || null,
+          delay: Number(ent.delay ?? 0) || null
+        }
+      };
+    };
+
+    const serializeWorldbookForHelper = (wb) => {
+      if (!wb || !Array.isArray(wb.entries)) return [];
+      const usedUids = new Set();
+      return wb.entries.map((ent, idx) => toTavernHelperWorldbookEntry(ent, idx, usedUids)).filter(Boolean);
+    };
+
+    const fromTavernHelperWorldbookEntry = (raw, idx = 0, prevByUid = null) => {
+      if (!raw || typeof raw !== 'object') return normalizeSingleWorldEntry({}, idx);
+      const rawUidNum = Number(raw.uid);
+      const prev = (prevByUid && Number.isInteger(rawUidNum)) ? prevByUid.get(rawUidNum) : null;
+      const base = prev ? Object.assign({}, prev) : normalizeSingleWorldEntry(raw, idx);
+
+      if (raw.uid !== undefined && Number.isInteger(rawUidNum)) base.uid = rawUidNum;
+      else if (base.uid === undefined) base.uid = idx;
+
+      if (raw.name !== undefined || raw.comment !== undefined) {
+        base.comment = String(raw.name !== undefined ? raw.name : raw.comment);
+      }
+      if (raw.content !== undefined) {
+        base.content = String(raw.content || '');
+      }
+      if (typeof raw.enabled === 'boolean') {
+        base.disable = !raw.enabled;
+      } else if (raw.disable !== undefined) {
+        base.disable = Boolean(raw.disable);
+      }
+      if (raw.strategy && typeof raw.strategy === 'object') {
+        if (raw.strategy.type === 'constant') {
+          base.constant = true;
+          base.vectorized = false;
+        } else if (raw.strategy.type === 'vectorized') {
+          base.constant = false;
+          base.vectorized = true;
+        } else if (raw.strategy.type === 'selective') {
+          base.constant = false;
+          base.vectorized = false;
+        }
+        if (Array.isArray(raw.strategy.keys)) {
+          base.keys = [...raw.strategy.keys];
+        }
+        if (raw.strategy.keys_secondary && typeof raw.strategy.keys_secondary === 'object') {
+          if (Array.isArray(raw.strategy.keys_secondary.keys)) {
+            base.secondaryKeys = [...raw.strategy.keys_secondary.keys];
+          }
+          if (raw.strategy.keys_secondary.logic && raw.strategy.keys_secondary.logic in TH_WB_STR_TO_LOGIC) {
+            base.selectiveLogic = TH_WB_STR_TO_LOGIC[raw.strategy.keys_secondary.logic];
+          }
+        }
+        if (raw.strategy.scan_depth !== undefined) {
+          base.scanDepth = raw.strategy.scan_depth === 'same_as_global' ? null : Number(raw.strategy.scan_depth);
+        }
+      } else {
+        if (Array.isArray(raw.keys)) base.keys = [...raw.keys];
+        if (Array.isArray(raw.secondaryKeys)) base.secondaryKeys = [...raw.secondaryKeys];
+        if (raw.constant !== undefined) base.constant = Boolean(raw.constant);
+        if (raw.vectorized !== undefined) base.vectorized = Boolean(raw.vectorized);
+      }
+      if (raw.position && typeof raw.position === 'object') {
+        if (raw.position.type && raw.position.type in TH_WB_TYPE_TO_POS) {
+          base.position = TH_WB_TYPE_TO_POS[raw.position.type];
+        }
+        if (raw.position.role && raw.position.role in TH_WB_STR_TO_ROLE) {
+          base.role = TH_WB_STR_TO_ROLE[raw.position.role];
+        }
+        if (raw.position.depth !== undefined) base.depth = Number(raw.position.depth);
+        if (raw.position.order !== undefined) base.order = Number(raw.position.order);
+      } else {
+        if (typeof raw.position === 'number') base.position = raw.position;
+        if (raw.order !== undefined) base.order = Number(raw.order);
+        if (raw.depth !== undefined) base.depth = Number(raw.depth);
+        if (raw.role !== undefined) base.role = Number(raw.role);
+      }
+      if (raw.probability !== undefined) base.probability = Number(raw.probability);
+      if (raw.recursion && typeof raw.recursion === 'object') {
+        if (raw.recursion.prevent_incoming !== undefined) base.excludeRecursion = Boolean(raw.recursion.prevent_incoming);
+        if (raw.recursion.prevent_outgoing !== undefined) base.preventRecursion = Boolean(raw.recursion.prevent_outgoing);
+        if (raw.recursion.delay_until !== undefined) base.delayUntilRecursion = Boolean(raw.recursion.delay_until);
+      }
+      if (raw.effect && typeof raw.effect === 'object') {
+        if (raw.effect.sticky !== undefined) base.sticky = Number(raw.effect.sticky || 0);
+        if (raw.effect.cooldown !== undefined) base.cooldown = Number(raw.effect.cooldown || 0);
+        if (raw.effect.delay !== undefined) base.delay = Number(raw.effect.delay || 0);
+      }
+      return base;
+    };
+
     window.TavernHelper = {
       isFrontendRenderEnabled: () => true,
       getCurrentMessageId: () => {
@@ -11001,21 +11783,29 @@ code, pre {
                 if (target.swipes[nextSwipe] !== undefined) {
                   target.mes = target.swipes[nextSwipe];
                 }
+                if (!target.data || typeof target.data !== 'object') target.data = {};
+                if (Array.isArray(target.variables) && target.variables[nextSwipe] && typeof target.variables[nextSwipe] === 'object') {
+                  target.data.variables = target.variables[nextSwipe];
+                } else {
+                  delete target.data.variables;
+                }
+                if (sess) delete sess._mvuAppliedChatSig;
                 syncSwipeInfoToMessage(target, nextSwipe);
                 swipedIndices.push(idx);
               }
               const nextMsgText = u.message !== undefined ? u.message : u.mes;
               if (nextMsgText !== undefined) {
+                const prevText = target.mes;
                 target.mes = nextMsgText;
                 const sIdx = Math.min(target.swipes.length - 1, Math.max(0, Number(target.swipe_id || 0)));
                 target.swipes[sIdx] = nextMsgText;
-                if (/<(?:UpdateVariable|updatevariable)>/i.test(nextMsgText)) {
-                  const floorVars = resolveVarStoreByOpts({ type: 'message', message_id: idx });
-                  if (floorVars && floorVars.stat_data) {
-                    applyMvuUpdateVariableBlock(nextMsgText, floorVars.stat_data);
-                    const chatStore = getChatVariablesStore();
-                    if (chatStore) chatStore.stat_data = deepCloneSafe(floorVars.stat_data);
+                if (prevText !== nextMsgText) {
+                  if (target.extra && target.extra._mvuSigBySwipe) {
+                    delete target.extra._mvuSigBySwipe[sIdx];
                   }
+                }
+                if (hasMvuPatchInMessageText(nextMsgText)) {
+                  resolveVarStoreByOpts({ type: 'message', message_id: idx });
                 }
               }
               if (u.data && typeof u.data === 'object') {
@@ -11256,8 +12046,8 @@ code, pre {
       eventEmit: window.eventEmit,
       eventRemoveListener: window.eventRemoveListener,
       getWorldbook: (name) => {
-        const wb = (tavernState.worldBooks || []).find(b => b.name === name || b.id === name || (name && b.name.includes(name)));
-        return wb ? wb.entries : [];
+        const wb = (tavernState.worldBooks || []).find(b => b && (b.name === name || b.id === name || (name && b.name.includes(name))));
+        return wb ? serializeWorldbookForHelper(wb) : [];
       },
       getWorldbookNames: () => (tavernState.worldBooks || []).map(b => b.name).filter(Boolean),
       getGlobalWorldbookNames: () => (tavernState.worldBooks || []).filter(b => b && b.enabled).map(b => b.name).filter(Boolean),
@@ -11284,9 +12074,9 @@ code, pre {
         return newName;
       },
       createOrReplaceWorldbook: async (name, entries = []) => {
-        if (!name) return;
+        if (!name) return [];
         let wb = (tavernState.worldBooks || []).find(b => b && (b.name === name || b.id === name));
-        const normEntries = Array.isArray(entries) ? entries.map((e, i) => normalizeSingleWorldEntry(e, i)) : [];
+        const normEntries = Array.isArray(entries) ? entries.map((e, i) => fromTavernHelperWorldbookEntry(e, i, null)) : [];
         if (wb) {
           wb.entries = normEntries;
         } else {
@@ -11294,7 +12084,7 @@ code, pre {
           tavernState.worldBooks.unshift(wb);
         }
         await saveTavernStore();
-        return wb.entries;
+        return serializeWorldbookForHelper(wb);
       },
       deleteWorldbook: async (name) => {
         if (!name) return;
@@ -11305,10 +12095,14 @@ code, pre {
         const wb = (tavernState.worldBooks || []).find(b => b && (b.name === name || b.id === name || (name && b.name.includes(name))));
         if (wb && Array.isArray(newEntries)) {
           if (!Array.isArray(wb.entries)) wb.entries = [];
-          const added = newEntries.map((e, i) => normalizeSingleWorldEntry(e, wb.entries.length + i));
+          const maxUid = wb.entries.reduce((acc, e, idx) => Math.max(acc, Number.isInteger(Number(e && e.uid)) ? Number(e.uid) : idx), -1);
+          const added = newEntries.map((e, i) => fromTavernHelperWorldbookEntry(e, maxUid + 1 + i, null));
           wb.entries.push(...added);
           await saveTavernStore();
-          return { worldbook: wb.entries, new_entries: added };
+          return {
+            worldbook: serializeWorldbookForHelper(wb),
+            new_entries: added.map((e, i) => toTavernHelperWorldbookEntry(e, maxUid + 1 + i))
+          };
         }
         return { worldbook: [], new_entries: [] };
       },
@@ -11316,31 +12110,42 @@ code, pre {
         const wb = (tavernState.worldBooks || []).find(b => b && (b.name === name || b.id === name || (name && b.name.includes(name))));
         if (wb && Array.isArray(wb.entries)) {
           const removed = [];
-          wb.entries = wb.entries.filter(e => {
+          const helperView = serializeWorldbookForHelper(wb);
+          wb.entries = wb.entries.filter((e, idx) => {
+            const viewEntry = helperView[idx] || toTavernHelperWorldbookEntry(e, idx);
             const match = typeof predicateOrUids === 'function'
-              ? Boolean(predicateOrUids(e))
-              : (Array.isArray(predicateOrUids) ? predicateOrUids.some(u => String(u) === String(e.uid)) : false);
-            if (match) removed.push(e);
+              ? Boolean(predicateOrUids(viewEntry))
+              : (Array.isArray(predicateOrUids) ? predicateOrUids.some(u => String(u) === String(viewEntry.uid)) : false);
+            if (match) removed.push(viewEntry);
             return !match;
           });
           await saveTavernStore();
-          return { worldbook: wb.entries, deleted_entries: removed };
+          return { worldbook: serializeWorldbookForHelper(wb), deleted_entries: removed };
         }
         return { worldbook: [], deleted_entries: [] };
       },
       replaceWorldbook: async (name, entries) => {
-        const wb = (tavernState.worldBooks || []).find(b => b.name === name || b.id === name || (name && b.name.includes(name)));
+        const wb = (tavernState.worldBooks || []).find(b => b && (b.name === name || b.id === name || (name && b.name.includes(name))));
         if (wb && Array.isArray(entries)) {
-          wb.entries = entries.map((e, i) => normalizeSingleWorldEntry(e, i));
+          const prevByUid = new Map();
+          (wb.entries || []).forEach((ent, idx) => {
+            if (!ent) return;
+            const u = Number.isInteger(Number(ent.uid)) ? Number(ent.uid) : idx;
+            if (!prevByUid.has(u)) prevByUid.set(u, ent);
+          });
+          wb.entries = entries.map((e, i) => fromTavernHelperWorldbookEntry(e, i, prevByUid));
           await saveTavernStore();
+          return serializeWorldbookForHelper(wb);
         }
+        return [];
       },
       updateWorldbookWith: async (name, updaterFn) => {
         const entries = window.TavernHelper.getWorldbook(name);
         const next = typeof updaterFn === 'function' ? await updaterFn(entries) : entries;
         if (Array.isArray(next)) {
-          await window.TavernHelper.replaceWorldbook(name, next);
+          return await window.TavernHelper.replaceWorldbook(name, next);
         }
+        return entries;
       },
       deleteChatMessages: async (messageIds, opts = {}) => {
         const sess = getActiveChatSession();
@@ -11410,8 +12215,10 @@ code, pre {
         }
       },
       getCharacterData: (target) => {
-        if (!target || target === 'current') return getActiveCard();
-        return (tavernState.cards || []).find(c => c && (c.name === target || c.id === target)) || getActiveCard();
+        const found = (!target || target === 'current')
+          ? getActiveCard()
+          : ((tavernState.cards || []).find(c => c && (c.name === target || c.id === target)) || getActiveCard());
+        return found ? attachSillyTavernCardDataShape(found) : found;
       },
       getCharData: (target) => window.TavernHelper.getCharacterData(target),
       getScriptId: () => TWINTAIL_OFFICIAL_SCRIPT_ID,
@@ -11646,7 +12453,17 @@ code, pre {
       const sess = getActiveChatSession();
       const msgs = (sess && Array.isArray(sess.messages)) ? sess.messages : [];
       const hasMid = typeof message_id === 'number' && !Number.isNaN(message_id);
-      const calcDepth = hasMid && msgs.length > 0 ? Math.max(0, msgs.length - 1 - message_id) : undefined;
+      let calcDepth = undefined;
+      if (hasMid && msgs.length > 0) {
+        const usable = [];
+        for (let i = 0; i < msgs.length; i++) {
+          if (msgs[i] && !msgs[i].is_system) usable.push(i);
+        }
+        const pos = usable.indexOf(message_id);
+        calcDepth = pos !== -1
+          ? (usable.length - pos - 1)
+          : msgs.slice(message_id + 1).filter(x => x && !x.is_system).length;
+      }
       return renderTavernMessageHtml(String(mes || ''), {
         isUser: Boolean(is_user),
         mesId: hasMid ? message_id : undefined,
@@ -11687,6 +12504,23 @@ code, pre {
     window.reloadIframe = () => { renderTavernChatFloors(false, { forceFullRebuild: true }); };
     if (window.TavernHelper) {
       window.TavernHelper.reloadIframe = window.reloadIframe;
+    }
+    if (!window._tavernThRequestRenderBound) {
+      window._tavernThRequestRenderBound = true;
+      const lastRenderByMesId = new Map();
+      tavernEventSource.on('TH_REQUEST_RENDER_MESSAGE', (mesId) => {
+        const mid = Number(mesId);
+        if (!Number.isInteger(mid) || mid < 0) return;
+        const now = Date.now();
+        const prevTs = lastRenderByMesId.get(mid) || 0;
+        if (now - prevTs < 40) return;
+        lastRenderByMesId.set(mid, now);
+        try {
+          appendOrUpdateSingleFloorDom(mid, { skipMessageUpdatedEvent: true });
+        } catch (err) {
+          console.error('[TH_REQUEST_RENDER_MESSAGE] render error:', err);
+        }
+      });
     }
     window.EjsTemplate = {
       getFeatures: () => {
@@ -15404,7 +16238,7 @@ code, pre {
       secondaryKeys,
       constant: Boolean(raw.constant),
       vectorized: Boolean(raw.vectorized),
-      disable: raw.disable !== undefined ? Boolean(raw.disable) : (raw.enabled !== undefined ? !raw.enabled : false),
+      disable: typeof raw.enabled === 'boolean' ? !raw.enabled : (raw.disable !== undefined ? Boolean(raw.disable) : false),
       selective: raw.selective !== undefined ? Boolean(raw.selective) : true,
       selectiveLogic: Number(raw.selectiveLogic ?? ext.selectiveLogic ?? 0),
       order: Number(raw.order ?? raw.insertion_order ?? 100),
@@ -15502,6 +16336,7 @@ code, pre {
 
     const depthPromptObj = ext.depth_prompt || {};
     const cardEmbeddedBg = String(ext.background || data.background || rawJson.background || '').trim();
+    const customExt = extractCustomCardExtensions(ext);
 
     const newCard = {
       id: cardId,
@@ -15537,6 +16372,22 @@ code, pre {
     } else {
       tavernState.cards.unshift(newCard);
     }
+
+    if (Object.keys(customExt).length > 0) {
+      let extSerializedLen = 0;
+      try { extSerializedLen = JSON.stringify(customExt).length; } catch (_) {}
+      if (extSerializedLen > TAVERN_CARD_EXT_INLINE_LIMIT) {
+        newCard.hasExternalExtensions = true;
+        delete newCard.customExtensions;
+        _tavernCardExtMemCache.set(String(newCard.id), customExt);
+        void saveCardExternalExtensions(newCard.id, customExt);
+      } else {
+        newCard.hasExternalExtensions = false;
+        newCard.customExtensions = customExt;
+      }
+    }
+    attachSillyTavernCardDataShape(newCard);
+    evictInactiveCardExtCache(newCard.id);
 
     tavernState.activeCardId = newCard.id;
     syncWorldBooksAndPresetOnCardSwitch(newCard, { silent: true });
@@ -15787,14 +16638,30 @@ code, pre {
   async function ensureCardEmbeddedScriptsLoaded(cardObj, options = {}) {
     const card = cardObj || getActiveCard();
     if (!card || !card.id || cardBackfillInFlightSet.has(card.id)) return;
+    attachSillyTavernCardDataShape(card);
+
+    // 1. Load external sidecar extensions into RAM on demand if this card has offloaded data.extensions
+    if (card.hasExternalExtensions && !_tavernCardExtMemCache.has(String(card.id))) {
+      const loadedExt = await loadCardExternalExtensions(card, true);
+      if (loadedExt && isTavernActive() && !(options && options.skipRender) && card.id === tavernState.activeCardId) {
+        renderTavernChatFloors(false);
+        executeCardHelperScripts(card, true);
+      }
+    }
+
     const hasRegexes = Array.isArray(card.regexScripts) && card.regexScripts.length > 0;
     const hasHelpers = Array.isArray(card.helperScripts) && card.helperScripts.length > 0;
+    const hasCustomExt = Boolean(
+      card.hasExternalExtensions ||
+      (card.customExtensions && typeof card.customExtensions === 'object' && Object.keys(card.customExtensions).length > 0)
+    );
+    const needsCustomExtBackfill = !hasCustomExt && !card._checkedPngCustomExtensions;
     const isGourmetCard = String(card.name || '').includes('美食物语') ||
       (hasRegexes && card.regexScripts.some(r => String(r.findRegex || '').includes('gourmet_journal')));
     const isMilkTeaCard = String(card.name || '').includes('开家奶茶店') || String(card.name || '').includes('奶茶店');
     const isFrontierCard = String(card.name || '').includes('边境酒馆');
-    if (card._checkedPngEmbeddedAssets && !isGourmetCard && !isMilkTeaCard && !isFrontierCard) return;
-    if (hasRegexes && hasHelpers) return;
+    if (!needsCustomExtBackfill && card._checkedPngEmbeddedAssets && !isGourmetCard && !isMilkTeaCard && !isFrontierCard) return;
+    if (hasRegexes && hasHelpers && !needsCustomExtBackfill) return;
 
     cardBackfillInFlightSet.add(card.id);
     try {
@@ -15841,6 +16708,7 @@ code, pre {
         }
       }
       card._checkedPngEmbeddedAssets = true;
+      card._checkedPngCustomExtensions = true;
       if (!rawJson && buf) {
         rawJson = await extractCharacterJsonFromPngBuffer(buf);
       }
@@ -15849,6 +16717,25 @@ code, pre {
       const ext = (data && data.extensions) || rawJson.extensions || {};
 
       let didRestoreAnything = false;
+
+      if (!hasCustomExt) {
+        const recoveredExt = extractCustomCardExtensions(ext);
+        if (Object.keys(recoveredExt).length > 0) {
+          let extLen = 0;
+          try { extLen = JSON.stringify(recoveredExt).length; } catch (_) {}
+          if (extLen > TAVERN_CARD_EXT_INLINE_LIMIT) {
+            card.hasExternalExtensions = true;
+            delete card.customExtensions;
+            _tavernCardExtMemCache.set(String(card.id), recoveredExt);
+            await saveCardExternalExtensions(card.id, recoveredExt);
+          } else {
+            card.hasExternalExtensions = false;
+            card.customExtensions = recoveredExt;
+          }
+          attachSillyTavernCardDataShape(card);
+          didRestoreAnything = true;
+        }
+      }
 
       if (!hasRegexes) {
         const rawRx =
@@ -19246,15 +20133,6 @@ function buildFallbackCodeFromItem(drinkObj) {
       .replace(/<bbs_items\b[^>]*>[\s\S]*?<\/bbs_items>/gi, '')
       .replace(/<bbs_vars\b[^>]*>[\s\S]*?<\/bbs_vars>/gi, '')
       .replace(/<\/?bbs_(?:start|end|items|vars)\b[^>]*>/gi, '')
-      .replace(/<(?:UpdateVariable|update_variable|JSONPatch|json_patch|Analysis)\b[^>]*>[\s\S]*?<\/(?:UpdateVariable|update_variable|JSONPatch|json_patch|Analysis)>/gi, '')
-      .replace(/<(?:UpdateVariable|update_variable|JSONPatch|json_patch|Analysis)\b[^>]*>[\s\S]*$/gi, '')
-      .replace(/<\/?(?:UpdateVariable|update_variable|JSONPatch|json_patch|Analysis)\b[^>]*>/gi, '')
-      .replace(/\[\s*\{\s*["'“”]?op["'“”]?\s*:\s*["'“”](?:replace|add|remove|delete|unset|move|copy|test|delta|insert)["'“”][^\]]*?["'“”]?path["'“”]?\s*:\s*["'“”]\//gi, (match, offset, fullStr) => {
-        const tail = fullStr.slice(offset);
-        const closeBracketIdx = tail.search(/\}\s*\]/);
-        return closeBracketIdx !== -1 ? '___MVU_PATCH_START___' : match;
-      })
-      .replace(/___MVU_PATCH_START___[\s\S]*?\}\s*\]/g, '')
       .replace(/^[ \t]*[-*•][ \t]*(?:Dramatic updates allowed:|Update world time\b)[^\r\n]*$/gim, '')
       .trim();
     if (!cleanedForDisplay) return '';
@@ -19327,12 +20205,12 @@ function buildFallbackCodeFromItem(drinkObj) {
       }
       return full;
     };
-    let working = afterRegex.replace(/```(?:html|HTML|xml)?[ \t]*\r?\n?((?:(?!```)[\s\S])*?)```/g, handleFencedHtmlCandidate);
+    let working = afterRegex.replace(/```(?:html|HTML|xml|plaintext|text|txt)?[ \t]*\r?\n?((?:(?!```)[\s\S])*?)```/gi, handleFencedHtmlCandidate);
 
-    // Clean up any stray dangling ```html or ``` fence markers around HTML tags
+    // Clean up any stray dangling ```html / ```plaintext or ``` fence markers around HTML tags
     working = working
-      .replace(/```(?:html|HTML)\s*(?=<)/g, '')
-      .replace(/^[ \t]*```(?:html|HTML)?[ \t]*$/gm, '');
+      .replace(/```(?:html|HTML|xml|plaintext|text|txt)\s*(?=<)/gi, '')
+      .replace(/^[ \t]*```(?:html|HTML|xml|plaintext|text|txt)?[ \t]*$/gim, '');
 
     // 2. Extract any unfenced self-contained HTML document (<!DOCTYPE html>...</html>, <html...>...</html>, or <body...>...</body>) or standalone <iframe srcdoc="..."> into its own sandboxed iframe using non-bridging quantifiers
     working = working.replace(/<iframe\b[^>]*\bsrcdoc=(['"])([\s\S]*?)\1[^>]*>\s*<\/iframe>/gi, (full, quote, rawSrcdoc) => {
@@ -19373,13 +20251,22 @@ function buildFallbackCodeFromItem(drinkObj) {
       protectedBlocks.push(buildSmartIframeOrPlaceholder(match));
       return '\n' + token + '\n';
     });
-    // Strip residual XML wrapper tags like <content>...</content> and any <bbs_start>/<bbs_end>/<bbs_items>/<bbs_vars> blocks
+    // Strip residual XML wrapper tags and any unmatched <UpdateVariable>/<JSONPatch>/<Analysis> blocks (after regex & iframe extraction so card regexes matching <UpdateVariable> run first!)
     working = working
       .replace(/<bbs_start\b[^>]*>[\s\S]*?<\/bbs_start>/gi, '')
       .replace(/<bbs_end\b[^>]*>[\s\S]*?<\/bbs_end>/gi, '')
       .replace(/<bbs_items\b[^>]*>[\s\S]*?<\/bbs_items>/gi, '')
       .replace(/<bbs_vars\b[^>]*>[\s\S]*?<\/bbs_vars>/gi, '')
-      .replace(/<\/?(?:content|正文|bbs_start|bbs_end|bbs_items|bbs_vars)\b[^>]*>/gi, '');
+      .replace(/<\/?(?:content|正文|bbs_start|bbs_end|bbs_items|bbs_vars)\b[^>]*>/gi, '')
+      .replace(/<(?:UpdateVariable|update_variable|JSONPatch|json_patch|Analysis)\b[^>]*>[\s\S]*?<\/(?:UpdateVariable|update_variable|JSONPatch|json_patch|Analysis)>/gi, '')
+      .replace(/<(?:UpdateVariable|update_variable|JSONPatch|json_patch|Analysis)\b[^>]*>[\s\S]*$/gi, '')
+      .replace(/<\/?(?:UpdateVariable|update_variable|JSONPatch|json_patch|Analysis)\b[^>]*>/gi, '')
+      .replace(/\[\s*\{\s*["'“”]?op["'“”]?\s*:\s*["'“”](?:replace|add|remove|delete|unset|move|copy|test|delta|insert)["'“”][^\]]*?["'“”]?path["'“”]?\s*:\s*["'“”]\//gi, (match, offset, fullStr) => {
+        const tail = fullStr.slice(offset);
+        const closeBracketIdx = tail.search(/\}\s*\]/);
+        return closeBracketIdx !== -1 ? '___MVU_PATCH_START___' : match;
+      })
+      .replace(/___MVU_PATCH_START___[\s\S]*?\}\s*\]/g, '');
 
     // 3. Protect standalone <style>...</style> + <script>...</script> + <pre>...</pre> blocks (scope inline <style> strictly to this floor's .mes_text so it never styles #chat or .mes outer containers)
     working = working.replace(/<style([^>]*)>([\s\S]*?)<\/style>/gi, (match, attrs, cssBody) => {
@@ -29611,11 +30498,8 @@ function buildFallbackCodeFromItem(drinkObj) {
         lastMsg.token_count = estimateTokens(combined);
         lastMsg.gen_time = result.genTime;
         recordMessageToSwipeInfo(lastMsg, curSwipe);
-        const contMvuStore = window.Mvu ? window.Mvu.getMvuData({ type: 'message', message_id: lastIdx }) : null;
-        if (contMvuStore && contMvuStore.stat_data) {
-          if (parseAndApplyMvuUpdateVariableText(result.rawContent || result.content || '', contMvuStore.stat_data)) {
-            await window.Mvu.replaceMvuData(contMvuStore, { type: 'message', message_id: lastIdx });
-          }
+        if (window.Mvu && typeof window.Mvu.settleFloorFromMessage === 'function') {
+          await window.Mvu.settleFloorFromMessage(lastIdx, result.rawContent || result.content || '', { isContinue: true });
         }
         recordTavernDebugConsoleLog({
           id: currentDbgLogId,
@@ -29699,11 +30583,8 @@ function buildFallbackCodeFromItem(drinkObj) {
           rawReplyText: result.rawContent || ((result.reasoning ? `=== AI 深度思考推理 ===\n${result.reasoning}\n\n=== AI 完整回复与输出内容 ===\n` : '') + (result.content || ''))
         });
         syncTavernGeneratingUiState(false);
-        const swipeMvuStore = window.Mvu ? window.Mvu.getMvuData({ type: 'message', message_id: targetMesIndex }) : null;
-        if (swipeMvuStore && swipeMvuStore.stat_data) {
-          if (parseAndApplyMvuUpdateVariableText(result.rawContent || result.content || '', swipeMvuStore.stat_data)) {
-            await window.Mvu.replaceMvuData(swipeMvuStore, { type: 'message', message_id: targetMesIndex });
-          }
+        if (window.Mvu && typeof window.Mvu.settleFloorFromMessage === 'function') {
+          await window.Mvu.settleFloorFromMessage(targetMesIndex, result.rawContent || result.content || '', { isContinue: false });
         }
         await saveTavernStore(true);
         appendOrUpdateSingleFloorDom(targetMesIndex, { skipMessageUpdatedEvent: true });
@@ -29783,11 +30664,8 @@ function buildFallbackCodeFromItem(drinkObj) {
         botMsg.gen_time = result.genTime;
         botMsg.token_count = estimateTokens(result.content);
         recordMessageToSwipeInfo(botMsg, 0);
-        const newMvuStore = window.Mvu ? window.Mvu.getMvuData({ type: 'message', message_id: newFloorIdx }) : null;
-        if (newMvuStore && newMvuStore.stat_data) {
-          if (parseAndApplyMvuUpdateVariableText(result.rawContent || result.content || '', newMvuStore.stat_data)) {
-            await window.Mvu.replaceMvuData(newMvuStore, { type: 'message', message_id: newFloorIdx });
-          }
+        if (window.Mvu && typeof window.Mvu.settleFloorFromMessage === 'function') {
+          await window.Mvu.settleFloorFromMessage(newFloorIdx, result.rawContent || result.content || '', { isContinue: false });
         }
         recordTavernDebugConsoleLog({
           id: currentDbgLogId,
@@ -31129,9 +32007,21 @@ function buildFallbackCodeFromItem(drinkObj) {
         }
         const cur = Number(msg.swipe_id || 0);
         recordMessageToSwipeInfo(msg, cur);
+        const syncMsgVarsForActiveSwipe = (m) => {
+          if (!m) return;
+          const sIdx = Math.max(0, Number(m.swipe_id || 0));
+          if (!m.data || typeof m.data !== 'object') m.data = {};
+          if (Array.isArray(m.variables) && m.variables[sIdx] && typeof m.variables[sIdx] === 'object') {
+            m.data.variables = m.variables[sIdx];
+          } else {
+            delete m.data.variables;
+          }
+          if (sess) delete sess._mvuAppliedChatSig;
+        };
         if (action === 'floor-swipe-left') {
           msg.swipe_id = cur > 0 ? cur - 1 : msg.swipes.length - 1;
           msg.mes = msg.swipes[msg.swipe_id];
+          syncMsgVarsForActiveSwipe(msg);
           syncSwipeInfoToMessage(msg, msg.swipe_id);
           msg.token_count = estimateTokens(msg.mes);
           await saveTavernStore();
@@ -31145,6 +32035,7 @@ function buildFallbackCodeFromItem(drinkObj) {
           if (cur < msg.swipes.length - 1) {
             msg.swipe_id = cur + 1;
             msg.mes = msg.swipes[msg.swipe_id];
+            syncMsgVarsForActiveSwipe(msg);
             syncSwipeInfoToMessage(msg, msg.swipe_id);
             msg.token_count = estimateTokens(msg.mes);
             await saveTavernStore();
@@ -31159,6 +32050,7 @@ function buildFallbackCodeFromItem(drinkObj) {
           } else if (idx === 0) {
             msg.swipe_id = 0;
             msg.mes = msg.swipes[0];
+            syncMsgVarsForActiveSwipe(msg);
             syncSwipeInfoToMessage(msg, 0);
             msg.token_count = estimateTokens(msg.mes);
             await saveTavernStore();
@@ -33334,6 +34226,7 @@ function buildFallbackCodeFromItem(drinkObj) {
             syncTavernGeneratingUiState(false);
           }
           syncAllCardSessionsAndArchives();
+          evictInactiveCardExtCache(cid);
           tavernState.activeCardId = cid;
           await withTavernTimeout(loadSingleCardChatArchiveFile(cid, tavernState, true), 3000, false);
           const nextCard = getActiveCard();
@@ -33360,7 +34253,27 @@ function buildFallbackCodeFromItem(drinkObj) {
       if (action === 'export-card-json') {
         const cid = actionEl.getAttribute('data-card-id');
         const c = (tavernState.cards || []).find(x => x.id === cid);
-        if (c) downloadJsonFile((c.name || 'character') + '.json', c);
+        if (c) {
+          const exportObj = Object.assign({}, c);
+          let extPayload = getCardRuntimeCustomExtensions(c);
+          const wasCached = _tavernCardExtMemCache.has(String(c.id));
+          if (c.hasExternalExtensions && Object.keys(extPayload).length === 0) {
+            extPayload = (await loadCardExternalExtensions(c, false)) || {};
+            if (!wasCached && String(c.id) !== String(tavernState.activeCardId)) {
+              _tavernCardExtMemCache.delete(String(c.id));
+            }
+          }
+          if (extPayload && Object.keys(extPayload).length > 0) {
+            exportObj.customExtensions = extPayload;
+          }
+          exportObj.data = Object.assign({}, attachSillyTavernCardDataShape(c).data, {
+            extensions: Object.assign({}, extPayload || {}, {
+              regex_scripts: Array.isArray(c.regexScripts) ? c.regexScripts : [],
+              tavern_helper: { scripts: Array.isArray(c.helperScripts) ? c.helperScripts : [] }
+            })
+          });
+          downloadJsonFile((c.name || 'character') + '.json', exportObj);
+        }
         return;
       }
       if (action === 'delete-card') {
@@ -33369,6 +34282,7 @@ function buildFallbackCodeFromItem(drinkObj) {
         const confirmed = await callGenericPopupShim('确定要删除该角色卡及关联会话吗？删除后无法恢复。', 2);
         if (!confirmed) return;
         const targetCard = (tavernState.cards || []).find(c => c && c.id === cid);
+        _tavernCardExtMemCache.delete(String(cid));
         markTavernItemDeleted('cards', cid);
         const mediaRefsToClean = [];
         if (targetCard && typeof targetCard.avatar === 'string' && targetCard.avatar.startsWith('vault://')) {
