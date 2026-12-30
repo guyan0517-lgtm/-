@@ -172,7 +172,7 @@ code, pre {
     border_color: '#e5dec9',
     shadow_color: 'rgba(0,0,0,0.06)',
     custom_css: `
-#chat { background: transparent; padding: 14px 10px 100px 10px; }
+#chat { background: transparent; padding: 14px 10px 12px 10px; }
 .mes { display: flex; flex-direction: column; position: relative; margin-bottom: 18px; padding: 14px; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 16px; }
 .mesAvatarWrapper { width: 46px; height: 46px; position: absolute; top: 14px; left: 14px; }
 .mes[is_user="true"] .mesAvatarWrapper { left: auto; right: 14px; }
@@ -4923,6 +4923,19 @@ code, pre {
         return true;
       });
     },
+    clearOwnerCardListeners(ownerCardId, ownerScriptId = null) {
+      if (!ownerCardId) return;
+      const cardKey = String(ownerCardId);
+      const scriptKey = ownerScriptId ? String(ownerScriptId) : null;
+      Object.keys(tavernEventListeners).forEach(evt => {
+        if (!Array.isArray(tavernEventListeners[evt])) return;
+        tavernEventListeners[evt] = tavernEventListeners[evt].filter(fn => {
+          if (!fn || String(fn._ownerCardId || '') !== cardKey) return true;
+          if (scriptKey && String(fn._ownerScriptId || '') !== scriptKey) return true;
+          return false;
+        });
+      });
+    },
     async emit(evt, ...args) {
       const list = (tavernEventListeners[evt] || []).slice();
       for (const fn of list) {
@@ -4931,6 +4944,14 @@ code, pre {
           await fn(...args);
         } catch (err) {
           console.error('Tavern plugin event error:', evt, err);
+          if (fn && fn._ownerScriptId) {
+            if (!window.__tavernCardScriptStatusMap) window.__tavernCardScriptStatusMap = {};
+            window.__tavernCardScriptStatusMap[String(fn._ownerScriptId)] = {
+              state: 'error',
+              error: (err && err.message) ? err.message : String(err),
+              updatedAt: Date.now()
+            };
+          }
         }
       }
     }
@@ -5394,6 +5415,27 @@ code, pre {
     if (!Array.isArray(patchArr) || !targetObj || typeof targetObj !== 'object') return false;
     let mutated = false;
     const decodePointerSeg = (seg) => String(seg || '').replace(/~1/g, '/').replace(/~0/g, '~');
+    const isForbiddenKey = (k) => k === '__proto__' || k === 'constructor' || k === 'prototype';
+    const getBySegs = (root, segs) => {
+      let cur = root;
+      for (let i = 0; i < segs.length; i++) {
+        if (cur === null || cur === undefined || typeof cur !== 'object') return undefined;
+        cur = cur[segs[i]];
+      }
+      return cur;
+    };
+    const ensureParentBySegs = (root, parentSegs, nextSeg) => {
+      let cur = root;
+      for (let i = 0; i < parentSegs.length; i++) {
+        const seg = parentSegs[i];
+        const lookAhead = i + 1 < parentSegs.length ? parentSegs[i + 1] : nextSeg;
+        if (cur[seg] === null || cur[seg] === undefined || typeof cur[seg] !== 'object') {
+          cur[seg] = (lookAhead === '-' || /^\d+$/.test(lookAhead)) ? [] : {};
+        }
+        cur = cur[seg];
+      }
+      return cur;
+    };
     for (const item of patchArr) {
       if (!item || typeof item !== 'object') continue;
       const op = String(item.op || 'replace').toLowerCase();
@@ -5402,31 +5444,34 @@ code, pre {
       const rawSegs = rawPathStr.replace(/^\/+/, '').split('/').filter(Boolean).map(decodePointerSeg);
       if (rawSegs.length === 0) continue;
       if (rawSegs[0] === 'stat_data') rawSegs.shift();
-      if (rawSegs.length === 0) continue;
-      const dotPath = rawSegs.join('.');
+      if (rawSegs.length === 0 || rawSegs.some(isForbiddenKey)) continue;
+      const parentSegs = rawSegs.slice(0, -1);
+      const lastSeg = rawSegs[rawSegs.length - 1];
       if (op === 'remove' || op === 'delete' || op === 'unset') {
-        const lastSeg = rawSegs[rawSegs.length - 1];
-        const parentPath = rawSegs.slice(0, -1).join('.');
-        const parentRef = parentPath ? getDeepVarByPath(targetObj, parentPath) : targetObj;
-        if (Array.isArray(parentRef) && /^\d+$/.test(lastSeg)) {
-          const idx = Number(lastSeg);
-          if (idx >= 0 && idx < parentRef.length) {
-            parentRef.splice(idx, 1);
+        const parentRef = getBySegs(targetObj, parentSegs);
+        if (parentRef && typeof parentRef === 'object') {
+          if (Array.isArray(parentRef) && /^\d+$/.test(lastSeg)) {
+            const idx = Number(lastSeg);
+            if (idx >= 0 && idx < parentRef.length) {
+              parentRef.splice(idx, 1);
+              mutated = true;
+            }
+          } else if (Object.prototype.hasOwnProperty.call(parentRef, lastSeg)) {
+            delete parentRef[lastSeg];
             mutated = true;
           }
-        } else {
-          deleteDeepVarByPath(targetObj, dotPath);
-          mutated = true;
         }
       } else if (op === 'delta') {
-        const deltaNum = Number(item.value ?? item.delta ?? 0) || 0;
-        const curVal = getDeepVarByPath(targetObj, dotPath);
+        const deltaNum = Number(item.value ?? item.delta ?? 0);
+        if (!Number.isFinite(deltaNum)) continue;
+        const parentRef = ensureParentBySegs(targetObj, parentSegs, lastSeg);
+        const curVal = parentRef[lastSeg];
         if (Array.isArray(curVal) && curVal.length >= 1 && typeof curVal[0] === 'number') {
           curVal[0] = Number(curVal[0] || 0) + deltaNum;
           mutated = true;
         } else {
           const baseNum = Number(curVal || 0) || 0;
-          setDeepVarByPath(targetObj, dotPath, baseNum + deltaNum);
+          parentRef[lastSeg] = baseNum + deltaNum;
           mutated = true;
         }
       } else if (op === 'move' || op === 'copy') {
@@ -5434,19 +5479,31 @@ code, pre {
         if (!fromStr) continue;
         const fromSegs = fromStr.replace(/^\/+/, '').split('/').filter(Boolean).map(decodePointerSeg);
         if (fromSegs[0] === 'stat_data') fromSegs.shift();
-        if (fromSegs.length === 0) continue;
-        const fromDot = fromSegs.join('.');
-        const movedVal = getDeepVarByPath(targetObj, fromDot);
+        if (fromSegs.length === 0 || fromSegs.some(isForbiddenKey)) continue;
+        const movedVal = getBySegs(targetObj, fromSegs);
         if (movedVal !== undefined) {
           const cloned = (movedVal && typeof movedVal === 'object') ? JSON.parse(JSON.stringify(movedVal)) : movedVal;
-          if (op === 'move') deleteDeepVarByPath(targetObj, fromDot);
-          setDeepVarByPath(targetObj, dotPath, cloned);
+          if (op === 'move') {
+            const fromParent = getBySegs(targetObj, fromSegs.slice(0, -1));
+            const fromLast = fromSegs[fromSegs.length - 1];
+            if (fromParent && typeof fromParent === 'object') {
+              if (Array.isArray(fromParent) && /^\d+$/.test(fromLast)) {
+                fromParent.splice(Number(fromLast), 1);
+              } else {
+                delete fromParent[fromLast];
+              }
+            }
+          }
+          const dstParent = ensureParentBySegs(targetObj, parentSegs, lastSeg);
+          if (Array.isArray(dstParent) && lastSeg === '-') {
+            dstParent.push(cloned);
+          } else {
+            dstParent[lastSeg] = cloned;
+          }
           mutated = true;
         }
       } else if (op === 'add' || op === 'replace' || op === 'insert') {
-        const lastSeg = rawSegs[rawSegs.length - 1];
-        const parentPath = rawSegs.slice(0, -1).join('.');
-        const parentRef = parentPath ? getDeepVarByPath(targetObj, parentPath) : targetObj;
+        const parentRef = ensureParentBySegs(targetObj, parentSegs, lastSeg);
         const valClone = item.value !== undefined && item.value !== null && typeof item.value === 'object'
           ? JSON.parse(JSON.stringify(item.value))
           : item.value;
@@ -5462,8 +5519,16 @@ code, pre {
             }
           }
           mutated = true;
+        } else if (Array.isArray(parentRef) && /^\d+$/.test(lastSeg)) {
+          parentRef[Number(lastSeg)] = valClone;
+          mutated = true;
         } else {
-          setDeepVarByPath(targetObj, dotPath, valClone);
+          const existingLeaf = parentRef[lastSeg];
+          if (Array.isArray(existingLeaf) && existingLeaf.length === 2 && typeof existingLeaf[1] === 'string' && !Array.isArray(valClone)) {
+            existingLeaf[0] = valClone;
+          } else {
+            parentRef[lastSeg] = valClone;
+          }
           mutated = true;
         }
       }
@@ -5478,8 +5543,50 @@ code, pre {
       .replace(/[‘’]/g, "'");
   }
 
+  function parseJsonPatchCandidateToOps(rawBlock) {
+    const cleanSlice = (text) => {
+      const stripped = String(text || '')
+        .replace(/```(?:json|js|javascript|jsonpatch|json5)?/gi, '')
+        .replace(/^\s*\/\/.*$/gm, '')
+        .replace(/,\s*([\]}])/g, '$1')
+        .trim();
+      if (!stripped) return '';
+      const fb = stripped.indexOf('[');
+      const lb = stripped.lastIndexOf(']');
+      return (fb !== -1 && lb > fb) ? stripped.slice(fb, lb + 1) : stripped;
+    };
+    // Try RAW JSON first so Chinese smart quotes “...” inside string values are preserved intact
+    const rawSlice = cleanSlice(String(rawBlock || '').replace(/<\/?q\b[^>]*>/gi, '"'));
+    if (!rawSlice) return null;
+    try {
+      const p = JSON.parse(rawSlice);
+      return Array.isArray(p) ? p : (p && typeof p === 'object' ? [p] : null);
+    } catch (_) {}
+    try {
+      const fnParsed = new Function(`return (${rawSlice});`)();
+      if (fnParsed && typeof fnParsed === 'object') {
+        return Array.isArray(fnParsed) ? fnParsed : [fnParsed];
+      }
+    } catch (_2) {}
+    // Fallback only if AI mistakenly used curly quotes as JSON structural delimiters
+    const normSlice = cleanSlice(normalizeJsonPatchTextQuotes(rawBlock));
+    if (normSlice && normSlice !== rawSlice) {
+      try {
+        const p2 = JSON.parse(normSlice);
+        return Array.isArray(p2) ? p2 : (p2 && typeof p2 === 'object' ? [p2] : null);
+      } catch (_3) {}
+      try {
+        const fnParsed2 = new Function(`return (${normSlice});`)();
+        if (fnParsed2 && typeof fnParsed2 === 'object') {
+          return Array.isArray(fnParsed2) ? fnParsed2 : [fnParsed2];
+        }
+      } catch (_4) {}
+    }
+    return null;
+  }
+
   function extractRawJsonPatchArraysFromText(rawStr) {
-    const str = normalizeJsonPatchTextQuotes(rawStr);
+    const str = String(rawStr || '');
     const results = [];
     const patchRx = /<(?:JSONPatch|json_patch)>([\s\S]*?)<\/(?:JSONPatch|json_patch)>/gi;
     let pm;
@@ -5487,7 +5594,7 @@ code, pre {
       if (pm[1] && pm[1].trim()) results.push(pm[1]);
     }
     if (results.length > 0) return results;
-    if (/["']?op["']?\s*:\s*["'](?:replace|add|remove|delete|unset|move|copy|test|delta|insert)["']/i.test(str) && /["']?path["']?\s*:\s*["']\//i.test(str)) {
+    if (/["'“”]?op["'“”]?\s*:\s*["'“”](?:replace|add|remove|delete|unset|move|copy|test|delta|insert)["'“”]/i.test(str) && /["'“”]?path["'“”]?\s*:\s*["'“”]\//i.test(str)) {
       const cleaned = str
         .replace(/```(?:json|js|javascript|jsonpatch|json5)?/gi, '')
         .replace(/^\s*\/\/.*$/gm, '')
@@ -5517,7 +5624,7 @@ code, pre {
         }
         if (endIdx > startIdx) {
           const slice = cleaned.slice(startIdx, endIdx + 1);
-          if (/["']?op["']?\s*:/i.test(slice) && /["']?path["']?\s*:/i.test(slice)) {
+          if (/["'“”]?op["'“”]?\s*:/i.test(slice) && /["'“”]?path["'“”]?\s*:/i.test(slice)) {
             results.push(slice);
           }
           searchFrom = endIdx + 1;
@@ -5534,31 +5641,9 @@ code, pre {
     let mutated = false;
     const candidates = extractRawJsonPatchArraysFromText(rawStr);
     for (const rawBlock of candidates) {
-      const inner = normalizeJsonPatchTextQuotes(rawBlock)
-        .replace(/```(?:json|js|javascript|jsonpatch|json5)?/gi, '')
-        .replace(/^\s*\/\/.*$/gm, '')
-        .replace(/,\s*([\]}])/g, '$1')
-        .trim();
-      if (!inner) continue;
-      const firstBracket = inner.indexOf('[');
-      const lastBracket = inner.lastIndexOf(']');
-      const jsonSlice = (firstBracket !== -1 && lastBracket > firstBracket)
-        ? inner.slice(firstBracket, lastBracket + 1)
-        : inner;
-      try {
-        const parsed = JSON.parse(jsonSlice);
-        const arr = Array.isArray(parsed) ? parsed : [parsed];
-        if (applyJsonPatchOperationsToTarget(arr, targetObj)) {
-          mutated = true;
-        }
-      } catch (_) {
-        try {
-          const fnParsed = new Function(`return (${jsonSlice});`)();
-          const arr = Array.isArray(fnParsed) ? fnParsed : [fnParsed];
-          if (applyJsonPatchOperationsToTarget(arr, targetObj)) {
-            mutated = true;
-          }
-        } catch (_2) {}
+      const arr = parseJsonPatchCandidateToOps(rawBlock);
+      if (Array.isArray(arr) && applyJsonPatchOperationsToTarget(arr, targetObj)) {
+        mutated = true;
       }
     }
     return mutated;
@@ -5580,12 +5665,11 @@ code, pre {
 
   function parseAndApplyMvuUpdateVariableText(rawText, statDataObj) {
     if (!rawText || typeof rawText !== 'string' || !statDataObj || typeof statDataObj !== 'object') return false;
-    const normalizedRaw = normalizeJsonPatchTextQuotes(rawText);
-    const blockMatch = normalizedRaw.match(/<(?:UpdateVariable|Update|update_variable)>([\s\S]*?)<\/(?:UpdateVariable|Update|update_variable)>/i);
-    const body = blockMatch ? blockMatch[1] : normalizedRaw;
+    const blockMatch = rawText.match(/<(?:UpdateVariable|Update|update_variable)>([\s\S]*?)<\/(?:UpdateVariable|Update|update_variable)>/i);
+    const body = blockMatch ? blockMatch[1] : rawText;
     let changed = false;
 
-    if (/<(?:JSONPatch|json_patch)>/i.test(body) || (/["']?op["']?\s*:/i.test(body) && /["']?path["']?\s*:\s*["']\//i.test(body))) {
+    if (/<(?:JSONPatch|json_patch)>/i.test(body) || (/["'“”]?op["'“”]?\s*:/i.test(body) && /["'“”]?path["'“”]?\s*:\s*["'“”]\//i.test(body))) {
       if (parseAndApplyJsonPatchBlocks(body, statDataObj)) {
         changed = true;
       }
@@ -10539,6 +10623,7 @@ code, pre {
         /_\.(?:set|assign|insert|merge|add|remove|unset|delete)\s*\(/i.test(mText)
       );
     };
+    const TAVERN_MVU_PARSER_VERSION = 2;
     const stampFloorMvuSig = (targetMsg, swipeIdx) => {
       if (!targetMsg || typeof targetMsg !== 'object') return;
       if (!targetMsg.extra || typeof targetMsg.extra !== 'object') targetMsg.extra = {};
@@ -10549,6 +10634,7 @@ code, pre {
       const swipes = Array.isArray(targetMsg.swipes) && targetMsg.swipes.length > 0 ? targetMsg.swipes : [targetMsg.mes || ''];
       const curText = swipes[sIdx] !== undefined ? swipes[sIdx] : (targetMsg.mes || '');
       targetMsg.extra._mvuSigBySwipe[sIdx] = getMvuMessageTextSig(curText);
+      targetMsg.extra._mvuParserVer = TAVERN_MVU_PARSER_VERSION;
     };
     const getFloorMvuSig = (targetMsg, swipeIdx) => {
       if (!targetMsg || !targetMsg.extra || !targetMsg.extra._mvuSigBySwipe) return '';
@@ -11114,25 +11200,7 @@ code, pre {
         if (/<(?:JSONPatch|json_patch)>/i.test(block) || (/["'“”]?op["'“”]?\s*:/i.test(block) && /["'“”]?path["'“”]?\s*:\s*["'“”]\//i.test(block))) {
           const candidates = extractRawJsonPatchArraysFromText(block);
           for (const rawBlock of candidates) {
-            const inner = normalizeJsonPatchTextQuotes(rawBlock)
-              .replace(/```(?:json|js|javascript|jsonpatch|json5)?/gi, '')
-              .replace(/^\s*\/\/.*$/gm, '')
-              .replace(/,\s*([\]}])/g, '$1')
-              .trim();
-            if (!inner) continue;
-            const fb = inner.indexOf('[');
-            const lb = inner.lastIndexOf(']');
-            const jsonSlice = (fb !== -1 && lb > fb) ? inner.slice(fb, lb + 1) : inner;
-            let parsedArr = null;
-            try {
-              const p = JSON.parse(jsonSlice);
-              parsedArr = Array.isArray(p) ? p : [p];
-            } catch (_) {
-              try {
-                const p2 = new Function(`return (${jsonSlice});`)();
-                parsedArr = Array.isArray(p2) ? p2 : [p2];
-              } catch (_2) {}
-            }
+            const parsedArr = parseJsonPatchCandidateToOps(rawBlock);
             if (Array.isArray(parsedArr)) {
               for (const opObj of parsedArr) {
                 if (!opObj || typeof opObj !== 'object' || !opObj.op || !opObj.path) continue;
@@ -11421,6 +11489,79 @@ code, pre {
         if (store && store.stat_data) applyActiveMvuSchemaToStatData(store.stat_data);
         return true;
       },
+      replayChatVariablesFromStart: (options = {}) => {
+        ensureCardStptPreloadAndInitialVars();
+        const sess = (options && options.sess) || getActiveChatSession();
+        if (!sess || !Array.isArray(sess.messages) || sess.messages.length === 0) {
+          return { ok: false, replayedFloors: 0, patchedFloors: 0 };
+        }
+        const runningStat = (window.__mvuDefaultStatData && typeof window.__mvuDefaultStatData === 'object')
+          ? deepCloneSafe(window.__mvuDefaultStatData)
+          : {};
+        applyActiveMvuSchemaToStatData(runningStat);
+
+        let replayedFloors = 0;
+        let patchedFloors = 0;
+        for (let i = 0; i < sess.messages.length; i++) {
+          const m = sess.messages[i];
+          if (!m) continue;
+          const sIdx = Math.max(0, Number(m.swipe_id || 0));
+          const swipes = Array.isArray(m.swipes) && m.swipes.length > 0 ? m.swipes : [m.mes || ''];
+          const activeText = swipes[sIdx] !== undefined ? swipes[sIdx] : (m.mes || '');
+          if (hasMvuPatchInMessageText(activeText)) {
+            const didApply = applyMvuUpdateVariableBlock(activeText, runningStat);
+            if (didApply) patchedFloors++;
+          }
+          applyActiveMvuSchemaToStatData(runningStat);
+          if (!Array.isArray(m.variables)) m.variables = [];
+          if (!m.data || typeof m.data !== 'object') m.data = {};
+          const prevVars = (m.variables[sIdx] && typeof m.variables[sIdx] === 'object')
+            ? m.variables[sIdx]
+            : ((sIdx === 0 && m.data.variables && typeof m.data.variables === 'object') ? m.data.variables : {});
+          const rebuiltVars = {};
+          Object.keys(prevVars).forEach(k => {
+            if (k !== 'stat_data' && k !== 'display_data' && k !== 'delta_data' && !(runningStat && Object.prototype.hasOwnProperty.call(runningStat, k))) {
+              rebuiltVars[k] = prevVars[k];
+            }
+          });
+          rebuiltVars.stat_data = deepCloneSafe(runningStat);
+          Object.keys(rebuiltVars.stat_data).forEach(k => {
+            if (k !== 'stat_data' && k !== 'display_data' && k !== 'delta_data' && k !== 'schema') {
+              rebuiltVars[k] = rebuiltVars.stat_data[k];
+            }
+          });
+          m.variables[sIdx] = rebuiltVars;
+          m.data.variables = rebuiltVars;
+          stampFloorMvuSig(m, sIdx);
+          replayedFloors++;
+        }
+        if (!(options && options.skipSave)) {
+          Promise.resolve(saveTavernStore()).catch(err => console.warn('MVU replay save warning:', err));
+        }
+        return { ok: true, replayedFloors, patchedFloors };
+      },
+      ensureChatUpToDate: (sessArg) => {
+        const sess = sessArg || getActiveChatSession();
+        if (!sess || !Array.isArray(sess.messages) || sess.messages.length === 0) return false;
+        let needsReplay = false;
+        for (let i = 0; i < sess.messages.length; i++) {
+          const m = sess.messages[i];
+          if (!m) continue;
+          const sIdx = Math.max(0, Number(m.swipe_id || 0));
+          const swipes = Array.isArray(m.swipes) && m.swipes.length > 0 ? m.swipes : [m.mes || ''];
+          const activeText = swipes[sIdx] !== undefined ? swipes[sIdx] : (m.mes || '');
+          if (hasMvuPatchInMessageText(activeText)) {
+            const ver = Number((m.extra && m.extra._mvuParserVer) || 0);
+            if (ver < TAVERN_MVU_PARSER_VERSION) {
+              needsReplay = true;
+              break;
+            }
+          }
+        }
+        if (!needsReplay) return false;
+        window.Mvu.replayChatVariablesFromStart({ sess, silent: true });
+        return true;
+      },
       isDuringExtraAnalysis: () => false
     };
 
@@ -11459,16 +11600,40 @@ code, pre {
         saveTavernStore();
       }
     };
-    window.eventOn = (evt, cb) => tavernEventSource.on(evt, cb);
+    window.eventOn = (evt, cb) => {
+      tavernEventSource.on(evt, cb);
+      return { stop: () => tavernEventSource.off(evt, cb) };
+    };
     window.eventOnce = (evt, cb) => {
       const wrap = async (...args) => {
         tavernEventSource.off(evt, wrap);
         await cb(...args);
       };
       tavernEventSource.on(evt, wrap);
+      return { stop: () => tavernEventSource.off(evt, wrap) };
+    };
+    window.eventMakeFirst = (evt, cb) => {
+      tavernEventSource.makeFirst(evt, cb);
+      return { stop: () => tavernEventSource.off(evt, cb) };
+    };
+    window.eventMakeLast = (evt, cb) => {
+      tavernEventSource.makeLast(evt, cb);
+      return { stop: () => tavernEventSource.off(evt, cb) };
     };
     window.eventEmit = (evt, ...args) => tavernEventSource.emit(evt, ...args);
+    window.eventEmitAndWait = (evt, ...args) => tavernEventSource.emit(evt, ...args);
     window.eventRemoveListener = (evt, cb) => tavernEventSource.off(evt, cb);
+    window.eventOnButton = (btnName, cb) => window.eventOn(window.getButtonEvent(btnName), cb);
+    window.eventClearEvent = (evt) => {
+      if (evt && tavernEventSource.listeners && tavernEventSource.listeners[evt]) {
+        tavernEventSource.listeners[evt] = [];
+      }
+    };
+    window.eventClearListener = (cb) => {
+      if (typeof cb !== 'function' || !tavernEventSource.listeners) return;
+      Object.keys(tavernEventSource.listeners).forEach(evt => tavernEventSource.off(evt, cb));
+    };
+    window.eventClearAll = () => {};
     window.tavern_events = TAVERN_EVENT_TYPES;
 
     window.injectPrompts = (promptList) => {
@@ -12196,8 +12361,15 @@ code, pre {
       triggerSlashWithOptions: executeTavernSlashCommand,
       eventOn: window.eventOn,
       eventOnce: window.eventOnce,
+      eventMakeFirst: window.eventMakeFirst,
+      eventMakeLast: window.eventMakeLast,
       eventEmit: window.eventEmit,
+      eventEmitAndWait: window.eventEmitAndWait,
       eventRemoveListener: window.eventRemoveListener,
+      eventOnButton: window.eventOnButton,
+      eventClearEvent: window.eventClearEvent,
+      eventClearListener: window.eventClearListener,
+      eventClearAll: window.eventClearAll,
       getWorldbook: (name) => {
         const wb = (tavernState.worldBooks || []).find(b => b && (b.name === name || b.id === name || (name && b.name.includes(name))));
         return wb ? serializeWorldbookForHelper(wb) : [];
@@ -12206,9 +12378,22 @@ code, pre {
       getGlobalWorldbookNames: () => (tavernState.worldBooks || []).filter(b => b && b.enabled).map(b => b.name).filter(Boolean),
       getCharWorldbookNames: (target) => {
         const card = (!target || target === 'current') ? getActiveCard() : (tavernState.cards || []).find(c => c && (c.name === target || c.id === target));
-        if (!card || !card.worldBookId) return { primary: null, additional: [] };
-        const wb = (tavernState.worldBooks || []).find(b => b && b.id === card.worldBookId);
-        return { primary: wb ? wb.name : null, additional: [] };
+        if (!card) return { primary: null, additional: [] };
+        const allBooks = tavernState.worldBooks || [];
+        let primaryWb = card.worldBookId ? allBooks.find(b => b && (b.id === card.worldBookId || b.name === card.worldBookId)) : null;
+        if (!primaryWb && card.name) {
+          primaryWb = allBooks.find(b => b && b.name === card.name) || null;
+        }
+        const additional = [];
+        if (Array.isArray(card.worldBookIds)) {
+          card.worldBookIds.forEach(bid => {
+            const b = allBooks.find(x => x && (x.id === bid || x.name === bid));
+            if (b && b.name && (!primaryWb || b.name !== primaryWb.name) && !additional.includes(b.name)) {
+              additional.push(b.name);
+            }
+          });
+        }
+        return { primary: primaryWb ? primaryWb.name : null, additional };
       },
       getChatWorldbookName: () => {
         const card = getActiveCard();
@@ -15940,6 +16125,7 @@ code, pre {
         }
       };
       wrappedCb._ownerCardId = ownerCardId;
+      wrappedCb._ownerScriptId = plugin.id;
       wrappedCb.toString = () => cb.toString();
       return wrappedCb;
     };
@@ -15973,11 +16159,54 @@ code, pre {
     } : tavernEventSource;
 
     const effectiveEventOn = ownerCardId
-      ? (evt, cb) => effectiveEventSource.on(evt, cb)
+      ? (evt, cb) => {
+          const w = wrapOwnerCallback(cb);
+          tavernEventSource.on(evt, w);
+          return { stop: () => tavernEventSource.off(evt, w) };
+        }
       : window.eventOn;
     const effectiveEventOnce = ownerCardId
-      ? (evt, cb) => effectiveEventSource.once(evt, cb)
+      ? (evt, cb) => {
+          const w = wrapOwnerCallback(cb);
+          tavernEventSource.once(evt, w);
+          return { stop: () => tavernEventSource.off(evt, w) };
+        }
       : window.eventOnce;
+    const effectiveEventMakeFirst = ownerCardId
+      ? (evt, cb) => {
+          const w = wrapOwnerCallback(cb);
+          tavernEventSource.makeFirst(evt, w);
+          return { stop: () => tavernEventSource.off(evt, w) };
+        }
+      : window.eventMakeFirst;
+    const effectiveEventMakeLast = ownerCardId
+      ? (evt, cb) => {
+          const w = wrapOwnerCallback(cb);
+          tavernEventSource.makeLast(evt, w);
+          return { stop: () => tavernEventSource.off(evt, w) };
+        }
+      : window.eventMakeLast;
+    const effectiveEventEmit = (evt, ...args) => tavernEventSource.emit(evt, ...args);
+    const effectiveEventEmitAndWait = (evt, ...args) => tavernEventSource.emit(evt, ...args);
+    const effectiveEventRemoveListener = (evt, cb) => tavernEventSource.off(evt, cb);
+    const effectiveEventOnButton = (btnName, cb) => effectiveEventOn(window.getButtonEvent(btnName), cb);
+    const effectiveEventClearEvent = (evt) => {
+      if (ownerCardId && plugin.id && typeof tavernEventSource.clearOwnerCardListeners === 'function') {
+        if (evt && tavernEventSource.listeners && Array.isArray(tavernEventSource.listeners[evt])) {
+          tavernEventSource.listeners[evt] = tavernEventSource.listeners[evt].filter(
+            fn => !(fn && fn._ownerCardId === ownerCardId && fn._ownerScriptId === plugin.id)
+          );
+        }
+        return;
+      }
+      window.eventClearEvent(evt);
+    };
+    const effectiveEventClearListener = (cb) => window.eventClearListener(cb);
+    const effectiveEventClearAll = () => {
+      if (ownerCardId && plugin.id && typeof tavernEventSource.clearOwnerCardListeners === 'function') {
+        tavernEventSource.clearOwnerCardListeners(ownerCardId, plugin.id);
+      }
+    };
 
     const effectiveSetTimeout = ownerCardId
       ? (fn, delay, ...args) => window.setTimeout(() => {
@@ -16047,7 +16276,16 @@ code, pre {
     const effectiveTavernHelper = ownerCardId
       ? Object.assign({}, window.TavernHelper || {}, {
           eventOn: effectiveEventOn,
-          eventOnce: effectiveEventOnce
+          eventOnce: effectiveEventOnce,
+          eventMakeFirst: effectiveEventMakeFirst,
+          eventMakeLast: effectiveEventMakeLast,
+          eventEmit: effectiveEventEmit,
+          eventEmitAndWait: effectiveEventEmitAndWait,
+          eventRemoveListener: effectiveEventRemoveListener,
+          eventOnButton: effectiveEventOnButton,
+          eventClearEvent: effectiveEventClearEvent,
+          eventClearListener: effectiveEventClearListener,
+          eventClearAll: effectiveEventClearAll
         })
       : window.TavernHelper;
 
@@ -16063,6 +16301,63 @@ code, pre {
           : { getContext: effectiveGetContext })
       : window.SillyTavern;
 
+    // Safe window proxy so JS-Slash-Runner scripts calling window.parent.SillyTavern / window.parent.document / window.parent.toastr never hit cross-origin SecurityError when the app runs inside an iframe
+    const scopedWindowOverrides = {
+      SillyTavern: effectiveSillyTavern,
+      TavernHelper: effectiveTavernHelper,
+      getContext: effectiveGetContext,
+      eventSource: effectiveEventSource,
+      eventOn: effectiveEventOn,
+      eventOnce: effectiveEventOnce,
+      eventMakeFirst: effectiveEventMakeFirst,
+      eventMakeLast: effectiveEventMakeLast,
+      eventEmit: effectiveEventEmit,
+      eventEmitAndWait: effectiveEventEmitAndWait,
+      eventRemoveListener: effectiveEventRemoveListener,
+      eventOnButton: effectiveEventOnButton,
+      eventClearEvent: effectiveEventClearEvent,
+      eventClearListener: effectiveEventClearListener,
+      eventClearAll: effectiveEventClearAll,
+      tavern_events: TAVERN_EVENT_TYPES,
+      setTimeout: effectiveSetTimeout,
+      setInterval: effectiveSetInterval,
+      MutationObserver: effectiveMutationObserver,
+      requestAnimationFrame: effectiveRequestAnimationFrame,
+      jQuery: effectiveJq,
+      $: effectiveJq
+    };
+    const effectiveWindow = new Proxy(window, {
+      get(target, prop) {
+        if (prop === 'window' || prop === 'self' || prop === 'parent' || prop === 'top') {
+          return effectiveWindow;
+        }
+        if (Object.prototype.hasOwnProperty.call(scopedWindowOverrides, prop)) {
+          return scopedWindowOverrides[prop];
+        }
+        const val = Reflect.get(target, prop);
+        // Never bind constructors (functions with a .prototype such as Function, MutationObserver, Map, Error, Date)
+        if (typeof val === 'function' && !val.prototype) {
+          return val.bind(target);
+        }
+        return val;
+      },
+      set(target, prop, value) {
+        if (prop === 'parent' || prop === 'top' || prop === 'window' || prop === 'self') return true;
+        target[prop] = value;
+        return true;
+      }
+    });
+
+    if (!window.__tavernCardScriptStatusMap) window.__tavernCardScriptStatusMap = {};
+    if (ownerCardId && plugin.id) {
+      window.__tavernCardScriptStatusMap[plugin.id] = {
+        status: 'running',
+        error: '',
+        updatedAt: Date.now(),
+        ownerCardId
+      };
+    }
+
     inFlightPluginExecutionSet.add(pluginRunKey);
     const prevOwnerCtx = window.__currentExecutingCardOwnerId;
     if (ownerCardId) window.__currentExecutingCardOwnerId = ownerCardId;
@@ -16070,6 +16365,7 @@ code, pre {
       let transformedCode = transpilePluginImports(codeStr, plugin);
       const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
       const runnerParamNames = [
+        'window',
         'SillyTavern',
         'TavernHelper',
         'EjsTemplate',
@@ -16078,6 +16374,16 @@ code, pre {
         'eventSource',
         'eventOn',
         'eventOnce',
+        'eventMakeFirst',
+        'eventMakeLast',
+        'eventEmit',
+        'eventEmitAndWait',
+        'eventRemoveListener',
+        'eventOnButton',
+        'eventClearEvent',
+        'eventClearListener',
+        'eventClearAll',
+        'tavern_events',
         'setTimeout',
         'setInterval',
         'MutationObserver',
@@ -16114,6 +16420,7 @@ code, pre {
         }
       }
       runner(
+        effectiveWindow,
         effectiveSillyTavern,
         effectiveTavernHelper,
         window.EjsTemplate,
@@ -16122,6 +16429,16 @@ code, pre {
         effectiveEventSource,
         effectiveEventOn,
         effectiveEventOnce,
+        effectiveEventMakeFirst,
+        effectiveEventMakeLast,
+        effectiveEventEmit,
+        effectiveEventEmitAndWait,
+        effectiveEventRemoveListener,
+        effectiveEventOnButton,
+        effectiveEventClearEvent,
+        effectiveEventClearListener,
+        effectiveEventClearAll,
+        TAVERN_EVENT_TYPES,
         effectiveSetTimeout,
         effectiveSetInterval,
         effectiveMutationObserver,
@@ -16137,6 +16454,17 @@ code, pre {
         effectiveJq
       ).then(() => {
         mountedCustomPluginCodeMap.set(pluginRunKey, codeSignature);
+        if (ownerCardId && plugin.id) {
+          const curSt = window.__tavernCardScriptStatusMap[plugin.id];
+          if (!curSt || curSt.status !== 'error') {
+            window.__tavernCardScriptStatusMap[plugin.id] = {
+              status: 'ok',
+              error: '',
+              updatedAt: Date.now(),
+              ownerCardId
+            };
+          }
+        }
         if (isBaiBaiBookPlugin(plugin)) {
           const mountedBbs = document.getElementById('bbs-app-host');
           if (mountedBbs) mountedBbs.setAttribute('data-bbs-auto-patched', '1');
@@ -16156,12 +16484,28 @@ code, pre {
           }, 120);
         }
       }).catch(err => {
-        console.warn('Async plugin script warning:', plugin.name, err);
+        if (ownerCardId && plugin.id) {
+          window.__tavernCardScriptStatusMap[plugin.id] = {
+            status: 'error',
+            error: String((err && err.message) || err || '脚本异步执行失败'),
+            updatedAt: Date.now(),
+            ownerCardId
+          };
+        }
+        console.error('Async plugin script error:', plugin.name, err);
       }).finally(() => {
         if (ownerCardId) window.__currentExecutingCardOwnerId = prevOwnerCtx;
         inFlightPluginExecutionSet.delete(pluginRunKey);
       });
     } catch (err) {
+      if (ownerCardId && plugin.id) {
+        window.__tavernCardScriptStatusMap[plugin.id] = {
+          status: 'error',
+          error: String((err && err.message) || err || '脚本语法或初始化失败'),
+          updatedAt: Date.now(),
+          ownerCardId
+        };
+      }
       if (ownerCardId) window.__currentExecutingCardOwnerId = prevOwnerCtx;
       inFlightPluginExecutionSet.delete(pluginRunKey);
       console.error('Plugin script execution error:', plugin.name, err);
@@ -16743,12 +17087,97 @@ code, pre {
     }
   }
 
+  function classifyHelperScriptUiKind(hs) {
+    if (!hs || typeof hs !== 'object') return 'background';
+    const raw = String(hs.content || hs.code || '');
+    const hasHtmlPanel = Boolean(
+      /<!DOCTYPE\s+html/i.test(raw) ||
+      /<html[\s>]/i.test(raw) ||
+      /const\s+panelHTML\s*=\s*`/.test(raw) ||
+      /gourmet-fixed-ball-ui|th-fixed-ball-ui|adv-codex-panel/.test(raw)
+    );
+    if (hasHtmlPanel) return 'panel';
+    const btnArr = (hs.button && hs.button.enabled && Array.isArray(hs.button.buttons))
+      ? hs.button.buttons
+      : (Array.isArray(hs.buttons) ? hs.buttons : []);
+    if (btnArr.some(b => b && b.visible !== false && String(b.name || '').trim())) {
+      return 'buttons';
+    }
+    return 'background';
+  }
+
+  function getHelperScriptVisibleButtons(hs) {
+    if (!hs || typeof hs !== 'object') return [];
+    const btnArr = (hs.button && hs.button.enabled && Array.isArray(hs.button.buttons))
+      ? hs.button.buttons
+      : (Array.isArray(hs.buttons) ? hs.buttons : []);
+    return btnArr.filter(b => b && b.visible !== false && String(b.name || '').trim());
+  }
+
+  function getHelperScriptRuntimeStatusText(hs) {
+    if (!hs) return '未知状态';
+    if (hs.enabled === false) return '已关闭';
+    const st = window.__tavernCardScriptStatusMap && hs.id ? window.__tavernCardScriptStatusMap[hs.id] : null;
+    if (st && st.status === 'error') {
+      return '运行报错: ' + String(st.error || '请查看控制台').slice(0, 60);
+    }
+    const kind = classifyHelperScriptUiKind(hs);
+    if (kind === 'panel') return hs.info || '可打开交互面板';
+    if (kind === 'buttons') return hs.info || '带快捷按钮脚本';
+    if (st && st.status === 'ok') return '后台自动运行中';
+    if (st && st.status === 'running') return '正在后台启动';
+    return '后台自动脚本';
+  }
+
+  function executeSingleCardHelperScript(cardObj, scriptId) {
+    const card = cardObj || getActiveCard();
+    if (!card || !Array.isArray(card.helperScripts)) return false;
+    const hs = card.helperScripts.find(s => s && s.id === scriptId);
+    if (!hs) return false;
+    if (typeof tavernEventSource.clearOwnerCardListeners === 'function') {
+      tavernEventSource.clearOwnerCardListeners(card.id, hs.id);
+    }
+    if (hs.enabled === false || !(hs.content || hs.code)) {
+      if (!window.__tavernCardScriptStatusMap) window.__tavernCardScriptStatusMap = {};
+      window.__tavernCardScriptStatusMap[hs.id] = {
+        status: 'disabled',
+        error: '',
+        updatedAt: Date.now(),
+        ownerCardId: card.id
+      };
+      return false;
+    }
+    executeUserPluginScript({
+      id: hs.id || ('card_helper_' + card.id),
+      name: hs.name || '角色内嵌脚本',
+      enabled: true,
+      code: hs.content || hs.code,
+      buttons: getHelperScriptVisibleButtons(hs)
+    }, { ownerCardId: card.id, forceRerun: true });
+    return true;
+  }
+
   function executeCardHelperScripts(cardObj, forceRun = false) {
     const card = cardObj || getActiveCard();
     if (!card) return;
     syncCardScopedFloatingWidgets();
-    const scripts = (Array.isArray(card.helperScripts) ? card.helperScripts : []).filter(hs => hs && hs.enabled !== false && (hs.content || hs.code));
+    const allCardScripts = Array.isArray(card.helperScripts) ? card.helperScripts : [];
+    const scripts = allCardScripts.filter(hs => hs && hs.enabled !== false && (hs.content || hs.code));
+    if (!window.__tavernCardScriptStatusMap) window.__tavernCardScriptStatusMap = {};
+    allCardScripts.forEach(hs => {
+      if (hs && hs.id && hs.enabled === false) {
+        window.__tavernCardScriptStatusMap[hs.id] = {
+          status: 'disabled',
+          error: '',
+          updatedAt: Date.now(),
+          ownerCardId: card.id
+        };
+      }
+    });
     if (scripts.length === 0) {
+      if (typeof tavernEventSource.clearOwnerCardListeners === 'function') {
+        tavernEventSource.clearOwnerCardListeners(card.id);
+      }
       lastExecutedHelperCardId = card.id;
       return;
     }
@@ -16769,6 +17198,9 @@ code, pre {
       window.__mvuActiveSchemaCardId = null;
       syncCardScopedFloatingWidgets();
     }
+    if (typeof tavernEventSource.clearOwnerCardListeners === 'function') {
+      tavernEventSource.clearOwnerCardListeners(card.id);
+    }
     lastExecutedHelperCardId = card.id;
     scripts.forEach(hs => {
       executeUserPluginScript({
@@ -16776,7 +17208,7 @@ code, pre {
         name: hs.name || '角色内嵌脚本',
         enabled: true,
         code: hs.content || hs.code,
-        buttons: hs.buttons || []
+        buttons: getHelperScriptVisibleButtons(hs)
       }, { ownerCardId: card.id, forceRerun: forceRun });
     });
     setTimeout(() => {
@@ -17360,6 +17792,59 @@ code, pre {
         const val = key ? getDeepVarByPath(store, key) : undefined;
         if (val === undefined || val === null) return '';
         return typeof val === 'object' ? JSON.stringify(val) : String(val);
+      }
+      if (/^(?:get_message_variable|format_message_variable|get_chat_variable|format_chat_variable|get_global_variable|format_global_variable)::/i.test(inner)) {
+        const parts = inner.split('::');
+        const cmd = String(parts[0] || '').trim().toLowerCase();
+        const key = String(parts.slice(1).join('::') || '').trim();
+        const isFormat = cmd.startsWith('format_');
+        let store = localVars;
+        if (cmd.includes('message')) {
+          store = (typeof window.getVariables === 'function')
+            ? (window.getVariables({ type: 'message', message_id: 'latest' }) || localVars)
+            : localVars;
+        } else if (cmd.includes('global')) {
+          store = globalVars;
+        } else {
+          store = localVars;
+        }
+        const val = key ? getDeepVarByPath(store, key) : store;
+        if (val === undefined) return '';
+        if (val === null) return 'null';
+        if (!isFormat) {
+          return typeof val === 'object' ? JSON.stringify(val) : String(val);
+        }
+        const formatYamlVal = (v, depth) => {
+          const pad = '  '.repeat(depth);
+          if (v === null) return 'null';
+          if (v === undefined) return '';
+          if (typeof v !== 'object') return String(v);
+          if (Array.isArray(v)) {
+            if (v.length === 0) return '[]';
+            return v.map(item => {
+              if (item && typeof item === 'object') {
+                const sub = formatYamlVal(item, depth + 1);
+                if (sub === '{}' || sub === '[]') return `${pad}- ${sub}`;
+                const lines = sub.split('\n');
+                return `${pad}- ${lines[0].trimStart()}` + (lines.length > 1 ? '\n' + lines.slice(1).join('\n') : '');
+              }
+              return `${pad}- ${item === null ? 'null' : String(item)}`;
+            }).join('\n');
+          }
+          const keys = Object.keys(v);
+          if (keys.length === 0) return '{}';
+          return keys.map(k => {
+            const child = v[k];
+            if (child && typeof child === 'object') {
+              const sub = formatYamlVal(child, depth + 1);
+              if (sub === '{}' || sub === '[]') return `${pad}${k}: ${sub}`;
+              return `${pad}${k}:\n${sub}`;
+            }
+            const leaf = child === null ? 'null' : (child === undefined ? '' : String(child));
+            return `${pad}${k}: ${leaf}`;
+          }).join('\n');
+        };
+        return formatYamlVal(val, 0);
       }
       if (/^(?:hasvar|hasglobalvar)::/i.test(inner)) {
         const isGlobal = /^hasglobalvar::/i.test(inner);
@@ -20778,14 +21263,14 @@ function buildFallbackCodeFromItem(drinkObj) {
         #tavern-stage-root #chat {
           mask: none !important;
           -webkit-mask: none !important;
-          padding: 12px var(--tavernPageMargin, 10px) 92px var(--tavernPageMargin, 10px) !important;
+          padding: 12px var(--tavernPageMargin, 10px) 12px var(--tavernPageMargin, 10px) !important;
         }
         #tavern-stage-root .mes {
           padding: 18px 8px 10px 8px !important;
           margin-bottom: 36px !important;
         }
         #tavern-stage-root .mes.last_mes {
-          margin-bottom: 18px !important;
+          margin-bottom: 12px !important;
         }
         #tavern-stage-root .bbs-fp-host {
           display: block !important;
@@ -21152,8 +21637,22 @@ function buildFallbackCodeFromItem(drinkObj) {
 
     // Universal compatibility guards for all SillyTavern themes
     rules.push(`
+      #game-hall-screen #tavern-stage-root #sheld {
+        display: flex !important;
+        flex-direction: column !important;
+        flex: 1 1 0% !important;
+        height: auto !important;
+        max-height: 100% !important;
+        min-height: 0 !important;
+        overflow: hidden !important;
+      }
       #tavern-stage-root #chat {
         display: block !important;
+        flex: 1 1 0% !important;
+        min-height: 0 !important;
+        height: auto !important;
+        max-height: none !important;
+        padding-bottom: 12px !important;
         background: transparent !important;
         border: none !important;
         box-shadow: none !important;
@@ -21162,6 +21661,23 @@ function buildFallbackCodeFromItem(drinkObj) {
         mask: none !important;
         overflow-y: auto !important;
         overflow-x: hidden !important;
+      }
+      #tavern-stage-root #form_sheld {
+        position: relative !important;
+        top: auto !important;
+        bottom: auto !important;
+        left: auto !important;
+        right: auto !important;
+        flex: 0 0 auto !important;
+        width: 100% !important;
+        z-index: 1200 !important;
+      }
+      #tavern-stage-root #send_form {
+        position: relative !important;
+        top: auto !important;
+        bottom: auto !important;
+        left: auto !important;
+        right: auto !important;
       }
       #tavern-stage-root #chat > *,
       #tavern-stage-root #chat .mes {
@@ -24287,7 +24803,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       #tavern-char-sprite-layer {
         position: absolute;
         right: 10px;
-        bottom: 68px;
+        bottom: calc(var(--tavernBottomBarHeight, 62px) + 6px);
         width: clamp(82px, 22vw, 136px);
         max-height: min(34vh, 190px);
         pointer-events: none;
@@ -24485,11 +25001,11 @@ function buildFallbackCodeFromItem(drinkObj) {
       #sheld {
         position: relative;
         z-index: 10;
-        flex: 1 1 auto;
+        flex: 1 1 0%;
         display: flex;
         flex-direction: column;
         width: 100%;
-        height: 100%;
+        height: auto;
         min-height: 0;
         margin: 0 auto;
         box-sizing: border-box;
@@ -24498,13 +25014,13 @@ function buildFallbackCodeFromItem(drinkObj) {
       #chat {
         position: relative;
         z-index: 10;
-        flex: 1 1 auto;
+        flex: 1 1 0%;
         display: block;
         width: 100%;
         min-height: 0;
         overflow-y: auto;
         overflow-x: hidden;
-        padding: 16px 0 84px 0;
+        padding: 16px 0 12px 0;
         margin: 0 auto;
         box-sizing: border-box;
         scroll-behavior: auto;
@@ -24900,12 +25416,10 @@ function buildFallbackCodeFromItem(drinkObj) {
         padding: 0 5px;
       }
 
-      /* Bottom Send Form Area (1:1 SillyTavern mobile bottom overlay) */
+      /* Bottom Send Form Area (1:1 SillyTavern flex-column bottom sibling) */
       #form_sheld {
-        position: absolute;
-        left: 0;
-        right: 0;
-        bottom: 0;
+        position: relative;
+        flex: 0 0 auto;
         z-index: 1200;
         width: 100%;
         padding: 0;
@@ -25027,7 +25541,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       /* Bottom Popups (#options and #extensionsMenu) */
       .tavern-bottom-popup {
         position: absolute;
-        bottom: 62px;
+        bottom: calc(var(--tavernBottomBarHeight, 62px) + 6px);
         left: 12px;
         z-index: 2600;
         min-width: 186px;
@@ -26009,6 +26523,9 @@ function buildFallbackCodeFromItem(drinkObj) {
       applyActiveTavernTheme();
     } catch (_) {}
     try {
+      bindTavernFormResizeObserver();
+    } catch (_) {}
+    try {
       bindTavernStageEvents();
     } catch (_) {}
 
@@ -26199,7 +26716,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     const card = getActiveCard();
     const scripts = (card && Array.isArray(card.helperScripts)) ? card.helperScripts : [];
     const target = scripts.find(s => s.id === uiRuntime.activeHelperScriptId) || scripts[0];
-    if (!target) return '';
+    if (!target || classifyHelperScriptUiKind(target) === 'background') return '';
 
     const rawContent = String(target.content || '');
     let extractedHtml = '';
@@ -26403,20 +26920,26 @@ function buildFallbackCodeFromItem(drinkObj) {
 
                 <div class="tavern-section-card" style="margin-bottom:0;">
                   <div class="tavern-section-label"><span>角色脚本库: ${escapeHtmlSimple(card?.name || '当前角色')} 共${cardScripts.length}个</span></div>
-                  ${cardScripts.length === 0 ? `<div style="font-size:12px;color:var(--text-secondary, #888);">暂无角色绑定脚本</div>` : cardScripts.map(hs => `
+                  ${cardScripts.length === 0 ? `<div style="font-size:12px;color:var(--text-secondary, #888);">暂无角色绑定脚本</div>` : cardScripts.map(hs => {
+                    const uiKind = classifyHelperScriptUiKind(hs);
+                    const statusText = getHelperScriptRuntimeStatusText(hs);
+                    return `
                     <div class="tavern-list-row">
                       <input type="checkbox" class="tavern-fixed-check" data-action="jsr-toggle-card-script" data-script-id="${escapeHtmlSimple(hs.id)}" ${hs.enabled !== false ? 'checked' : ''} />
                       <div class="tavern-list-row-main">
                         <div>${escapeHtmlSimple(stripUiEmojis(hs.name || '角色脚本'))}</div>
-                        <div class="tavern-list-row-sub">${escapeHtmlSimple(hs.info || '角色局部脚本')}</div>
+                        <div class="tavern-list-row-sub">${escapeHtmlSimple(statusText)}</div>
                       </div>
                       <div class="tavern-list-row-actions">
-                        <button type="button" class="tavern-btn small primary" data-action="open-helper-script" data-script-id="${escapeHtmlSimple(hs.id)}">打开</button>
+                        ${uiKind === 'panel'
+                          ? `<button type="button" class="tavern-btn small primary" data-action="open-helper-script" data-script-id="${escapeHtmlSimple(hs.id)}">打开</button>`
+                          : `<button type="button" class="tavern-btn small primary" data-action="jsr-rerun-single-card-script" data-script-id="${escapeHtmlSimple(hs.id)}">重跑</button>`}
                         <button type="button" class="tavern-btn small" data-action="jsr-edit-script" data-script-id="${escapeHtmlSimple(hs.id)}" data-scope="card">编辑</button>
                         <button type="button" class="tavern-btn small danger" data-action="jsr-del-script" data-script-id="${escapeHtmlSimple(hs.id)}" data-scope="card">删</button>
                       </div>
                     </div>
-                  `).join('')}
+                  `;
+                  }).join('')}
                 </div>
 
                 <div class="tavern-section-card" style="margin-bottom:0;">
@@ -26452,7 +26975,10 @@ function buildFallbackCodeFromItem(drinkObj) {
                 <div class="tavern-section-card" style="margin-bottom:0;">
                   <div class="tavern-section-label">
                     <span>变量查看与修改</span>
-                    <button type="button" class="tavern-btn small danger" data-action="jsr-clear-vars" data-scope="local">清空聊天变量</button>
+                    <div style="display:flex;align-items:center;gap:6px;">
+                      <button type="button" class="tavern-btn small primary" data-action="jsr-replay-mvu-vars">重算</button>
+                      <button type="button" class="tavern-btn small danger" data-action="jsr-clear-vars" data-scope="local">清空聊天变量</button>
+                    </div>
                   </div>
                   <div class="tavern-grid-3" style="margin-bottom:8px;">
                     <div class="tavern-field-group" style="margin-bottom:0;">
@@ -26786,11 +27312,24 @@ function buildFallbackCodeFromItem(drinkObj) {
           <svg id="tavern-wand-plugins-arrow" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;transition:transform 0.16s ease;transform:${subOpen ? 'rotate(90deg)' : 'rotate(0deg)'};"><polyline points="9 18 15 12 9 6"></polyline></svg>
         </div>
         <div id="tavern-wand-plugins-submenu" style="display:${subOpen ? 'flex' : 'none'};flex-direction:column;gap:4px;padding-left:10px;border-left:2px solid rgba(128,128,128,0.22);margin:2px 0 4px 6px;">
-          ${helperScripts.map(hs => `
-            <div class="tavern-popup-item" data-action="open-helper-script" data-script-id="${escapeHtmlSimple(hs.id)}">
-              打开 ${escapeHtmlSimple(stripUiEmojis(hs.name || '角色内嵌面板'))}
-            </div>
-          `).join('')}
+          ${helperScripts.map(hs => {
+            const uiKind = classifyHelperScriptUiKind(hs);
+            if (uiKind === 'panel') {
+              return `
+                <div class="tavern-popup-item" data-action="open-helper-script" data-script-id="${escapeHtmlSimple(hs.id)}">
+                  打开 ${escapeHtmlSimple(stripUiEmojis(hs.name || '角色内嵌面板'))}
+                </div>
+              `;
+            }
+            if (uiKind === 'buttons') {
+              return getHelperScriptVisibleButtons(hs).map(btn => `
+                <div class="tavern-popup-item" data-action="trigger-plugin-btn" data-btn-name="${escapeHtmlSimple(btn.name)}">
+                  ${escapeHtmlSimple(stripUiEmojis(btn.name))}
+                </div>
+              `).join('');
+            }
+            return '';
+          }).join('')}
           ${userPlugins.map(up => {
             const kindAttr = isBaiBaiImagePlugin(up)
               ? 'data-baibai-kind="image"'
@@ -27431,6 +27970,9 @@ function buildFallbackCodeFromItem(drinkObj) {
     if ((!sess || !Array.isArray(sess.messages) || sess.messages.length === 0) && card) {
       ensureActiveCardChatInitialized(card);
       sess = getActiveChatSession();
+    }
+    if (sess && window.Mvu && typeof window.Mvu.ensureChatUpToDate === 'function') {
+      window.Mvu.ensureChatUpToDate(sess);
     }
     const messages = (sess && Array.isArray(sess.messages)) ? sess.messages : [];
     const activeChatId = sess ? (sess.chatId || sess.id || null) : null;
@@ -29496,18 +30038,24 @@ function buildFallbackCodeFromItem(drinkObj) {
                 </div>
               ` : ''}
               ${helperScripts.length > 0 ? `
-                <div style="font-size:12px;font-weight:700;color:#555;margin:6px 0;">当前角色卡内嵌专属脚本</div>
-                ${helperScripts.map(hs => `
+                <div style="font-size:12px;font-weight:700;color:var(--text-secondary, #555);margin:6px 0;">当前角色卡内嵌专属脚本</div>
+                ${helperScripts.map(hs => {
+                  const uiKind = classifyHelperScriptUiKind(hs);
+                  const statusText = getHelperScriptRuntimeStatusText(hs);
+                  return `
                   <div class="tavern-list-row">
                     <div class="tavern-list-row-main">
                       <div>${escapeHtmlSimple(stripUiEmojis(hs.name || '角色内嵌脚本'))}</div>
-                      <div class="tavern-list-row-sub">随角色卡自动提取的交互图鉴或辅助脚本</div>
+                      <div class="tavern-list-row-sub">${escapeHtmlSimple(statusText)}</div>
                     </div>
                     <div class="tavern-list-row-actions">
-                      <button type="button" class="tavern-btn small primary" data-action="open-helper-script" data-script-id="${escapeHtmlSimple(hs.id)}">打开面板</button>
+                      ${uiKind === 'panel'
+                        ? `<button type="button" class="tavern-btn small primary" data-action="open-helper-script" data-script-id="${escapeHtmlSimple(hs.id)}">打开</button>`
+                        : `<button type="button" class="tavern-btn small primary" data-action="jsr-rerun-single-card-script" data-script-id="${escapeHtmlSimple(hs.id)}">重跑</button>`}
                     </div>
                   </div>
-                `).join('')}
+                `;
+                }).join('')}
               ` : ''}
               <div style="font-size:12px;font-weight:700;color:#555;margin:6px 0;">全局扩展插件列表</div>
               ${plugins.map(p => `
@@ -29801,12 +30349,57 @@ function buildFallbackCodeFromItem(drinkObj) {
   // ============================================================================
   // 12. Chat Generation, Floor Actions & Event Delegation
   // ============================================================================
+  let tavernFormResizeObserver = null;
+  let lastTavernBottomFormHeight = 0;
+
+  function syncTavernBottomFormSize() {
+    const formSheld = document.getElementById('form_sheld');
+    const stageRoot = document.getElementById('tavern-stage-root');
+    if (!formSheld || !stageRoot) return;
+    const rect = formSheld.getBoundingClientRect();
+    const nextH = Math.ceil(rect && rect.height ? rect.height : 0);
+    if (nextH <= 0) return;
+    stageRoot.style.setProperty('--bottomFormBlockSize', nextH + 'px');
+    stageRoot.style.setProperty('--tavernBottomBarHeight', nextH + 'px');
+    if (lastTavernBottomFormHeight > 0 && nextH > lastTavernBottomFormHeight) {
+      const deltaH = nextH - lastTavernBottomFormHeight;
+      const chatEl = document.getElementById('chat');
+      if (chatEl && chatEl.scrollHeight > chatEl.clientHeight) {
+        const distAfter = chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight;
+        const distBefore = distAfter - deltaH;
+        if (distBefore <= 48) {
+          chatEl.scrollTop = Math.min(chatEl.scrollHeight - chatEl.clientHeight, chatEl.scrollTop + deltaH);
+        }
+      }
+    }
+    lastTavernBottomFormHeight = nextH;
+  }
+
+  function bindTavernFormResizeObserver() {
+    if (tavernFormResizeObserver) {
+      try { tavernFormResizeObserver.disconnect(); } catch (_) {}
+      tavernFormResizeObserver = null;
+    }
+    lastTavernBottomFormHeight = 0;
+    const formSheld = document.getElementById('form_sheld');
+    if (!formSheld) return;
+    autoResizeTavernSendTextarea();
+    syncTavernBottomFormSize();
+    if (typeof ResizeObserver === 'function') {
+      tavernFormResizeObserver = new ResizeObserver(() => {
+        syncTavernBottomFormSize();
+      });
+      tavernFormResizeObserver.observe(formSheld);
+    }
+  }
+
   function autoResizeTavernSendTextarea(el) {
     const textarea = el || document.getElementById('send_textarea');
     if (!textarea) return;
     textarea.style.height = 'auto';
     const nextHeight = Math.min(96, Math.max(36, textarea.scrollHeight));
     textarea.style.height = nextHeight + 'px';
+    syncTavernBottomFormSize();
   }
 
   function cardHasSprites(card) {
@@ -30543,7 +31136,11 @@ function buildFallbackCodeFromItem(drinkObj) {
         recordMessageToSwipeInfo(targetMsgPre, preAllocatedSwipeIdx);
         appendOrUpdateSingleFloorDom(targetMesIndex, { scrollToBottom: !uiRuntime.userScrolledUpDuringStream, skipMessageUpdatedEvent: true });
       }
+      if (window.Mvu && typeof window.Mvu.ensureChatUpToDate === 'function') {
+        window.Mvu.ensureChatUpToDate(sess);
+      }
       await tavernEventSource.emit(TAVERN_EVENT_TYPES.GENERATION_STARTED, genType, {}, false);
+      await tavernEventSource.emit(TAVERN_EVENT_TYPES.GENERATION_AFTER_COMMANDS, genType, { automatic_trigger: false }, false);
       const apiMessages = buildTavernApiMessages({ isImpersonate, isContinue, isSwipeRegen, targetMesIndex });
       const activeCredsForHook = resolveTavernApiCredentials();
       const genDataPayload = {
@@ -31417,6 +32014,11 @@ function buildFallbackCodeFromItem(drinkObj) {
         const card = getActiveCard();
         const hs = (card && Array.isArray(card.helperScripts)) ? card.helperScripts.find(s => s.id === sid) || card.helperScripts[0] : null;
         if (hs) {
+          if (classifyHelperScriptUiKind(hs) === 'background') {
+            executeSingleCardHelperScript(card, hs.id);
+            showTavernToast(stripUiEmojis(hs.name || '该脚本') + ' 为后台自动脚本，已重新触发运行');
+            return;
+          }
           executeCardHelperScripts(card);
           const gourmetBall = document.getElementById('gourmet-fixed-ball-ui');
           const gourmetPanel = document.getElementById('gourmet-fixed-panel-ui');
@@ -31718,8 +32320,41 @@ function buildFallbackCodeFromItem(drinkObj) {
           await ensureCardEmbeddedScriptsLoaded(card);
           executeCardHelperScripts(card, true);
         }
-        refreshActivePluginModalOnly();
+        setTimeout(() => {
+          if (uiRuntime.activePluginModalId) refreshActivePluginModalOnly();
+          else if (uiRuntime.openDrawerKey) refreshOpenDrawerOnly();
+        }, 120);
         showTavernToast('已重新加载并运行当前角色全部酒馆助手脚本');
+        return;
+      }
+
+      if (action === 'jsr-rerun-single-card-script') {
+        const sid = actionEl.getAttribute('data-script-id');
+        const card = getActiveCard();
+        if (card && sid) {
+          await ensureCardEmbeddedScriptsLoaded(card);
+          const ok = executeSingleCardHelperScript(card, sid);
+          setTimeout(() => {
+            if (uiRuntime.activePluginModalId) refreshActivePluginModalOnly();
+            else if (uiRuntime.openDrawerKey) refreshOpenDrawerOnly();
+          }, 120);
+          showTavernToast(ok ? '已重新运行该角色脚本' : '该脚本当前已关闭');
+        }
+        return;
+      }
+
+      if (action === 'jsr-replay-mvu-vars') {
+        const res = (window.Mvu && typeof window.Mvu.replayChatVariablesFromStart === 'function')
+          ? window.Mvu.replayChatVariablesFromStart({ skipSave: true })
+          : null;
+        if (res && res.ok) {
+          await saveTavernStore();
+          renderTavernChatFloors(false, { forceFullRebuild: true });
+          refreshActivePluginModalOnly();
+          showTavernToast(`已重算全部 ${res.replayedFloors} 层，成功录入 ${res.patchedFloors} 层数据`);
+        } else {
+          showTavernToast('当前聊天暂无可重算的楼层数据');
+        }
         return;
       }
 
