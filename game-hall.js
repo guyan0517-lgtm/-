@@ -6483,15 +6483,15 @@ code, pre {
             const parts = urlOrFn.trim().split(/\s+/);
             const fetchUrl = parts[0];
             const subSel = parts.slice(1).join(' ');
-            const hostOrigin = (window.location && window.location.origin && window.location.origin !== 'null')
-              ? window.location.origin
-              : (window.parent && window.parent.location && window.parent.location.origin !== 'null' ? window.parent.location.origin : '');
-            const isApkOrStatic = Boolean(
-              window.Capacitor ||
-              window.EPhoneNativeBridge ||
-              (window.parent && (window.parent.Capacitor || window.parent.EPhoneNativeBridge)) ||
-              (window.location && window.location.hostname && window.location.hostname.toLowerCase().endsWith('.github.io'))
-            );
+            let hostOrigin = '';
+            try {
+              if (window.location && window.location.origin && window.location.origin !== 'null') {
+                hostOrigin = window.location.origin;
+              } else if (window.parent && window.parent !== window && window.parent.location && window.parent.location.origin !== 'null') {
+                hostOrigin = window.parent.location.origin;
+              }
+            } catch (_) {}
+            const isApkOrStatic = isTavernApkOrStaticEnv();
             const rawGhPrefix = isApkOrStatic ? 'https://cdn.jsdelivr.net/gh/' : ((hostOrigin ? hostOrigin : '') + '/api/raw-gh/');
             const formatRawGhUrl = (owner, repo, branch, filePath) => isApkOrStatic
               ? `https://cdn.jsdelivr.net/gh/${owner}/${repo}@${branch}/${filePath}`
@@ -19903,12 +19903,18 @@ function buildFallbackCodeFromItem(drinkObj) {
 
   let localMilkteaHtmlCache = '';
   function isTavernApkOrStaticEnv() {
-    return Boolean(
-      window.Capacitor ||
-      window.EPhoneNativeBridge ||
-      (window.parent && (window.parent.Capacitor || window.parent.EPhoneNativeBridge)) ||
-      (window.location && window.location.hostname && window.location.hostname.toLowerCase().endsWith('.github.io'))
-    );
+    if (window.Capacitor || window.EPhoneNativeBridge) return true;
+    try {
+      if (window.location && window.location.hostname && window.location.hostname.toLowerCase().endsWith('.github.io')) {
+        return true;
+      }
+    } catch (_) {}
+    try {
+      if (window.parent && window.parent !== window && (window.parent.Capacitor || window.parent.EPhoneNativeBridge)) {
+        return true;
+      }
+    } catch (_) {}
+    return false;
   }
   function preloadLocalMilkteaHtml() {
     const milkteaUrl = isTavernApkOrStaticEnv()
@@ -20454,8 +20460,12 @@ function buildFallbackCodeFromItem(drinkObj) {
       if (!t || t.tagName !== 'IMG') return;
       var s = t.getAttribute('src') || '';
       if (!s) return;
-      var pOrig = (window.parent && window.parent.location && window.parent.location.origin && window.parent.location.origin !== 'null') ? window.parent.location.origin : '';
-      var isApkEnv = Boolean(window.parent && (window.parent.Capacitor || window.parent.EPhoneNativeBridge || (window.parent.location && window.parent.location.hostname && window.parent.location.hostname.toLowerCase().indexOf('.github.io') !== -1)));
+      var pOrig = '';
+      var isApkEnv = false;
+      try {
+        pOrig = (window.parent && window.parent.location && window.parent.location.origin && window.parent.location.origin !== 'null') ? window.parent.location.origin : '';
+        isApkEnv = Boolean(window.parent && (window.parent.Capacitor || window.parent.EPhoneNativeBridge || (window.parent.location && window.parent.location.hostname && window.parent.location.hostname.toLowerCase().indexOf('.github.io') !== -1)));
+      } catch (_) {}
       var hasTermuxAssets = false;
       try { hasTermuxAssets = localStorage.getItem('ephone_termux_card_assets_ready') === '1'; } catch (_) {}
 
@@ -20560,8 +20570,12 @@ function buildFallbackCodeFromItem(drinkObj) {
       if (cUrl) {
         document.documentElement.style.setProperty('--tavern-char-avatar-bg', 'url("' + cUrl.replace(/"/g, '%22') + '")');
       }
-      var isApkEnv = Boolean(window.parent && (window.parent.Capacitor || window.parent.EPhoneNativeBridge || (window.parent.location && window.parent.location.hostname && window.parent.location.hostname.toLowerCase().indexOf('.github.io') !== -1)));
-      var pOrig = (window.parent && window.parent.location && window.parent.location.origin && window.parent.location.origin !== 'null') ? window.parent.location.origin : '';
+      var isApkEnv = false;
+      var pOrig = '';
+      try {
+        isApkEnv = Boolean(window.parent && (window.parent.Capacitor || window.parent.EPhoneNativeBridge || (window.parent.location && window.parent.location.hostname && window.parent.location.hostname.toLowerCase().indexOf('.github.io') !== -1)));
+        pOrig = (window.parent && window.parent.location && window.parent.location.origin && window.parent.location.origin !== 'null') ? window.parent.location.origin : '';
+      } catch (_) {}
       var hasTermuxDirect = false;
       try { hasTermuxDirect = localStorage.getItem('ephone_termux_card_assets_ready') === '1'; } catch (_) {}
       function convertGhUrl(uStr) {
@@ -28376,7 +28390,11 @@ function buildFallbackCodeFromItem(drinkObj) {
         } else if (oldDetails && !newDetails) {
           oldDetails.remove();
         }
-        patchStreamingMesTextDom(oldTextEl, newTextEl.innerHTML);
+        const nextSwipeKey = String(m.swipe_id ?? 0);
+        const prevSwipeKey = oldTextEl.getAttribute('data-st-swipe-id');
+        const didSwipeChange = prevSwipeKey !== null && prevSwipeKey !== nextSwipeKey;
+        oldTextEl.setAttribute('data-st-swipe-id', nextSwipeKey);
+        patchStreamingMesTextDom(oldTextEl, newTextEl.innerHTML, { resetInteractive: didSwipeChange });
         const oldSwipesCounter = existingNode.querySelector('.swipes-counter');
         const newSwipesCounter = newFloorNode.querySelector('.swipes-counter');
         if (oldSwipesCounter && newSwipesCounter && oldSwipesCounter.outerHTML !== newSwipesCounter.outerHTML) {
@@ -31202,19 +31220,97 @@ function buildFallbackCodeFromItem(drinkObj) {
     return false;
   }
 
-  function patchStreamingMesTextDom(textEl, newHtml) {
-    if (!textEl) return;
-    const bbsHostNodes = Array.from(textEl.querySelectorAll(':scope > .bbs-fp-host'));
-    const temp = document.createElement('div');
-    temp.innerHTML = newHtml;
-    const newChildren = Array.from(temp.childNodes);
-    const oldChildren = Array.from(textEl.childNodes).filter(n => !(n.nodeType === 1 && n.classList && n.classList.contains('bbs-fp-host')));
+  function getInteractiveDetailsKey(el, fallbackIdx) {
+    if (!el || el.nodeType !== 1) return 'idx:' + fallbackIdx;
+    const id = el.getAttribute('id');
+    if (id) return 'id:' + id;
+    const summaryEl = el.querySelector(':scope > summary') || el.querySelector('summary');
+    const summaryTxt = summaryEl ? String(summaryEl.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 64) : '';
+    if (summaryTxt) return 'sum:' + summaryTxt + '#' + fallbackIdx;
+    return 'idx:' + fallbackIdx;
+  }
+
+  function snapshotInteractiveStates(rootEl) {
+    const detailsStates = new Map();
+    const detailsByIdx = [];
+    const inputStates = new Map();
+    const inputByIdx = [];
+    if (!rootEl || !rootEl.querySelectorAll) {
+      return { detailsStates, detailsByIdx, inputStates, inputByIdx };
+    }
+    rootEl.querySelectorAll('details').forEach((d, idx) => {
+      const isOpen = Boolean(d.open || d.hasAttribute('open'));
+      detailsByIdx.push(isOpen);
+      const key = getInteractiveDetailsKey(d, idx);
+      detailsStates.set(key, isOpen);
+      const summaryEl = d.querySelector(':scope > summary') || d.querySelector('summary');
+      const summaryTxt = summaryEl ? String(summaryEl.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 64) : '';
+      if (summaryTxt && !detailsStates.has('sumonly:' + summaryTxt)) {
+        detailsStates.set('sumonly:' + summaryTxt, isOpen);
+      }
+    });
+    rootEl.querySelectorAll('input[type="checkbox"], input[type="radio"]').forEach((inp, idx) => {
+      const isChecked = Boolean(inp.checked);
+      inputByIdx.push(isChecked);
+      const key = inp.id ? ('id:' + inp.id) : (inp.name ? ('nv:' + inp.name + ':' + (inp.value || '') + ':' + idx) : ('idx:' + idx));
+      inputStates.set(key, isChecked);
+    });
+    return { detailsStates, detailsByIdx, inputStates, inputByIdx };
+  }
+
+  function restoreInteractiveStates(rootEl, snap) {
+    if (!rootEl || !snap || !rootEl.querySelectorAll) return;
+    rootEl.querySelectorAll('details').forEach((d, idx) => {
+      let saved;
+      const key = getInteractiveDetailsKey(d, idx);
+      if (snap.detailsStates.has(key)) {
+        saved = snap.detailsStates.get(key);
+      } else {
+        const summaryEl = d.querySelector(':scope > summary') || d.querySelector('summary');
+        const summaryTxt = summaryEl ? String(summaryEl.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 64) : '';
+        if (summaryTxt && snap.detailsStates.has('sumonly:' + summaryTxt)) {
+          saved = snap.detailsStates.get('sumonly:' + summaryTxt);
+        } else if (idx < snap.detailsByIdx.length) {
+          saved = snap.detailsByIdx[idx];
+        }
+      }
+      if (typeof saved === 'boolean') {
+        if (saved) {
+          d.open = true;
+          d.setAttribute('open', '');
+        } else {
+          d.open = false;
+          d.removeAttribute('open');
+        }
+      }
+    });
+    rootEl.querySelectorAll('input[type="checkbox"], input[type="radio"]').forEach((inp, idx) => {
+      const key = inp.id ? ('id:' + inp.id) : (inp.name ? ('nv:' + inp.name + ':' + (inp.value || '') + ':' + idx) : ('idx:' + idx));
+      let saved;
+      if (snap.inputStates.has(key)) saved = snap.inputStates.get(key);
+      else if (idx < snap.inputByIdx.length) saved = snap.inputByIdx[idx];
+      if (typeof saved === 'boolean') {
+        inp.checked = saved;
+      }
+    });
+  }
+
+  function patchDomChildrenInPlace(parentOld, parentNew, isRoot) {
+    const newChildren = Array.from(parentNew.childNodes);
+    const oldChildren = Array.from(parentOld.childNodes).filter(
+      n => !(isRoot && n.nodeType === 1 && n.classList && n.classList.contains('bbs-fp-host'))
+    );
 
     for (let i = 0; i < newChildren.length; i++) {
       const newChild = newChildren[i];
       const oldChild = oldChildren[i];
       if (!oldChild) {
-        textEl.appendChild(newChild);
+        if (newChild.nodeType === 1) {
+          newChild.__stPatchSrcHtml = newChild.outerHTML;
+          newChild.__stPatchOrigClass = newChild.getAttribute('class') || '';
+          newChild.__stPatchOrigStyle = newChild.getAttribute('style') || '';
+        }
+        parentOld.appendChild(newChild);
         continue;
       }
       if (oldChild.nodeType === 3 && newChild.nodeType === 3) {
@@ -31224,36 +31320,84 @@ function buildFallbackCodeFromItem(drinkObj) {
         continue;
       }
       if (oldChild.nodeType === 1 && newChild.nodeType === 1) {
-        // Never touch or reload an existing iframe, image, or ST-BaiBai-Image slot with ShadowRoot!
         if (isSameMediaOrFrameNode(oldChild, newChild)) {
           continue;
         }
-        if (oldChild.outerHTML === newChild.outerHTML) {
+        const nextOuter = newChild.outerHTML;
+        if (oldChild.__stPatchSrcHtml && oldChild.__stPatchSrcHtml === nextOuter) {
           continue;
         }
-        const hasMediaInside = oldChild.querySelector('iframe, img, [data-bbi-slot]') || newChild.querySelector('iframe, img, [data-bbi-slot]') || oldChild.tagName === 'IFRAME' || newChild.tagName === 'IFRAME' || oldChild.tagName === 'IMG' || newChild.tagName === 'IMG' || oldChild.hasAttribute('data-bbi-slot') || newChild.hasAttribute('data-bbi-slot');
-        if (!hasMediaInside && oldChild.tagName === newChild.tagName && oldChild.className === newChild.className && oldChild.tagName !== 'STYLE' && oldChild.tagName !== 'SCRIPT') {
+        if (oldChild.outerHTML === nextOuter) {
+          oldChild.__stPatchSrcHtml = nextOuter;
+          continue;
+        }
+        const isAtomicNode =
+          oldChild.tagName !== newChild.tagName ||
+          oldChild.tagName === 'STYLE' ||
+          oldChild.tagName === 'SCRIPT' ||
+          oldChild.tagName === 'IFRAME' ||
+          oldChild.tagName === 'IMG' ||
+          oldChild.tagName === 'SVG' ||
+          oldChild.hasAttribute('data-bbi-slot') ||
+          newChild.hasAttribute('data-bbi-slot');
+        if (!isAtomicNode) {
+          const isDetailsEl = oldChild.tagName === 'DETAILS';
+          const isInputEl = oldChild.tagName === 'INPUT';
+          const newClassAttr = newChild.getAttribute('class') || '';
+          const newStyleAttr = newChild.getAttribute('style') || '';
+          const preserveUserClass = oldChild.__stPatchOrigClass !== undefined && oldChild.__stPatchOrigClass === newClassAttr;
+          const preserveUserStyle = oldChild.__stPatchOrigStyle !== undefined && oldChild.__stPatchOrigStyle === newStyleAttr;
+
           Array.from(oldChild.attributes).forEach(attr => {
+            if (isDetailsEl && attr.name === 'open') return;
+            if (isInputEl && attr.name === 'checked') return;
+            if (preserveUserClass && attr.name === 'class') return;
+            if (preserveUserStyle && attr.name === 'style') return;
             if (!newChild.hasAttribute(attr.name)) oldChild.removeAttribute(attr.name);
           });
           Array.from(newChild.attributes).forEach(attr => {
+            if (isDetailsEl && attr.name === 'open') return;
+            if (isInputEl && attr.name === 'checked') return;
+            if (preserveUserClass && attr.name === 'class') return;
+            if (preserveUserStyle && attr.name === 'style') return;
             if (oldChild.getAttribute(attr.name) !== attr.value) oldChild.setAttribute(attr.name, attr.value);
           });
-          if (oldChild.innerHTML !== newChild.innerHTML) {
-            oldChild.innerHTML = newChild.innerHTML;
-          }
+          oldChild.__stPatchOrigClass = newClassAttr;
+          oldChild.__stPatchOrigStyle = newStyleAttr;
+          patchDomChildrenInPlace(oldChild, newChild, false);
+          oldChild.__stPatchSrcHtml = nextOuter;
           continue;
         }
       }
-      textEl.replaceChild(newChild, oldChild);
+      if (newChild.nodeType === 1) {
+        newChild.__stPatchSrcHtml = newChild.outerHTML;
+        newChild.__stPatchOrigClass = newChild.getAttribute('class') || '';
+        newChild.__stPatchOrigStyle = newChild.getAttribute('style') || '';
+      }
+      parentOld.replaceChild(newChild, oldChild);
     }
 
-    const currentNonBbs = Array.from(textEl.childNodes).filter(n => !(n.nodeType === 1 && n.classList && n.classList.contains('bbs-fp-host')));
-    while (currentNonBbs.length > newChildren.length) {
-      const stale = currentNonBbs.pop();
-      if (stale && stale.parentNode === textEl) {
-        textEl.removeChild(stale);
+    const currentRemaining = Array.from(parentOld.childNodes).filter(
+      n => !(isRoot && n.nodeType === 1 && n.classList && n.classList.contains('bbs-fp-host'))
+    );
+    while (currentRemaining.length > newChildren.length) {
+      const stale = currentRemaining.pop();
+      if (stale && stale.parentNode === parentOld) {
+        parentOld.removeChild(stale);
       }
+    }
+  }
+
+  function patchStreamingMesTextDom(textEl, newHtml, opts = {}) {
+    if (!textEl) return;
+    const resetInteractive = Boolean(opts && opts.resetInteractive);
+    const preSnap = resetInteractive ? null : snapshotInteractiveStates(textEl);
+    const bbsHostNodes = Array.from(textEl.querySelectorAll(':scope > .bbs-fp-host'));
+    const temp = document.createElement('div');
+    temp.innerHTML = newHtml;
+    patchDomChildrenInPlace(textEl, temp, true);
+    if (preSnap) {
+      restoreInteractiveStates(textEl, preSnap);
     }
     bbsHostNodes.forEach(hostEl => {
       if (hostEl && hostEl.parentNode !== textEl) {
