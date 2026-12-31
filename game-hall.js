@@ -8248,6 +8248,10 @@ code, pre {
       saveChat: async () => {
         return await saveTavernStore(true);
       },
+      saveChatConditional: async () => {
+        return await saveTavernStore(false);
+      },
+      extensionTypes: {},
       saveMetadata: async () => saveTavernStore(true),
       saveMetadataDebounced: () => {
         if (hasLoadedTavernStoreOnce && !_tavernLoadedFromFallbackOnly && !_tavernLoadedSyntheticDefaults && !isDefaultStarterOnlyState(tavernState)) {
@@ -8256,6 +8260,11 @@ code, pre {
         }
       },
       saveSettingsDebounced: () => {
+        try {
+          if (tavernState && tavernState.extensionSettings && tavernState.extensionSettings['Ny-bagu-remover']) {
+            localStorage.setItem('ephone_nybg_settings_v1', JSON.stringify(tavernState.extensionSettings['Ny-bagu-remover']));
+          }
+        } catch (_) {}
         if (hasLoadedTavernStoreOnce && !_tavernLoadedFromFallbackOnly && !_tavernLoadedSyntheticDefaults && !isDefaultStarterOnlyState(tavernState)) {
           _tavernFullSaveDeferredOnHidden = true;
           saveTavernStore(false);
@@ -12997,6 +13006,18 @@ code, pre {
       window.ARGUMENT_TYPE = { STRING: 'string', NUMBER: 'number', BOOLEAN: 'boolean' };
     }
 
+    try {
+      if (tavernState && tavernState.extensionSettings && !tavernState.extensionSettings['Ny-bagu-remover']) {
+        const savedNybgRaw = localStorage.getItem('ephone_nybg_settings_v1');
+        if (savedNybgRaw) {
+          const parsedNybg = JSON.parse(savedNybgRaw);
+          if (parsedNybg && typeof parsedNybg === 'object') {
+            tavernState.extensionSettings['Ny-bagu-remover'] = parsedNybg;
+          }
+        }
+      }
+    } catch (_) {}
+
     window.__ST_BRIDGE__ = new Proxy({}, {
       get(_, prop) {
         if (prop === 'then' || prop === 'catch' || prop === 'finally' || typeof prop === 'symbol') {
@@ -13004,6 +13025,7 @@ code, pre {
         }
         if (prop === '__esModule') return true;
         if (prop === 'extension_settings' || prop === 'extensionSettings') return tavernState.extensionSettings;
+        if (prop === 'extensionTypes') return {};
         if (prop in window) return window[prop];
         const ctx = buildSillyTavernContextObject();
         if (prop in ctx) return ctx[prop];
@@ -13131,6 +13153,480 @@ code, pre {
       /theme-mgr|thetheme-mgr/i.test(u) ||
       /tm-ext-entry|tm-fab-main|st_theme_mgr_v2/i.test(c);
   }
+
+  function isNyBaguPlugin(plugin) {
+    if (!plugin) return false;
+    const id = String(plugin.id || '');
+    const n = String(plugin.name || '');
+    const u = String(plugin.repoBaseUrl || '');
+    const c = String(plugin.code || plugin.content || '');
+    return id === 'plugin_ny_bagu_remover' ||
+      id === 'ephone_plugin_ny_bagu_remover' ||
+      /Ny八股去除器|Ny-bagu-remover|去八股/i.test(n) ||
+      /Ny-bagu-remover/i.test(u) ||
+      /nybg_settings_root|nybg-badge-bar/i.test(c);
+  }
+
+  const EPHONE_NYBG_PHONE_ENABLED_KEY = 'ephone_nybg_phone_enabled';
+  const EPHONE_NYBG_UNINSTALLED_KEY = 'ephone_uninstalled_nybg_v1';
+  const EPHONE_NYBG_SETTINGS_KEY = 'ephone_nybg_settings_v1';
+  const NYBG_REPO_BASE_URL = 'https://raw.githubusercontent.com/Naya1-1/Ny-bagu-remover/main';
+
+  function isNyBaguPhoneEnabled() {
+    try {
+      return localStorage.getItem(EPHONE_NYBG_PHONE_ENABLED_KEY) !== '0';
+    } catch (_) {
+      return true;
+    }
+  }
+
+  function setNyBaguPhoneEnabled(on) {
+    const next = Boolean(on);
+    try {
+      localStorage.setItem(EPHONE_NYBG_PHONE_ENABLED_KEY, next ? '1' : '0');
+      if (next) localStorage.removeItem(EPHONE_NYBG_UNINSTALLED_KEY);
+    } catch (_) {}
+    if (typeof window.__ephoneSyncNyBaguStandaloneState === 'function') {
+      try { window.__ephoneSyncNyBaguStandaloneState(next); } catch (_) {}
+    }
+    return next;
+  }
+
+  function getNyBaguTavernPluginObj() {
+    const list = Array.isArray(tavernState && tavernState.plugins) ? tavernState.plugins : [];
+    return list.find(p => isNyBaguPlugin(p)) || null;
+  }
+
+  function isNyBaguTavernEnabled() {
+    const tp = getNyBaguTavernPluginObj();
+    if (tp) return tp.enabled !== false;
+    return window.__nyBaguTavernEnabled !== false;
+  }
+
+  function setNyBaguTavernEnabled(on) {
+    const next = Boolean(on);
+    window.__nyBaguTavernEnabled = next;
+    const tp = getNyBaguTavernPluginObj();
+    if (tp) {
+      tp.enabled = next;
+      if (next && tavernState && tavernState.extensionSettings) {
+        delete tavernState.extensionSettings._uninstalledNyBagu;
+      }
+      if (hasLoadedTavernStoreOnce && !_tavernLoadedFromFallbackOnly && !_tavernLoadedSyntheticDefaults) {
+        saveTavernStore(false);
+      }
+    }
+    if (next) {
+      window.ensureNyBaguPluginLoaded({ silent: true }).then(() => {
+        try { window.__nyBaguRuntime?.reprocessTavern?.(); } catch (_) {}
+      }).catch(() => {});
+    } else {
+      try { window.__nyBaguRuntime?.reprocessTavern?.(); } catch (_) {}
+      try {
+        document.querySelectorAll('.nybg-badge-bar').forEach(el => el.remove());
+        document.querySelectorAll('.nybg-highlight').forEach(el => {
+          el.replaceWith(document.createTextNode(el.textContent || ''));
+        });
+      } catch (_) {}
+    }
+    return next;
+  }
+
+  window.__logNyBaguHits = function (channelLabel, meta, hits) {
+    try {
+      if (!Array.isArray(hits) || hits.length === 0) return;
+      const where = meta && typeof meta === 'object'
+        ? [meta.chatName, meta.senderName, meta.floorIdx !== undefined ? ('#' + meta.floorIdx) : '', meta.mode].filter(Boolean).join(' · ')
+        : '';
+      const title = `[Ny八股去除器][${channelLabel || '聊天'}] 已净化 ${hits.length} 处${where ? ' - ' + where : ''}`;
+      if (typeof console.groupCollapsed === 'function') {
+        console.groupCollapsed(title);
+        hits.forEach((h, idx) => {
+          const rule = (h && h.ruleName) ? String(h.ruleName) : '规则';
+          const before = (h && h.before !== undefined) ? String(h.before) : '';
+          const after = (h && h.after) ? String(h.after) : '已删除';
+          console.log(`#${idx + 1} [${rule}] "${before}" -> "${after}"`);
+        });
+        console.groupEnd();
+      } else {
+        console.log(title, hits);
+      }
+    } catch (_) {}
+  };
+
+  function bindNyBaguBadgeToggleListener() {
+    if (window.__nybgBadgeClickBound) return;
+    window.__nybgBadgeClickBound = true;
+    document.addEventListener('click', (e) => {
+      const bar = e.target && e.target.closest ? e.target.closest('.nybg-badge-bar') : null;
+      if (!bar) return;
+      if (e.target.closest('.nybg-mini-btn') || e.target.closest('.nybg-diff-drawer')) {
+        return;
+      }
+      const nextExpanded = !bar.classList.contains('nybg-expanded');
+      bar.classList.toggle('nybg-expanded', nextExpanded);
+      if (!nextExpanded) {
+        const drawer = bar.querySelector('.nybg-diff-drawer');
+        const diffBtn = bar.querySelector('.nybg-btn-diff');
+        if (drawer && drawer.style.display !== 'none') {
+          if (diffBtn) diffBtn.click();
+          else drawer.style.display = 'none';
+        }
+      }
+    });
+  }
+
+  function injectNyBaguPluginStyles(rawCss) {
+    try {
+      if (rawCss && typeof rawCss === 'string') {
+        let styleEl = document.getElementById('nybg-plugin-style');
+        if (!styleEl) {
+          styleEl = document.createElement('style');
+          styleEl.id = 'nybg-plugin-style';
+          document.head.appendChild(styleEl);
+        }
+        styleEl.textContent = rawCss;
+      }
+      let adaptEl = document.getElementById('nybg-tavern-adapt-style');
+      if (!adaptEl) {
+        adaptEl = document.createElement('style');
+        adaptEl.id = 'nybg-tavern-adapt-style';
+        document.head.appendChild(adaptEl);
+      }
+      adaptEl.textContent = `
+        /* 酒馆楼层去八股提示条：默认隐蔽迷你，点击展开，配色随酒馆主题 */
+        .nybg-badge-bar {
+          margin-top: 6px !important;
+          padding: 2px 8px !important;
+          border-radius: 999px !important;
+          width: auto !important;
+          max-width: 100% !important;
+          display: inline-flex !important;
+          flex-wrap: wrap !important;
+          align-items: center !important;
+          justify-content: flex-start !important;
+          gap: 6px !important;
+          font-size: 11px !important;
+          line-height: 1.45 !important;
+          cursor: pointer !important;
+          user-select: none !important;
+          opacity: 0.58 !important;
+          background: var(--SmartThemeBlurTintColor, var(--card-bg, rgba(128, 128, 128, 0.12))) !important;
+          border: 1px solid var(--SmartThemeBorderColor, var(--border-color, rgba(128, 128, 128, 0.24))) !important;
+          color: var(--SmartThemeBodyColor, var(--text-secondary, inherit)) !important;
+          transition: opacity 0.18s ease, border-radius 0.18s ease, padding 0.18s ease !important;
+        }
+        .nybg-badge-bar:hover {
+          opacity: 0.88 !important;
+        }
+        .nybg-badge-bar--review {
+          border-color: var(--SmartThemeQuoteColor, var(--accent-color, var(--SmartThemeBorderColor, var(--border-color)))) !important;
+        }
+        .nybg-badge-bar .nybg-badge-info {
+          display: inline-flex !important;
+          align-items: center !important;
+          gap: 4px !important;
+          font-size: 11px !important;
+          color: inherit !important;
+        }
+        .nybg-badge-bar .nybg-badge-info i {
+          font-size: 10px !important;
+          opacity: 0.78 !important;
+        }
+        .nybg-badge-bar:not(.nybg-expanded) .nybg-badge-actions,
+        .nybg-badge-bar:not(.nybg-expanded) .nybg-diff-drawer {
+          display: none !important;
+        }
+        .nybg-badge-bar.nybg-expanded {
+          display: flex !important;
+          width: 100% !important;
+          justify-content: space-between !important;
+          padding: 6px 10px !important;
+          border-radius: 10px !important;
+          opacity: 0.96 !important;
+          cursor: default !important;
+        }
+        .nybg-badge-bar.nybg-expanded .nybg-badge-info {
+          cursor: pointer !important;
+        }
+        .nybg-badge-bar.nybg-expanded .nybg-badge-actions {
+          display: inline-flex !important;
+          align-items: center !important;
+          gap: 6px !important;
+          flex-shrink: 0 !important;
+        }
+        .nybg-badge-bar .nybg-mini-btn {
+          padding: 2px 8px !important;
+          font-size: 11px !important;
+          line-height: 1.4 !important;
+          border-radius: 6px !important;
+          border: 1px solid var(--SmartThemeBorderColor, var(--border-color, rgba(128, 128, 128, 0.28))) !important;
+          background: transparent !important;
+          color: var(--SmartThemeBodyColor, var(--text-primary, inherit)) !important;
+          cursor: pointer !important;
+        }
+        .nybg-badge-bar .nybg-mini-btn:hover {
+          border-color: var(--SmartThemeQuoteColor, var(--accent-color, currentColor)) !important;
+          color: var(--SmartThemeQuoteColor, var(--accent-color, inherit)) !important;
+        }
+        .nybg-badge-bar .nybg-diff-drawer {
+          width: 100% !important;
+          margin-top: 6px !important;
+          padding-top: 6px !important;
+          border-top: 1px dashed var(--SmartThemeBorderColor, var(--border-color, rgba(128, 128, 128, 0.25))) !important;
+          color: var(--SmartThemeBodyColor, var(--text-primary, inherit)) !important;
+          font-size: 11px !important;
+        }
+        .nybg-badge-bar .nybg-diff-item {
+          color: inherit !important;
+        }
+        .nybg-badge-bar .nybg-diff-index,
+        .nybg-badge-bar .nybg-diff-tag {
+          color: var(--SmartThemeBodyColor, var(--text-secondary, inherit)) !important;
+          background: var(--SmartThemeBlurTintColor, var(--secondary-bg, rgba(128, 128, 128, 0.14))) !important;
+          border: 1px solid var(--SmartThemeBorderColor, var(--border-color, transparent)) !important;
+        }
+        .nybg-badge-bar .nybg-diff-before {
+          color: var(--SmartThemeBodyColor, var(--text-secondary, inherit)) !important;
+          opacity: 0.65 !important;
+          background: transparent !important;
+          text-decoration: line-through !important;
+        }
+        .nybg-badge-bar .nybg-diff-after {
+          color: var(--SmartThemeQuoteColor, var(--accent-color, inherit)) !important;
+          background: transparent !important;
+          border-bottom: 1px solid var(--SmartThemeQuoteColor, var(--accent-color, currentColor)) !important;
+        }
+        .nybg-badge-bar .nybg-diff-after.is-deleted-note {
+          color: var(--SmartThemeBodyColor, var(--text-secondary, inherit)) !important;
+          opacity: 0.65 !important;
+          border-bottom: none !important;
+        }
+        /* 通用弹窗与设置面板内表单防裁切与可读性保障 */
+        #nybg_settings_root .nybg-settings-container {
+          background: rgba(24, 28, 36, 0.9) !important;
+          color: #eef2fa !important;
+          max-height: min(68vh, 560px) !important;
+        }
+        #nybg_settings_root input[type="checkbox"],
+        #nybg_settings_root input[type="radio"] {
+          width: 16px !important;
+          height: 16px !important;
+          min-width: 16px !important;
+          padding: 0 !important;
+          flex-shrink: 0 !important;
+        }
+        #nybg_settings_root select.nybg-select {
+          min-height: 30px !important;
+          height: auto !important;
+          line-height: 1.4 !important;
+          padding: 3px 8px !important;
+          box-sizing: border-box !important;
+          text-align: left !important;
+        }
+        #nybg-universal-modal-body #nybg_settings_root > .inline-drawer-header {
+          display: none !important;
+        }
+        #nybg-universal-modal-body #nybg_settings_root > .inline-drawer-content {
+          display: block !important;
+          padding: 0 !important;
+        }
+      `;
+      bindNyBaguBadgeToggleListener();
+    } catch (_) {}
+  }
+
+  let nyBaguLoadPromise = null;
+
+  window.ensureNyBaguPluginLoaded = async function (opts = {}) {
+    const forceFetch = Boolean(opts && opts.forceFetch);
+    const forceRerun = Boolean(opts && opts.forceRerun);
+    if (!forceFetch && !forceRerun && window.__nyBaguRuntime && document.getElementById('nybg_settings_root')) {
+      return window.__nyBaguRuntime;
+    }
+    if (nyBaguLoadPromise && !forceFetch) {
+      return await nyBaguLoadPromise;
+    }
+    nyBaguLoadPromise = (async () => {
+      if (!window.SillyTavern) {
+        setupSillyTavernGlobalBridge();
+      }
+      ensurePersistentExtensionContainers();
+      let tp = getNyBaguTavernPluginObj();
+      if (!tp) {
+        tp = {
+          id: 'plugin_ny_bagu_remover',
+          name: 'Ny八股去除器',
+          enabled: true,
+          code: '',
+          uiHtml: '',
+          htmlTemplates: {},
+          repoBaseUrl: NYBG_REPO_BASE_URL,
+          jsEntryPath: 'index.js',
+          description: '去除AI套话八股文，全聊天通用'
+        };
+      }
+      window.__nyBaguTavernEnabled = isNyBaguTavernEnabled();
+
+      let jsTxt = !forceFetch ? (window.__nyBaguCachedCode || tp.code || '') : '';
+      let htmlTxt = !forceFetch ? (window.__nybgSettingsHtml || tp.uiHtml || '') : '';
+      let cssTxt = !forceFetch ? (window.__nybgCachedCss || '') : '';
+
+      if (!jsTxt || !htmlTxt || !cssTxt || forceFetch) {
+        const [fetchedJs, fetchedHtml, fetchedCss] = await Promise.all([
+          (!jsTxt || forceFetch) ? fetchGithubRawWithMirrors('Naya1-1', 'Ny-bagu-remover', 'main', 'index.js', { noStore: forceFetch, timeoutMs: 12000 }) : Promise.resolve(jsTxt),
+          (!htmlTxt || forceFetch) ? fetchGithubRawWithMirrors('Naya1-1', 'Ny-bagu-remover', 'main', 'settings.html', { noStore: forceFetch, timeoutMs: 12000 }) : Promise.resolve(htmlTxt),
+          (!cssTxt || forceFetch) ? fetchGithubRawWithMirrors('Naya1-1', 'Ny-bagu-remover', 'main', 'style.css', { noStore: forceFetch, timeoutMs: 12000 }) : Promise.resolve(cssTxt)
+        ]);
+        if (fetchedJs && fetchedJs.includes('nybg_settings_root')) jsTxt = fetchedJs;
+        if (fetchedHtml && fetchedHtml.includes('nybg_settings_root')) htmlTxt = fetchedHtml;
+        if (fetchedCss && fetchedCss.includes('nybg-settings-container')) cssTxt = fetchedCss;
+      }
+
+      if (!jsTxt) {
+        throw new Error('无法拉取 Ny八股去除器 脚本，请检查网络后重试');
+      }
+      window.__nyBaguCachedCode = jsTxt;
+      if (htmlTxt) window.__nybgSettingsHtml = htmlTxt;
+      if (cssTxt) window.__nybgCachedCss = cssTxt;
+      injectNyBaguPluginStyles(cssTxt);
+
+      if (forceRerun) {
+        document.getElementById('nybg_settings_root')?.remove();
+      }
+      const runTarget = Object.assign({}, tp, {
+        enabled: true,
+        code: jsTxt,
+        uiHtml: htmlTxt || tp.uiHtml || ''
+      });
+      executeUserPluginScript(runTarget, { forceRerun: true, skipNybgSelfFetch: true });
+
+      const deadline = Date.now() + 3000;
+      while (Date.now() < deadline) {
+        if (window.__nyBaguRuntime && document.getElementById('nybg_settings_root')) break;
+        await new Promise(r => setTimeout(r, 40));
+      }
+      if (typeof window.renderApiSettingsPluginList === 'function') {
+        try { window.renderApiSettingsPluginList(); } catch (_) {}
+      }
+      return window.__nyBaguRuntime || null;
+    })().finally(() => {
+      nyBaguLoadPromise = null;
+    });
+    return await nyBaguLoadPromise;
+  };
+
+  function closeNyBaguUniversalModal() {
+    const modal = document.getElementById('nybg-universal-modal');
+    const bodyEl = document.getElementById('nybg-universal-modal-body');
+    const rootEl = bodyEl ? bodyEl.querySelector('#nybg_settings_root') : null;
+    if (rootEl) {
+      ensurePersistentExtensionContainers();
+      if (persistentExtSettingsEl) {
+        persistentExtSettingsEl.appendChild(rootEl);
+      }
+    }
+    if (modal) {
+      modal.classList.remove('visible');
+      modal.style.display = 'none';
+    }
+  }
+  window.closeNyBaguUniversalModal = closeNyBaguUniversalModal;
+
+  window.openNyBaguUniversalModal = async function (source) {
+    let modal = document.getElementById('nybg-universal-modal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'nybg-universal-modal';
+      modal.className = 'modal';
+      modal.style.cssText = 'position:fixed;inset:0;z-index:10050;display:none;align-items:center;justify-content:center;padding:12px;background:rgba(15,18,24,0.52);backdrop-filter:blur(4px);box-sizing:border-box;';
+      modal.innerHTML = `
+        <div class="modal-content" style="width:min(94vw,540px);max-height:90vh;display:flex;flex-direction:column;background:var(--card-bg);color:var(--text-primary);border:1px solid var(--border-color);border-radius:16px;overflow:hidden;box-shadow:0 16px 40px rgba(0,0,0,0.28);padding:0;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 14px;border-bottom:1px solid var(--border-color);background:var(--secondary-bg);">
+            <div style="display:flex;align-items:center;gap:7px;min-width:0;">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;color:var(--accent-color);"><path d="M12 3l1.8 4.6L18.5 9.5l-4.7 1.9L12 16l-1.8-4.6L5.5 9.5l4.7-1.9L12 3z"/><path d="M5 19l1.2-2.8L9 15l-2.8-1.2L5 11l-1.2 2.8L1 15l2.8 1.2L5 19z"/><path d="M19 20l.9-2.1L22 17l-2.1-.9L19 14l-.9 2.1L16 17l2.1.9L19 20z"/></svg>
+              <span style="font-size:14px;font-weight:700;color:var(--text-primary);white-space:nowrap;">去八股</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;flex-shrink:0;">
+              <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text-primary);cursor:pointer;margin:0;white-space:nowrap;">
+                <input type="checkbox" id="nybg-modal-phone-switch" style="width:16px;height:16px;flex-shrink:0;margin:0;cursor:pointer;accent-color:var(--accent-color);" />
+                <span>小手机</span>
+              </label>
+              <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text-primary);cursor:pointer;margin:0;white-space:nowrap;">
+                <input type="checkbox" id="nybg-modal-tavern-switch" style="width:16px;height:16px;flex-shrink:0;margin:0;cursor:pointer;accent-color:var(--accent-color);" />
+                <span>酒馆</span>
+              </label>
+              <button type="button" id="nybg-modal-close-btn" class="moe-btn-small" style="height:26px;min-height:26px;padding:0 10px;font-size:12px;margin:0;width:auto;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;">关闭</button>
+            </div>
+          </div>
+          <div id="nybg-universal-modal-body" style="padding:10px;overflow-y:auto;flex:1;min-height:240px;"></div>
+        </div>
+      `;
+      modal.addEventListener('click', (ev) => {
+        if (ev.target === modal) closeNyBaguUniversalModal();
+      });
+      document.body.appendChild(modal);
+      modal.querySelector('#nybg-modal-close-btn')?.addEventListener('click', closeNyBaguUniversalModal);
+      modal.querySelector('#nybg-modal-phone-switch')?.addEventListener('change', (ev) => {
+        setNyBaguPhoneEnabled(Boolean(ev.target.checked));
+      });
+      modal.querySelector('#nybg-modal-tavern-switch')?.addEventListener('change', (ev) => {
+        setNyBaguTavernEnabled(Boolean(ev.target.checked));
+      });
+    }
+
+    const phoneSw = modal.querySelector('#nybg-modal-phone-switch');
+    const tavernSw = modal.querySelector('#nybg-modal-tavern-switch');
+    if (phoneSw) phoneSw.checked = isNyBaguPhoneEnabled();
+    if (tavernSw) tavernSw.checked = isNyBaguTavernEnabled();
+
+    const bodyEl = modal.querySelector('#nybg-universal-modal-body');
+    if (bodyEl && !bodyEl.querySelector('#nybg_settings_root')) {
+      bodyEl.innerHTML = '<div style="text-align:center;padding:36px 12px;font-size:13px;color:var(--text-secondary);">正在加载插件面板...</div>';
+    }
+    modal.style.display = 'flex';
+    modal.classList.add('visible');
+
+    try {
+      await window.ensureNyBaguPluginLoaded({ silent: false });
+      const rootEl = document.getElementById('nybg_settings_root');
+      if (rootEl && bodyEl) {
+        bodyEl.innerHTML = '';
+        bodyEl.appendChild(rootEl);
+        const contentEl = rootEl.querySelector(':scope > .inline-drawer-content');
+        if (contentEl) contentEl.style.display = 'block';
+        try { window.__nyBaguRuntime?.syncUi?.(); } catch (_) {}
+      } else if (bodyEl) {
+        bodyEl.innerHTML = '<div style="text-align:center;padding:36px 12px;font-size:13px;color:var(--text-secondary);">面板加载未完成，请稍后重试</div>';
+      }
+    } catch (err) {
+      console.error('[Ny八股去除器] 打开面板失败:', err);
+      if (bodyEl) {
+        bodyEl.innerHTML = `<div style="text-align:center;padding:32px 14px;font-size:13px;color:var(--text-secondary);">${escapeHtmlSimple(err && err.message ? err.message : '加载失败，请检查网络连接')}</div>`;
+      }
+    }
+  };
+
+  window.cleanPhoneTextWithNyBagu = function (rawText, meta = {}) {
+    try {
+      if (typeof rawText !== 'string' || !rawText.trim()) return rawText;
+      if (!isNyBaguPhoneEnabled()) return rawText;
+      const rt = window.__nyBaguRuntime;
+      if (!rt || typeof rt.cleanText !== 'function') return rawText;
+      const cfg = typeof rt.getSettings === 'function' ? rt.getSettings() : null;
+      if (!cfg || !cfg.enabled) return rawText;
+      const res = rt.cleanText(rawText);
+      if (res && res.changed && typeof res.cleanedText === 'string' && res.cleanedText.trim()) {
+        if (Array.isArray(res.hits) && res.hits.length > 0 && typeof window.__logNyBaguHits === 'function') {
+          window.__logNyBaguHits('小手机', meta, res.hits);
+        }
+        return res.cleanedText;
+      }
+    } catch (err) {
+      console.error('[Ny八股去除器] 小手机文本清洗异常:', err);
+    }
+    return rawText;
+  };
 
   function isPinyinImePlugin(plugin) {
     if (!plugin) return false;
@@ -13324,6 +13820,19 @@ code, pre {
         description: '主题外观与界面美化管理插件'
       });
     }
+    if (!ext._uninstalledNyBagu && !tavernState.plugins.some(pl => isNyBaguPlugin(pl))) {
+      tavernState.plugins.push({
+        id: 'plugin_ny_bagu_remover',
+        name: 'Ny八股去除器',
+        enabled: true,
+        code: '',
+        uiHtml: '',
+        htmlTemplates: {},
+        repoBaseUrl: NYBG_REPO_BASE_URL,
+        jsEntryPath: 'index.js',
+        description: '去除AI套话八股文，全聊天通用'
+      });
+    }
   }
 
   function isTextSelectionPluginEnabled() {
@@ -13425,6 +13934,9 @@ code, pre {
     }
     if (isThemeMgrPlugin(plugin)) {
       return 'https://raw.githubusercontent.com/wenshui012/theme-mgr/main/scripts/extensions/third-party/theme-mgr/index.js';
+    }
+    if (isNyBaguPlugin(plugin)) {
+      return 'https://raw.githubusercontent.com/Naya1-1/Ny-bagu-remover/main/index.js';
     }
     if (plugin && plugin.repoBaseUrl) {
       const entry = (plugin.jsEntryPath || 'index.js').replace(/^\/+/, '');
@@ -15870,6 +16382,41 @@ code, pre {
           'function AO(e,t){const n=[...hi(e,Vg),...hi(e,/<!--[\\s\\S]+?-->/g),...hi(e,/<horae[\\s\\S]*?>[\\s\\S]*?<\\/horae[\\s\\S]*?>/gi),...hi(e,/<style\\b[^>]*>[\\s\\S]*?<\\/style>/gi),...hi(e,/<script\\b[^>]*>[\\s\\S]*?<\\/script>/gi),...hi(e,/```(?:html|HTML|xml|css)?[ \\t]*\\r?\\n?[\\s\\S]*?```/g)];'
         );
     }
+    if (isNyBaguPlugin(plugin) || transpiled.includes('nybg_settings_root')) {
+      transpiled = transpiled
+        .replace(
+          'let _=await fetch(`${nt}/settings.html`);if(!_.ok)return;let v=await _.text();',
+          'let v=window.__nybgSettingsHtml||"";if(!v){let _=await fetch(`${nt}/settings.html`);if(!_.ok)return;v=await _.text();}'
+        )
+        .replace(
+          'ht();wt();Et();',
+          'window.__nyBaguRuntime={cleanText:(txt)=>Q(txt,y),getSettings:()=>y,syncUi:()=>window.dispatchEvent(new CustomEvent("nybg-settings-reloaded")),reprocessTavern:()=>le()};ht();wt();void 0;'
+        )
+        .replace(
+          'function he(t,{forceSilentApply:e=!1}={}){if(!y.enabled||P)return!1;',
+          'function he(t,{forceSilentApply:e=!1}={}){if(!y.enabled||P||window.__nyBaguTavernEnabled===false)return!1;'
+        )
+        .replace(
+          'if(!y.enabled){e.classList.contains',
+          'if(!y.enabled||window.__nyBaguTavernEnabled===false){e.classList.contains'
+        )
+        .replace(
+          'if(a&&a.remove(),!y.enabled||!s)return;',
+          'if(a&&a.remove(),!y.enabled||!s||window.__nyBaguTavernEnabled===false)return;'
+        )
+        .replace(
+          '<span>\\u5DF2\\u5E2E\\u60A8\\u987A\\u624B\\u6539\\u6389 <b>${f.length}</b> \\u5904\\u516B\\u80A1</span>',
+          '<span>已改 <b>${f.length}</b> 处</span>'
+        )
+        .replace(
+          '<span class="nybg-review-count-text">\\u53D1\\u73B0 <b>${f.length}</b> \\u5904\\u516B\\u80A1\\uFF08\\u70B9\\u4E0A\\u9762\\u6807\\u6D45\\u9EC4\\u8272\\u7684\\u5B57\\u53EF\\u4EE5\\u5355\\u53E5\\u6539\\u6389\\uFF09</span>',
+          '<span class="nybg-review-count-text">八股 <b>${f.length}</b> 处</span>'
+        )
+        .replace(
+          'qe(r,n);let w=document.querySelector(`.mes[mesid="${r}"]`);w&&ee(w,r,n,"silent",h)',
+          'qe(r,n);if(typeof window.__logNyBaguHits==="function")window.__logNyBaguHits("酒馆",{floorIdx:r,senderName:n&&n.name},h);let w=document.querySelector(`.mes[mesid="${r}"]`);w&&ee(w,r,n,"silent",h)'
+        );
+    }
     return relaxTopLevelConstLetDeclarations(transpiled);
   }
 
@@ -15991,6 +16538,21 @@ code, pre {
         return;
       }
     }
+    if (isNyBaguPlugin(plugin)) {
+      plugin.repoBaseUrl = NYBG_REPO_BASE_URL;
+      plugin.jsEntryPath = 'index.js';
+      window.__nyBaguTavernEnabled = isNyBaguTavernEnabled();
+      if (!execOpts.skipNybgSelfFetch) {
+        if (window.__nyBaguRuntime && document.getElementById('nybg_settings_root') && !execOpts.forceRerun) {
+          try { window.__nyBaguRuntime.reprocessTavern(); } catch (_) {}
+          return;
+        }
+        window.ensureNyBaguPluginLoaded({ silent: true, forceRerun: Boolean(execOpts.forceRerun) }).catch(err => {
+          console.error('[Ny八股去除器] 自动加载失败:', err);
+        });
+        return;
+      }
+    }
     if (isPinyinImePlugin(plugin)) {
       plugin.uiHtml = '';
       if (
@@ -16080,7 +16642,7 @@ code, pre {
     const codeStr = String(plugin.code || plugin.content || '').trim();
     if (!codeStr) return;
 
-    if (!isBurntChickenWingsPlugin(plugin) && !isTwintailPlugin(plugin) && !isBookExcerptPlugin(plugin) && !isPinyinImePlugin(plugin) && (!plugin.uiHtml || isHostAppHtmlFallback(plugin.uiHtml))) {
+    if (!isBurntChickenWingsPlugin(plugin) && !isTwintailPlugin(plugin) && !isBookExcerptPlugin(plugin) && !isPinyinImePlugin(plugin) && !isNyBaguPlugin(plugin) && (!plugin.uiHtml || isHostAppHtmlFallback(plugin.uiHtml))) {
       const extracted = extractEmbeddedHtmlFromPluginCode(codeStr);
       if (extracted && !isHostAppHtmlFallback(extracted)) plugin.uiHtml = extracted;
     }
@@ -16107,6 +16669,7 @@ code, pre {
       !isTwintailPlugin(plugin) &&
       !isBookExcerptPlugin(plugin) &&
       !isPinyinImePlugin(plugin) &&
+      !isNyBaguPlugin(plugin) &&
       mountedCustomPluginCodeMap.get(pluginRunKey) === codeSignature
     ) {
       return;
@@ -26186,6 +26749,7 @@ function buildFallbackCodeFromItem(drinkObj) {
       isTwintailPlugin(p) ||
       isBookExcerptPlugin(p) ||
       isThemeMgrPlugin(p) ||
+      isNyBaguPlugin(p) ||
       isBurntChickenWingsPlugin(p)
     ));
     const syncTavernPluginDomAndEvents = (forceChatChanged) => {
@@ -26752,7 +27316,7 @@ function buildFallbackCodeFromItem(drinkObj) {
     const card = getActiveCard();
     const cardScripts = (card && Array.isArray(card.helperScripts)) ? card.helperScripts : [];
     const globalHelperPlugins = (tavernState.plugins || []).filter(
-      x => x && !x.builtInType && !isJsSlashRunnerPlugin(x) && !isStPromptTemplatePlugin(x) && !isBaiBaiPlugin(x) && !isBurntChickenWingsPlugin(x) && !isBookExcerptPlugin(x)
+      x => x && !x.builtInType && !isJsSlashRunnerPlugin(x) && !isStPromptTemplatePlugin(x) && !isBaiBaiPlugin(x) && !isBurntChickenWingsPlugin(x) && !isBookExcerptPlugin(x) && !isNyBaguPlugin(x)
     );
     if (!tavernState.extensionSettings) tavernState.extensionSettings = {};
     if (!tavernState.extensionSettings.TavernHelper || typeof tavernState.extensionSettings.TavernHelper !== 'object') {
@@ -27341,7 +27905,9 @@ function buildFallbackCodeFromItem(drinkObj) {
                     ? 'data-plugin-kind="book-excerpt"'
                     : (isThemeMgrPlugin(up)
                       ? 'data-plugin-kind="theme-mgr"'
-                      : (isPinyinImePlugin(up) ? 'data-plugin-kind="pinyin-ime"' : '')))));
+                      : (isNyBaguPlugin(up)
+                        ? 'data-plugin-kind="ny-bagu"'
+                        : (isPinyinImePlugin(up) ? 'data-plugin-kind="pinyin-ime"' : ''))))));
             return `
             <div class="tavern-popup-item" data-action="open-plugin-modal" data-plugin-id="${escapeHtmlSimple(up.id)}" ${kindAttr}>
               ${escapeHtmlSimple(stripUiEmojis(up.name))}
@@ -32127,6 +32693,10 @@ function buildFallbackCodeFromItem(drinkObj) {
             return;
           }
         }
+        if (isNyBaguPlugin(p)) {
+          window.openNyBaguUniversalModal('tavern');
+          return;
+        }
         if (isPinyinImePlugin(p)) {
           if (uiRuntime.activePluginModalId) {
             uiRuntime.activePluginModalId = null;
@@ -34575,6 +35145,8 @@ function buildFallbackCodeFromItem(drinkObj) {
               if (p.enabled) ensureTwintailPluginRuntimeLoaded(p, { forceRerun: true });
               else disposeTwintailPluginRuntime();
             }
+          } else if (isNyBaguPlugin(p)) {
+            setNyBaguTavernEnabled(p.enabled);
           } else if (p.enabled && !p.builtInType) {
             setTimeout(() => {
               try { executeUserPluginScript(p); } catch (_) {}
@@ -34626,6 +35198,10 @@ function buildFallbackCodeFromItem(drinkObj) {
           document.getElementById('tm-ext-entry')?.remove();
           document.getElementById('tm-fab-main')?.remove();
           document.querySelectorAll('.tm-overlay, .tm-sheet-overlay, .tm-lightbox').forEach(el => el.remove());
+        }
+        if (isNyBaguPlugin(targetP)) {
+          if (tavernState.extensionSettings) tavernState.extensionSettings._uninstalledNyBagu = true;
+          setNyBaguTavernEnabled(false);
         }
         if (isPinyinImePlugin(targetP)) {
           cleanupPinyinImeDom();
@@ -37032,8 +37608,49 @@ function buildFallbackCodeFromItem(drinkObj) {
           }
         });
       }
+      const uninstalledNybg = localStorage.getItem(EPHONE_NYBG_UNINSTALLED_KEY) === '1';
+      const nybgPhoneOn = isNyBaguPhoneEnabled();
+      if (!uninstalledNybg && !list.some(p => isNyBaguPlugin(p))) {
+        list.push({
+          id: 'ephone_plugin_ny_bagu_remover',
+          name: 'Ny八股去除器',
+          enabled: nybgPhoneOn,
+          description: '去除AI套话八股文，全聊天通用',
+          repoBaseUrl: NYBG_REPO_BASE_URL,
+          jsEntryPath: 'index.js'
+        });
+      } else {
+        list.forEach(p => {
+          if (p && isNyBaguPlugin(p)) {
+            p.enabled = nybgPhoneOn;
+          }
+        });
+      }
       ephoneStandalonePlugins = list;
       return ephoneStandalonePlugins;
+    };
+
+    window.__ephoneSyncNyBaguStandaloneState = (nextOn) => {
+      const list = loadEPhoneStandalonePlugins();
+      let found = list.find(p => p && isNyBaguPlugin(p));
+      if (!found && nextOn) {
+        found = {
+          id: 'ephone_plugin_ny_bagu_remover',
+          name: 'Ny八股去除器',
+          enabled: true,
+          description: '去除AI套话八股文，全聊天通用',
+          repoBaseUrl: NYBG_REPO_BASE_URL,
+          jsEntryPath: 'index.js',
+          code: ''
+        };
+        list.push(found);
+      }
+      if (found) found.enabled = Boolean(nextOn);
+      saveEPhoneStandalonePlugins();
+      renderApiSettingsPluginList();
+      if (nextOn) {
+        window.ensureNyBaguPluginLoaded({ silent: true }).catch(() => {});
+      }
     };
 
     window.__ephoneGetStandaloneTwintailPlugin = () => {
@@ -37077,7 +37694,7 @@ function buildFallbackCodeFromItem(drinkObj) {
           description: p.description || '',
           repoBaseUrl: p.repoBaseUrl || '',
           jsEntryPath: p.jsEntryPath || '',
-          code: isTwintailPlugin(p) ? '' : (p.code || '')
+          code: (isTwintailPlugin(p) || isNyBaguPlugin(p)) ? '' : (p.code || '')
         }));
         localStorage.setItem(EPHONE_STANDALONE_PLUGINS_KEY, JSON.stringify(lightList));
       } catch (_) {}
@@ -37090,6 +37707,13 @@ function buildFallbackCodeFromItem(drinkObj) {
       }
       if (isTwintailPlugin(p)) {
         return await ensureTwintailPluginRuntimeLoaded(p, opts);
+      }
+      if (isNyBaguPlugin(p)) {
+        return await window.ensureNyBaguPluginLoaded({
+          silent: true,
+          forceFetch: Boolean(opts && opts.forceFetch),
+          forceRerun: Boolean(opts && opts.forceRerun)
+        });
       }
       executeUserPluginScript(p, opts);
       return null;
@@ -37141,7 +37765,7 @@ function buildFallbackCodeFromItem(drinkObj) {
             <input type="checkbox" class="api-plugin-toggle-cb" data-plugin-id="${escapeHtmlSimple(p.id)}" ${p.enabled ? 'checked' : ''} style="width: 17px; height: 17px; flex-shrink: 0; margin: 0; cursor: pointer; accent-color: var(--accent-color);" />
             <div style="flex: 1; min-width: 0; overflow: hidden;">
               <div style="font-size: 12.5px; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtmlSimple(stripUiEmojis(p.name || '插件'))}</div>
-              <div style="font-size: 11px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtmlSimple(stripUiEmojis(isTwintailPlugin(p) ? getTwintailLiveStatusText(p) : (p.description || '小手机插件')))}</div>
+              <div style="font-size: 11px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtmlSimple(stripUiEmojis(isTwintailPlugin(p) ? getTwintailLiveStatusText(p) : (isNyBaguPlugin(p) ? (p.enabled ? (window.__nyBaguRuntime ? '已启用 · 全聊天通用' : '已启用 · 就绪中') : '已暂停') : (p.description || '小手机插件'))))}</div>
             </div>
           </div>
           <div style="display: flex; align-items: center; gap: 5px; flex-shrink: 0;">
@@ -37280,6 +37904,10 @@ function buildFallbackCodeFromItem(drinkObj) {
             await syncTwintailMasterSwitch(Boolean(cb.checked), p);
             return;
           }
+          if (isNyBaguPlugin(p)) {
+            setNyBaguPhoneEnabled(Boolean(cb.checked));
+            return;
+          }
           p.enabled = Boolean(cb.checked);
           saveEPhoneStandalonePlugins();
           renderApiSettingsPluginList();
@@ -37299,6 +37927,16 @@ function buildFallbackCodeFromItem(drinkObj) {
             const list = loadEPhoneStandalonePlugins();
             const p = list.find(x => x && x.id === pid);
             if (!p) return;
+            if (isNyBaguPlugin(p)) {
+              const prevLabel = openBtn.textContent;
+              openBtn.textContent = '加载';
+              try {
+                await window.openNyBaguUniversalModal('phone');
+              } finally {
+                openBtn.textContent = prevLabel || '面板';
+              }
+              return;
+            }
             if (!p.enabled) {
               if (isTwintailPlugin(p)) {
                 await syncTwintailMasterSwitch(true, p);
@@ -37327,6 +37965,19 @@ function buildFallbackCodeFromItem(drinkObj) {
             const list = loadEPhoneStandalonePlugins();
             const p = list.find(x => x && x.id === pid);
             if (!p) return;
+            if (isNyBaguPlugin(p)) {
+              const prevLabel = updateBtn.textContent;
+              updateBtn.textContent = '更新';
+              try {
+                await window.ensureNyBaguPluginLoaded({ forceFetch: true, forceRerun: true });
+              } catch (err) {
+                console.error('[Ny八股去除器] 更新失败:', err);
+              } finally {
+                updateBtn.textContent = prevLabel || '更新';
+              }
+              renderApiSettingsPluginList();
+              return;
+            }
             if (!p.enabled) {
               if (isTwintailPlugin(p)) {
                 await syncTwintailMasterSwitch(true, p);
@@ -37375,6 +38026,10 @@ function buildFallbackCodeFromItem(drinkObj) {
               localStorage.setItem(EPHONE_TWINTAIL_MASTER_ENABLED_KEY, '0');
               clearTwintailLocalMeta();
               disposeTwintailPluginRuntime();
+            }
+            if (isNyBaguPlugin(targetP)) {
+              localStorage.setItem(EPHONE_NYBG_UNINSTALLED_KEY, '1');
+              localStorage.setItem(EPHONE_NYBG_PHONE_ENABLED_KEY, '0');
             }
             ephoneStandalonePlugins = list.filter(x => x && x.id !== pid);
             saveEPhoneStandalonePlugins();
